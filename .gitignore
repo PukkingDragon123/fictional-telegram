@@ -23,3 +23,6 @@ desktop/out/
 steam/content/
 steam/*.zip
 steam/output/
+
+# [v33 steamart] GIF frame scratch
+tools/promo/steam/shots/gif_*/
