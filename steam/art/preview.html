@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Bear Must Eat: Steam page preview</title>
+<style>
+  /* a local mock of the Steam store page, to judge the art together (not an upload) */
+  :root { --bg: #1b2838; --bg2: #16202d; --panel: #0f1922; --text: #c6d4df; --dim: #8f98a0; --blue: #66c0f4; --green: #a4d007; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 Arial, Helvetica, sans-serif; }
+  img { image-rendering: pixelated; display: block; max-width: 100%; }
+  .bgwrap { background: var(--bg) url('store/page_background_1438x810.png') center top / 1438px 810px no-repeat; image-rendering: pixelated; }
+  .page { width: 940px; max-width: 100%; margin: 0 auto; padding: 24px 0 60px; }
+  .crumbs { color: var(--dim); font-size: 12px; }
+  h1 { font-weight: normal; font-size: 26px; color: #fff; margin: 4px 0 14px; }
+  .top { display: grid; grid-template-columns: 616px 1fr; gap: 14px; background: rgba(0,0,0,.35); padding: 10px; }
+  .main { position: relative; }
+  .main img.big { width: 616px; height: 346px; object-fit: cover; }
+  .strip { display: flex; gap: 4px; margin-top: 6px; overflow-x: auto; }
+  .strip img { width: 116px; height: 65px; object-fit: cover; opacity: .7; cursor: pointer; flex: 0 0 auto; }
+  .strip img.on, .strip img:hover { opacity: 1; outline: 2px solid #fff; }
+  .side img { width: 100%; }
+  .side p { font-size: 13px; margin: 10px 0; }
+  .tag { display: inline-block; background: rgba(103,193,245,.2); color: var(--blue); padding: 0 7px; margin: 0 2px 4px 0; border-radius: 2px; font-size: 11px; }
+  .buy { margin: 22px 0; background: linear-gradient(90deg, rgba(0,0,0,.2), rgba(0,0,0,0)); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+  .btn { background: #5c7e10; color: #d2efa9; padding: 8px 18px; border-radius: 2px; }
+  .cols { display: grid; grid-template-columns: 616px 1fr; gap: 24px; }
+  .desc h2 { font-size: 14px; color: #fff; text-transform: uppercase; letter-spacing: 2px; border-bottom: 1px solid #3c5a73; padding-bottom: 2px; }
+  .desc img { margin: 12px 0; }
+  .desc p { margin: 8px 0 14px; }
+  .note { font-size: 11px; color: var(--dim); }
+  .box { background: var(--panel); padding: 12px; margin-bottom: 14px; }
+  .box h3 { margin: 0 0 8px; font-size: 12px; color: var(--dim); text-transform: uppercase; font-weight: normal; }
+  section.sheet { width: 1240px; max-width: 100%; margin: 40px auto; padding: 0 16px; }
+  section.sheet h2 { color: #fff; font-weight: normal; border-bottom: 1px solid #3c5a73; }
+  .grid { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .lib { position: relative; width: 100%; aspect-ratio: 3840 / 1240; background: url('library/library_hero_3840x1240.png') center / cover; image-rendering: pixelated; }
+  .lib img { position: absolute; left: 4%; bottom: 8%; width: 30%; }
+  .libbar { display: flex; gap: 12px; margin-top: 12px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .checker { background: repeating-conic-gradient(#2a3a4a 0 25%, #22303e 0 50%) 0 0 / 16px 16px; padding: 8px; }
+</style>
+</head>
+<body>
+<div class="bgwrap">
+<div class="page">
+  <div class="crumbs">All Games &gt; Simulation Games &gt; The Bear Must Eat</div>
+  <h1>The Bear Must Eat</h1>
+  <div class="top">
+    <div class="main">
+      <img class="big" id="big" src="screenshots/01_pond.png" alt="">
+      <div class="strip" id="strip"></div>
+    </div>
+    <div class="side">
+      <img src="store/header_capsule_920x430.png" alt="">
+      <p>Breed fish, feed hungry bears at 5 PM, build Reynard's pond into a town, dig up fossils and dive the lake.</p>
+      <div><span class="tag">Fishing</span><span class="tag">Cozy</span><span class="tag">Pixel Graphics</span><span class="tag">Management</span><span class="tag">Cute</span></div>
+    </div>
+  </div>
+  <div class="buy"><span>Buy The Bear Must Eat</span><span class="btn">Add to Cart</span></div>
+  <div class="cols">
+    <div class="desc">
+      <h2>About this game</h2>
+      <img src="headers/header_feed_616.png" alt="">
+      <img src="gifs/cannonball.gif" alt="">
+      <img src="gifs/feed.gif" alt="">
+      <img src="headers/header_breed_616.png" alt="">
+      <img src="gifs/breed.gif" alt="">
+      <img src="gifs/leap.gif" alt="">
+      <img src="gifs/scope.gif" alt="">
+      <img src="headers/header_build_616.png" alt="">
+      <img src="gifs/town.gif" alt="">
+      <img src="gifs/beavers.gif" alt="">
+      <img src="headers/header_research_616.png" alt="">
+      <img src="gifs/research.gif" alt="">
+      <img src="headers/header_digdive_616.png" alt="">
+      <img src="gifs/dig.gif" alt="">
+      <img src="gifs/vial.gif" alt="">
+      <img src="gifs/dive.gif" alt="">
+      <img src="headers/header_flintsteel_616.png" alt="">
+      <img src="gifs/factory.gif" alt="">
+      <img src="gifs/minecart.gif" alt="">
+      <img src="headers/header_fish_616.png" alt="">
+      <img src="gifs/rain.gif" alt="">
+      <img src="headers/header_school_616.png" alt="">
+      <p class="note">Description images: 616 px wide (the column), each under 5 MB.</p>
+    </div>
+    <div>
+      <div class="box"><h3>Small capsule (search, lists)</h3><img src="store/small_capsule_462x174.png" alt=""><div class="row" style="margin-top:8px"><img src="store/small_capsule_462x174.png" style="width:184px" alt=""><img src="store/small_capsule_462x174.png" style="width:120px" alt=""></div></div>
+      <div class="box"><h3>App icon</h3><div class="row"><img src="icon/community-icon-184.jpg" style="width:92px" alt=""><img src="icon/community-icon-184.jpg" style="width:32px" alt=""><img src="icon/icon-32.png" style="width:32px" alt=""><img src="icon/icon-256.png" style="width:64px" alt=""></div></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<section class="sheet">
+  <h2>Store capsules</h2>
+  <div class="grid">
+    <figure><img src="store/main_capsule_1232x706.png" style="width:616px" alt=""><figcaption>Main capsule 1232 x 706</figcaption></figure>
+    <figure><img src="store/vertical_capsule_748x896.png" style="width:374px" alt=""><figcaption>Vertical capsule 748 x 896</figcaption></figure>
+    <figure><img src="store/header_capsule_920x430.png" style="width:460px" alt=""><figcaption>Header capsule 920 x 430</figcaption></figure>
+    <figure><img src="store/small_capsule_462x174.png" alt=""><figcaption>Small capsule 462 x 174</figcaption></figure>
+    <figure><img src="store/page_background_1438x810.png" style="width:719px" alt=""><figcaption>Page background 1438 x 810</figcaption></figure>
+  </div>
+  <h2>Library</h2>
+  <div class="lib"><img src="library/library_logo_1280x720.png" alt=""></div>
+  <div class="libbar">
+    <figure><img src="library/library_capsule_600x900.png" style="width:300px" alt=""><figcaption>Library capsule 600 x 900</figcaption></figure>
+    <figure><img src="library/library_header_920x430.png" style="width:460px" alt=""><figcaption>Library header 920 x 430</figcaption></figure>
+    <figure class="checker"><img src="library/library_logo_1280x720.png" style="width:400px" alt=""><figcaption>Library logo (transparent)</figcaption></figure>
+  </div>
+  <p class="note">Hero 3840 x 1240 above with the logo placed bottom-left; safe area is the centre 860 x 380.</p>
+  <h2>Icons</h2>
+  <div class="grid">
+    <figure><img src="icon/icon-256.png" alt=""><figcaption>Shortcut icon 256 (icon.ico 16-256, icon.icns)</figcaption></figure>
+    <figure><img src="icon/community-icon-184.jpg" alt=""><figcaption>App icon 184 JPG</figcaption></figure>
+    <figure><img src="icon/icon-32.png" style="width:64px" alt=""><figcaption>32 x 32 (shown x2)</figcaption></figure>
+  </div>
+</section>
+<script>
+  const shots = ['01_pond', '02_feast', '03_fishscope', '04_lab', '05_ebuy', '06_dig', '07_dive', '08_flint_quarry', '09_classroom', '10_title'];
+  const strip = document.getElementById('strip'), big = document.getElementById('big');
+  for (const s of shots) {
+    const i = document.createElement('img');
+    i.src = `screenshots/${s}.png`; i.alt = '';
+    i.onerror = () => i.remove();
+    i.onclick = () => { big.src = i.src; for (const x of strip.children) x.classList.toggle('on', x === i); };
+    strip.appendChild(i);
+  }
+</script>
+</body>
+</html>

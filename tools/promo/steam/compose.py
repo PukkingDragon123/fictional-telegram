@@ -35,27 +35,30 @@ def fade_falls(L, rows=18):
     return pix.trim(L)
 
 
-def put_logo(A, name, cx, top, s=2, rings=(1, 2, 3)):
-    """the logo centred on art column cx, its top at art row `top` (halo included)"""
+def put_logo(A, name, cx, top, s=2, rings=(1, 2, 3), keep=1.0):
+    """the logo centred on art column cx, its top at art row `top` (halo included); keep < 1 drops the
+    rock underside (the island's lower part) where height is short"""
     L = fade_falls(logo(name, s))
+    if keep < 1:
+        L = L[:int(L.shape[0] * keep)]
     spr, dk = halo(L, solid=rings[0], flat=rings[1], dith=rings[2])
     x = int(round(cx - spr.shape[1] / 2))
     paste_halo(A, spr, dk, x, top)
     return x, top, spr.shape[1], spr.shape[0]
 
 
-def capsule(key, logo_name, size, cx, top, path, s=2, post=None):
+def capsule(key, logo_name, size, cx, top, path, s=2, post=None, keep=1.0):
     A = art(key + '.png', 2)
     if post:
         A = post(A)
-    box = put_logo(A, logo_name, cx, top, s) if logo_name else None
+    box = put_logo(A, logo_name, cx, top, s, keep=keep) if logo_name else None
     save(A, path, size, k=2)
     return box
 
 
 # ---- store
 capsule('keyMain', 'logoMain', (1232, 706), 300, 2, os.path.join(ST, 'main_capsule_1232x706.png'))
-capsule('keyHeader', 'logoHeader', (920, 430), 150, 6, os.path.join(ST, 'header_capsule_920x430.png'))
+capsule('keyHeader', 'logoHdr', (920, 430), 228, 3, os.path.join(ST, 'header_capsule_920x430.png'), keep=0.84)
 capsule('keyVert', 'logoVert', (748, 896), 187, 6, os.path.join(ST, 'vertical_capsule_748x896.png'))
 
 # small capsule 462 x 174: the logo nearly fills it (rendered at 1 px a pixel so it can be big and still crisp),
@@ -85,7 +88,7 @@ save(bg, os.path.join(ST, 'page_background_1438x810.png'), (1438, 810), k=2)
 
 # ---- library
 capsule('keyLibCap', 'logoLibCap', (600, 900), 150, 8, os.path.join(LIB, 'library_capsule_600x900.png'))
-capsule('keyHeader', 'logoHeader', (920, 430), 150, 6, os.path.join(LIB, 'library_header_920x430.png'))
+capsule('keyHeader', 'logoHdr', (920, 430), 228, 3, os.path.join(LIB, 'library_header_920x430.png'), keep=0.84)
 # hero 3840 x 1240: the 1920 x 620 render (2 px a pixel) x 2 = 4 screen px a pixel; no text, no logo
 Hh = art('keyHero.png', 2)
 save(Hh, os.path.join(LIB, 'library_hero_3840x1240.png'), (3840, 1240), k=4)
@@ -93,6 +96,6 @@ save(Hh, os.path.join(LIB, 'library_hero_3840x1240.png'), (3840, 1240), k=4)
 L = fade_falls(logo('logoLib', 2))
 spr, dk = halo(L, solid=1, flat=0, dith=0)
 assert spr.shape[1] <= 640 and spr.shape[0] <= 360, spr.shape
-canvas = np.zeros((spr.shape[0], 640, 4), np.uint8)
-pix.paste(canvas, spr, (640 - spr.shape[1]) // 2, 0)
-save(canvas, os.path.join(LIB, 'library_logo_1280w.png'), (1280, spr.shape[0] * 2), k=2)
+canvas = np.zeros((360, 640, 4), np.uint8)  # 1280 x 720: both of the spec's sizes at once, the logo centred
+pix.paste(canvas, spr, (640 - spr.shape[1]) // 2, (360 - spr.shape[0]) // 2)
+save(canvas, os.path.join(LIB, 'library_logo_1280x720.png'), (1280, 720), k=2)

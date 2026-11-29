@@ -19,6 +19,8 @@ const require = createRequire(process.env.PW || '/opt/node-tools/node_modules/')
 const { chromium } = require('playwright');
 const oi = process.argv.indexOf('--only'), only = oi > 0 ? process.argv[oi + 1].split(',') : null;
 fs.mkdirSync(OUT, { recursive: true });
+// a fresh module URL per run: the no-HMR dev server would otherwise keep serving the scenes.js it first transformed
+const SC = `/tools/promo/steam/scenes.js?v=${Date.now()}`;
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 for (const scene of process.argv[2].split(',')) {
@@ -27,7 +29,7 @@ for (const scene of process.argv[2].split(',')) {
   const meta = await (async () => {
     const p = await browser.newPage();
     await p.goto(`${URL0}/tools/promo/steam/blank.html`);
-    const m = await p.evaluate(async (s) => { const S = await import('/tools/promo/steam/scenes.js'); return S.meta(s); }, scene);
+    const m = await p.evaluate(async ([s, sc]) => { const S = await import(sc); return S.meta(s); }, [scene, SC]);
     await p.close();
     return m;
   })();
@@ -41,7 +43,7 @@ for (const scene of process.argv[2].split(',')) {
   await page.waitForTimeout(meta.boot ?? 2500);
   for (let i = 0; i < meta.steps.length; i++) {
     const st = meta.steps[i];
-    const out = await page.evaluate(async ([s, i]) => { const S = await import('/tools/promo/steam/scenes.js'); return S.run(s, i); }, [scene, i]);
+    const out = await page.evaluate(async ([s, i, sc]) => { const S = await import(sc); return S.run(s, i); }, [scene, i, SC]);
     if (out) console.log(' ', scene, i, JSON.stringify(out).slice(0, 300));
     if (st.wait) await page.waitForTimeout(st.wait);
     if (st.shot && (!only || only.includes(st.shot))) {
@@ -53,11 +55,16 @@ for (const scene of process.argv[2].split(',')) {
       const R = st.rec, dir = path.join(OUT, R.name);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
-      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 50);
+      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 2000);
+      // one render per GIF frame: the game updates every rAF of fake time, but only the last one draws
+      await page.evaluate(() => { const g = window.__game; if (g && !g.__steamRender) { const r = g.render.bind(g); g.__steamRender = r; g.render = (dt) => { if (!window.__steamSkip) r(dt); }; } });
       const ms = 1000 / R.fps;
       for (let k = 0; k < R.frames; k++) {
-        if (R.each) await page.evaluate(async ([s, i, k]) => { const S = await import('/tools/promo/steam/scenes.js'); return S.each(s, i, k); }, [scene, i, k]);
-        await page.clock.runFor(ms);
+        if (R.each) await page.evaluate(async ([s, i, k, sc]) => { const S = await import(sc); return S.each(s, i, k); }, [scene, i, k, SC]);
+        await page.evaluate(() => { window.__steamSkip = true; });
+        await page.clock.runFor(Math.max(1, ms - 17));
+        await page.evaluate(() => { window.__steamSkip = false; });
+        await page.clock.runFor(17);
         const clip = R.clip ? { x: R.clip[0], y: R.clip[1], width: R.clip[2], height: R.clip[3] } : undefined;
         await page.screenshot({ path: path.join(dir, `f${String(k).padStart(3, '0')}.png`), clip, timeout: 300000 });
       }
