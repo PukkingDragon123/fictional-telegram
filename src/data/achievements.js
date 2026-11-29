@@ -67,7 +67,7 @@ export const ACHIEVEMENTS = [
   { id: 'a_smog', name: 'Smog Monster', desc: 'Let the pollution go toxic. Shame.', reward: 5, cat: 'danger', icon: 'ind_smog', hidden: true, look: { shape: 'plaque' }, test: (g) => (g.state?.ind?.pol || 0) >= 75 },
 
   // ---- the resort, the seasons
-  { id: 'a_resort', name: 'Spa Day', desc: 'Bears enjoy the resort 50 times.', reward: 200, cat: 'resort', icon: 'rs_spa', look: { shape: 'heartcup' }, test: (g) => (g.state?.resort?.visits || 0) >= 50 },
+  { id: 'a_resort', name: 'Spa Day', desc: 'Bears enjoy the resort 50 times.', reward: 200, cat: 'resort', icon: 'rs_spa', face: { who: 'bear', type: 'tourist', expr: 'happy' }, look: { shape: 'heartcup' }, test: (g) => (g.state?.resort?.visits || 0) >= 50 },
   { id: 'a_winter', name: 'Brrr-illiant', desc: 'Keep the pond open into winter.', reward: 200, cat: 'winter', icon: 'season_winter', look: { shape: 'star' }, test: (g) => g.seasons?.season === 'winter' || (g.state?.day || 0) >= 22 },
 
   // ---- money, secrets

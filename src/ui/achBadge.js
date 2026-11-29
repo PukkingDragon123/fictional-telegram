@@ -13,6 +13,7 @@
 // and tools/steam-achievements.mjs (exports the Steam icons).
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { hasSprite, spriteCanvas } from './sprites.js';
+import { FACE3D } from './faceHook.js'; // [v33 steam2] character emblems are the real 3D rigs (faces3d.js)
 
 export const BADGE = 40;
 const BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
@@ -124,7 +125,9 @@ function paint(a) {
   for (const [x, y] of [[9, 9], [10, 8], [8, 10]]) p.set(x, y, M[5]);
   // 5. the emblem: the game's own icon, with a hard 1 px drop shadow on the enamel
   const name = a.icon && hasSprite(a.icon) ? a.icon : 'trophy';
-  const ic = spriteCanvas(name, 1);
+  // [v33 steam2] a character emblem (a.face: a faces3d spec) is a render of the 3D rig, not a 2D sprite
+  const f3 = a.face && FACE3D.canvas ? FACE3D.canvas(a.face, 21, 21) : null;
+  const ic = f3 || spriteCanvas(name, 1);
   const iw = ic.width, ih = ic.height;
   const id = ic.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, iw, ih).data;
   const ox = Math.round(cx - iw / 2), oy = Math.round(cy - ih / 2);
@@ -137,6 +140,7 @@ function paint(a) {
   for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) {
     const i = (y * iw + x) * 4;
     if (id[i + 3] < 128) continue;
+    if (f3 && Math.hypot(ox + x - cx, oy + y - cy) > RI - 0.4) continue; // [v33 steam2] the 3D head stays inside the enamel
     p.set(ox + x, oy + y, [id[i], id[i + 1], id[i + 2]]);
   }
   // 6. grand trophies: a star finial on top and two gems on the ring
@@ -180,6 +184,7 @@ function px(id, locked) {
   if (PX.has(k)) return PX.get(k);
   const a = BY_ID.get(id) || { id, reward: 0, cat: 'gold', icon: 'trophy' };
   const base = locked ? lockPx(px(id, false)) : paint(a);
+  if (a.face && !FACE3D.canvas) return base; // [v33 steam2] the 3D face isn't ready yet: don't cache the 2D stand-in
   PX.set(k, base);
   return base;
 }
@@ -197,13 +202,17 @@ function toCanvas(p, s = 1) {
 const CV = new Map(), URLS = new Map();
 export function badgeCanvas(id, { locked = false, scale = 1 } = {}) {
   const s = Math.max(1, Math.floor(scale)), k = `${id}:${locked ? 1 : 0}:${s}`;
-  if (!CV.has(k)) CV.set(k, toCanvas(px(id, locked), s));
-  return CV.get(k);
+  if (CV.has(k)) return CV.get(k);
+  const cv = toCanvas(px(id, locked), s);
+  if (!BY_ID.get(id)?.face || FACE3D.canvas) CV.set(k, cv); // [v33 steam2] (see px)
+  return cv;
 }
 export function badgeURL(id, opts = {}) {
   const k = `${id}:${opts.locked ? 1 : 0}:${opts.scale || 1}`;
-  if (!URLS.has(k)) URLS.set(k, badgeCanvas(id, opts).toDataURL('image/png'));
-  return URLS.get(k);
+  if (URLS.has(k)) return URLS.get(k);
+  const u = badgeCanvas(id, opts).toDataURL('image/png');
+  if (!BY_ID.get(id)?.face || FACE3D.canvas) URLS.set(k, u); // [v33 steam2] (see px)
+  return u;
 }
 export function badgeImg(id, { locked = false, scale = 1, cls = '' } = {}) {
   const s = Math.max(1, Math.floor(scale));

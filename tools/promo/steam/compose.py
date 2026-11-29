@@ -57,8 +57,8 @@ def capsule(key, logo_name, size, cx, top, path, s=2, post=None, keep=1.0):
 
 
 # ---- store
-capsule('keyMain', 'logoMain', (1232, 706), 300, 2, os.path.join(ST, 'main_capsule_1232x706.png'))
-capsule('keyHeader', 'logoHdr', (920, 430), 228, 3, os.path.join(ST, 'header_capsule_920x430.png'), keep=0.84)
+capsule('keyMain', 'logoMain', (1232, 706), 300, 2, os.path.join(ST, 'main_capsule_1232x706.png'), keep=0.8)
+capsule('keyHeader', 'logoHdr', (920, 430), 128, 3, os.path.join(ST, 'header_capsule_920x430.png'), keep=0.8)
 capsule('keyVert', 'logoVert', (748, 896), 187, 6, os.path.join(ST, 'vertical_capsule_748x896.png'))
 
 # small capsule 462 x 174: the logo nearly fills it (rendered at 1 px a pixel so it can be big and still crisp),
@@ -88,7 +88,7 @@ save(bg, os.path.join(ST, 'page_background_1438x810.png'), (1438, 810), k=2)
 
 # ---- library
 capsule('keyLibCap', 'logoLibCap', (600, 900), 150, 8, os.path.join(LIB, 'library_capsule_600x900.png'))
-capsule('keyHeader', 'logoHdr', (920, 430), 228, 3, os.path.join(LIB, 'library_header_920x430.png'), keep=0.84)
+capsule('keyHeader', 'logoHdr', (920, 430), 128, 3, os.path.join(LIB, 'library_header_920x430.png'), keep=0.8)
 # hero 3840 x 1240: the 1920 x 620 render (2 px a pixel) x 2 = 4 screen px a pixel; no text, no logo
 Hh = art('keyHero.png', 2)
 save(Hh, os.path.join(LIB, 'library_hero_3840x1240.png'), (3840, 1240), k=4)

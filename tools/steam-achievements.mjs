@@ -33,6 +33,7 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://localhost:${port}/src/ui/achBadge.js`);
   const rows = await page.evaluate(async () => {
+    await import('/src/ui/faces3d.js'); // [v33 steam2] installs the 3D face renderer (badges with a.face)
     const m = await import('/src/ui/achBadge.js');
     const { ACHIEVEMENTS } = await import('/src/data/achievements.js');
     return ACHIEVEMENTS.map((a) => ({

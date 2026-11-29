@@ -45,7 +45,7 @@ const logo = (w, h, scale = 2, o = {}) => ({ scene: 'logo', size: [w, h], scale,
     logo: { voxel: 0.068, pitch: 15, fill: o.fill ?? 0.86, dy: o.dy ?? 0, fish: o.fish ?? false, key: o.key ?? 0xff00ff, sun: 0xfff2e0, sunI: 2.0, sky: 0xffffff, ground: 0x6a5a48, hemiI: 1.3, style: o.style, warm: o.warm } } });
 // one logo per placement: [width, height] of the frame it is rendered in (the cut-out is a little smaller)
 for (const [name, w, sc] of [['logoMain', 560, 2], ['logoHeader', 600, 2], ['logoVert', 720, 2], ['logoLibCap', 580, 2], ['logoSmall', 470, 1], ['logoHdr', 480, 2], ['logoLib', 1370, 2], ['logoHeaderBig', 900, 2]])
-  for (const [suf, key] of [['', 0xff00ff], ['_g', 0x00ff00]]) JOBS[name + suf] = logo(w, Math.round(w / 1.7), sc, { fish: true, warm: 5, fill: 0.8, dy: -0.22, key });
+  for (const [suf, key] of [['', 0xff00ff], ['_g', 0x00ff00]]) JOBS[name + suf] = logo(w, Math.round(w / 1.7), sc, { fish: false, style: 'grove', fill: 0.8, dy: -0.22, key });
 // (two keys: compose.py mattes the see-through water / spray from the difference, alpha = 1 - |A - B| / |kA - kB|)
 
 // Header capsule 920 x 430 (library header too): the logo big on the left, the splash and Reynard on the right
@@ -101,10 +101,24 @@ JOBS.keyHero = {
     loopFx: [{ type: 'steam', spot: 'whistle', n: 10, rate: 2, rise: 0.7, drift: 0.3, size: 0.09, spread: 0.05 }] },
 };
 
+// ------------------------------------------------------------------ [v33 steam2] the key art, take 2: the pond town
+// The user prefers the itch base cover (the town, the Bear Resort, the bar under string lights, the forest) in the
+// game's own golden-hour light: no bloom, no rim light, no warm fill. These replace the 5 PM cannonball jobs above.
+import { PRESETS as P0 } from '../presets.js';
+const TT = P0.famTownThumb.opts, TB = P0.famTownBanner.opts;
+const TOWNCAST = TT.cast.filter((a) => a.kind !== 'fox');
+const tfox = (at, scale = 1.7) => ({ kind: 'fox', at, scale, rot: 0.25, anim: 'cheer', t: 1.2, name: 'fox', loop: { cycles: 2 } });
+const town = (size, o) => ({ scene: 'banner', size, scale: 2, still: 12,
+  opts: { loop: LOOP, skyD: 14, fill: 0.5, cast: [...TOWNCAST, tfox(o.fox || [5.6, -6.4], o.foxS)], ...o.cam } });
+JOBS.keyMain = town([1232, 706], { cam: { wupp: 0.036, pitch: 24, lookUp: 5.6, camR: 1.0, camF: 0.0, sun: [0.85, 0.1] } });
+JOBS.keyHeader = town([920, 430], { cam: { wupp: 0.042, pitch: 24, lookUp: 4.4, camR: -2.6, camF: 0.0, sun: [0.9, 0.08] } });
+JOBS.keyVert = town([748, 896], { cam: { wupp: 0.038, pitch: 24, lookUp: 3.6, camR: 1.0, camF: 0.2, sun: [0.8, 0.14] } });
+JOBS.keyLibCap = town([600, 900], { cam: { wupp: 0.044, pitch: 24, lookUp: 3.6, camR: 1.0, camF: 0.2, sun: [0.8, 0.14] } });
+JOBS.keyHero = town([1920, 620], { fox: [1.4, -0.4], foxS: 1.6, cam: { wupp: 0.026, pitch: 21, lookUp: 3.0, camR: -1.0, camF: 1.2, sun: [0.36, 0.7] } });
+
 // ------------------------------------------------------------------ GIF loops rendered here (40 frames, 3.2 s): beavers at work
 // Flint's Quarry: two miner beavers chipping a copper vein (sparks), Flint swinging his pick, the turbine and the
 // coal bunker behind; close in on the beavers. (The Flint & Steel cover cast, without the big Reynard.)
-import { PRESETS } from '../presets.js';
-const FS = PRESETS.famFsThumb.opts;
+const FS = P0.famFsThumb.opts;
 JOBS.beaverWork = { scene: 'banner', size: [1232, 696], scale: 2, still: 0,
   opts: { ...FS, wupp: 0.0105, pitch: 24, focusWorld: [51.2, 15.4], cast: FS.cast.filter((a) => a.kind !== 'fox') } };
