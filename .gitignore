@@ -8,3 +8,9 @@ tools/shots/
 
 # promo GIF frame renders (scratch)
 tools/promo/renders/anim/
+
+# [v33 steam] desktop build artifacts
+desktop/node_modules/
+desktop/dist/
+desktop/out/
+steam/content/
