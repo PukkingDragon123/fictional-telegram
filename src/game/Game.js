@@ -67,6 +67,7 @@ import { RESEARCH, RESEARCH_BY_ID, UNLOCKS_BUILD, UNLOCKS_SPECIES, computeMods }
 import { BRANCHES as RESEARCH_BRANCHES, BRANCH_BY_ID as RESEARCH_BRANCH_BY_ID, STARTER_SECTIONS, researchRushPrice } from '../data/research.js'; // [v18 research]
 import { WEEKDAYS } from '../data/bears.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
+import { badgeImg } from '../ui/achBadge.js'; // [v33 steam]
 import { clamp } from '../core/rng.js';
 import { rollGenes, rarityOf, hatchCard, valueMult } from './genes.js';
 import { updateWakes } from '../world/water.js'; // [v20 water]
@@ -313,7 +314,8 @@ export class Game {
       if (this.day) this.day.income.trophies += a.reward;
       this.emit('coins', { delta: a.reward });
       this.audio.play('levelup', { volume: 0.5 });
-      this.ui?.toast(`TROPHY: <b>${a.name}</b> +${a.reward} coins`, 'gold');
+      this.ui?.toast(`${badgeImg(a.id, { cls: 'toast-badge' }).replace('style="', 'style="vertical-align:middle;margin:-6px 4px -6px 0;')}TROPHY: <b>${a.name}</b> +${a.reward} coins`, 'gold'); // [v33 steam] with its badge
+      this.emit('achievement', a); // [v33 steam] -> src/game/ext/steam.js (Steam achievements on desktop)
       this.ui?.foxMood('laugh', 1.5);
       break;
     }

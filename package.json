@@ -9,7 +9,11 @@
     "build": "vite build",
     "build:single": "vite build --mode single",
     "build:demo": "vite build --mode demo && node tools/make-artifact.mjs dist-demo/index.html dist-demo/the-bear-must-eat-demo.html",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "desktop:app": "vite build --mode single --outDir desktop/app --emptyOutDir",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop": "npm run desktop:app && npm --prefix desktop run prep && npm --prefix desktop start",
+    "desktop:build": "npm run desktop:app && npm --prefix desktop run dist"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.0",

@@ -16,6 +16,7 @@
 //   `glints` are sparkle spots (rims, tips) a UI can twinkle at.
 // - Geometry is built once per shape + tier and shared: never dispose it, just drop the group.
 import * as THREE from 'three';
+import { ACHIEVEMENTS } from '../data/achievements.js'; // [v33 steam]
 import { VoxelModel } from '../core/voxel.js';
 
 export const TROPHY_VOXEL = 0.025;
@@ -65,7 +66,11 @@ export const TROPHY_TIERS = Object.keys(METALS);
 
 /** { shape, tier } for an achievement id (unknown ids get a bronze cup). */
 export function trophyLook(id) {
-  return TROPHY_LOOKS[id] || { shape: 'cup', tier: 'bronze' };
+  if (TROPHY_LOOKS[id]) return TROPHY_LOOKS[id];
+  // [v33 steam] newer trophies carry their own look; the metal follows the reward like the badges
+  const a = ACHIEVEMENTS.find((x) => x.id === id);
+  if (a?.look) return { shape: a.look.shape || 'cup', tier: a.reward <= 40 ? 'bronze' : a.reward <= 150 ? 'silver' : 'gold' };
+  return { shape: 'cup', tier: 'bronze' };
 }
 
 // ---------------------------------------------------------------- shading

@@ -1,0 +1,16 @@
+"AppBuild"
+{
+	"AppID" "1000000" // <- your AppID (Steamworks > App Admin). 480 is only Valve's test app.
+	"Desc" "The Bear Must Eat 0.1.0" // build description shown in Steamworks > SteamPipe > Builds
+	"BuildOutput" "../output/" // SteamCMD logs + cache (keep it out of the content folders)
+	"ContentRoot" "../content/" // steam/content/
+	"SetLive" "" // e.g. "beta" to push the build live on a branch automatically (never "default" from a script)
+	"Preview" "0" // 1 = dry run: check the file lists without uploading
+
+	"Depots"
+	{
+		"1000001" "depot_build_windows.vdf" // <- your Windows depot ID
+		"1000002" "depot_build_linux.vdf" // <- your Linux depot ID
+		"1000003" "depot_build_macos.vdf" // <- your macOS depot ID (drop this line if you don't ship macOS)
+	}
+}

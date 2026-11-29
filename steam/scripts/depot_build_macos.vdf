@@ -1,0 +1,13 @@
+"DepotBuild"
+{
+	"DepotID" "1000003" // <- your macos depot ID
+	"ContentRoot" "../content/macos/" // steam/content/macos/ (made by `npm run desktop:build`)
+	"FileMapping"
+	{
+		"LocalPath" "*" // everything in the folder...
+		"DepotPath" "." // ...at the root of the install folder
+		"Recursive" "1"
+	}
+	"FileExclusion" "*.pdb"
+	"FileExclusion" "steam_appid.txt" // only for runs outside Steam: don't ship it
+}

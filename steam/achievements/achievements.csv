@@ -1,0 +1,46 @@
+api_name,display_name,description,hidden,coins,tier,icon_achieved,icon_unachieved
+a_first,"First Customer","Serve your first bear.",false,15,bronze,icons/a_first_ACHIEVED.png,icons/a_first_UNACHIEVED.png
+a_love,"Love Is in the Water","10 fish couples fall in love.",false,25,bronze,icons/a_love_ACHIEVED.png,icons/a_love_UNACHIEVED.png
+a_full,"Full House","Fill the pond to capacity.",false,30,bronze,icons/a_full_ACHIEVED.png,icons/a_full_UNACHIEVED.png
+a_happy10,"Crowd Pleaser","10 bears leave 4+ star reviews.",false,60,silver,icons/a_happy10_ACHIEVED.png,icons/a_happy10_UNACHIEVED.png
+a_research5,"Mad Scientist","Research 5 upgrades in the Lab.",false,60,silver,icons/a_research5_ACHIEVED.png,icons/a_research5_UNACHIEVED.png
+a_hybrid,"Hybrid Theory","Discover a hybrid fish.",false,120,silver,icons/a_hybrid_ACHIEVED.png,icons/a_hybrid_UNACHIEVED.png
+a_golden,"Midas Fin","Hatch a golden fish.",false,150,silver,icons/a_golden_ACHIEVED.png,icons/a_golden_UNACHIEVED.png
+a_dams,"Beaver Fever","Have 8 dams built.",false,100,silver,icons/a_dams_ACHIEVED.png,icons/a_dams_UNACHIEVED.png
+a_big,"Great Lake","Grow the pond to 130 water tiles.",false,180,gold,icons/a_big_ACHIEVED.png,icons/a_big_UNACHIEVED.png
+a_rating,"Five-Star Fox","Reach a 4.5 star rating.",false,200,gold,icons/a_rating_ACHIEVED.png,icons/a_rating_UNACHIEVED.png
+a_ceo,"CEO Approved","The CEO leaves a 5-star review.",false,300,gold,icons/a_ceo_ACHIEVED.png,icons/a_ceo_UNACHIEVED.png
+a_week,"One Week Wonder","Stay in business for 7 days.",false,250,gold,icons/a_week_ACHIEVED.png,icons/a_week_UNACHIEVED.png
+a_rich,"Fat Cat Fox","Earn 10,000 coins in total.",false,500,gold,icons/a_rich_ACHIEVED.png,icons/a_rich_UNACHIEVED.png
+a_month,"Pond Legend","Stay in business for 28 days.",false,1500,grand,icons/a_month_ACHIEVED.png,icons/a_month_UNACHIEVED.png
+a_dex,"Know-It-All","Discover every fish species.",false,2500,grand,icons/a_dex_ACHIEVED.png,icons/a_dex_UNACHIEVED.png
+a_hatch100,"Egg-cellent Work","Hatch 100 fish.",false,80,silver,icons/a_hatch100_ACHIEVED.png,icons/a_hatch100_UNACHIEVED.png
+a_prism,"Once in a Lifetime","Hatch a Prismatic fish.",false,400,gold,icons/a_prism_ACHIEVED.png,icons/a_prism_UNACHIEVED.png
+a_morphs,"Fashion Week","See every egg morph, from Albino to Prismatic.",false,600,grand,icons/a_morphs_ACHIEVED.png,icons/a_morphs_UNACHIEVED.png
+a_galaxy,"Space Bass","Hatch a Galaxy fish. It is full of stars.",false,450,gold,icons/a_galaxy_ACHIEVED.png,icons/a_galaxy_UNACHIEVED.png
+a_hybridall,"Frankenfish","Discover every hybrid fish.",false,1200,grand,icons/a_hybridall_ACHIEVED.png,icons/a_hybridall_UNACHIEVED.png
+a_served100,"Rush Hour","Serve 100 bears.",false,120,silver,icons/a_served100_ACHIEVED.png,icons/a_served100_UNACHIEVED.png
+a_rampage,"Hangry Hangry Bears","Live through a bear rampage.",false,30,bronze,icons/a_rampage_ACHIEVED.png,icons/a_rampage_UNACHIEVED.png
+a_feast,"Party Planner","Deal with 25 feast emergencies.",false,200,gold,icons/a_feast_ACHIEVED.png,icons/a_feast_UNACHIEVED.png
+a_critic,"Everyone's a Critic","Get a one-star review. Ouch.",false,10,bronze,icons/a_critic_ACHIEVED.png,icons/a_critic_UNACHIEVED.png
+a_boss,"Big Boss Energy","Beat a boss bear.",false,400,gold,icons/a_boss_ACHIEVED.png,icons/a_boss_UNACHIEVED.png
+a_bloodmoon,"Once in a Blood Moon","Survive a blood moon.",false,350,gold,icons/a_bloodmoon_ACHIEVED.png,icons/a_bloodmoon_UNACHIEVED.png
+a_beavers,"Union Rep","Have 10 beavers on the payroll.",false,150,silver,icons/a_beavers_ACHIEVED.png,icons/a_beavers_UNACHIEVED.png
+a_research20,"Peer Reviewed","Research 20 upgrades in the Lab.",false,250,gold,icons/a_research20_ACHIEVED.png,icons/a_research20_UNACHIEVED.png
+a_fossil,"Bone Appetit","Clean your first find at Snapp's lab bench.",false,60,silver,icons/a_fossil_ACHIEVED.png,icons/a_fossil_UNACHIEVED.png
+a_amber,"Mosquito Not Included","Clean a piece of amber.",false,80,silver,icons/a_amber_ACHIEVED.png,icons/a_amber_UNACHIEVED.png
+a_ancient,"Jurassic Pond","Wake a prehistoric fish with the Primordial Vial.",false,500,gold,icons/a_ancient_ACHIEVED.png,icons/a_ancient_UNACHIEVED.png
+a_dive,"Cannonball!","Take your first dive in Loon Lake.",false,60,silver,icons/a_dive_ACHIEVED.png,icons/a_dive_UNACHIEVED.png
+a_helmet,"Brass Tacks","Get the brass diving helmet.",false,250,gold,icons/a_helmet_ACHIEVED.png,icons/a_helmet_UNACHIEVED.png
+a_farm,"Underwater Gardening","Harvest your lake-bottom farms 10 times.",false,200,gold,icons/a_farm_ACHIEVED.png,icons/a_farm_UNACHIEVED.png
+a_pearl,"Pearl Jam","Collect 5 pearls from your mussel beds.",false,250,gold,icons/a_pearl_ACHIEVED.png,icons/a_pearl_UNACHIEVED.png
+a_whiskers,"The Big Noodle","Come face to face with Old Whiskers.",true,400,gold,icons/a_whiskers_ACHIEVED.png,icons/a_whiskers_UNACHIEVED.png
+a_mine,"Diggy Diggy Hole","Open the mine.",false,120,silver,icons/a_mine_ACHIEVED.png,icons/a_mine_UNACHIEVED.png
+a_factory,"Some Assembly Required","Fabricate 50 parts in your factory.",false,350,gold,icons/a_factory_ACHIEVED.png,icons/a_factory_UNACHIEVED.png
+a_smog,"Smog Monster","Let the pollution go toxic. Shame.",true,5,bronze,icons/a_smog_ACHIEVED.png,icons/a_smog_UNACHIEVED.png
+a_resort,"Spa Day","Bears enjoy the resort 50 times.",false,200,gold,icons/a_resort_ACHIEVED.png,icons/a_resort_UNACHIEVED.png
+a_winter,"Brrr-illiant","Keep the pond open into winter.",false,200,gold,icons/a_winter_ACHIEVED.png,icons/a_winter_UNACHIEVED.png
+a_rich100k,"One Percenter","Earn 100,000 coins in total.",false,2000,grand,icons/a_rich100k_ACHIEVED.png,icons/a_rich100k_UNACHIEVED.png
+a_secret,"Curious Fox","Find a secret.",false,25,bronze,icons/a_secret_ACHIEVED.png,icons/a_secret_UNACHIEVED.png
+a_secrets,"Nothing to See Here","Find all nine secrets.",true,500,gold,icons/a_secrets_ACHIEVED.png,icons/a_secrets_UNACHIEVED.png
+a_longneck,"Long Story Short","Hear Old Longneck out. Every. Single. Word.",true,300,gold,icons/a_longneck_ACHIEVED.png,icons/a_longneck_UNACHIEVED.png

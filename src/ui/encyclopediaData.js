@@ -24,6 +24,7 @@ import { BREEDS, KIND_INFO } from '../data/livestock.js';
 import { STRUCTURES } from '../data/structures.js';
 import { ZONES } from '../data/zones.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
+import { badgeCanvas } from './achBadge.js'; // [v33 steam]
 import { RESEARCH_BY_ID } from '../data/research.js';
 import { fishCanvasFor } from '../game/fishSprites.js';
 import { natureCanvas, NATURE_NAMES } from '../art/natureArt.js';
@@ -757,11 +758,11 @@ function trophyChapter(game, S) {
     const done = S.achievements.has(a.id);
     const tier = trophyTier(a.reward);
     return {
-      id: a.id, num: i + 1, name: a.name, sub: ['Bronze medal', 'Silver medal', 'Golden cup', 'Grand cup'][tier], desc: a.desc, known: done, done,
-      art: lazyArt(`trophy:${a.id}:${done ? 1 : 0}`, () => medalArt(tier, TROPHY_EMBLEM[a.id] || 'star', done)), silhouette: false,
+      id: a.id, num: i + 1, name: a.hidden && !done ? '???' : a.name, sub: ['Bronze medal', 'Silver medal', 'Golden cup', 'Grand cup'][tier], desc: a.hidden && !done ? 'A secret trophy. Keep poking around.' : a.desc, known: done, done, // [v33 steam] spoilers stay hidden
+      art: lazyArt(`trophy:${a.id}:${done ? 1 : 0}`, () => badgeCanvas(a.id, { locked: !done }) || medalArt(tier, TROPHY_EMBLEM[a.id] || 'star', done)), silhouette: false, // [v33 steam] the achievement badge
       rarity: rarityOfTier([0, 2, 3, 4][tier]),
       stats: [{ icon: 'coin', label: 'Reward', value: `+${a.reward}` }],
-      variants: [], how: a.desc, hint: a.desc, reward: a.reward, tier, plate: 'velvet',
+      variants: [], how: a.hidden && !done ? '???' : a.desc, hint: a.hidden && !done ? '???' : a.desc, reward: a.reward, tier, plate: 'velvet', // [v33 steam]
       note: done ? 'Nailed it.' : 'Soon...',
     };
   });

@@ -9,10 +9,14 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --linux --win --x64 --publish never",
-    "dist:linux": "electron-builder --linux --x64 --publish never",
-    "dist:win": "electron-builder --win --x64 --publish never",
-    "dist:mac": "electron-builder --mac --x64 --arm64 --publish never"
+    "dev": "electron . --dev",
+    "prep": "node tools/prep.mjs",
+    "dist": "node tools/prep.mjs && electron-builder --linux --win --x64 --publish never && node tools/stage.mjs",
+    "dist:linux": "node tools/prep.mjs && electron-builder --linux --x64 --publish never",
+    "dist:win": "node tools/prep.mjs && electron-builder --win --x64 --publish never",
+    "dist:mac": "node tools/prep.mjs && electron-builder --mac --x64 --arm64 --publish never && node tools/stage.mjs",
+    "stage": "node tools/stage.mjs",
+    "dist:all": "node tools/prep.mjs && electron-builder --linux --win --x64 --publish never && electron-builder --mac --x64 --arm64 --publish never && node tools/stage.mjs"
   },
   "dependencies": {
     "steamworks.js": "0.4.0"
@@ -20,5 +24,86 @@
   "devDependencies": {
     "electron": "45.5.0",
     "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.thebearmusteat.game",
+    "productName": "The Bear Must Eat",
+    "executableName": "TheBearMustEat",
+    "copyright": "The Bear Must Eat",
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "steam_appid.txt",
+      "build/icon.png",
+      "app/**/*",
+      "node_modules/steamworks.js/**/*"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/steamworks.js/**/*"
+    ],
+    "extraFiles": [
+      {
+        "from": "steam_appid.txt",
+        "to": "steam_appid.txt"
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "npmRebuild": false,
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "files": [
+        "!node_modules/steamworks.js/dist/{win64,osx}/**"
+      ],
+      "extraFiles": [
+        {
+          "from": "steam_appid.txt",
+          "to": "steam_appid.txt"
+        },
+        {
+          "from": "linux-launcher.sh",
+          "to": "TheBearMustEat.sh"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.ico",
+      "files": [
+        "!node_modules/steamworks.js/dist/{linux64,osx}/**"
+      ],
+      "signExecutable": false
+    },
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.games",
+      "identity": null,
+      "extraFiles": [],
+      "extraResources": [
+        {
+          "from": "steam_appid.txt",
+          "to": "steam_appid.txt"
+        }
+      ],
+      "files": [
+        "!node_modules/steamworks.js/dist/{linux64,win64}/**"
+      ]
+    }
   }
 }

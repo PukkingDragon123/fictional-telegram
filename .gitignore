@@ -14,3 +14,12 @@ desktop/node_modules/
 desktop/dist/
 desktop/out/
 steam/content/
+
+# [v33 steam] desktop (Electron) build + Steam depots: big binaries, rebuilt by `npm run desktop:build`
+desktop/node_modules/
+desktop/app/
+desktop/build/
+desktop/out/
+steam/content/
+steam/*.zip
+steam/output/

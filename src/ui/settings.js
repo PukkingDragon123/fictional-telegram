@@ -128,7 +128,7 @@ const settings = {
     if (k === 'music' || k === 'sfx' || k === 'ambience' || k === 'master') return volumes()[k];
     if (k === 'muted') return ctx.audio?.isMuted ? !!ctx.audio.isMuted() : lsGet('tbme.muted') === '1';
     if (k === 'pixel') return ctx.renderer?.pixelDensity || +lsGet('tbme.px') || 1;
-    if (k === 'fullscreen') return typeof document !== 'undefined' && !!document.fullscreenElement;
+    if (k === 'fullscreen') return typeof window !== 'undefined' && window.tbmeDesktop?.isFullscreen ? !!window.tbmeDesktop.isFullscreen() : typeof document !== 'undefined' && !!document.fullscreenElement; // [v33 steam] desktop: the window itself
     return S[k];
   },
   set(k, v) {
@@ -138,6 +138,7 @@ const settings = {
       lsSet('tbme.px', String(v));
       if (ctx.renderer) { ctx.renderer.pixelDensity = +v; (ctx.game?.resize || ctx.resize)?.(); }
     } else if (k === 'fullscreen') {
+      if (window.tbmeDesktop?.setFullscreen) { window.tbmeDesktop.setFullscreen(!!v); for (const fn of subs) { try { fn(k, v); } catch (e) { console.warn(e); } } return; } // [v33 steam] desktop: F11-style window fullscreen
       try {
         if (v && !document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {});
         else if (!v && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});

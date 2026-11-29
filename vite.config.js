@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 2000,
       assetsInlineLimit: single ? 100000000 : 4096,
     },
+    server: { watch: { ignored: ['**/desktop/**', '**/steam/**'] } }, // [v33 steam] Electron builds + Steam depots: thousands of files, not source
   };
 });
 

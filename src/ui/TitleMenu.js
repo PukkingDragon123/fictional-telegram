@@ -135,6 +135,7 @@ export function showTitleMenu(root, { onStart, sfx, onSound, isMuted } = {}) {
   btn('settings', 'SETTINGS', null, 11, WOOD.dark, gearIcon());
   btn('credits', 'CREDITS', null, 13, WOOD.dark, starIcon()); // [v33 title] the credits roll over the title scene
   btn('fish', 'FISH', null, 17, WOOD.dark, fishIcon()); // [v33 menu] it rains fish (src/ui/fishRain.js)
+  if (window.tbmeDesktop?.quit) btn('quit', 'QUIT', null, 19, WOOD.dark); // [v33 steam] desktop build only (desktop/preload.js)
   // [v33 title] THE POND TIMES, folded and pinned to the post next to the planks (its headline: the newest update)
   const paper = document.createElement('button');
   paper.className = 'tm-paper';
@@ -262,6 +263,7 @@ export function showTitleMenu(root, { onStart, sfx, onSound, isMuted } = {}) {
       else if (c === 'new') { play('click'); openBoxes(); }
       else if (c === 'settings') { play('click'); openSettingsPage(); }
       else if (c === 'credits') { play('click'); openCreditsRoll(); } // [v33 title]
+      else if (c === 'quit') { play('click'); setTimeout(() => window.tbmeDesktop?.quit?.(), 180); } // [v33 steam]
       else if (c === 'fish') { // [v33 menu] it rains fish: every press drops another dozen
         import('./fishRain.js').then(({ fishRain }) => {
           if (closed) return;

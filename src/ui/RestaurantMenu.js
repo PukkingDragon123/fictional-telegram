@@ -34,6 +34,7 @@ import { FoxRig } from '../entities/foxRig.js';
 import { VoxelModel, voxelMaterial } from '../core/voxel.js';
 import { makeTrophy, trophyLook } from '../entities/trophyModels.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
+import { badgeImg } from './achBadge.js'; // [v33 steam]
 import { spriteURL, hasSprite } from './sprites.js';
 
 const S = 2; // CSS px per art pixel
@@ -1858,7 +1859,7 @@ export class RestaurantMenu {
 
   _cabGeom(cw, ah, single) {
     const w = Math.floor(cw / S);
-    const cols = 3, rows = 5;
+    const cols = 3, rows = Math.ceil(ACHIEVEMENTS.length / cols); // [v33 steam] grows with the trophy list (was 5 x 3)
     const top = 26, base = 9;
     const colW = Math.floor((w - 12) / cols);
     const fx = Math.floor((w - colW * cols) / 2);
@@ -1894,7 +1895,7 @@ export class RestaurantMenu {
       const plateTop = (g.shelfY + 3) * S;
       inner += done
         ? `<span class="rm-plate rm-name ${a.name.length > 13 ? 'rm-long' : ''}" style="top:${plateTop}px">${esc(a.name)}</span>`
-        : `<span class="rm-plate rm-how" style="top:${plateTop}px"><i>How to get:</i> ${esc(a.desc)}</span>`;
+        : `<span class="rm-plate rm-how" style="top:${plateTop}px"><i>How to get:</i> ${esc(a.hidden ? "It's a secret." : a.desc)}</span>`; // [v33 steam] spoilers
       inner += `<span class="rm-tag ${done ? 'rm-got' : ''}" style="top:${Math.max(4, ty + ih * 0.35) | 0}px"><img src="${coinURL()}" alt="" style="width:14px;height:14px">${a.reward}</span>`;
       h += `<button class="rm-slot" data-id="${a.id}" title="${esc(a.name)}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px">${inner}</button>`;
     });
@@ -1912,7 +1913,8 @@ export class RestaurantMenu {
       const done = this._got(a.id), n = ACH.get(a.id).n;
       const d = days[a.id];
       const mark = done ? `<span class="rm-mark rm-yes"><img src="${checkURL()}" style="width:16px;height:14px;display:inline-block" alt="">${d ? `<br>day ${d}` : ''}</span>` : `<span class="rm-mark rm-no"><img src="${lockURL()}" style="width:14px;height:16px;display:inline-block" alt=""></span>`;
-      h += `<button class="rm-wl ${done ? '' : 'rm-lock'}" data-id="${a.id}"><span class="rm-bin">${String(n).padStart(2, '0')}</span><span class="rm-wl-b"><span class="rm-line"><span>${esc(a.name)}</span>${this._dots()}<b><img src="${coinURL()}" style="width:14px;height:14px" alt="">${a.reward}</b></span><span class="rm-wl-d" style="display:block">${esc(a.desc)}</span></span>${mark}</button>`;
+      const spoil = a.hidden && !done; // [v33 steam] the badge, and spoilers stay hidden
+      h += `<button class="rm-wl ${done ? '' : 'rm-lock'}" data-id="${a.id}"><span class="rm-bin">${String(n).padStart(2, '0')}</span>${badgeImg(a.id, { locked: !done, cls: 'rm-badge' }).replace('style="', 'style="flex:none;margin:0 6px 0 0;align-self:center;')}<span class="rm-wl-b"><span class="rm-line"><span>${esc(spoil ? '???' : a.name)}</span>${this._dots()}<b><img src="${coinURL()}" style="width:14px;height:14px" alt="">${a.reward}</b></span><span class="rm-wl-d" style="display:block">${esc(spoil ? 'A secret trophy. Keep poking around.' : a.desc)}</span></span>${mark}</button>`;
     }
     h += '</div>';
     return h;
@@ -2242,10 +2244,10 @@ export class RestaurantMenu {
     const status = done ? `<span class="rm-stamp">Earned${days[id] ? ` &middot; day ${days[id]}` : ''}</span>` : '<span class="rm-stamp rm-not">Not yet earned</span>';
     el.innerHTML = `<div class="rm-plaque-in">
       <div class="rm-tier"><img src="${medalURL(look.tier)}" width="22" height="28" alt="">${esc(TIER_NAME[look.tier] || 'Award')} &middot; no. ${a.n}</div>
-      <h3>${done ? esc(a.name) : esc(a.name)}</h3>
+      <h3>${done || !a.hidden ? esc(a.name) : "???"}</h3>
       <img class="rm-divider" src="${dividerURL(80)}" width="160" height="18" alt="" style="margin:6px auto 2px">
       <div class="rm-lbl">How to get</div>
-      <div class="rm-how-t">${esc(a.desc)}</div>
+      <div class="rm-how-t">${esc(done || !a.hidden ? a.desc : "A secret trophy. Keep poking around.")}</div>
       <div class="rm-lines"><div class="rm-line"><span>Reward</span>${this._dots()}<b><img src="${coinURL()}" style="width:14px;height:14px" alt="">${a.reward} coins</b></div></div>
       ${status}
       <div class="rm-hint">tap anywhere to put it back</div>
