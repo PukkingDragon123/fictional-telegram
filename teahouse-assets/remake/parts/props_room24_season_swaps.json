@@ -1,0 +1,248 @@
+{
+ "spring": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/spring/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/spring/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/spring/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/spring/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/spring/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/spring/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ],
+ "rain": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/rain/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/rain/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/rain/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/rain/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/rain/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/rain/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ],
+ "autumn": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/autumn/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/autumn/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/autumn/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/autumn/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/autumn/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/autumn/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ],
+ "winter": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/winter/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/winter/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/winter/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/winter/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/winter/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/winter/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ],
+ "eclipse": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/eclipse/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/eclipse/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/eclipse/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/eclipse/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/eclipse/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/eclipse/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ],
+ "bloodmoon": [
+  {
+   "name": "paper_lantern_a",
+   "room": 2,
+   "x": 831,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/bloodmoon/props/room2/paper_lantern_a.png",
+   "sheet": "remake/seasons/bloodmoon/props/room2/paper_lantern_a_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "paper_lantern_b",
+   "room": 2,
+   "x": 1041,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/bloodmoon/props/room2/paper_lantern_b.png",
+   "sheet": "remake/seasons/bloodmoon/props/room2/paper_lantern_b_sheet.png",
+   "sheet_cols": 8
+  },
+  {
+   "name": "red_lantern",
+   "room": 4,
+   "x": 2417,
+   "y": 35,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "file": "remake/seasons/bloodmoon/props/room4/red_lantern.png",
+   "sheet": "remake/seasons/bloodmoon/props/room4/red_lantern_sheet.png",
+   "sheet_cols": 8
+  }
+ ]
+}
