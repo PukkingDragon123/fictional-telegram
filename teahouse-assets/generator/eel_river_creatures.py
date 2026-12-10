@@ -730,8 +730,13 @@ def build_soft(cl, p, fr, neck, zoom):
         y = H_BOT(np.array([float(x)]))[0] + 1.2
         z0 = zz * H_W(np.array([float(x)]))[0] * 0.75
         ln_c = rng.uniform(26, 44) * (1.2 if abs(x - 16) < 14 else 0.85)
+        ja = -math.radians(16) * p['jaw']                       # roots ride on the lower jaw
+        hx_, hy_ = HINGE
         for k in range(rng.randint(2, 4)):
-            P0 = to_world(fr, np.array([x + rng.uniform(-1.5, 1.5)]), np.array([y]),
+            xr = x + rng.uniform(-1.5, 1.5)
+            xq = hx_ + (xr - hx_) * math.cos(ja) - (y - hy_) * math.sin(ja)
+            yq = hy_ + (xr - hx_) * math.sin(ja) + (y - hy_) * math.cos(ja)
+            P0 = to_world(fr, np.array([xq]), np.array([yq]),
                           np.array([z0 + rng.uniform(-1.5, 1.5)]))[0]
             ln = ln_c * rng.uniform(0.55, 1.0)
             n = 5
@@ -1327,7 +1332,6 @@ def paint_barnacles(img, b, hx, hy, hz, zoom=1.0):
             for j in range(r + 1):
                 ox, oy = (0, 0) if j == 0 else (rng.randint(-3, 3), rng.randint(-2, 2))
                 stamp_barnacle(img, X + int(ox * zoom), Y + int(oy * zoom), ((r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.8)) * zoom, rng)
-    arc = b.v * b.a
     for k, (prt, u, v, r) in enumerate(BODY_BARNACLES):
         m = b.part == prt
         d = np.where(m, (b.u - u) ** 2 + ((b.v - v) * b.a) ** 2, 1e9)
@@ -1356,159 +1360,6 @@ def paint_glow(img, b, p):
     g = p['glow']
     img.ramp(halo, 'glow', 0 + (g > 0.5), keep=True)
     img.ramp(core, 'glow', 2 + (g > 0.35) + (g > 0.8), keep=True)
-
-
-def eye_axes(side):
-    n = _norm(np.array(EYE_DIR) * [1, 1, side])
-    t1 = _norm(np.array([1.0, 0, 0]) - n[0] * n)
-    up = np.array([0, 1.0, 0])
-    t2 = _norm(up - (up @ n) * n - (up @ t1) * t1)
-    return eye_centre(side), n, t1, t2
-
-
-def paint_eyes(img, b, p, hx, hy, hz, ER=(6.6, 5.0)):
-    """Wise old eyes: a dark limbal ring, a gold iris that glows pale jade round the pupil and
-    brighter toward the bottom, a heavy lid with a lash line and a fold, a pale lower lid, bags
-    underneath, and the wet glints. lid: 0 shut .. 1 wide open."""
-    head = b.part == P_HEAD
-    v = light_of(b)
-    rx, ry = ER
-    for side in (1, -1):
-        ec, n, t1, t2 = eye_axes(side)
-        d = np.stack([hx - ec[0], hy - ec[1], hz - ec[2]], -1)
-        ex, ey, en = d @ t1, d @ t2, d @ n
-        near = head & (np.abs(en) < 3.5) & (hz * side > 0)
-        q = np.clip(1 - (ex / rx) ** 2, 0, 1)
-        top = ry * q ** 0.55 + 0.35 * ex / rx
-        bot = -ry * 0.82 * q ** 0.8
-        eye = near & (ey < top) & (ey > bot) & (np.abs(ex) < rx)
-        ring = near & ~eye & (ey < top + 0.9) & (ey > bot - 0.9) & (np.abs(ex) < rx + 0.9)
-        if not eye.any():
-            continue
-        lx, ly = p['look']
-        r = np.hypot((ex - 0.3 - lx * 1.2) / (ry * 1.0), (ey + 0.1 - ly * 0.8) / (ry * 1.0))
-        ii = np.where(r > 0.86, 1, np.where(ey > 0.6, 3, np.where(ey > -1.2, 4, 5)))
-        img.ramp(eye, 'eye', ii, keep=True)
-        img.ramp(eye & (r < 0.62) & (r > 0.38), 'glow', 3 + (p['glow'] > 0.6), keep=True)
-        pupil = eye & (np.hypot((ex - 0.3 - lx * 1.2) / 1.25, (ey + 0.1 - ly * 0.8) / 1.45) < 1.0)
-        img.ramp(pupil, 'fisheye', 0, keep=True)
-        # the heavy upper lid
-        lid = p['lid']
-        lid_y = top - (top - bot + 0.6) * (1 - lid)
-        lidm = (eye | ring) & (ey >= lid_y) & (ey < top + 0.9)
-        img.ramp(lidm, 'eelhide', quant(v, 9, 2, 6) - 1 * b.shadow, keep=True)
-        lash = eye & (ey < lid_y) & (ey >= lid_y - 0.75)
-        img.ramp(lash, 'eelhide', 0, keep=True)
-        img.ramp(eye & (ey < lid_y - 0.75) & (ey >= lid_y - 1.6) & ~pupil, 'eye', 1, keep=True)    # the lid's shadow
-        fold = near & ~eye & (ey >= top + 0.9) & (ey < top + 1.7) & (np.abs(ex) < rx * 0.9)
-        img.ramp(fold, 'eelhide', quant(v, 9, 1, 6) - 2, keep=True)
-        img.ramp(near & ~eye & (ey >= top + 1.7) & (ey < top + 2.4) & (np.abs(ex) < rx * 0.8), 'eelhide',
-                 quant(v, 9, 2, 7) + 1, keep=True)
-        img.ramp(ring & (ey < 0) & ~lidm, 'eelhide', 1, keep=True)
-        low = near & ~eye & (ey <= bot) & (ey > bot - 0.8) & (np.abs(ex) < rx * 0.85)
-        img.ramp(low, 'eelbelly', quant(v, 7, 2, 4), keep=True)
-        for k, dy in enumerate((2.2, 3.6)):                                   # bags under the eye
-            bag = near & ~eye & (np.abs(ey - bot + dy - 0.15 * ex * side * 0) < 0.4) & (np.abs(ex) < rx * (0.7 - 0.15 * k))
-            img.ramp(bag, 'eelhide', quant(v, 9, 1, 6) - 2, keep=True)
-        # glints: a window on the upper left of the pupil, a small one low right
-        if lid > 0.25:
-            for gx, gy, c in ((-1.3, 1.0, 5), (1.4, -1.1, 4)):
-                g = eye & (np.hypot(ex - 0.3 - lx * 1.2 - gx, ey - gy) < 0.62) & (ey < lid_y - 0.8)
-                img.ramp(g, 'glow', c, keep=True)
-
-
-def stamp_barnacle(img, x, y, r, rng):
-    """A little cone shell: chalky grey-lilac, its rim lit on the upper left, a dark slit opening."""
-    H, W = img.al.shape
-    R_ = int(math.ceil(r)) + 1
-    for dy in range(-R_, R_ + 1):
-        for dx in range(-R_, R_ + 1):
-            X, Y = x + dx, y + dy
-            if not (0 <= X < W and 0 <= Y < H) or img.al[Y, X] == 0:
-                continue
-            d = math.hypot(dx * 0.95, dy * 1.15)
-            if d > r + 0.2:
-                continue
-            if d < r * 0.38 and r >= 1.5:
-                k = 0
-            elif dx + dy > 0.6 * r:
-                k = 1
-            elif dx + dy < -0.6 * r:
-                k = 4
-            else:
-                k = 3 if dx + dy < 0 else 2
-            img.rgb[Y, X] = RIVER_RAMPS['barnacle'][k]
-            img.keep[Y, X] = True
-
-
-HEAD_BARNACLES = [(2, 25.5, 12, 3), (-3, 25.2, 15, 2), (6, 25, 9, 2), (-1, 24.5, 9.5, 2),
-                  (-12, 21.5, 9, 3), (-16, 20.5, 12, 2), (-14, 21, 5, 2),
-                  (-6, 24.5, -12, 3), (-1, 25, -15, 2), (-10, 23, -9, 2), (-20, 19.5, -6, 2), (-22, 18.5, -11, 3),
-                  ]
-BODY_BARNACLES = [(P_NECK, 150, 0.2, 3), (P_NECK, 156, -0.3, 2), (P_NECK, 120, 0.5, 3), (P_NECK, 126, 0.9, 2),
-                  (P_NECK, 70, 0.6, 3), (P_NECK, 76, 0.2, 2), (P_NECK, 40, -0.4, 2), (P_COIL, 40, 0.1, 3),
-                  (P_COIL, 48, 0.5, 2), (P_COIL, 70, -0.3, 3), (P_COIL, 76, 0.2, 2), (P_COIL, 100, 0.4, 2),
-                  (P_COIL, 28, -0.5, 2), (P_TAIL, 30, 0.4, 2)]
-
-
-def paint_barnacles(img, b, hx, hy, hz, zoom=1.0):
-    head = b.part == P_HEAD
-    for k, (x, y, z, r) in enumerate(HEAD_BARNACLES):
-        d = np.where(head, (hx - x) ** 2 + (hy - y) ** 2 + (hz - z) ** 2, 1e9)
-        i = np.argmin(d)
-        if d.flat[i] < 4.0:
-            Y, X = np.unravel_index(i, d.shape)
-            rng = random.Random(k)
-            for j in range(r + 1):
-                ox, oy = (0, 0) if j == 0 else (rng.randint(-3, 3), rng.randint(-2, 2))
-                stamp_barnacle(img, X + int(ox * zoom), Y + int(oy * zoom), ((r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.8)) * zoom, rng)
-    arc = b.v * b.a
-    for k, (prt, u, v, r) in enumerate(BODY_BARNACLES):
-        m = b.part == prt
-        d = np.where(m, (b.u - u) ** 2 + ((b.v - v) * b.a) ** 2, 1e9)
-        i = np.argmin(d)
-        if d.flat[i] < 3.0:
-            Y, X = np.unravel_index(i, d.shape)
-            rng = random.Random(100 + k)
-            for j in range(r + 2):
-                ox, oy = (0, 0) if j == 0 else (rng.randint(-4, 4), rng.randint(-3, 3))
-                stamp_barnacle(img, X + int(ox * zoom), Y + int(oy * zoom), ((r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.9)) * zoom, rng)
-
-
-def paint_glow(img, b, p):
-    """Soft glowing spots along the lateral line, breathing with p['glow']."""
-    body = np.isin(b.part, BODY)
-    av = np.abs(b.v)
-    step = np.where(b.part == P_TAIL, 9.0, 15.0)
-    du = b.u - np.round(b.u / step) * step
-    side = np.where(b.v > 0, 1, -1)
-    dv = (av - 1.5) * b.a
-    d = np.hypot(du * 0.8, dv * 1.25)
-    rr = np.where(b.part == P_TAIL, 0.75, 1.0)
-    vis = body & (b.part != P_COIL) | (body & (side < 0))
-    core = vis & (d < 0.95 * rr)
-    halo = vis & (d >= 0.95 * rr) & (d < 1.9 * rr)
-    g = p['glow']
-    img.ramp(halo, 'glow', 0 + (g > 0.5), keep=True)
-    img.ramp(core, 'glow', 2 + (g > 0.35) + (g > 0.8), keep=True)
-
-
-def draw_guardian(p, zoom=1.0, W=GW, H=GH, ox=GOX, oy=GOY, detail=1.0):
-    """One frame of the guardian: build, render, paint, outline. Returns RGBA."""
-    cl, info = build_guardian(p, zoom)
-    b = render(cl, W, H, zoom, ox, oy, thin=THIN)
-    img = paint_guardian(b, p, info, zoom, detail)
-    hx, hy, hz = to_local(info['fr'], b.P)
-    paint_glow(img, b, p)
-    paint_barnacles(img, b, hx, hy, hz, zoom)
-    info['ox'], info['oy'] = ox, oy
-    guardian_eyes(img, b, p, info, zoom)
-    inner_lines(img, b, skip=THIN)
-    a = img.rgba()
-    keep = img.keep.copy()
-    d = AP.despeckle(a)
-    d[keep] = a[keep]
-    return AP.selout(d), b, info
 
 
 def pixel_eye(img, X, Y, rx, ry, lid, look, inner, allow, glow=0.5, hide_idx=4, kind='guardian'):
@@ -1946,6 +1797,12 @@ def gif_save(path, frames, fps, scale=3, bg=None):
     q[0].save(path, save_all=True, append_images=q[1:], duration=int(round(1000 / fps)), loop=0, disposal=1)
 
 
+def compact_json(obj):
+    import re
+    txt = json.dumps(obj, indent=1)
+    return re.sub(r'\[\s+(-?[\d.]+),\s+(-?[\d.]+)\s+\]', r'[\1, \2]', txt) + '\n'
+
+
 def save_anim(folder, name, anim, frames, fps, anchor, extra=None, water_y=None):
     os.makedirs(folder, exist_ok=True)
     base = os.path.join(folder, f'{name}_{anim}')
@@ -1959,7 +1816,7 @@ def save_anim(folder, name, anim, frames, fps, anchor, extra=None, water_y=None)
     if extra:
         meta.update(extra)
     with open(base + '.json', 'w') as fh:
-        json.dump(meta, fh, indent=1)
+        fh.write(compact_json(meta))
     bg = backdrop(w, h, water_y if water_y is not None else h)
     gif_save(base + '.gif', frames, fps, 3, bg)
     return meta
@@ -2190,9 +2047,12 @@ def paint_fish(b, p, zoom=1.0):
     # the stone: lengthwise wrinkles (stretched Worley cells), ridges catch the light, grooves are dark
     x, ph = b.u, b.v
     arc = ph * 10.5
-    d1, d2, idn = worley(x / (5.4 * zoom ** 0) + 0.3, arc / 4.2, 3.0)
-    groove = (d2 - d1) < 0.1 / max(1.0, zoom ** 0.5)
-    ridge = ((d2 - d1) >= 0.1) & ((d2 - d1) < 0.24)
+    d1, d2, idn = worley(x / 5.4 + 0.3, arc / 4.2, 3.0)
+    wav = arc / 2.3 + 2.6 * fbm(x / 7.0, arc / 7.0, 4.0) + 0.5 * np.sin(x / 3.0)
+    fw = np.abs(np.sin(wav))
+    groove = (fw < 0.2) & (np.abs(x) < 14.5)                     # wavy furrows running along the stone
+    ridge = (fw >= 0.2) & (fw < 0.42) & (np.cos(wav) > 0)
+    groove = groove | ((d2 - d1) < 0.06) & (np.abs(x) < 12)      # and a few cross-links
     dors = np.clip(b.a, -1, 1)                 # +1 on the back, -1 on the belly
     keel = np.abs(b.b) < 0.12
     key = (idn * 8).astype(np.int64)
@@ -2202,7 +2062,7 @@ def paint_fish(b, p, zoom=1.0):
     ti = ti - 2 * groove + 1 * (ridge & (v > 0.6)) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
     img.ramp(body, 'plum', ti)
     img.ramp(body & keel & (v > 0.4) & ~sh, 'plum', np.clip(ti + 1, 0, 8))
-    img.ramp(body & (sp > 0.55) & ~sh & ~groove, 'plum', np.where(sp > 0.8, 8, 7))             # glossy
+    img.ramp(body & (sp > 0.42) & ~sh & ~groove, 'plum', np.where(sp > 0.75, 8, 7))             # glossy
     # a soft blush on the cheeks
     cheek = body & (x > 6) & (x < 13) & (dors < -0.05) & (dors > -0.55) & (np.abs(b.b) > 0.55)
     img.ramp(cheek & ~groove, 'veil', 3 + (v > 0.6))
@@ -2306,7 +2166,6 @@ def paint_stone(a, keep, cx, cy, hl, hw, ang, detail=1.0, seed=0, ramp='plumpit'
     rmp = R(ramp)
     ca, sa = math.cos(ang), math.sin(ang)
     Rr = int(hl + 2)
-    rng = random.Random(seed)
     for py in range(int(cy - Rr), int(cy + Rr) + 1):
         for px in range(int(cx - Rr), int(cx + Rr) + 1):
             if not (0 <= px < W and 0 <= py < H):
@@ -2318,8 +2177,6 @@ def paint_stone(a, keep, cx, cy, hl, hw, ang, detail=1.0, seed=0, ramp='plumpit'
             if abs(u) > 1 or abs(vv) > wv:
                 continue
             nv = vv / max(wv, 1e-3)
-            nx_, ny_ = nv * 0.85, -u * 0.6
-            n3 = np.array([nx_ * ca + ny_ * sa * 0, 0.0, 0.0])
             sx = nv * ca + u * 0.55 * sa
             sy = nv * sa - u * 0.55 * ca
             sz = math.sqrt(max(0.05, 1 - min(0.95, sx * sx + sy * sy)))
@@ -2480,7 +2337,7 @@ def seed_bundle(size, f=0, n=8, glow=True):
 def sparkle(a, x, y, size, phase):
     """A four-point twinkle (size 1..3), brightest at phase 0.5."""
     H, W = a.shape[:2]
-    gold, glw = R('gold'), R('glow')
+    gold = R('gold')
     k = int(round(size * math.sin(math.pi * min(1.0, max(0.0, phase)))))
     if k <= 0:
         return
@@ -2597,7 +2454,6 @@ def fish_frame(anim, f):
     n, fps, W, H, ox, oy = FISH[anim]
     t = f / n
     T = 2 * math.pi * t
-    extra = {}
     if anim == 'swim':
         p = fish_pose(t=t, bob=1.0 if 3 <= f < 9 else 0.0, mouth=0.9 if f in (4, 5, 10, 11) else 0.2)
         a, b = draw_fish(p, W, H, ox, oy, water=False)
@@ -2623,7 +2479,6 @@ def fish_frame(anim, f):
         if f >= 17:
             surface_rings(a, ox + 137, oy, 9, (f - 17) / 7.0 * 0.7, 2, 24, 2)
         if 4 <= f <= 15:
-            rng = random.Random(f)
             for k in range(5):
                 q = max(0.0, (f - 3 - k * 0.7) / 13.0)
                 tx, ty = 40 + 92 * q, 2 + 280 * q * (1 - q) - 3 * k * k * 0.4
@@ -2748,7 +2603,7 @@ def build_turtle(p, zoom=1.0):
     nh = len(hc)
     hr = np.interp(np.linspace(0, 1, nh), [0, 0.3, 0.72, 0.9, 1], [6.0, 6.6, 5.0, 3.4, 1.4])
     up_h = Wn(np.array([-math.sin(hp), math.cos(hp), 0.0]))
-    hinfo = tube(cl, W_(hc), hr, np.tile(up_h, (nh, 1)), T_HEAD, zoom, flat=np.full(nh, 0.82))
+    tube(cl, W_(hc), hr, np.tile(up_h, (nh, 1)), T_HEAD, zoom, flat=np.full(nh, 0.82))
     # legs: front flippers and back legs, paddling under the surface
     for (lx, lz, ang, ln, rr0) in ((15, 19, 0.6, 12, 4.2), (15, -19, -0.6, 12, 4.2), (-18, 17, 2.4, 9, 3.6), (-18, -17, -2.4, 9, 3.6)):
         sw_ = math.sin(T + lx * 0.1 + lz * 0.05) * 0.25 * p['sway']
@@ -2787,12 +2642,16 @@ def paint_turtle(b, p):
     aoi = np.round(1.3 * ao).astype(int)
     # moss: lumpy cushions, each lump one tone, a lit rim top-left and a dark rim at the bottom right
     moss = b.part == T_MOSS
-    d1, d2, idn = worley(b.v * 4.2, b.u * 7.0, 9.0)
+    d1, d2, idn = worley(b.v * 3.0, b.u * 5.0, 9.0)
     key = (idn * 4).astype(np.int64)
     vc = cell_mean(key, v, moss)
-    mi = quant(vc, 7, 1, 5) + 1 * (d1 < 0.25) * (v > 0.5) - 1 * ((d2 - d1) < 0.12) - 2 * sh - aoi
+    low_ = np.clip((1.25 - b.u) / 0.6, 0, 1)                    # darker toward the moss's lower edge
+    mi = quant(vc - 0.18 * low_, 7, 1, 5) + 1 * ((d1 < 0.3) & (v > 0.55)) - 1 * ((d2 - d1) < 0.1) - 1 * ((d2 - d1) < 0.1) * (v < 0.5) - 2 * sh - aoi
     img.ramp(moss, 'moss', mi)
-    img.ramp(moss & (d1 < 0.12) & (v > 0.62) & ~sh, 'moss', 6)                              # tiny lit tips
+    img.ramp(moss & (d1 < 0.1) & (v > 0.7) & ~sh, 'moss', 6)                               # lit tips
+    # a few tiny white flowers in the moss
+    fl_ = moss & (hash2(np.floor(b.v * 9), np.floor(b.u * 14), 31.0) > 0.985) & (d1 < 0.2)
+    img.ramp(fl_, 'foam', 4, keep=True)
     # bare shell between the moss: horn plates with growth rings
     shell = b.part == T_SHELL
     sd1, sd2, sid = worley(b.v * 2.4, b.u * 3.0, 2.0)
@@ -2818,7 +2677,6 @@ def paint_turtle(b, p):
         d_tip = np.linalg.norm(b.P - tip, axis=-1)
         beak = head & (d_tip < 5.2)
         img.ramp(beak, 'shell', quant(v, 6, 1, 4) - sh)
-        hdv = INFO_T['hd']
         rel = (b.P - tip) @ np.array([0, 1.0, 0])
         mouth = head & (d_tip < 8.5) & (np.abs(rel + 1.1 + 0.12 * (8.5 - d_tip)) < 0.5)
         img.ramp(mouth, 'turtle', 0)

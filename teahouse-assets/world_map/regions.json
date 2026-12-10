@@ -19,7 +19,7 @@
  "reveal": {
   "frames": 16,
   "fps": 12,
-  "veil_frame": 5,
+  "veil_frame": 6,
   "note": "play frames 0..15 (or veil_frame..15 for a half-known region) at the region box x,y; grid sheet, frame k at column k % columns, row k // columns"
  },
  "fog_order": [
@@ -229,10 +229,10 @@
    "fog": "fog/fog_tea_house.png",
    "reveal": {
     "image": "fog/reveal_tea_house.png",
-    "x": 71,
-    "y": 314,
-    "w": 581,
-    "h": 348,
+    "x": 67,
+    "y": 311,
+    "w": 605,
+    "h": 357,
     "columns": 4,
     "frames": 16
    },
@@ -541,10 +541,10 @@
    "fog": "fog/fog_great_river.png",
    "reveal": {
     "image": "fog/reveal_great_river.png",
-    "x": 179,
+    "x": 170,
     "y": 0,
-    "w": 811,
-    "h": 678,
+    "w": 817,
+    "h": 684,
     "columns": 4,
     "frames": 16
    },
@@ -785,10 +785,10 @@
    "fog": "fog/fog_bay.png",
    "reveal": {
     "image": "fog/reveal_bay.png",
-    "x": 154,
-    "y": 557,
-    "w": 1106,
-    "h": 163,
+    "x": 146,
+    "y": 556,
+    "w": 1134,
+    "h": 164,
     "columns": 4,
     "frames": 16
    },
@@ -1053,14 +1053,14 @@
    "fog": "fog/fog_ketropolis.png",
    "reveal": {
     "image": "fog/reveal_ketropolis.png",
-    "x": 482,
+    "x": 470,
     "y": 0,
-    "w": 648,
-    "h": 619,
+    "w": 672,
+    "h": 624,
     "columns": 4,
     "frames": 16
    },
-   "veil_frame": 5
+   "veil_frame": 6
   },
   {
    "id": "coastal_bay_village",
@@ -1321,14 +1321,14 @@
    "fog": "fog/fog_coastal_bay_village.png",
    "reveal": {
     "image": "fog/reveal_coastal_bay_village.png",
-    "x": 331,
-    "y": 460,
-    "w": 787,
-    "h": 243,
+    "x": 315,
+    "y": 456,
+    "w": 818,
+    "h": 249,
     "columns": 4,
     "frames": 16
    },
-   "veil_frame": 5
+   "veil_frame": 6
   },
   {
    "id": "iron_roads",
@@ -1529,14 +1529,14 @@
    "fog": "fog/fog_iron_roads.png",
    "reveal": {
     "image": "fog/reveal_iron_roads.png",
-    "x": 1025,
+    "x": 1022,
     "y": 0,
-    "w": 205,
-    "h": 707,
+    "w": 218,
+    "h": 720,
     "columns": 4,
     "frames": 16
    },
-   "veil_frame": 5
+   "veil_frame": 6
   },
   {
    "id": "volcano",
@@ -1679,8 +1679,8 @@
     "image": "fog/reveal_volcano.png",
     "x": 0,
     "y": 0,
-    "w": 334,
-    "h": 411,
+    "w": 343,
+    "h": 424,
     "columns": 4,
     "frames": 16
    },
@@ -1857,10 +1857,10 @@
    "fog": "fog/fog_cave.png",
    "reveal": {
     "image": "fog/reveal_cave.png",
-    "x": 218,
+    "x": 211,
     "y": 0,
-    "w": 623,
-    "h": 221,
+    "w": 647,
+    "h": 223,
     "columns": 4,
     "frames": 16
    },
@@ -2065,10 +2065,10 @@
    "fog": "fog/fog_eel_river.png",
    "reveal": {
     "image": "fog/reveal_eel_river.png",
-    "x": 204,
-    "y": 130,
-    "w": 508,
-    "h": 272,
+    "x": 190,
+    "y": 128,
+    "w": 530,
+    "h": 279,
     "columns": 4,
     "frames": 16
    },
@@ -2213,9 +2213,9 @@
    "fog": "fog/fog_ashwood.png",
    "reveal": {
     "image": "fog/reveal_ashwood.png",
-    "x": 1133,
+    "x": 1130,
     "y": 0,
-    "w": 147,
+    "w": 150,
     "h": 720,
     "columns": 4,
     "frames": 16
@@ -2330,9 +2330,9 @@
    "reveal": {
     "image": "fog/reveal_ra.png",
     "x": 0,
-    "y": 296,
-    "w": 172,
-    "h": 329,
+    "y": 284,
+    "w": 183,
+    "h": 352,
     "columns": 4,
     "frames": 16
    },
@@ -2426,9 +2426,9 @@
    "reveal": {
     "image": "fog/reveal_ning.png",
     "x": 0,
-    "y": 532,
-    "w": 272,
-    "h": 188,
+    "y": 522,
+    "w": 294,
+    "h": 198,
     "columns": 4,
     "frames": 16
    },

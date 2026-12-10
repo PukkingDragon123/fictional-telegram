@@ -6,10 +6,7 @@
  "w": 80,
  "h": 84,
  "sheet_cols": 20,
- "anchor": [
-  40,
-  62
- ],
+ "anchor": [40, 62],
  "anchor_is": "the fish centre (frame 0)",
  "water_y": 70,
  "note": "holds up the Plum Seeds bundle; floats at the surface (water_y)"

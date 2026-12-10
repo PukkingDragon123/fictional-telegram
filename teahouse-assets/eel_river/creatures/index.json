@@ -1,0 +1,173 @@
+[
+ {
+  "name": "eel_guardian",
+  "anim": "facing_idle",
+  "frames": 20,
+  "fps": 8,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "idle",
+  "frames": 24,
+  "fps": 8,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "portrait_idle",
+  "frames": 16,
+  "fps": 8,
+  "w": 192,
+  "h": 192,
+  "anchor": [96, 96]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "portrait_idle_framed",
+  "frames": 16,
+  "fps": 8,
+  "w": 192,
+  "h": 192,
+  "anchor": [96, 96]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "portrait_speak",
+  "frames": 12,
+  "fps": 8,
+  "w": 192,
+  "h": 192,
+  "anchor": [96, 96]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "portrait_speak_framed",
+  "frames": 12,
+  "fps": 8,
+  "w": 192,
+  "h": 192,
+  "anchor": [96, 96]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "rise",
+  "frames": 24,
+  "fps": 10,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "sink",
+  "frames": 24,
+  "fps": 10,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "speak",
+  "frames": 16,
+  "fps": 8,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "eel_guardian",
+  "anim": "turn_to_you",
+  "frames": 28,
+  "fps": 10,
+  "w": 315,
+  "h": 274,
+  "anchor": [145, 236]
+ },
+ {
+  "name": "plum_seeds",
+  "anim": "icon32_shine",
+  "frames": 8,
+  "fps": 8,
+  "w": 32,
+  "h": 32,
+  "anchor": [16, 16]
+ },
+ {
+  "name": "plum_seeds",
+  "anim": "icon64_shine",
+  "frames": 8,
+  "fps": 8,
+  "w": 64,
+  "h": 64,
+  "anchor": [32, 32]
+ },
+ {
+  "name": "old_mossback",
+  "anim": "bow",
+  "frames": 24,
+  "fps": 8,
+  "w": 97,
+  "h": 96,
+  "anchor": [48, 80]
+ },
+ {
+  "name": "old_mossback",
+  "anim": "idle",
+  "frames": 16,
+  "fps": 8,
+  "w": 97,
+  "h": 96,
+  "anchor": [48, 80]
+ },
+ {
+  "name": "plum_seed_fish",
+  "anim": "happy",
+  "frames": 16,
+  "fps": 12,
+  "w": 80,
+  "h": 104,
+  "anchor": [40, 86]
+ },
+ {
+  "name": "plum_seed_fish",
+  "anim": "jump",
+  "frames": 24,
+  "fps": 12,
+  "w": 176,
+  "h": 120,
+  "anchor": [34, 116]
+ },
+ {
+  "name": "plum_seed_fish",
+  "anim": "present_gift",
+  "frames": 20,
+  "fps": 10,
+  "w": 80,
+  "h": 84,
+  "anchor": [40, 62]
+ },
+ {
+  "name": "plum_seed_fish",
+  "anim": "splash_down",
+  "frames": 16,
+  "fps": 12,
+  "w": 88,
+  "h": 100,
+  "anchor": [44, 74]
+ },
+ {
+  "name": "plum_seed_fish",
+  "anim": "swim",
+  "frames": 12,
+  "fps": 10,
+  "w": 84,
+  "h": 60,
+  "anchor": [46, 30]
+ }
+]

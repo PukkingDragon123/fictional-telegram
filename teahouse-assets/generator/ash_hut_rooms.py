@@ -130,16 +130,18 @@ def log_back_wall(P, rng, ri, x0, x1, y0, y1, seed=0.0):
         P.fill(m & (d < 0.8), 'ash', 2)
         P.fill(m & (d >= 0.8) & (d < 1.5) & ((xx - kx) + (yy - ky) < 0), 'ash', 5)
         P.fill(m & (d >= 0.8) & (d < 1.5) & ((xx - kx) + (yy - ky) >= 0), 'ash', 3)
-    # bark left on: a darker band along the log, cut by slanting fissures every few pixels
-    for k in range(7):
+    # bark left on: a darker stretch along a log, two or three long fissures wandering through it
+    for k in range(5):
         rr = int(hashf(k, ri, 7.0) * 17)
         bx0 = x0 + hashf(k, ri, 8.0) * (x1 - x0 - 60)
-        bw = 26 + hashf(k, ri, 9.0) * 50
-        band = m & (r == rr) & (xx >= bx0) & (xx < bx0 + bw) & (q >= 1) & (q <= LOGH - 3)
+        bw = 24 + hashf(k, ri, 9.0) * 40
+        band = m & (r == rr) & (xx >= bx0) & (xx < bx0 + bw) & (q >= 2) & (q <= LOGH - 3)
         P.add(band, -1)
-        fis = band & (np.mod(xx + (yy - LOG_Y0) * 0.5 + k * 3, 5) < 1)
-        P.fill(fis, 'ash', 1)
-        P.add(band & sh(fis, 0, 1), 1)
+        for j in range(2):
+            fy = LOG_Y0 + rr * LOGH + 4 + j * 3
+            fis = band & (np.abs(yy - fy - np.round(np.sin((xx + k * 7 + j * 11) / 5.0))) < 0.5) & \
+                (hashf(np.floor(xx / 6.0), j, k) < 0.7)
+            P.fill(fis, 'ash', 1)
     # chinking: clay and moss between the logs, a little lighter where it bulges out
     ch = m & (q == LOGH - 1)
     P.fill(ch, 'ashsoil', 2)

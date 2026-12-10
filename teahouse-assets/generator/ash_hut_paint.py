@@ -532,7 +532,7 @@ def bark_strips(h, n=4, seed=0):
     for i in range(n):
         x0 = 2 + i * 5 + rng.randint(-1, 1)
         ln = int(h * rng.uniform(0.7, 1.0))
-        kind = rng.choice(('ash', 'ash', 'ash', 'char', 'ash', 'char', 'heart')) if i else 'ash'
+        kind = ('ash', 'char', 'ash', 'ash', 'heart', 'char', 'ash')[(i + seed) % 7] if i else 'ash'
         ramp = {'ash': ['ash2', 'ash3', 'ash4', 'ash5', 'ash6'], 'char': ['char0', 'char1', 'char2', 'ash2', 'ash3'],
                 'heart': ['spirit0', 'spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
         for y in range(2, ln):
@@ -861,25 +861,26 @@ def grow_rack_frames(w, h, n=24, seed=0):
 
 
 def crosscut_saw(w):
-    """A long crosscut saw: a curved-backed blade with big raker teeth, a wooden handle at each end."""
-    h = max(9, int(w * 0.09) + 6)
+    """A long crosscut saw: a narrow blade with a curved back, raker teeth along its edge catching the
+    light, a wooden handle stood up at each end."""
+    h = 14
     cv = Canvas(w, h)
     for x in range(6, w - 6):
         t = (x - 6) / max(1, w - 13)
-        top = int(round(2 + 2.5 * (1 - math.sin(math.pi * t))))
-        for y in range(top, h - 3):
-            c = 'ash6' if y == top else ('ash5' if y < top + 2 else 'ash4')
+        top = 4 + int(round(3 * (1 - math.sin(math.pi * t))))
+        bot = 10
+        for y in range(top, bot):
+            c = 'ash6' if y == top else ('ash5' if y < top + 2 else ('ash4' if y < bot - 1 else 'ash3'))
             cv.px(x, y, c)
-        if (x // 2) % 2 == 0:                                       # the teeth
-            cv.px(x, h - 3, 'ash3'); cv.px(x, h - 2, 'ash2')
-        else:
-            cv.px(x, h - 3, 'ash4')
-    for x0 in (0, w - 6):                                         # handles
-        for y in range(0, h):
-            for x in range(x0, x0 + 6):
-                if 1 <= y < h - 1 and (x in (x0 + 1, x0 + 4)):
-                    cv.px(x, y, 'ashsoil5' if x == x0 + 1 else 'ashsoil3')
-        cv.hline(x0 + 1, x0 + 4, 0, 'ashsoil5'); cv.hline(x0 + 1, x0 + 4, h - 1, 'ashsoil2')
+        tooth = x % 4
+        if tooth == 0:
+            cv.px(x, bot, 'ash5'); cv.px(x, bot + 1, 'ash3')
+        elif tooth == 1:
+            cv.px(x, bot, 'ash3')
+    for x0 in (0, w - 6):
+        for y in range(0, h - 1):
+            cv.px(x0 + 2, y, 'ashsoil5'); cv.px(x0 + 3, y, 'ashsoil3')
+        cv.px(x0 + 1, 0, 'ashsoil4'); cv.px(x0 + 4, 0, 'ashsoil2')
     return cv
 
 
@@ -982,13 +983,13 @@ def crow_frames2(n=8):
         for k in range(10):
             tail[24 + k, max(0, 8 - k // 2):12 - k // 3] = True
         m = body | tail
-        PR._paint(m, ['char0', 'char1', 'char2', 'ash2', 'spirit1'], cv, R=6)
-        for k in range(8):                                          # the folded wing: a darker edge with violet sheen
-            cv.px(13 + k, 18 + k // 2 - lift, 'spirit1' if k % 3 else 'spirit2')
+        PR._paint(m, ['char0', 'char1', 'char2', 'ash2', 'ash3', 'ash4'], cv, R=6)
+        for k in range(8):                                          # the folded wing: a dark edge, one violet feather
+            cv.px(13 + k, 18 + k // 2 - lift, 'ash3' if k % 4 else 'spirit2')
             cv.px(13 + k, 19 + k // 2 - lift, 'char0')
-        cv.px(28, 12 - lift, 'ash3'); cv.px(29, 12 - lift, 'ash3')         # the closed eye
-        for k in range(4):                                          # the beak tucked down
-            cv.px(31 + k // 2, 14 - lift + k // 2, 'ash4' if k < 2 else 'ash3')
+        cv.px(27, 12 - lift, 'ash5'); cv.px(28, 12 - lift, 'ash4')         # the closed eye, a pale lid
+        for k in range(6):                                          # the beak, tucked down along the breast
+            cv.px(30 + k // 2, 13 - lift + k // 2, 'ash5' if k % 2 == 0 else 'ash3')
         cv.px(17, 30, 'ash3'); cv.px(18, 30, 'ash2'); cv.px(23, 30, 'ash3'); cv.px(24, 30, 'ash2')   # feet
         out.append(cv)
     return out

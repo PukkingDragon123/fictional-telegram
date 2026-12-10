@@ -6,10 +6,7 @@
  "w": 64,
  "h": 64,
  "sheet_cols": 8,
- "anchor": [
-  32,
-  32
- ],
+ "anchor": [32, 32],
  "anchor_is": "icon centre",
  "item": "Plum Seeds"
 }

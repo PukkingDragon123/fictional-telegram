@@ -306,7 +306,7 @@ class GLB:
             q4[:, :3] = q
             bv = self._view_strided(q4.tobytes(), 8, 34962)
             self.accs.append(dict(bufferView=bv, componentType=5122, count=len(q), type='VEC3', normalized=True,
-                                  min=[float(x) / 32767 for x in q.min(0)], max=[float(x) / 32767 for x in q.max(0)]))
+                                  min=[int(x) for x in q.min(0)], max=[int(x) for x in q.max(0)]))   # raw stored values
             pa = len(self.accs) - 1
             nq = np.zeros((len(n), 4), np.int8)
             nq[:, :3] = np.clip(np.round(n * 127), -127, 127)

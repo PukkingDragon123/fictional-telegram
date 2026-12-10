@@ -6,10 +6,7 @@
  "w": 97,
  "h": 96,
  "sheet_cols": 16,
- "anchor": [
-  48,
-  80
- ],
+ "anchor": [48, 80],
  "anchor_is": "the water line under the shell centre",
  "water_y": 80
 }

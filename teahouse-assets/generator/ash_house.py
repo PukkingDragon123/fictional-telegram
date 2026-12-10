@@ -57,27 +57,28 @@ K.set_origin(SX0, SY0)
 
 # ---------------------------------------------------------------- the cabin's measures (world units = px)
 FLOOR = 12                   # porch and floor
-BX0, BX1 = 0, 168            # the cabin along the front
+BX0, BX1 = 0, 200            # the cabin along the front
 BZ0, BZ1 = 0, 64             # front to back
 LOG_H = 6                    # one wall log
 WALL_TOP = FLOOR + 66
 EAVE = WALL_TOP + 3          # roof surface at the eave
 EAVE_T = 4
 EZ0, EZ1 = -32, 78           # eaves, front (over the porch) and back
-EX0, EX1 = -8, 178           # verges, left and right
+EX0, EX1 = -8, 210           # verges, left and right
 PITCH = 0.62
 RIDGE_Z = (EZ0 + EZ1) / 2
 RIDGE_Y = EAVE + PITCH * (RIDGE_Z - EZ0)
 RIDGE_R = 3.0
 CHIM = (-24.0, -8.0, 22.0, 38.0, 140.0)    # outside stone chimney: x0, x1, z0, z1, top
 VZ0 = -26                    # porch front edge
-VX0, VX1 = -6, 174
+VX0, VX1 = -6, 206
 WINDOW = (12, 46, FLOOR + 22, FLOOR + 46)  # x0, x1, sill, head
 DOOR = (62, 88, FLOOR + 48)                # x0, x1, head
 PANEL = (94, 120)                          # the planked stretch (where the salamander climbs)
 HATCH = (128, 162, FLOOR + 22, FLOOR + 46) # the shop hatch: x0, x1, sill, head
 STEPS = [(56.0, 94.0, 8.0, -26.0, -34.0), (54.0, 96.0, 4.0, -34.0, -42.0)]   # x0, x1, top y, z0, z1
-POSTS = [(-3.0, -24.0), (54.0, -24.0), (171.0, -24.0)]
+POSTS = [(-3.0, -24.0), (54.0, -24.0), (203.0, -24.0)]
+WINDOW2 = (170, 194, FLOOR + 28, FLOOR + 46)  # a small window by the corner
 
 # the Wrung Ash behind the cabin
 TX, TZ = 232.0, 84.0
@@ -716,6 +717,10 @@ def front_wall(rng):
     # the shop hatch: open, the shop behind it; its counter board sticks out (drawn as a plane)
     hx0, hx1, hs, hh = HATCH
     framed_opening(cv, hx0, hx1, r(hh), r(hs), glow=True, inside=True, rng=rng)
+    w0, w1, w2, w3 = WINDOW2
+    framed_opening(cv, w0, w1, r(w3), r(w2), glow=True)
+    for yy in range(r(w3) + 1, r(w2)):
+        cv.px((w0 + w1) // 2, yy, 'ash3')
     # the corners: the logs' sawn ends stick out past the side wall
     return cv
 
@@ -1494,7 +1499,7 @@ def lantern_frames(f, beam_y_screen):
     return cv
 
 
-LANTERN_X = (50.0, 125.0)
+LANTERN_X = (50.0, 125.0, 166.0)
 BEAM_Y = EAVE + PITCH * (POSTS[0][1] - EZ0) - EAVE_T - 2.5
 
 

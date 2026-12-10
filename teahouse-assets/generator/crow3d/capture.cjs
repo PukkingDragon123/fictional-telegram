@@ -42,7 +42,7 @@ async function open(w, h, extra = '') {
 const save = (dataUrl, out) => fs.writeFileSync(out, Buffer.from(dataUrl.split(',')[1], 'base64'));
 
 const STILL_HEADS = {
-  front: { y: 0, p: 0.03, r: 0 },
+  front: { y: -0.22, p: 0.03, r: -0.06 },
   threequarter: { y: -0.32, p: 0.0, r: 0.1 },
   side: { y: 0, p: 0.0, r: 0 },
   back: { y: 0.55, p: 0.0, r: -0.08 },

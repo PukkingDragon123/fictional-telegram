@@ -2,10 +2,10 @@
  "name": "lumber_hut",
  "frames": 96,
  "fps": 12,
- "w": 245,
+ "w": 277,
  "h": 269,
- "sheet_cols": 16,
- "sheet_rows": 6,
+ "sheet_cols": 14,
+ "sheet_rows": 7,
  "sheet": "lumber_hut_sheet.png",
  "frame0": "lumber_hut.png",
  "anchor": [

@@ -817,7 +817,7 @@ def water_base(F):
     ny_ = near_y(np.arange(TW))[None, :]
     dfar = yy - fy
     dnear = ny_ - yy
-    band = 0.55 * np.sin(2 * np.pi * (psi * 7.0 + 0.18 * np.sin(xx * 0.012 + psi * 3)))
+    band = 0.55 * np.sin(2 * np.pi * (psi * 7.0 + 0.18 * np.sin(xx * (4 * np.pi / TW) + psi * 3)))
     v = 4.3 + band
     v += 1.5 * np.exp(-((psi - 0.12) / 0.11) ** 2) * (1 - pk)                 # the glassy far side
     v += 1.3 * np.clip((q - 0.8) / 0.2, 0, 1)                                  # shallows
@@ -888,7 +888,7 @@ def water_frames(F, seed=11):
     # standing waves: foam gathers on crests fixed in space, in staggered trains across the rapids
     grp = np.clip((psi * 14).astype(int), 0, 13)
     off = np.array([h2(seed, g) for g in range(14)])[grp]
-    Sw = 7.0
+    Sw = 8.0                                     # divides the loop, so the crests close over the seam
     crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
     trough = wet & (crest < -0.55) & (white > 0.3)
     glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35) |
@@ -927,7 +927,7 @@ def water_frames(F, seed=11):
         rgb = np.where(under[..., None], WR[np.maximum(idx - 1, 1)], rgb)
         # lapping lines along the banks
         lap_f = (dfar >= 2.5) & (dfar < 3.5) & (((tau - f) % 8) < 5)
-        lap_n = (dnear >= 0) & (dnear < 1.2) & ((((tau - f) * 0.7) % 6) < 3.6)
+        lap_n = (dnear >= 0) & (dnear < 1.2) & (((tau - f) % 8) < 4.6)
         rgb = np.where(lap_f[..., None], WR[6], rgb)
         rgb = np.where(lap_n[..., None], FR[3], rgb)
         # glints: short sparks that live a few frames
@@ -1112,7 +1112,7 @@ def soil_bank(seed=3):
         for y in range(top[x], min(H, bot[x])):
             d = (y - top[x]) / max(1, bot[x] - top[x])
             k = 3 if d < 0.1 else (2 if d < 0.35 else (1 if d < 0.7 else 0))
-            if (y + int(3 * math.sin(x * 0.05))) % 7 == 0 and d > 0.1:
+            if (y + int(3 * math.sin(x * (20 * math.pi / TW)))) % 7 == 0 and d > 0.1:
                 k -= 1
             a[y, x, :3] = so[max(0, k)]
             a[y, x, 3] = 255
@@ -1228,6 +1228,37 @@ def bank_plane(seed=31):
         paste(a, spr, sx, sy)
         f = fern(rng.randint(9, 13), 480 + i)
         paste(a, f, x - f.shape[1] / 2 + rng.uniform(-rx * 0.4, rx * 0.4), sy + spr.shape[0] - h * 1.3 - f.shape[0] - 4)
+    # small trees standing on the brow, breaking its line
+    for i, (x, kind, hgt) in enumerate(((64, 'pine', 62), (262, 'maple_g', 46), (372, 'pine', 50), (842, 'maple_r', 44),
+                                         (1004, 'pine', 70), (1122, 'maple_g', 52), (1262, 'maple_g', 40))):
+        gy = bank_top(x) + 5
+        w_, h_ = 90, hgt + 26
+        bx, by = w_ // 2, h_ - 3
+        trng = random.Random(500 + i)
+        if kind == 'pine':
+            pads = []
+            for k in range(4):
+                u = k / 3.0
+                pads.append((bx + trng.uniform(-14, 14) * (1 - u * 0.4), by - hgt * (0.38 + 0.6 * u),
+                             trng.uniform(9, 15) * (1 - u * 0.35), trng.uniform(3.5, 5)))
+            spr = pine(w_, h_, (bx, by), [(bx + trng.uniform(-4, 4), by - hgt * 0.5), (bx + trng.uniform(-8, 8), by - hgt)],
+                       pads, 510 + i, r0=3.2, r1=1.2)
+        else:
+            crown = []
+            for _ in range(int(hgt * 0.7)):
+                u, v = trng.uniform(-1, 1), trng.uniform(-1, 1)
+                if u * u + v * v <= 1:
+                    crown.append((bx + u * hgt * 0.42, by - hgt * 0.62 + v * hgt * 0.26, trng.uniform(4, 7),
+                                  trng.uniform(3, 5), trng.uniform(-1.0, 0.5)))
+            if kind == 'maple_r':
+                spr = maple(w_, h_, (bx, by), [(bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.6)], crown, 520 + i)
+            else:
+                spr = blank(h_, w_)
+                trunk(spr, [(bx, by), (bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.62)], 2.6, 1.0, 520 + i,
+                      plates=False)
+                clumps(spr, crown, 'erleaf', 530 + i, texture='leaf', light_bias=0.2)
+                spr = clean(outline(spr))
+        paste(a, spr, x - bx, gy - by)
     cl, cx, cy = falls_cliff()
     paste(a, cl, cx, cy)
     return a
@@ -1289,9 +1320,11 @@ def collars(F, rocks=RIVER_ROCKS, seed=41):
                     putw(a, round(X), round(Y), FR[4] if j > hh * 0.4 else FR[3])
             # boiling bubbles in the pillow
             for b in range(int(3 + 6 * fast * big)):
-                life = (f + b * 7 + ri * 3) % 8
-                bx = cx + rx * (0.95 + 0.25 * h2(ri, b, (f + b * 7) // 8)) + life * 0.25
-                by = cy + ry * (0.6 * h2(ri, b + 9, (f + b * 7) // 8) - 0.2)
+                kk = f + b * 7 + ri * 3
+                life = kk % 8
+                gen = (kk // 8) % (N // 8)
+                bx = cx + rx * (0.95 + 0.25 * h2(ri, b, gen)) + life * 0.25
+                by = cy + ry * (0.6 * h2(ri, b + 9, gen) - 0.2)
                 if life < 6:
                     putw(a, round(bx), round(by), FR[4])
                     if life < 3:
@@ -1299,7 +1332,7 @@ def collars(F, rocks=RIVER_ROCKS, seed=41):
             # spray flicked up off the pillow
             if fast > 0.35:
                 for d in range(int(2 + 6 * fast * big)):
-                    period = 10 + (d % 3) * 2
+                    period = (8, 16)[d % 2]
                     t = ((f + d * 5 + ri * 2) % period) / period
                     dx = (0.5 + h2(ri, d) * 1.5) * t * 10 * big
                     dy = -(1.0 + h2(ri, d, 1) * 2.0) * 9 * big * t * (1 - t) * 2
@@ -1452,7 +1485,7 @@ def falls_frames(seed=51):
             # drops falling off the edges
             for dpi in range(10):
                 side = -1 if dpi % 2 else 1
-                period = 9 + dpi % 4
+                period = (8, 16)[dpi % 2]
                 t = ((f + dpi * 3) % period) / period
                 y = yt + 6 + (yb - yt - 8) * (h2(seed, ti, dpi) * 0.5 + t * 0.55)
                 if y >= yb:
@@ -1541,7 +1574,7 @@ def pool_fx(frames, F, bank, falls, seed=53):
         # rings spreading from the plunge, a light crest with a dark trough inside it
         rp = (rdist / 24.0 - f / N * 2) % 1.0
         fade = np.clip(1 - rdist / 200.0, 0, 1)
-        brk = hgrid(np.floor(np.arctan2((Y - cyf) * KY, X - cxf) * 9), np.floor(rdist / 24.0 - f / N * 2), 3)
+        brk = hgrid(np.floor(np.arctan2((Y - cyf) * KY, X - cxf) * 9), np.floor(rdist / 24.0 - f / N * 2) % 2, 3)
         crest = (rp < 0.05) & (rdist > 60) & (brk < fade * 1.2)
         trough = (rp > 0.94) & (rdist > 60) & (brk < fade * 1.2)
         cc = a[ys[crest], xs[crest], :3].astype(np.int32)
@@ -1883,7 +1916,6 @@ def shrine(seed=81):
                 put(a, x, y, S(tone + (1 if y == y0 else 0)))
         for y in range(y0 - top_h, y1):
             for k in range(side_w):
-                yy = y - (top_h * (side_w - k) // max(1, side_w)) if False else y
                 put(a, x1 + k, y - k // 2, S(tone - 2 if y > y0 else tone - 1))
         for k in range(top_h):
             for x in range(x0 + k // 2, x1 + side_w - (top_h - k) // 2):
@@ -2619,8 +2651,6 @@ def rocks_plane(seed=111):
     for r in order:
         spr, x, y = sprites[r['seed']]
         paste(a, spr, x, y)
-        if r['seed'] == 131:                                    # the rope round the tall rock
-            pass
     # the sacred rope: wrapped round each rock, slung between them
     (x0, y0), (x1, y1), sag = ROPE
     for (cx, cy, half) in ((396, y0, 15), (452, y1, 12)):

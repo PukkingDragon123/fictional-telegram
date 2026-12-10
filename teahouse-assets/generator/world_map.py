@@ -357,8 +357,6 @@ PEAKS = [
     (1004, 196, 18, 40, 'hill'), (850, 232, 12, 34, 'hill'),
     # hills in the west (under the fog)
     (40, 452, 20, 40, 'hill'), (70, 520, 14, 34, 'hill'),
-    # the Ashwood's low rises
-    (1222, 220, 12, 40, 'hill'), (1250, 520, 10, 36, 'hill'),
 ]
 # range spines that tie the peaks together: (polyline, height)
 SPINES = [
@@ -519,6 +517,16 @@ def _tent_peak(cx, cy, hh, R, style, seed):
         sk = 1 + 0.15 * np.cos(th - r.uniform(0, 6.28))
         return x0, y0, hh * q ** 2 * sk
     sharp = style == 'sharp'
+    if style == 'round':
+        # a rounded hump, leaning a little, with one soft shoulder toward the viewer
+        q = np.clip(1 - (rr / R) ** 2, 0, 1)
+        ph = r.uniform(0, 6.28)
+        h = hh * q ** 1.25 * (1 + 0.10 * np.cos(th - ph))
+        a = math.radians(90 + r.uniform(-50, 50))
+        along = (dx * math.cos(a) + dy * math.sin(a)) / R
+        across = (-dx * math.sin(a) + dy * math.cos(a)) / R
+        h = h + hh * 0.12 * np.clip(1 - np.abs(across) * 4, 0, 1) * np.clip(along, 0, 1) * q
+        return x0, y0, ndi.gaussian_filter(h, 1.0)
     h = hh * np.clip(1 - rr / R, 0, 1) ** (1.25 if sharp else 1.1) * (0.80 if sharp else 0.9)
     angs = [90 + r.uniform(-38, 38), 205 + r.uniform(-22, 22), 335 + r.uniform(-22, 22)]
     if r.random() < 0.6:
@@ -564,7 +572,7 @@ def _tent_peak(cx, cy, hh, R, style, seed):
             h = np.maximum(h, top * (1 - tt) - hh / R * 1.4 * d)
     h = np.clip(h, 0, None)
     if not sharp:
-        h = ndi.gaussian_filter(h, 2.0)
+        h = ndi.gaussian_filter(h, 3.4)
     return x0, y0, h
 
 
@@ -583,6 +591,10 @@ def _paste_max(hf, x0, y0, h):
     hf[ys0:ys1, xs0:xs1] = np.maximum(hf[ys0:ys1, xs0:xs1], sub)
 
 
+OLD_FLOWS = [   # cooled black lava from older eruptions
+    [(140, 207), (152, 224), (160, 246), (170, 270), (176, 292)],
+    [(92, 204), (78, 214), (62, 228), (48, 244)],
+]
 LAVA = [
     # from the crater rim down the cone (world coords): one long flow to the south-west, one short
     # tongue down the front that cools before it reaches the foot
@@ -639,6 +651,11 @@ def build_height(M):
     mat[vm & (vh > 0.5)] = 2
     hf = np.maximum(hf, vh)
     M['lava_d'], M['lava_t'] = lava_d, lava_t
+    old_d = np.full((H, W), 99.0)
+    for path in OLD_FLOWS:
+        d, _ = line_field(catmull(path, per=10))
+        old_d = np.minimum(old_d, d)
+    M['old_d'] = old_d
     M['volcano_r'] = rr
     # the cliffs along the east coast: a plateau that drops straight into the sea
     sd = M['sea_d']
@@ -955,6 +972,24 @@ def render_terrain(M, G):
     base[volc & (vr > VOLCANO['R'] * 0.80) & (nz2 > -0.25)] = ci('ashsoil4')
     m = base >= 0
     out[m] = stepi(base[m], stp[m])
+    # old cooled flows: black ropes of basalt down the cone, a lit edge on their west side
+    od = _sample(M['old_d'], D, xs)
+    vcone = volc & (vr > VOLCANO['crater'] + 2)
+    of = vcone & (od < 1.6 + 0.8 * nz)
+    out[of] = stepi(ci('basalt2'), np.where(lam[of] > 0.5, 1, 0).astype(np.int16))
+    ofe = vcone & (od >= 1.6 + 0.8 * nz) & (od < 2.6 + 0.8 * nz) & (gx < 0.5)
+    out[ofe] = stepi(out[ofe], 1)
+    # rib creases cut a darker line; scree: short dark dashes with a lit pixel above them
+    cr2 = vcone & (lap > 0.22) & ~of
+    out[cr2] = stepi(out[cr2], -1)
+    scree_pts = poisson(vcone & ~of, 7, 58)
+    for (x, y) in scree_pts:
+        x, y = int(x), int(y)
+        if y < 2 or y > H - 3:
+            continue
+        out[y, x] = stepi(out[y, x], -1)
+        out[y + 1, x] = stepi(out[y + 1, x], -1)
+        out[y - 1, x] = stepi(out[y - 1, x], 1)
     # lava: glowing channels with a dark crust, the rock beside them lit red; the crater holds a pool
     ld = _sample(M['lava_d'], D, xs)
     lt = _sample(M['lava_t'], D, xs)
@@ -1445,7 +1480,7 @@ def plant_trees(M, P):
     zone(foot & (yy < 210), 5.0, ch_foot, 102)
 
     # 3. the round ridge: wooded flanks, open grassy tops
-    ridge = (mat == 1) & ~sharpz & (h > 0.5) & (h < 34) & (yy > 180)
+    ridge = (mat == 1) & ~sharpz & (h > 0.5) & (yy > 180) & ((h < 30) | (n2 > -0.1))
     ridge |= dilate((mat == 1) & ~sharpz & (h > 0.5), 6) & (h < 1) & (yy > 180) & (yy < 360)
     ridge &= (n1 + 0.5 * n2 > -0.4)
 
@@ -1878,20 +1913,42 @@ SAWMILL_ART = [
     ".kkkkkkkkkkkkkk.",
 ]
 
-CAVE_ART = [
-    ".......kkkkkk.........",
-    ".....kk5544433kk......",
-    "....k554443333322k....",
-    "...k5544333333222k....",
-    "..k55443300003221kk...",
-    "..k5443000000002221k..",
-    ".k54430000000000221k..",
-    ".k5430000000000002211k",
-    "k55430000000000000221k",
-    "k5443000000000000002kk",
-    "k4430000000000000002k.",
-    "k443000000000000000kk.",
-]
+def sp_cave():
+    """The cave: a rock outcrop at the foot of the mountain, faceted and lit from the upper left,
+    with a dark arched mouth, a lit rim, teeth of rock hanging from the arch, and the eel river
+    spilling out over a lip of white water."""
+    w, h = 38, 24
+    s = _new(w, h)
+    yy, xx = np.mgrid[0:h, 0:w]
+
+    def ell(cx, cy, rx, ry):
+        return ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2 <= 1
+    m = (ell(19, 14, 17, 11) | ell(9, 17, 9, 7) | ell(30, 16, 8, 8) | ell(15, 8, 8, 6)) & (yy < h - 1)
+    nx = (xx + 0.5 - 19) / 17
+    ny = (yy + 0.5 - 13) / 12
+    face = np.floor((np.arctan2(ny, nx) + np.pi) / (np.pi / 4)).astype(int)
+    l = -0.8 * nx - 0.5 * ny + 0.1 * np.where(face % 2 == 0, 1, -1)
+    t = np.where(l > 0.45, 2, np.where(l > 0.1, 1, np.where(l > -0.3, 0, -1)))
+    t = np.where((yy % 4 == 2) & ((xx + yy // 4 * 3) % 7 < 4), t - 1, t)
+    s[m] = stepi(ci('rock3'), t[m].astype(np.int16))
+    arch = ell(19, 23, 8.5, 12) & (yy < h - 1)
+    rimo = ell(19, 23, 10, 13.5) & ~arch & m
+    s[rimo] = np.where(xx[rimo] < 19, ci('rock5'), ci('rock2'))
+    s[arch] = ci('char0')
+    inner = arch & ~ell(19, 23.5, 7.5, 11)
+    s[inner] = ci('char1')
+    for (x, y) in ((15, 13), (17, 12), (21, 12), (23, 13), (16, 14), (22, 14)):
+        s[y, x] = ci('rock3') if x < 19 else ci('rock2')
+    for x in range(12, 27):
+        if arch[h - 2, x] or arch[h - 3, x]:
+            s[h - 2, x] = ci('water1') if 13 < x < 25 else ci('water0')
+            s[h - 3, x] = ci('char0') if s[h - 3, x] == ci('char0') else s[h - 3, x]
+    for x in range(14, 25):
+        s[h - 2, x] = ci('cloud3') if x % 3 else ci('water2')
+    s = np.pad(s, 1, constant_values=-1)
+    s = outline_idx(s, steps=3, lit_steps=2)
+    ys, _ = np.nonzero(s >= 0)
+    return s, 20, int(ys.max())
 
 PORTAL_ART = [
     "...kkkkkkkkkkkkk...",
@@ -2214,6 +2271,7 @@ def plan_city(M, G):
     G[paved] = ci('stone3')
     yards = core & ~paved
     G[yards] = np.where(np.mod(xx[yards] * 7 + yy[yards] * 3, 13) == 0, ci('leaf2'), ci('leaf3'))
+    grid = streets.copy()
     streets &= (ed + 6 * noise((H, W), 6, 56) > 3) & dilate(core, 3)
     G[streets | quay] = ci('stone4')
     G[(streets | quay) & (np.mod(xx + 2 * yy, 7) == 0)] = ci('stone3')
@@ -2223,7 +2281,7 @@ def plan_city(M, G):
     pond = (((xx - 796) / 6.0) ** 2 + ((yy - 490) / 3.5) ** 2 <= 1) & park
     G[pond] = ci('teal2')
     G[dilate(pond, 1) & ~pond & park] = ci('stone4')
-    blocks = city & ~streets & ~quay & ~plaza & ~park & ~edge
+    blocks = city & ~grid & ~quay & ~plaza & ~park & ~edge
     M['city_core'] = core
     lab, n = ndi.label(blocks)
     rnd = random.Random(51)
@@ -2512,8 +2570,8 @@ def place_landmarks(M, P):
         smoke.append((x + 1, y - 8, 'hut'))
     # the cave mouth, where the eel river comes out of the mountain
     cx, cy = CAVE
-    cave = art(CAVE_ART)
-    P.add(cave, 10, cave.shape[0] - 1, cx, cy + 4, depth=cy + 8)
+    cave, cax, cay = sp_cave()
+    P.add(cave, cax, cay, cx, cy + 5, depth=cy + 9)
     life['cave'] = (cx, cy)
     # the iron road's tunnel portal
     px_, py_ = TUNNEL
@@ -2907,13 +2965,16 @@ def puff(out, cx, cy, r, tones, dis=0.0, glow=0.0):
     if glow > 0:
         c = np.where((dy > 0.2) & (BAYER[Y % 4, X % 4] < glow), ci('glow2'), c)
     sub = out[ys0:ys1, xs0:xs1]
+    if r >= 2.2 and dis < 0.3:
+        rim = (d2 > 1.0) & (d2 <= (1 + 1.3 / r) ** 2) & ((dx + dy) > -0.2)
+        sub[rim] = stepi(ci(tones[2]), -1)
     sub[m] = c[m]
 
 
 def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
     rnd = random.Random(seed)
     if kind == 'volcano':
-        T, L, rise, wind, r0, r1 = 8, 72, 0.85, 0.32, 4.0, 13.0
+        T, L, rise, wind, r0, r1 = 12, 84, 0.8, 0.36, 4.0, 12.0
     elif kind == 'stack':
         T, L, rise, wind, r0, r1 = 12, 44, 0.6, 0.4, 1.6, 4.2
     elif kind == 'steam':
@@ -2924,8 +2985,8 @@ def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
         T, L, rise, wind, r0, r1 = 16, 32, 0.45, 0.3, 1.0, 2.6
     ph = rnd.randrange(T)
     tones = SMOKE_TONES.get(kind, SMOKE_TONES['chimney'])
-    for k in range(n // T):
-        age = (f - k * T - ph) % n
+    ages = sorted(((f - k * T - ph) % n, k) for k in range(n // T))[::-1]
+    for age, k in ages:
         if age >= L:
             continue
         a = age / L
@@ -3131,10 +3192,11 @@ def life_frames(M, S):
             put(out, cx + dx, cy + dy, ci(c))
         smoke_column(out, f, cx, cy - 3, 'fire', 500)
         kx, ky = life['cave']
-        for tx in (kx - 9, kx + 8):
-            put(out, tx, ky - 5, ci('wood1'))
-            put(out, tx, ky - 6, ci('lamp4' if (f // 3 + tx) % 2 else 'lamp5'))
-            put(out, tx, ky - 7 - ((f // 3) % 2), ci('lamp3'))
+        for tx in (kx - 12, kx + 11):
+            put(out, tx, ky - 3, ci('wood1'))
+            put(out, tx, ky - 2, ci('wood1'))
+            put(out, tx, ky - 4, ci('lamp4' if (f // 3 + tx) % 2 else 'lamp5'))
+            put(out, tx, ky - 5 - ((f // 3) % 2), ci('lamp3'))
         # eels slipping along the eel river
         for (t0, dirn, ph) in eels:
             k = (f + ph) % LIFE_N
@@ -3723,8 +3785,8 @@ button:hover { border-color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .stage {
-  position: relative; margin: 0 auto; max-width: 1600px; width: 100%; aspect-ratio: 16 / 9;
-  max-height: calc(100vh - 150px); min-height: 200px; overflow: hidden; background: #0c0a10;
+  position: relative; margin: 0 auto; max-width: 1600px; aspect-ratio: 16 / 9;
+  width: min(100%, max(320px, calc((100vh - 150px) * 16 / 9))); overflow: hidden; background: #0c0a10;
   border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: grab;
 }
 .stage.drag { cursor: grabbing; }
@@ -3957,7 +4019,7 @@ stage.addEventListener('pointermove', e => {
     const r = stage.getBoundingClientRect();
     const m = S[id].mode;
     tip.style.display = 'block';
-    tip.textContent = byId[id].name + (m === 'hidden' ? ' — click to clear the clouds' : m === 'partial' ? ' — half-known, click to explore' : '');
+    tip.textContent = byId[id].name + (m === 'hidden' ? ' \u2014 click to clear the clouds' : m === 'partial' ? ' \u2014 half-known, click to explore' : '');
     tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 14) + 'px';
     tip.style.top = Math.min(r.height - 28, e.clientY - r.top + 14) + 'px';
   } else tip.style.display = 'none';

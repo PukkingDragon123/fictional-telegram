@@ -388,9 +388,6 @@ class Ashbark(Design):
         out.append(lf)
         return out
 
-    def ant_tip(self, side, p):
-        return []
-
     def px_paint(self, S):
         mi = self.mat_names.index
         mat, idx = S['mat'], S['idx']

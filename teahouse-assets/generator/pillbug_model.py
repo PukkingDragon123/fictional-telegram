@@ -173,9 +173,6 @@ def _shell_points(body, j, k=9):
     return np.array(out)
 
 
-SHELL_PTS = {}
-
-
 def body_nodes(design, pose):
     """Every node's 4x4 transform (node -> world) for a pose."""
     body = design.body
@@ -259,8 +256,6 @@ def _placement(design, nodes, pose):
     # the lowest point of the shell (and the feet when walking)
     lo = 1e9
     for j, nm in enumerate(body.names):
-        if nm not in SHELL_PTS:
-            pass
         pts = _shell_points(body, j)
         M = nodes[nm]
         y = (pts @ M[:3, :3].T + M[:3, 3])[:, 1]
@@ -272,7 +267,6 @@ def _placement(design, nodes, pose):
     W = affine(None, (0, -lo + clear, 0))
     # balls roll about their own centre
     if pose.roll:
-        ctr = np.array((0, -lo + clear, 0)) + design.body.R0 * np.array((0, 0, 0))
         cen = W @ np.array((0, 0, 0, 1.0))
         W = _rot_about(cen[:3], -pose.roll) @ W
     if pose.flip > 0:                               # over onto its back, about the long axis
@@ -280,8 +274,7 @@ def _placement(design, nodes, pose):
         top = design.body.R0 + design.clearance
         piv = np.array((0, top * 0.5, 0))
         F = affine(None, piv) @ affine(rot_x(ang)) @ affine(None, -piv)
-        # after the flip the dome rests on the ground
-        W = affine(None, (0, (top * 0.5 + 0.02) * smooth(pose.flip) * 0.0, 0)) @ F @ W
+        W = F @ W                                   # then it rests on its dome (below)
         lo2 = 1e9
         for j, nm in enumerate(body.names):
             pts = _shell_points(body, j)
