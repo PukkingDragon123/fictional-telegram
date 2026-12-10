@@ -323,7 +323,7 @@ STATION = (1030, 432)
 CAMP = (1236, 404)                      # the Ashwood tribe's clearing
 LOGGING = (1150, 300)
 
-VOLCANO = dict(cx=122, cy=192, R=160, H=176, crater=16)
+VOLCANO = dict(cx=122, cy=188, R=156, H=150, crater=22)
 
 # hand-placed peaks: (x, y, height, radius, style)  'sharp' snowy range, 'round' ridge, 'hill'
 PEAKS = [
@@ -585,9 +585,10 @@ def _paste_max(hf, x0, y0, h):
 LAVA = [
     # from the crater rim down the cone (world coords): one long flow to the south-west, one short
     # tongue down the front that cools before it reaches the foot
-    [(112, 204), (106, 222), (96, 244), (88, 266), (74, 290), (60, 312), (48, 330)],
-    [(128, 206), (133, 224), (130, 244), (138, 266), (146, 282)],
-    [(104, 202), (88, 212), (72, 226), (58, 246), (46, 262)],
+    [(112, 208), (108, 222), (100, 238), (96, 254), (86, 270), (80, 288), (68, 304), (58, 320),
+     (50, 334)],
+    [(132, 209), (136, 222), (133, 236), (139, 250), (137, 264), (144, 278)],
+    [(101, 204), (90, 212), (82, 224), (70, 234), (62, 248), (52, 258)],
 ]
 
 
@@ -612,15 +613,17 @@ def build_height(M):
     rr = np.hypot(dx, dy)
     th = np.arctan2(dy, dx)
     q = np.clip(1 - rr / v['R'], 0, 1)
-    vh = v['H'] * q ** 1.55
-    rim = v['H'] * (1 - v['crater'] / v['R']) ** 1.55
+    vh = v['H'] * q ** 1.35
+    rim = v['H'] * (1 - v['crater'] / v['R']) ** 1.35
     inner = rr < v['crater']
-    vh = np.where(inner, rim - 12 * (1 - (rr / v['crater']) ** 2), np.minimum(vh, rim + 1.5))
-    # gullies: ribs that wander a little as they run down the cone
-    wander = 0.035 * np.sin(rr / 17.0 + 1.3) + 0.02 * np.sin(rr / 6.0 + th * 3)
-    ribs = np.abs(np.sin(9 * (th + wander)))
-    amp = 6.0 * np.clip(rr / v['R'], 0, 1) * np.clip(q * 3, 0, 1) * (~inner)
-    vh = vh + amp * (ribs - 0.6)
+    vh = np.where(inner, rim - 14 * (1 - (rr / v['crater']) ** 2) ** 0.7, np.minimum(vh, rim + 2.5))
+    vh = np.where((rr >= v['crater']) & (rr < v['crater'] + 4), vh + 2.5 * (1 - (rr - v['crater']) / 4), vh)
+    # ribs: sharp ridges with V gullies between them (a triangle wave round the cone)
+    wander = 0.05 * np.sin(rr / 23.0 + 1.3) + 0.03 * np.sin(rr / 11.0 + 0.7)
+    ph = (th + wander) * 13 / (2 * np.pi)
+    tri = 1 - 2 * np.abs(ph - np.floor(ph) - 0.5) * 2
+    amp = 5.5 * np.clip((rr - v['crater']) / (v['R'] * 0.5), 0, 1) * np.clip(q * 3, 0, 1) * (~inner)
+    vh = vh + amp * tri
     # the lava channels are cut a little into the slope
     lava_d = np.full((H, W), 99.0)
     lava_t = np.zeros((H, W))
@@ -629,7 +632,7 @@ def build_height(M):
         m = d < lava_d
         lava_d[m] = d[m]
         lava_t[m] = t[m]
-    vh = vh - 3.0 * np.clip(1 - lava_d / 3.5, 0, 1)
+    vh = vh - 2.0 * np.clip(1 - lava_d / 3.0, 0, 1)
     vh = np.clip(vh, 0, None)
     vm = vh > hf
     mat[vm & (vh > 0.5)] = 2
@@ -954,13 +957,14 @@ def render_terrain(M, G):
     ld = _sample(M['lava_d'], D, xs)
     lt = _sample(M['lava_t'], D, xs)
     on_v = volc | ((vr < VOLCANO['R'] * 1.05) & (hs > 0.2))
-    glow_rock = on_v & (ld < 5.5) & (ld >= 2.2)
-    out[glow_rock] = stepi(ci('glow0'), np.where(ld[glow_rock] < 3.6, 1, 0).astype(np.int16))
-    crust = on_v & (ld < 2.2) & (ld >= 1.3)
+    lw = 0.9 + 0.9 * lt                       # the flows widen as they run down
+    glow_rock = on_v & (ld < lw + 2.2) & (ld >= lw + 1.0) & (lam > 0.0)
+    out[glow_rock] = stepi(out[glow_rock], 1)
+    crust = on_v & (ld < lw + 1.0) & (ld >= lw)
     out[crust] = ci('basalt1')
-    flow = on_v & (ld < 1.3)
+    flow = on_v & (ld < lw)
     hot = np.where(lt < 0.55, 5, np.where(lt < 0.8, 4, 3))
-    flow_c = np.where(ld < 0.6, hot, hot - 1)
+    flow_c = np.where(ld < lw * 0.45, hot, hot - 1)
     out[flow] = stepi(ci('glow0'), flow_c[flow].astype(np.int16))
     cr = VOLCANO['crater']
     inner = on_v & (vr < cr)
@@ -1188,6 +1192,23 @@ def sp_deadash(hgt, seed=0, spirit=False):
     return s, cx, int(ys.max())
 
 
+def sp_boulder(r, seed=0):
+    """A rock lying in the grass: lit cap, shaded flank."""
+    rnd = random.Random(seed)
+    w, hh = 2 * r + 3, r + 4
+    s = _new(w, hh)
+    for y in range(hh):
+        for x in range(w):
+            dx = (x + 0.5 - w / 2) / (r + 0.3)
+            dy = (y + 0.5 - (hh - 2) / 1.0) / (r * 0.8 + 0.4)
+            if dx * dx + dy * dy <= 1 and y < hh - 1:
+                t = 1 if (dx < -0.1 and dy < 0.1) else (-1 if dx > 0.3 or dy > 0.5 else 0)
+                s[y, x] = stepi(ci('rock3'), t)
+    s = outline_idx(s)
+    ys, _ = np.nonzero(s >= 0)
+    return s, w // 2, int(ys.max())
+
+
 def sp_shrub(r, ramp='leaf', seed=0, base_i=3):
     s, ax, ay = sp_crown(r, ramp, seed, squash=0.75, base_i=base_i)
     # no trunk: drop the lowest trunk rows
@@ -1293,8 +1314,8 @@ def tree(kind, size, var):
             _SPR[key] = sp_shrub(size, 'leaf', sd, base_i=3)
         elif kind == 'sageshrub':
             _SPR[key] = sp_shrub(size, 'sage', sd, base_i=3)
-        elif kind == 'burnt':
-            _SPR[key] = sp_deadash(int(size), sd)
+        elif kind == 'boulder':
+            _SPR[key] = sp_boulder(size, sd)
     return _SPR[key]
 
 
@@ -1303,7 +1324,9 @@ def put_tree(P, kind, size, x, y, rnd):
     w = spr.shape[1]
     if kind in ('pine', 'spruce', 'snowpine', 'poplar'):
         sh = (w * 0.42, 1.4, w * 0.5, 0.0, 1)
-    elif kind in ('deadash', 'spiritash', 'burnt'):
+    elif kind == 'boulder':
+        sh = (size, 0.8, size * 0.7, 0.0, 1)
+    elif kind in ('deadash', 'spiritash'):
         sh = (w * 0.35, 1.0, w * 0.35, 0.0, 1)
     else:
         sh = (size * 1.0 + 0.6, size * 0.55 + 0.6, size * 0.85, 0.2, 1)
@@ -1458,7 +1481,7 @@ def plant_trees(M, P):
 
     # 9. the volcano's lower skirt: a few burnt snags and hardy pines
     skirt = (M['volcano_r'] > VOLCANO['R'] * 0.86) & (M['volcano_r'] < VOLCANO['R'] * 1.08) & (n2 > 0.2)
-    zone(skirt, 9.0, lambda x, y: ('burnt', 8) if rnd.random() < 0.5 else ('pine', 3), 110)
+    zone(skirt, 9.0, lambda x, y: ('boulder', rnd.choice((2, 3))) if rnd.random() < 0.6 else ('pine', 3), 110)
 
     # 10. the iron road strip: scattered pines
     strip = (xx > 1062) & (xx < 1170) & (yy > 140) & (yy < 640) & (n1 > 0.1) & ~M['ash']

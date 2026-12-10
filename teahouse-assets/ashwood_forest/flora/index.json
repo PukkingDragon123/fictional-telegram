@@ -1131,11 +1131,11 @@
   "frames": 1,
   "fps": 0,
   "w": 49,
-  "h": 31,
+  "h": 32,
   "sheet_cols": 1,
   "anchor": [
    25,
-   30
+   31
   ],
   "path": "rocks/mossy_stone_a"
  },

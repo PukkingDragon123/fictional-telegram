@@ -722,14 +722,29 @@ def front_wall(rng):
 
 def framed_opening(cv, x0, x1, y0, y1, glow=True, inside=False, rng=None):
     """A plank-framed opening in the logs (rows y0 = head .. y1 = sill), warm light behind it."""
+    # the room behind the glass in a few clean shapes: dim warm wall, a lamp's pool of light, a table
+    # edge, mistberry curtains drawn to the sides
+    w_, h_ = x1 - x0, y1 - y0
+    lx, ly = x0 + w_ * 0.42, y0 + h_ * 0.42
     for yy in range(y0, y1):
         for xx in range(x0, x1):
-            u, v = (xx - x0) / max(1, x1 - x0 - 1), (yy - y0) / max(1, y1 - y0 - 1)
-            g = math.exp(-((u - 0.45) / 0.45) ** 2 - ((v - 0.35) / 0.6) ** 2)
-            val = 0.15 + 0.85 * g
-            c = ('ashsoil1' if val < 0.3 else 'lamp0' if val < 0.45 else 'lamp1' if val < 0.62 else 'lamp2'
-                 if val < 0.8 else 'lamp3')
+            d = math.hypot((xx + 0.5 - lx) / 1.5, yy + 0.5 - ly)
+            c = 'lamp0'
+            if d < h_ * 0.62:
+                c = 'lamp1'
+            if d < h_ * 0.36:
+                c = 'lamp2'
+            if yy >= y0 + int(h_ * 0.72):
+                c = 'ashsoil1' if yy > y0 + int(h_ * 0.72) else 'lamp3'
             cv.px(xx, yy, c)
+    for (dx, dy, c) in ((0, 0, 'lamp5'), (1, 0, 'lamp4'), (0, 1, 'lamp4'), (-1, 0, 'lamp3'), (0, -1, 'lamp4'), (1, 1, 'lamp3')):
+        cv.px(int(lx) + dx, int(ly) + dy, c)
+    cw = max(3, w_ // 8)
+    for yy in range(y0, y1):
+        for k in range(cw + (1 if yy > y0 + h_ * 0.6 else 0)):
+            fold = (k + yy // 5) % 3
+            cv.px(x0 + k, yy, 'mistberry3' if k == 0 else ('mistberry2' if fold else 'mistberry1'))
+            cv.px(x1 - 1 - k, yy, 'mistberry1' if k == 0 else ('mistberry2' if fold else 'mistberry1'))
     if inside and rng is not None:
         # a shelf inside with jars of syrup, lit from the lamp
         sy = y0 + (y1 - y0) // 2 + 1
@@ -1044,19 +1059,24 @@ def ground():
     sx, sy = P((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4])
     path = [(sx, sy - 2), (sx + 6, sy + 14), (sx - 4, sy + 34), (sx - 18, 362)]
     fire = [(sx + 4, sy + 10), (sx + 60, sy + 16), (sx + 130, sy + 18), (KETTLE[0], KETTLE[1] + 2)]
-    for pts, wd in ((path, 18.0), (fire, 9.0)):
+    for pts, wd in ((path, 18.0), (fire, 11.0)):
         sp = K.spline([(p[0], p[1], 0) for p in pts], 40)
         for i in range(40):
             (x0, y0, _), (x1, y1, _) = sp[i], sp[i + 1]
             for s in np.linspace(0, 1, 6):
                 cx, cy = x0 + (x1 - x0) * s, y0 + (y1 - y0) * s
                 hw = wd * (0.7 + 0.3 * (cy - GROUND_Y) / (H - GROUND_Y))
+                hh = max(1.5, hw * 0.32)
                 for x in range(int(cx - hw), int(cx + hw) + 1):
-                    for y in (int(cy), int(cy) + 1):
+                    for y in range(int(cy - hh), int(cy + hh) + 1):
                         if 0 <= x < W and GROUND_Y <= y < H:
-                            u = abs(x + 0.5 - cx) / hw
-                            if u < 0.9:
-                                cv.px(x, y, 'ashsoil6' if u < 0.42 and (x * 3 + y) % 11 else 'ashsoil5' if u < 0.8 else 'ashsoil4')
+                            u = math.hypot((x + 0.5 - cx) / hw, (y + 0.5 - cy) / hh)
+                            if u < 1.0:
+                                p = LOOKUP_NAME.get(tuple(int(c) for c in cv.a[y, x, :3]), '')
+                                rank = {'ashsoil6': 3, 'ashsoil5': 2}.get(p, 0)
+                                new_ = 3 if u < 0.4 else (2 if u < 0.78 else 1)
+                                if new_ > rank:
+                                    cv.px(x, y, ('ashsoil4', 'ashsoil5', 'ashsoil6')[new_ - 1])
     for (x, y) in PATH_STONES:
         stone_sprite(cv, x, y, 7, 3)
     # moss swathes, shaped by hand: a carpet of little cushions, lit along its upper-left rim

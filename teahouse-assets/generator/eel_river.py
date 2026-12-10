@@ -644,7 +644,7 @@ def solve_flow():
         vals[i] = float(psi0[np.clip(yi, 0, ny - 1), int(r['x']) % TW])
     psi = solve(vals)
     # velocities: v = Q/h * rot(grad psi); in screen px per frame
-    Q = 560.0
+    Q = 300.0
     gx = (np.roll(psi, -1, 1) - np.roll(psi, 1, 1)) * 0.5
     gs = np.gradient(psi, axis=0) / KY
     u = -Q / depth * gs                     # along x (negative: flowing left)
@@ -658,84 +658,95 @@ def solve_flow():
                 yy=yy.astype(int), xx=xx.astype(int))
 
 
-def travel_time(F, lanes=96, loop=N):
+def travel_time(F, loop=N):
     """Travel time down each streamline, swept column by column from the right edge of the tile, in
-    frames. Each lane's total is stretched to a whole number of loops so the pattern closes over the
-    tile's seam. Also carries foam: shed by rocks and rapids, it rides down its streamline, fading."""
-    psi, u, depth, wet = F['psi'], F['u'], F['depth'], F['wet']
+    frames. Every streamline's crossing of the tile is then scaled to the same whole number of loops
+    (a smooth factor across the river), so whatever rides on it closes over the tile's seam and over
+    the loop. Also carries foam: shed by rocks and by white water, it rides down its streamline,
+    thinning out."""
+    psi, u, wet = F['psi'], F['u'], F['wet']
     ny = psi.shape[0]
-    lv = (np.arange(lanes * 8) + 0.5) / (lanes * 8)          # fine psi levels
-    tau_l = np.zeros((TW, len(lv)))
-    foam_l = np.zeros((TW, len(lv)))
-    acc = np.zeros(len(lv))
-    fo = np.zeros(len(lv))
+    nl = 768
+    lv = (np.arange(nl) + 0.5) / nl
+    tau_l = np.zeros((TW, nl))
+    foam_l = np.zeros((TW, nl))
+    acc = np.zeros(nl)
+    fo = np.zeros(nl)
     rows = np.arange(ny, dtype=float)
     src_rock = ndi.binary_dilation(F['rock'], np.ones((3, 5))) & F['wet']
     rk = F['rk']
-    for x in range(TW - 1, -1, -1):
-        col = psi[:, x]
-        mono = np.maximum.accumulate(col)
+    cols = []
+    for x in range(TW):
+        mono = np.maximum.accumulate(psi[:, x])
         s_of = np.interp(lv, mono + np.arange(ny) * 1e-9, rows)
-        si = np.clip(np.round(s_of).astype(int), 0, ny - 1)
-        sp_ = np.abs(u[si, x])
-        dt = 1.0 / np.maximum(sp_, 0.25)
-        dt = np.where(wet[si, x], dt, 1.0)
-        acc = acc + dt
-        tau_l[x] = acc
-        # foam: decays as it travels; new foam where the stream brushes a rock or runs white
-        src = src_rock[si, x] * 1.0 + np.clip(rk[si, x] * (sp_ - 2.6) / 2.0, 0, 1) * 0.35
-        fo = np.maximum(fo * np.exp(-dt / 30.0), src)
-        foam_l[x] = fo
-    # a second sweep so foam carried over the seam arrives on the left of the tile too
-    for x in range(TW - 1, -1, -1):
-        col = psi[:, x]
-        mono = np.maximum.accumulate(col)
-        s_of = np.interp(lv, mono + np.arange(ny) * 1e-9, rows)
-        si = np.clip(np.round(s_of).astype(int), 0, ny - 1)
-        sp_ = np.abs(u[si, x])
-        dt = 1.0 / np.maximum(sp_, 0.25)
-        src = src_rock[si, x] * 1.0 + np.clip(rk[si, x] * (sp_ - 2.6) / 2.0, 0, 1) * 0.35
-        fo = np.maximum(fo * np.exp(-dt / 30.0), src)
-        foam_l[x] = np.maximum(foam_l[x], fo)
-        if fo.max() < 0.01:
-            break
+        cols.append(np.clip(np.round(s_of).astype(int), 0, ny - 1))
+    for sweep in range(2):
+        for x in range(TW - 1, -1, -1):
+            si = cols[x]
+            sp_ = np.abs(u[si, x])
+            dt = np.where(wet[si, x], 1.0 / np.maximum(sp_, 0.3), 1.0)
+            src = src_rock[si, x] * 1.0 + np.clip(rk[si, x] * (sp_ - 1.5) / 1.2, 0, 1) * 0.5
+            fo = np.maximum(fo * np.exp(-dt / 26.0), src)
+            if sweep == 0:
+                acc = acc + dt
+                tau_l[x] = acc
+                foam_l[x] = fo
+            else:
+                foam_l[x] = np.maximum(foam_l[x], fo)
     total = tau_l[0]
-    # stretch each coarse lane to a whole number of loops
-    lane_of = (np.arange(len(lv)) // 8)
-    tot_lane = np.array([total[lane_of == j].mean() for j in range(lanes)])
-    k = np.maximum(1, np.round(tot_lane / loop)) * loop / tot_lane
-    tau_l = tau_l * k[lane_of][None, :]
-    # back to pixels
-    tau = np.zeros_like(psi)
-    foam = np.zeros_like(psi)
-    pi = np.clip((psi * len(lv)).astype(int), 0, len(lv) - 1)
+    T0 = max(1, round(np.median(total) / loop)) * loop
+    tau_l = tau_l * (T0 / total)[None, :]
+    pi = np.clip((psi * nl).astype(int), 0, nl - 1)
     xs = np.broadcast_to(np.arange(TW)[None, :], psi.shape)
-    tau = tau_l[xs, pi]
-    foam = foam_l[xs, pi]
-    F['tau'] = np.where(F['wet'], tau, 0)
-    F['foam'] = np.where(F['wet'], foam, 0)
-    F['lanes'] = lanes
+    F['tau'] = np.where(wet, tau_l[xs, pi], 0)
+    F['foam'] = np.where(wet, foam_l[xs, pi], 0)
+    F['T0'] = T0
     return F
 
 
+def ploop_noise(na, nb, ca, cb, seed, octaves=((1.0, 1), (0.45, 2))):
+    """Smooth value noise on an (na, nb) grid, periodic along b (cb cells per period), ca cells along a."""
+    rng = np.random.RandomState(seed)
+    out = np.zeros((na, nb))
+    tot = 0
+    for amp, mult in octaves:
+        ga, gb = ca * mult + 2, cb * mult
+        G = rng.rand(ga, gb)
+        A = np.arange(na) / na * (ga - 2)
+        B = np.arange(nb) / nb * gb
+        a0 = np.floor(A).astype(int)
+        b0 = np.floor(B).astype(int)
+        fa = A - a0
+        fb = B - b0
+        sa = fa * fa * (3 - 2 * fa)
+        sb = fb * fb * (3 - 2 * fb)
+        g00 = G[a0][:, b0 % gb]
+        g10 = G[a0 + 1][:, b0 % gb]
+        g01 = G[a0][:, (b0 + 1) % gb]
+        g11 = G[a0 + 1][:, (b0 + 1) % gb]
+        v = (g00 * (1 - sa)[:, None] + g10 * sa[:, None]) * (1 - sb)[None, :] + \
+            (g01 * (1 - sa)[:, None] + g11 * sa[:, None]) * sb[None, :]
+        out += amp * v
+        tot += amp
+    return out / tot
+
+
 def lane_tables(lanes, seed=5, loop=N, res=8):
-    """For each lane: what passes along it over one loop of travel time (res slots per frame).
-    Codes: 0 nothing, 1 a light current line, 2 a bright one, 3 a dark trough line, 4.. foam (the
-    code's tenths are the foam needed for it to show)."""
+    """For each lane: the current lines that pass along it over one loop of travel time (res slots per
+    frame). 0 nothing, 1 a light line, 2 a bright one."""
     rng = random.Random(seed)
     L = loop * res
     lut = np.zeros((lanes, L), np.int16)
     for j in range(lanes):
-        p = 0
-        while p < L:
-            gap = rng.randint(int(res * 0.5), int(res * 5.5))
-            p += gap
-            ln = rng.randint(int(res * 1.2), int(res * 5.0))
-            r = rng.random()
-            code = 1 if r < 0.38 else (2 if r < 0.52 else (3 if r < 0.7 else 40 + rng.randint(0, 9)))
+        if rng.random() < 0.35:
+            continue
+        p = rng.randrange(L)
+        for _ in range(rng.choice((1, 1, 2))):
+            ln = rng.randint(int(res * 2.5), int(res * 7.0))
+            code = 1 if rng.random() < 0.72 else 2
             for k in range(ln):
                 lut[j, (p + k) % L] = code
-            p += ln
+            p += ln + rng.randint(res * 4, res * 10)
     return lut
 
 
@@ -787,16 +798,16 @@ def shallows_bed(F, seed=9):
 
 
 def water_frames(F, seed=11):
-    """The river, N frames: still bands, then current lines and foam that ride down the streamlines at
-    the water's own speed, standing waves in the rapids, pillows of foam where the water piles against
-    the rocks, dark holes and curling eddies behind them, lapping lines at the banks, caustics over the
-    shallow bed. Returns RGBA frames over rows Y0..Y1 (tile width)."""
+    """The river, N frames: still bands, then current lines and patches of foam that ride down the
+    streamlines at the water's own speed (so they stream round the rocks), foam gathering on the
+    crests of the standing waves in the rapids, lapping lines at the banks, glints. Returns RGBA frames
+    over rows Y0..Y1 (tile width)."""
     psi, tau, speed, foam = F['psi'], F['tau'], F['speed'], F['foam']
     wet, rk, pk = F['wet'], F['rk'], F['pk']
     yy, xx = F['yy'], F['xx']
-    lanes = 96
-    lut = lane_tables(lanes, seed)
+    lanes = 64
     res = 8
+    lut = lane_tables(lanes, seed, res=res)
     WR = R('erwater').astype(np.int32)
     FR = R('erfoam')
     base = water_base(F)
@@ -805,54 +816,57 @@ def water_frames(F, seed=11):
     base = np.where(bed_lt, np.minimum(base + 1, 8), base)
     lane = np.clip((psi * lanes).astype(int), 0, lanes - 1)
     gpsi = np.abs(np.gradient(psi, axis=0)) + 1e-6
-    dist = np.abs(psi - (lane + 0.5) / lanes) / gpsi                       # px from the lane's centre line
+    dist = np.abs(psi - (lane + 0.5) / lanes) / gpsi
     thin = dist < 0.5
-    thick = dist < 1.0
     fy = far_y(np.arange(TW))[None, :]
     ny_ = near_y(np.arange(TW))[None, :]
     dfar = yy - fy
     dnear = ny_ - yy
-    foamk = np.clip(np.maximum(foam * 0.95, rk * np.clip((speed - 2.4) / 2.5, 0, 1) * 0.9), 0, 1)
-    # standing waves: crests fixed in space, in short staggered trains across the rapids
-    grp = lane // 6
-    off = np.array([h2(seed, g) for g in range(lanes)])[grp] * 7.0
-    Sw = 5.0
-    ph = ((tau + off) % Sw) / Sw
-    sw_on = (rk > 0.35) & (speed > 2.6) & wet & (np.array([h2(seed + 1, g) for g in range(lanes)])[grp] > 0.25)
-    crest_w = np.clip(1.1 / (Sw * np.maximum(speed, 0.5)), 0.04, 0.5)
-    crest = sw_on & (ph < crest_w)
-    back = sw_on & (ph >= 1 - crest_w * 1.6)
-    trough = sw_on & (ph >= crest_w) & (ph < crest_w * 2.2)
+    white = rk * np.clip((speed - 1.3) / 1.4, 0, 1)
+    foamk = np.clip(np.maximum(foam * 0.75, white * 0.85), 0, 1) * wet
+    # the foam pattern: blobs drawn out along the flow, periodic in travel time
+    NA, NB = 480, N * 8
+    tex = ploop_noise(NA, NB, 110, 10, seed + 3)
+    ai = np.clip((psi * NA).astype(int), 0, NA - 1)
+    # standing waves: foam gathers on crests fixed in space, in staggered trains across the rapids
+    grp = np.clip((psi * 14).astype(int), 0, 13)
+    off = np.array([h2(seed, g) for g in range(14)])[grp]
+    Sw = 4.0
+    crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
+    trough = wet & (crest < -0.55) & (white > 0.3)
+    glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35)) & (dfar > 3)
     frames = []
     for f in range(N):
         idx = base.copy()
-        idx = np.where(back, np.minimum(idx + 1, 8), idx)
         idx = np.where(trough, np.maximum(idx - 1, 1), idx)
-        idx = np.where(crest, np.minimum(idx + 2, 9), idx)
         slot = (((tau - f) % N) * res).astype(int) % (N * res)
         code = lut[lane, slot]
-        fast = speed > 1.6
-        idx = np.where(thin & (code == 1), np.minimum(idx + 1, 9), idx)
-        idx = np.where(thin & (code == 2), np.minimum(idx + (2 if True else 1), 9), idx)
-        idx = np.where(thin & (code == 3) & fast, np.maximum(idx - 1, 1), idx)
+        moving = speed > 0.5
+        idx = np.where(thin & moving & (code == 1), np.minimum(idx + 1, 9), idx)
+        idx = np.where(thin & moving & (code == 2), np.minimum(idx + 2, 9), idx)
         rgb = WR[idx]
-        # foam riding the current: white where there is foam enough for this fleck
-        need = (code - 40) / 10.0
-        fm = (code >= 40) & thick & (foamk > need * 0.9 + 0.08)
-        fm |= (code >= 40) & thin & (foamk > 0.05) & (rk > 0.3)
-        # the caps of the standing waves break white, flickering
-        cap = crest & (foamk > 0.25) & (hgrid(xx // 2, yy, f // 2 + seed) < 0.3 + foamk * 0.6)
-        fm |= cap
-        foam_rgb = np.where((dist < 0.5)[..., None] | cap[..., None], FR[4], FR[3])
-        rgb = np.where(fm[..., None], foam_rgb, rgb)
-        # the foam's shaded underside
+        fv = tex[ai, slot]
+        fm = wet & (fv > 1.0 - foamk * 0.62 - np.clip(crest, 0, 1) * 0.22)
+        fm = ndi.binary_opening(fm, np.array([[1, 1]]))
+        top = fm & ~np.roll(fm, 1, 0)
+        bot = fm & ~np.roll(fm, -1, 0)
+        calm = (white < 0.15)[..., None]
+        body = np.where(calm, FR[2], FR[3])
+        rgb = np.where(fm[..., None], body, rgb)
+        rgb = np.where((top & ~bot)[..., None], np.where(calm, FR[3], FR[4]), rgb)
+        rgb = np.where((bot & ~top)[..., None], np.where(calm, FR[1], FR[2]), rgb)
         under = np.roll(fm, 1, 0) & ~fm & wet
-        rgb = np.where(under[..., None], FR[1], rgb)
+        rgb = np.where(under[..., None], WR[np.maximum(idx - 1, 1)], rgb)
         # lapping lines along the banks
-        lap_f = (dfar >= 2.5) & (dfar < 3.5) & (((tau - f) % 6) < 3.2)
-        lap_n = (dnear >= 0) & (dnear < 1.2) & ((((tau - f) * 0.7) % 5) < 2.6)
+        lap_f = (dfar >= 2.5) & (dfar < 3.5) & (((tau - f) % 8) < 5)
+        lap_n = (dnear >= 0) & (dnear < 1.2) & ((((tau - f) * 0.7) % 6) < 3.6)
         rgb = np.where(lap_f[..., None], WR[6], rgb)
         rgb = np.where(lap_n[..., None], FR[3], rgb)
+        # glints: short sparks that live a few frames
+        gx = xx // 2
+        life = np.floor((f + hgrid(gx, yy, seed + 7) * N) / 3)
+        gl = glint_zone & (hgrid(gx, yy, life + seed) > 0.985) & ~fm
+        rgb = np.where(gl[..., None], FR[4], rgb)
         a = np.zeros(psi.shape + (4,), np.uint8)
         a[..., :3] = rgb
         a[..., 3] = np.where(F['water'], 255, 0)

@@ -49,7 +49,7 @@ OUT = os.path.join(ROOT, 'remake')
 W, H = 1280, 360
 HORIZON = 150
 GROUND = 190
-BED = 214
+BED = 218
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
 
 
@@ -533,7 +533,7 @@ def lake(above):
 HILL_RAMP = ('leaf0', 'teal1', 'jade2', 'jade3', 'jade4', 'jade5')
 BANK_RAMP = ('leaf0', 'leaf1', 'jade2', 'leaf2', 'jade3', 'leaf3')
 # (centre x, half-width, waterline y, height of the wood above the water)
-POINTS = [(60, 64, 187, 13), (318, 34, 182, 8), (540, 80, 188, 15), (884, 70, 186, 12), (1120, 44, 183, 9)]
+POINTS = [(60, 64, 187, 13), (226, 34, 182, 8), (704, 60, 187, 12), (924, 70, 186, 12), (1132, 44, 183, 9)]
 
 
 def _stamp_rgb(a, t, x, y, base, ramp):
@@ -773,12 +773,14 @@ def shore(prof, f, nf):
     return a
 
 
-GARDEN_BACK = [('oak', 21, 0.6, 40), ('cypress', 22, 0.7, 250), ('oak', 23, 0.64, 470), ('zelkova', 24, 0.56, 790),
+# The room 2 window (scene x 800-1120, camera at 640) looks onto garden x ~378-698: a birch and the
+# willow frame it at the sides, and the middle stays open onto the meadow, the lake and the mountains.
+GARDEN_BACK = [('oak', 21, 0.6, 40), ('cypress', 22, 0.7, 228), ('oak', 23, 0.56, 318), ('zelkova', 24, 0.56, 800),
                ('cypress', 25, 0.66, 1010), ('oak', 26, 0.6, 1140)]
-GARDEN_FRONT = [('black_pine', 2, 0.92, 130), ('zelkova', 3, 0.9, 365), ('birch', 9, 0.85, 560),
-                ('willow', 7, 0.95, 690), ('oak', 4, 0.95, 910), ('cypress', 11, 0.88, 1065), ('birch', 19, 0.78, 1205)]
-BUSHES = [(11, 240, 40, 24, 'hyd'), (12, 760, 34, 20, 'green'), (13, 1080, 36, 20, 'green'), (14, 620, 28, 18, 'green'),
-          (15, 40, 40, 24, 'hyd'), (16, 1230, 30, 18, 'green'), (17, 470, 30, 18, 'hyd')]
+GARDEN_FRONT = [('black_pine', 2, 0.92, 122), ('zelkova', 3, 0.78, 282), ('birch', 9, 0.8, 405),
+                ('willow', 7, 0.95, 716), ('oak', 4, 0.95, 912), ('cypress', 11, 0.88, 1065), ('birch', 19, 0.78, 1205)]
+BUSHES = [(11, 336, 40, 24, 'hyd'), (12, 790, 34, 20, 'green'), (13, 1080, 36, 20, 'green'), (14, 640, 22, 12, 'green'),
+          (15, 40, 40, 24, 'hyd'), (16, 1230, 30, 18, 'green'), (17, 446, 26, 14, 'hyd')]
 
 
 def _haze(a, steps=1, only=('leaf', 'jade', 'teal', 'alien')):
@@ -917,7 +919,7 @@ def bed():
                 elif r < 0.13:
                     items.append(('flower', x, y, 'foxtail', tone, ph, gust, rng.randint(14, 22)))
                 else:
-                    items.append(('tpl', x, y, rng.choice(tt_ if r < 0.55 else (tx_ if r < 0.8 else tl)), tone, ph, gust, 0))
+                    items.append(('tpl', x, y, rng.choice(tt_ if r < 0.3 else (tx_ if r < 0.65 else tl)), tone, ph, gust, 0))
             elif k and r < (0.45 if row == 'mid' else 0.2):
                 hh = rng.randint(16, 30) if row == 'mid' else rng.randint(9, 16)
                 items.append(('flower', x, y, k, tone, ph, gust, hh))

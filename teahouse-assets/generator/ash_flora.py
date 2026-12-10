@@ -25,28 +25,36 @@ How it is drawn (everything from ash_palette's ramps, light from the upper left)
 
   - Trees are skeletons of tapering tubes. Every trunk, root and limb that makes a silhouette is
     placed by hand (control points per species); only the small side twigs are grown from them, by
-    a few restrained rules. Each tube is rasterised (numba) into a depth buffer that also keeps,
-    per pixel, where it sits on its branch: along the grain (u) and across it (s). The bark is
-    shaded from that in a few clean bands of the ash ramp, each bark plate a slightly different grey,
-    and the ash's interlacing furrows run along the grain as one-pixel charcoal lines with a lit wall
-    beside them (spiralling round the Wrungbark). Because the texture lives in branch coordinates it
-    rides with the branch when the tree sways; nothing swims.
-  - Knots, hollows, sawn scars with growth rings (some with violet hearts), axe notches, peeling
-    strips, violet splits, the breathing Heartscar glow, lichen rosettes and moss are painted on the
-    tree at rest and pinned, pixel by pixel, to the branch point beneath them.
-  - Leaves are hand-drawn stamps (LEAFLET_ART: a small pointed leaflet in each direction, lit half
-    and shaded half), set by the ash's rule: compound leaves of leaflet pairs on drooping stalks, in
-    opposite pairs along the twigs. Bell leaves, lantern pods, veil strands and dry hanging leaves are
-    their own templates. Where a leaflet lies over something a dark edge parts them.
+    a few restrained rules. No limb is a pipe: its line wanders and kinks a little, its taper is
+    uneven, and each side of it bulges and narrows on its own (burls, knot bumps, pinches). Each tube
+    is rasterised (numba) into a depth buffer that keeps, per pixel, where it sits on its branch:
+    along the grain (u) and across it (s).
+  - Bark: the round form in a few bands of the ash ramp (dark side, reflected light on the far edge),
+    over it the ash's net - charcoal crevices that branch and rejoin round long raised plates, each
+    plate's bevel lit on its upper left and shaded below, ash7 only on the best-lit ridges. Where a
+    crevice meets the outline it bites into it. Wherever one limb lies over another, and down at the
+    roots, there is contact shadow. The net lives in branch coordinates, so it rides with the sway and
+    twists round the Wrungbark.
+  - Knots, hollows, sawn scars with rings, axe notches, peeling plates with dark shadow under them,
+    violet splits, the breathing Heartscar glow, lichen and moss are painted on the tree at rest and
+    pinned to the branch point beneath them. Sawn stubs end in slanted, ringed faces with a check
+    crack; torn limbs in ragged fibres round a violet heart.
+  - The foot of every tree, stump, log and root sinks into a heap of ash-soil with clods, ashmoss
+    cushions and fallen leaves, so the roots dive in under it.
+  - Leaves are hand-designed clumps (CLUMPS: which hand-drawn leaflet sits where), shaded as one mass:
+    lit along the top edge, dark underneath, a dark edge where a leaflet lies over another; a few
+    stray single leaves break the silhouette. Lantern pods, bell leaves, veil strands and dry
+    hanging leaves are their own templates.
   - Wind: every branch point has a compliance growing toward the tips and moves a whole number of
-    pixels on a slow sway plus a quicker flutter (16 frames, exact loop); some leaves tremble on their
-    own and flash their pale undersides; pods and strands swing.
-  - Undergrowth is written out by hand: every blade, stem, frond and cane is a stroke list of control
-    points (TUFTS, CURLS, the fern / bramble / flower builders), every head, bell, berry, cap and
-    crozier a pixel template. The engine renders the strokes as tapering tubes in three or four tones
-    (lit toward the upper left, dark at the root, the tip catching the light), parts a front blade from
-    the ones behind with a dark edge, and bends the strokes more toward their tips in the wind
-    (8 frames, exact loop). Variants are further hand-made designs, plus mirrored stems re-lit.
+    pixels on a slow sway plus a quicker flutter (16 frames, exact loop); some clumps tremble and
+    flash their pale undersides; pods and strands swing.
+  - Nothing in Ashwood is green: grass, ferns, moss and stems are grey-mauve (the 'ashmoss' ramp,
+    registered here), leaves silver-lilac, with violet, bone-white and mistberry blue as accents.
+  - Small plants are literal pixel grids (GRASS_ART, PLANT_ART): every pixel of every tuft, fern and
+    flower is in this file. The wind redraws them as key poses (rows shifted further toward the top,
+    8 frames, exact loop) and each pose gets its outline; a one-pixel stem keeps only the dark side
+    of it (finish_thin). The grids were drafted from exact blade specs and the hand-placed fern and
+    flower builders further down (kept as the drafting source), then frozen here.
   - Every frame gets ash_palette.selout() (selective outline: each edge two steps darker in its
     own ramp, one step on the lit side) and ash_palette.despeckle().
 
@@ -839,6 +847,8 @@ def torn_end(put, p, tg, nrm, r, ln, violet, rng):
         bend = rng.uniform(-0.3, 0.3)
         litside = ac0 * ln > 0
         core = violet and abs(ac0) < r * 0.3
+        if core:
+            ln_ = min(ln_, 2.5)                                 # the violet heart shows deep in the break
         for al in np.arange(0.5, ln_, 0.5):
             t = al / ln_
             for ac in np.arange(0, wd + 0.01, 0.5):

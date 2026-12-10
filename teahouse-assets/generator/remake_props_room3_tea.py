@@ -100,7 +100,7 @@ def yunomi_art(kind='matcha', seed=0):
         bead[by - 1, bx] = True
     glazed = m & (yy + 0.5 < gline)
     clay = m & ~glazed
-    K.snap(cv, glazed, v, GLAZE_W, [0.17, 0.38, 0.6, 0.83, 1.3])
+    K.snap(cv, glazed, v, GLAZE_W, [0.12, 0.36, 0.6, 0.83, 1.3])
     K.snap(cv, clay, v, CLAY, [0.32, 0.5, 0.74, 1.3])
     # the glaze is thick: its edge rolls over, lit above, a shadow on the clay under it
     gl_edge = glazed & ~K.sh(glazed, 0, -1)
@@ -258,7 +258,7 @@ def _tube(h, w, p0, p1, r0, r1, n=24):
 def kyusu_art():
     """Tokoname red-clay kyusu: a squat burnished belly, a carved line round the
     shoulder, a short spout, the straight side handle with its open end, a shallow
-    lid with a chipped edge, tied to the handle with a cord so it can't fall."""
+    lid with a chipped edge."""
     W, H = 62, 44
     cv = Canvas(W, H)
     yy, xx = K.grid(H, W)
@@ -317,16 +317,11 @@ def kyusu_art():
     K.snap(cv, km, kv, clay[1:], [0.4, 0.65, 0.95])
     K.put(cv, K.ell(H, W, cx - 0.3, 11.6, 1.8, 0.8) & ~km, 'copper1')              # the knob's neck
     cv.px(int(cx + 5), 13, 'copper0')
-    # a cord tied from the knob to the handle so the lid can't fall
-    cord = K.stroke(H, W, [(cx - 2.5, 10.5), (24, 12.0), (17, 16.0), (12, 20.0)], 1)
-    K.put(cv, cord & ~km, 'red2')
-    K.put(cv, cord & ~km & (xx > 22), 'red3')
-    cv.px(int(cx - 3), 10, 'red4'); cv.px(int(cx - 4), 11, 'red1')
     return K.outline(cv)
 
 
 @remake('kyusu_teapot', 'contact', 'Tokoname red-clay kyusu: squat burnished belly with a carved line, short spout, '
-        'side handle, a chipped lid tied to the handle with a cord')
+        'side handle, a chipped lid')
 def kyusu():
     return kyusu_art()
 
@@ -369,8 +364,8 @@ def natsume_art():
             cv.px(x + 1, y, 'stone2')
     cv.px(21, 17, 'stone2'); cv.px(21, 18, 'stone2')                             # a second soft reflection
     # worn through to the red undercoat on the rounded edges
-    for (x, y, c) in ((5, 7, 'red1'), (4, 8, 'red2'), (4, 9, 'red1'), (3, 14, 'red1'), (4, 13, 'red0'),
-                      (11, 25, 'red0'), (12, 25, 'red1'), (13, 25, 'red0')):
+    for (x, y, c) in ((4, 13, 'red1'), (5, 13, 'red2'), (6, 13, 'red1'), (11, 25, 'red0'), (12, 25, 'red1'),
+                      (13, 25, 'red1'), (14, 25, 'red0')):
         if m[y, x] or lt[y, x]:
             cv.px(x, y, c)
     # gold maki-e: a pine bough sweeping across the seam, needle fans, and a blossom
@@ -451,12 +446,11 @@ def chasen_art():
         x = int(round(cx - 0.5 + k * 1.75))
         cv.px(x, b1 + 1, 'paper3' if k < 1 else 'paper2')
         cv.px(x + (1 if k < 0 else -1), b1 + 2, 'paper1' if k < 1 else 'wood3')
-    # two sprung tines
-    cv.px(int(cx + 8), 23, 'paper2'); cv.px(int(cx + 9), 24, 'paper2'); cv.px(int(cx + 9), 25, 'paper1')
+    # a sprung tine
     cv.px(int(cx - 9), 27, 'paper4'); cv.px(int(cx - 10), 28, 'paper3')
-    # a stain of matcha in the tines
-    for (x, y) in ((13, 28), (14, 29), (12, 30), (15, 27)):
-        cv.px(x, y, 'leaf2' if (x + y) % 2 else 'leaf1')
+    # the tips stained green with matcha
+    for (x, y) in ((10, 33), (12, 33), (14, 33), (11, 32), (13, 32)):
+        cv.px(x, y, 'leaf2')
     return K.outline(cv)
 
 
