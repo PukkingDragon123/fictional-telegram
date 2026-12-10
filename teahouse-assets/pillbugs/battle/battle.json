@@ -1,0 +1,17 @@
+{
+ "name": "battle_amanita_vs_ironclad",
+ "frames": 90,
+ "fps": 12,
+ "w": 320,
+ "h": 180,
+ "sheet_cols": 10,
+ "room": 3,
+ "crop_in_room": [
+  310,
+  160,
+  320,
+  180
+ ],
+ "counter_top_y_in_frame": 132,
+ "note": "Amanita vs Ironclad on the room-3 counter; frames left to right, top to bottom."
+}

@@ -316,6 +316,10 @@ STREAM = [(246, 430), (276, 441), (308, 446), (342, 454), (376, 462), (418, 472)
 TEAHOUSE = (206, 470)                   # ground position of the house's front centre
 MILL = (318, 448)
 WINDMILL = (538, 528)
+FARM = (498, 382)
+PASTURE = [(512, 372), (566, 366), (578, 396), (522, 404)]
+STONES = (392, 352)
+SHRINE = (304, 486)
 SHELTER = (246, 330)                    # the volcano's winter refuge by the hot springs
 CAVE = (431, 146)
 LIGHTHOUSE = (1018, 626)
@@ -982,14 +986,6 @@ def render_terrain(M, G):
     # rib creases cut a darker line; scree: short dark dashes with a lit pixel above them
     cr2 = vcone & (lap > 0.22) & ~of
     out[cr2] = stepi(out[cr2], -1)
-    scree_pts = poisson(vcone & ~of, 7, 58)
-    for (x, y) in scree_pts:
-        x, y = int(x), int(y)
-        if y < 2 or y > H - 3:
-            continue
-        out[y, x] = stepi(out[y, x], -1)
-        out[y + 1, x] = stepi(out[y + 1, x], -1)
-        out[y - 1, x] = stepi(out[y - 1, x], 1)
     # lava: glowing channels with a dark crust, the rock beside them lit red; the crater holds a pool
     ld = _sample(M['lava_d'], D, xs)
     lt = _sample(M['lava_t'], D, xs)
@@ -1415,7 +1411,8 @@ def site_mask(M):
     """Places that keep their ground clear: the landmarks and their yards."""
     yy, xx = M['yy'], M['xx']
     m = np.zeros((H, W), bool)
-    for (x, y), r in ((TEAHOUSE, 16), (MILL, 9), (WINDMILL, 9), (SHELTER, 16), (CAVE, 10),
+    for (x, y), r in ((TEAHOUSE, 16), (MILL, 9), (WINDMILL, 9), (SHELTER, 16), (CAVE, 14), (FARM, 14),
+                      (STONES, 9), (SHRINE, 5),
                       (LIGHTHOUSE, 10), (TUNNEL, 8), (STATION, 14), (CAMP, 18), (LOGGING, 6)):
         m |= np.hypot(xx - x, (yy - y) * 1.2) < r
     return m
@@ -2234,7 +2231,15 @@ def paint_places(M, G):
     G[plat] = ci('stone4')
     G[plat & (yy == STATION[1] - 3)] = ci('stone2')
     M['built'] |= plat
-    # the cave mouth's scree and the tunnel cutting
+    # the farmstead: a fenced pasture, a trodden yard
+    past = poly_mask(PASTURE) & M['land']
+    fence = dilate(past, 1) & ~past
+    G[fence] = np.where(np.mod(xx[fence] + yy[fence], 3) == 0, ci('wood1'), ci('wood3'))
+    G[past] = np.where(np.mod(xx[past] * 5 + yy[past] * 3, 9) == 0, ci('leaf4'), ci('leaf3'))
+    farmyard = (np.hypot(xx - FARM[0], (yy - FARM[1]) * 1.6) < 11) & M['land'] & ~past
+    G[farmyard] = ci('paper2')
+    M['built'] |= fence | past | farmyard
+    M['pasture'] = past
     return G
 
 
@@ -2560,6 +2565,32 @@ def place_landmarks(M, P):
     mx, my = MILL
     place_art(P, MILL_ART, mx, my - 2)
     life['mill_wheel'] = (mx + 7, my + 1)
+    # the farmstead: house, barn, haystacks, sheep in the pasture
+    fx, fy = FARM
+    hs_, ax, ay, meta = sp_building(9, 5, 4, 'thatch', 'white', 'gable', 12, lit=0.6, windows='house', chimney=2)
+    P.add(hs_, ax, ay, fx - 12, fy + 2, depth=fy + 2)
+    P.add_shadow(fx - 1, fy, 2, 3, 1)
+    ccx, ccy = meta['chimney']
+    smoke.append((fx - 13 + ccx + 0.5, fy + 2 - (ay - ccy), 'chimney'))
+    barn, ax, ay, _ = sp_building(11, 6, 5, 'dark', 'copper', 'gable', 13, lit=0.0, windows=None)
+    P.add(barn, ax, ay, fx + 1, fy + 4, depth=fy + 4)
+    P.add_shadow(fx + 14, fy + 1, 2.5, 3.5, 1)
+    hay = art([".kk.", "kHhk", "kiik"])
+    for (x, y) in ((fx - 4, fy + 9), (fx + 2, fy + 11), (fx - 9, fy + 10)):
+        P.add(hay, 2, 2, x, y, shadow=(2, 0.8, 2, 0, 1))
+    sheep = art(["kZZk", "kZZk"], {'Z': 'cloud3'})
+    rs = random.Random(9)
+    for (x, y) in poisson(M['pasture'] & erode(M['pasture'], 2), 7, 121)[:9]:
+        P.add(sheep, 1, 1, x, y, shadow=(1.5, 0.6, 1.5, 0, 1))
+    put_tree(P, 'oak', 4.5, fx + 20, fy - 8, rnd)
+    # a roadside shrine: a little red torii and a stone lantern on the way to the bridge
+    P.add(art(TORII_ART), 3, 3, SHRINE[0], SHRINE[1], shadow=(3, 1, 4, 0, 1))
+    P.add(art(["kRk", "kgk", "kRk", ".r."]), 1, 3, SHRINE[0] + 6, SHRINE[1] + 1)
+    # standing stones in a ring at the foot of the ridge
+    stone = art([".k.", "kQk", "kRk", "krk"], outline=False)
+    for i in range(7):
+        a = i * 2 * math.pi / 7
+        P.add(stone, 1, 3, STONES[0] + 7 * math.cos(a), STONES[1] + 4 * math.sin(a), shadow=(1.2, 0.7, 2, 0, 1))
     # the windmill on the farmland (its sails turn in the life layer)
     wx, wy = WINDMILL
     place_art(P, WINDMILL_ART, wx, wy)
@@ -2942,7 +2973,7 @@ def water_frames(M, S):
 SMOKE_TONES = {   # lit, mid, shade
     'tea': ('cloud3', 'cloud2', 'cloud1'), 'chimney': ('cloud2', 'cloud1', 'cloud0'),
     'hut': ('cloud3', 'cloud2', 'cloud1'), 'stack': ('smoke2', 'smoke1', 'smoke0'),
-    'volcano': ('stone3', 'smoke2', 'smoke1'), 'steam': ('cloud3', 'cloud3', 'cloud2'),
+    'volcano': ('cloud1', 'smoke2', 'smoke1'), 'steam': ('cloud3', 'cloud3', 'cloud2'),
     'train': ('cloud3', 'cloud2', 'cloud1'), 'fire': ('smoke2', 'smoke1', 'smoke0'),
 }
 
@@ -2974,7 +3005,7 @@ def puff(out, cx, cy, r, tones, dis=0.0, glow=0.0):
 def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
     rnd = random.Random(seed)
     if kind == 'volcano':
-        T, L, rise, wind, r0, r1 = 12, 84, 0.8, 0.36, 4.0, 12.0
+        T, L, rise, wind, r0, r1 = 12, 96, 1.25, 0.42, 4.0, 13.0
     elif kind == 'stack':
         T, L, rise, wind, r0, r1 = 12, 44, 0.6, 0.4, 1.6, 4.2
     elif kind == 'steam':
@@ -2990,15 +3021,24 @@ def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
         if age >= L:
             continue
         a = age / L
-        wob = math.sin(age * 0.35 + k * 1.7) * (0.6 + a * 1.5)
-        px = x + wind * age + wob
-        py = y - rise * age * (1 - 0.35 * a)
-        r = r0 + (r1 - r0) * math.sqrt(min(a, 0.7) / 0.7)
+        pr = random.Random(seed * 7919 + k)
+        sz = pr.uniform(0.7, 1.3)
+        lat = pr.uniform(-1, 1) * (5.0 if kind == 'volcano' else 0.8)
+        rs = pr.uniform(0.8, 1.15)
+        wob = math.sin(age * 0.18 + k * 1.7) * (0.6 + a * 2.5)
+        px = x + lat * (0.4 + a) + wind * age * (0.4 + 1.2 * a) + wob
+        py = y - rise * rs * age * (1 - 0.3 * a)
+        r = (r0 + (r1 - r0) * math.sqrt(min(a, 0.7) / 0.7)) * sz
         if a > 0.7:
             r *= 1 - (a - 0.7) / 0.3 * 0.55
         dis = max(0.0, (a - 0.82) / 0.18)
         glow = 0.5 * max(0.0, 1 - age / 10) if kind == 'volcano' else 0.0
         puff(out, px, py, r, tones, dis * 1.05, glow)
+        if kind in ('volcano', 'stack') and r > 3:
+            for j in range(3 if kind == 'volcano' else 2):
+                ang = pr.uniform(-2.7, -0.4) + 0.15 * math.sin(age * 0.1 + j)
+                rr_ = r * pr.uniform(0.42, 0.58)
+                puff(out, px + math.cos(ang) * r * 0.62, py + math.sin(ang) * r * 0.55, rr_, tones, dis * 1.05)
 
 
 def draw_px(out, pts, c):
