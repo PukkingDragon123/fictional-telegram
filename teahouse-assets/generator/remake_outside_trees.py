@@ -244,7 +244,7 @@ class Tree:
         gx, gy = (cx + lx * rx - self.C[0]) / self.R[0], (cy + ly * ry - self.C[1]) / self.R[1]
         g = np.array([gx, gy, max(0.1, 1 - gx * gx - gy * gy) ** 0.5])
         g /= np.linalg.norm(g)
-        lit = 0.68 * float(n @ LIGHT) + 0.42 * float(g @ LIGHT)
+        lit = 0.82 * float(n @ LIGHT) + 0.3 * float(g @ LIGHT)
         lit -= 0.25 * max(0.0, ly - 0.25) ** 1.2              # the underside of the mass in its own shade
         lit -= 0.16 * max(0.0, -z)                            # the back of the crown
         lit += 0.06 * z
@@ -292,24 +292,32 @@ class Tree:
             P.mat[:] = 0
             P.dome(cx + ox, cy + ry * 0.1, rx * 0.8, ry * 0.78, lambda lx, ly: self.light_at(i, lx, ly, z),
                    lambda v: max(1, self.tone_of(v, n) - 2), mat, seed=i)
-            for (x, y, lit, ti, _) in items:
-                P.stamp(self.tpls[ti], x + ox, y, self.tone_of(lit, n), mat, n)
+            for (x, y, lit, ti, r) in items:
+                tn = self.tone_of(lit, n)
+                if tn <= n - 5 and r < 0.45:                  # deep shade: a mass, few leaves picked out
+                    continue
+                P.stamp(self.tpls[ti], x + ox, y, tn, mat, n)
             mine = P.mat > 0
             P.mat[~mine] = mark[~mine]
             # the mass casts a shadow down and to the right onto the leaves behind it, and a dark line
             # parts it from them all round (softer on its lit top left)
             sh = np.zeros_like(mine)
-            sh[2:, 2:] |= mine[:-2, :-2]
-            sh[1:, 1:] |= mine[:-1, :-1]
+            for d in (1, 2, 3):
+                sh[d:, d:] |= mine[:-d, :-d]
             sh[1:, :] |= mine[:-1, :]
-            sh[:, 1:] |= mine[:, :-1]
             sh &= before & ~mine
             P.tone[sh] = np.maximum(1, P.tone[sh] - 1)
             line = np.zeros_like(mine)
             line[1:, :] |= mine[:-1, :]
             line[:, 1:] |= mine[:, :-1]
+            line[1:, 1:] |= mine[:-1, :-1]
             line &= before & ~mine
             P.tone[line] = np.maximum(0, P.tone[line] - 1)
+            up = np.zeros_like(mine)                          # and a thin line on its lit side too
+            up[:-1, :] |= mine[1:, :]
+            up[:, :-1] |= mine[:, 1:]
+            up &= before & ~mine & ~line
+            P.tone[up] = np.maximum(1, P.tone[up] - 1)
 
         for i in back:
             paint_clump(i)
@@ -385,10 +393,8 @@ def oak(seed=4, k=1.0, back=False):
     limbs = [_bez(top[:2], (bx - 18 * s, by - 62 * s), (bx - 42 * s, by - 84 * s), 3.6 * s, 1.4 * s),
              _bez(top[:2], (bx + 2 * s, by - 76 * s), (bx - 4 * s, by - 104 * s), 3.4 * s, 1.3 * s),
              _bez(top[:2], (bx + 20 * s, by - 60 * s), (bx + 44 * s, by - 78 * s), 3.2 * s, 1.3 * s)]
-    cl = [(-52, -84, 26, 20, -0.3), (48, -82, 28, 20, -0.3), (-2, -120, 34, 24, -0.4),
-          (-40, -102, 28, 20, 0.2), (30, -108, 30, 22, 0.1), (-6, -96, 30, 20, 0.4),
-          (-62, -70, 20, 14, 0.3), (58, -66, 22, 14, 0.25), (6, -74, 28, 14, 0.55), (-30, -128, 22, 14, 0.1),
-          (24, -130, 20, 14, 0.05)]
+    cl = [(-46, -96, 30, 22, -0.3), (42, -98, 32, 22, -0.35), (-4, -124, 38, 24, -0.2),
+          (-56, -72, 24, 16, 0.25), (52, -70, 26, 17, 0.2), (-8, -86, 34, 20, 0.5), (22, -116, 22, 15, 0.3)]
     clumps = [(bx + x * s + rng.uniform(-3, 3) * s, by + y * s + rng.uniform(-2, 2) * s, rx * s, ry * s, z)
               for (x, y, rx, ry, z) in cl]
     ramps = [LEAF_COOLF, LEAF_FRONT] if not back else [LEAF_BACK]

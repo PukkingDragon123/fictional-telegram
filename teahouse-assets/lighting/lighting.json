@@ -19,7 +19,7 @@
  "layers": [
   {
    "name": "50_shadow_multiply",
-   "file": "lighting/50_shadow_multiply.png",
+   "file": "50_shadow_multiply.png",
    "frames": 1,
    "parallax": 1.0,
    "blend": "multiply",
@@ -34,8 +34,8 @@
   },
   {
    "name": "60_light_add",
-   "file": "lighting/60_light_add.png",
-   "sheet": "lighting/60_light_add_sheet.png",
+   "file": "60_light_add.png",
+   "sheet": "60_light_add_sheet.png",
    "frames": 12,
    "fps": 10,
    "sheet_layout": "frames stacked top to bottom",
@@ -53,10 +53,10 @@
  ],
  "grade": {
   "files": [
-   "lighting/grade_room1.png",
-   "lighting/grade_room2.png",
-   "lighting/grade_room3.png",
-   "lighting/grade_room4.png"
+   "grade_room1.png",
+   "grade_room2.png",
+   "grade_room3.png",
+   "grade_room4.png"
   ],
   "per_room": true,
   "size": [
@@ -72,8 +72,8 @@
    "kind": "fire",
    "room": 1,
    "x": 141.0,
-   "y": 312.0,
-   "depth_k": 1.795,
+   "y": 311.0,
+   "depth_k": 1.979,
    "colour": "#f0802c",
    "flickers": true
   },
@@ -121,17 +121,17 @@
  "sun": {
   "2": {
    "dx": 0.12,
-   "dy": 0.3,
+   "dy": 0.52,
    "dz": -1
   },
   "3": {
-   "dx": 0.1,
-   "dy": 0.3,
+   "dx": 0.08,
+   "dy": 0.4,
    "dz": -1
   },
   "4": {
-   "dx": 0.22,
-   "dy": 0.55,
+   "dx": 0.25,
+   "dy": 0.5,
    "dz": -1
   }
  },

@@ -1151,9 +1151,9 @@ def deer(p, s=1.0):
     hoof dx, lift), ears, tail up, glow phase."""
     q = dict(DEER_POSE)
     q.update(p)
-    W, H = int(round(68 * s)) + 2, int(round(64 * s)) + 2
+    W, H = int(round(76 * s)) + 2, int(round(64 * s)) + 2
     a = new(W, H)
-    gx, gy = W / 2 - 2 * s, H - 2                           # under the middle of the body
+    gx, gy = W / 2 - 5 * s, H - 2                           # under the middle of the body
     S = lambda x, y: (gx + (x + q['dx']) * s, gy + (y + q['dy']) * s)
     bc = S(0, -27)
     # legs: far pair first. joints relative to the hip/shoulder, hoof offsets per pose
@@ -1187,7 +1187,7 @@ def deer(p, s=1.0):
     # dapples: pale spots in rows along the flank
     for (u, v) in (DEER_DAPPLES if s > 0.7 else DEER_DAPPLES[::2]):
         x, y = int(round(bc[0] + u * 13 * s)), int(round(bc[1] + v * 7 * s))
-        if a[y, x, 3]:
+        if 0 <= y < H and 0 <= x + 1 < W and a[y, x, 3]:
             a[y, x, :3] = PAL['silroot4'] if v < 0 else PAL['silroot3']
             if s > 0.7 and a[y, x + 1, 3] and (u * 10) % 2 < 1:
                 a[y, x + 1, :3] = PAL['silroot3']
@@ -1275,7 +1275,7 @@ def deer(p, s=1.0):
         x, y = int(round(x)), int(round(y))
         if g < 0.6:
             for dx_, dy_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                if a[y + dy_, x + dx_, 3] == 0 and s > 0.7:
+                if 0 <= y + dy_ < H and 0 <= x + dx_ < W and a[y + dy_, x + dx_, 3] == 0 and s > 0.7:
                     px(a, x + dx_, y + dy_, 'spirit2')
         px(a, x, y, 'spirit5' if g < 0.6 else 'spirit3')
     for (bi, t) in DEER_LEAVES:
@@ -1295,8 +1295,6 @@ DEER_POSE = dict(dx=0, dy=0, neck=60, head=-30, ear=150, tail=False, glow=0.0, l
 
 
 def deer_test():
-    frames = [deer({}, 1.0), deer(dict(neck=-40, head=-95, ear=170), 1.0), deer({}, 0.5)]
-    for i in range(2):
-        frames[2 - i if i else 2] = frames[2]
-    record('deer', 'deer', 'test', frames[:2], 8, (0, 0), 'right')
-    record('deer', 'deer_far', 'test', [frames[2]], 8, (0, 0), 'right')
+    frames = [deer({}, 1.0), deer(dict(neck=-40, head=-95, ear=170), 1.0)]
+    record('deer', 'deer', 'test', frames, 8, (0, 0), 'right')
+    record('deer', 'deer_far', 'test', [deer({}, 0.5), deer(dict(neck=-40, head=-95, ear=170), 0.5)], 8, (0, 0), 'right')

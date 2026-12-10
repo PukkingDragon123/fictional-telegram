@@ -145,14 +145,20 @@ class Surf:
         return cx + u * (xr - xl) / 2, y
 
 
-def lathe(cv, cx, y0, h, prof, ramp, amb=0.16, kd=0.98, refl=0.14, spec=0.0, spec_col=None, spec_pow=22,
-          cuts=None, wob=0.0, seed=0, dither=0.0, ao_bottom=0.0, mask=None):
+def _cuts(n, cuts):
+    return cuts if cuts is not None else [(i + 1) / n for i in range(n - 1)]
+
+
+def lathe(cv, cx, y0, h, prof, ramp, amb=0.0, refl=0.14, spec=0.0, spec_col=None, spec_pow=22,
+          cuts=None, wob=0.0, seed=0, dither=0.0, ao_bottom=0.0, mask=None, vy=1.0):
     """Paint a turned body centred on cx, rows y0..y0+h-1. prof(t) -> half width.
     Light from the upper left; a bounce of reflected light on the far right rim;
-    a glint where the surface mirrors the light (spec > 0). Returns a Surf."""
+    a glint where the surface mirrors the light (spec > 0). The light value runs
+    0..1 (amb lifts the dark side); cuts split it into the ramp's tones; vy scales
+    how much the slope of the profile turns the surface to / from the light.
+    Returns a Surf."""
     n = len(ramp)
-    if cuts is None:
-        cuts = [0.22 + 0.80 * (i + 1) / n for i in range(n - 1)]
+    cuts = _cuts(n, cuts)
     S = Surf(cv.h, cv.w)
     ph = seed * 1.7
     for j in range(h):
@@ -175,9 +181,9 @@ def lathe(cv, cx, y0, h, prof, ramp, amb=0.16, kd=0.98, refl=0.14, spec=0.0, spe
                 continue
             u = max(-0.999, min(0.999, (x + 0.5 - ccx) / chw))
             nz = math.sqrt(1 - u * u)
-            nrm = np.array([u, -slope * nz, nz])
+            nrm = np.array([u, -slope * nz * vy, nz])
             nrm /= np.linalg.norm(nrm)
-            v = amb + kd * max(0.0, float(nrm @ LIGHT))
+            v = amb + (1 - amb) * max(0.0, float(nrm @ LIGHT))
             if u > 0.62:
                 v += refl * (u - 0.62) / 0.38            # reflected light on the shadow rim
             if ao_bottom:
@@ -196,7 +202,7 @@ def lathe(cv, cx, y0, h, prof, ramp, amb=0.16, kd=0.98, refl=0.14, spec=0.0, spe
     return S
 
 
-def shade_mask(cv, m, ramp, hf=None, R=None, profile='round', amb=0.16, kd=0.98, cuts=None, spec=0.0,
+def shade_mask(cv, m, ramp, hf=None, R=None, profile='round', amb=0.0, cuts=None, spec=0.0,
                spec_col=None, spec_pow=24, dither=0.0, ox=0, oy=0, tilt=(0.0, 0.0)):
     """Shade an arbitrary silhouette as a pillow (shade.height) or a given
     height field. tilt adds a constant slope (dx, dy) to the normals."""
@@ -205,15 +211,13 @@ def shade_mask(cv, m, ramp, hf=None, R=None, profile='round', amb=0.16, kd=0.98,
     gy, gx = np.gradient(hfield)
     nrm = np.dstack([-gx + tilt[0], -gy + tilt[1], np.ones_like(hfield)])
     nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
-    v = amb + kd * np.clip(nrm @ LIGHT, 0, 1)
+    v = amb + (1 - amb) * np.clip(nrm @ LIGHT, 0, 1)
     if dither:
         hh, ww = m.shape
         yy, xx = np.mgrid[0:hh, 0:ww]
         v = v + BAYER4[(yy + oy) % 4, (xx + ox) % 4] * dither
     n = len(ramp)
-    if cuts is None:
-        cuts = [0.22 + 0.80 * (i + 1) / n for i in range(n - 1)]
-    idx = quant(v, n, cuts=cuts)
+    idx = quant(v, n, cuts=_cuts(n, cuts))
     if spec:
         s = np.clip(nrm @ HALF, 0, 1) ** spec_pow
         ramp = list(ramp) + [spec_col or ramp[-1]]
@@ -223,7 +227,7 @@ def shade_mask(cv, m, ramp, hf=None, R=None, profile='round', amb=0.16, kd=0.98,
 
 
 # ---------------------------------------------------------------- rods, ropes
-def tube(cv, pts, r, ramp, amb=0.16, kd=0.98, refl=0.1, spec=0.0, spec_col=None, cap=True, tex=None,
+def tube(cv, pts, r, ramp, amb=0.0, refl=0.1, spec=0.0, spec_col=None, cap=True, tex=None,
          r_end=None, cuts=None):
     """A round rod along the polyline pts with radius r (tapering to r_end).
     tex(s, u, idx) -> idx adds texture (s: length along, u: -1..1 across)."""
@@ -241,8 +245,7 @@ def tube(cv, pts, r, ramp, amb=0.16, kd=0.98, refl=0.1, spec=0.0, spec_col=None,
     X0, X1 = int(math.floor(min(xs) - rm)), int(math.ceil(max(xs) + rm))
     Y0, Y1 = int(math.floor(min(ys) - rm)), int(math.ceil(max(ys) + rm))
     n = len(ramp)
-    if cuts is None:
-        cuts = [0.22 + 0.80 * (i + 1) / n for i in range(n - 1)]
+    cuts = _cuts(n, cuts)
     for y in range(max(0, Y0), min(cv.h, Y1 + 1)):
         for x in range(max(0, X0), min(cv.w, X1 + 1)):
             best = None
@@ -268,7 +271,7 @@ def tube(cv, pts, r, ramp, amb=0.16, kd=0.98, refl=0.1, spec=0.0, spec_col=None,
             u = max(-0.999, min(0.999, u))
             nz = math.sqrt(1 - u * u)
             nrm = np.array([nx * u, ny * u, nz])
-            v = amb + kd * max(0.0, float(nrm @ LIGHT))
+            v = amb + (1 - amb) * max(0.0, float(nrm @ LIGHT))
             # reflected light on the rim facing away from the light
             if float(np.array([nx * u, ny * u]) @ LIGHT[:2]) < -0.55:
                 v += refl

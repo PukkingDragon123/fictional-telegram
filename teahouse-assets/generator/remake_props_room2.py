@@ -395,24 +395,26 @@ def bark_limb(a, pts, r0, r1, ramp=('bark0', 'bark1', 'bark2', 'bark3', 'bark4',
 @rprop('bonsai_pine', anchor='bc')
 def bonsai_pine():
     """Twisted bonsai pine: a reddish trunk with fissured bark and a jin of dead silver wood, four
-    cloud-pruned needle pads, in a shallow indigo glazed tray pot with little feet, mossy soil, a pebble."""
+    cloud-pruned pads of needle fans, in a shallow indigo glazed tray pot with little feet, mossy soil."""
     rng = random.Random(2040)
     W, H = 66, 53
     a = new(W, H)
-    # limbs
-    bark_limb(a, [(31, 44), (27, 37), (33, 29), (29, 22), (30, 14)], 3.6, 1.4)
-    bark_limb(a, [(28, 34), (19, 30), (11, 27)], 1.9, 0.8)
-    bark_limb(a, [(32, 28), (42, 24), (52, 21)], 1.8, 0.8)
-    bark_limb(a, [(30, 24), (38, 29), (41, 31)], 1.2, 0.7)
-    # jin: a dead branch stub, bleached silver
-    for k in range(6):
-        put(a, 34 + k, 35 - k // 2, 'stone4' if k % 2 else 'stone3')
-    put(a, 40, 32, 'stone2')
-    # pads, back to front
-    needle_pad(a, 30, 11, 12, 5.5, rng)
-    needle_pad(a, 53, 18, 10, 4.5, rng)
-    needle_pad(a, 11, 23, 9.5, 4.5, rng)
-    needle_pad(a, 41, 28, 6.5, 3.2, rng)
+    bark_limb(a, [(31, 44), (27, 37), (33, 29), (29, 22), (30, 13)], 3.8, 1.4)
+    bark_limb(a, [(28, 34), (19, 30), (10, 26)], 2.0, 0.8)
+    bark_limb(a, [(32, 28), (42, 24), (53, 20)], 1.9, 0.8)
+    bark_limb(a, [(30, 25), (37, 28), (41, 30)], 1.2, 0.7)
+    for k in range(6):                                               # jin: a dead stub, bleached silver
+        put(a, 34 + k, 36 - k // 2, 'stone4' if k % 2 else 'stone3')
+        put(a, 34 + k, 37 - k // 2, 'stone2')
+    put(a, 40, 33, 'stone2')
+    NEED = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4')
+    pads = [[(30, 11, 9, 4.2), (21, 12, 5.5, 3.2), (39, 12, 5.5, 3.2), (29, 7, 6, 3)],
+            [(53, 18, 7.5, 3.6), (46, 19, 4.5, 2.8), (59, 19, 4.5, 2.8)],
+            [(11, 22, 7.5, 3.6), (4, 23, 4.5, 2.8), (17, 23, 4, 2.8)],
+            [(42, 28, 5, 2.8), (46, 29, 3.5, 2.2)]]
+    for lobes in pads:
+        K.foliage(a, lobes, NEED, rng, leaf_len=(2, 3), kind='needle', spacing=2.0, under=0.5, up_bias=1.2,
+                  cuts=[0.3, 0.45, 0.6, 0.76])
     # pot: a shallow oval tray, glazed, with a rim and two feet
     X, Y = K.grid(W, H)
     body = K.rect(W, H, 13, 43, 40, 7)
@@ -424,11 +426,10 @@ def bonsai_pine():
         put(a, x, 43, 'indigo4' if x < 40 else 'indigo3')
         if x % 6 == 2:
             put(a, x, 46, 'indigo1'); put(a, x, 47, 'indigo1')
-    for (fx) in (16, 47):
+    for fx in (16, 47):
         fill(a, K.rect(W, H, fx, 50, 4, 2), 'indigo1')
         put(a, fx, 50, 'indigo2')
-    soil = K.ell(W, H, 33, 43, 19, 2)
-    fill(a, soil, 'wood1')
+    fill(a, K.ell(W, H, 33, 43, 19, 2), 'wood1')
     for x in range(16, 51):
         if (x * 5) % 7 < 3:
             put(a, x, 42, 'leaf2' if x % 3 else 'leaf3')               # moss
@@ -440,7 +441,8 @@ def bonsai_pine():
 # ---------------------------------------------------------------- succulent
 @rprop('succulent_cup', anchor='bc')
 def succulent_cup():
-    """Echeveria rosette of fleshy pointed leaves (pink tips) in a crackle-glazed celadon cup."""
+    """Echeveria rosette of fleshy spoon-shaped leaves with pink tips, seen a little from above, in a
+    crackle-glazed celadon cup."""
     W, H = 20, 19
     a = new(W, H)
     cup, cm = K.lathe(16, 9, lambda t: 7.4 - 1.6 * t, ['jade0', 'jade1', 'jade2', 'jade3', 'jade4'],
@@ -448,22 +450,23 @@ def succulent_cup():
     for (x, y) in ((4, 3), (5, 4), (9, 5), (10, 4), (12, 6)):          # crackle in the glaze
         if cup[y, x, 3]:
             put(cup, x, y, 'jade1')
-    paste(a, cup, 2, 9)
-    put(a, 4, 9, 'jade4'); put(a, 15, 9, 'jade2')
-    # leaves: outer ring first (bigger, lower), inner last
+    paste(a, cup, 2, 10)
+    for x in range(3, 17):
+        put(a, x, 10, 'jade4' if x < 12 else 'jade3')
     cx, cy = 10, 9
-    for ring, (ln, wd, n, dy, off) in enumerate(((6.5, 2.0, 7, 1.0, 0.0), (4.6, 1.7, 5, -0.5, 0.4), (2.6, 1.3, 4, -1.5, 0.9))):
+    JR = ('jade1', 'jade2', 'jade3', 'jade4', 'jade5')
+    order = []
+    for (ln, wd, n, off, lift) in ((6.6, 2.3, 8, 0.0, 0.0), (4.6, 2.0, 6, 0.5, 0.1), (2.8, 1.5, 4, 0.2, 0.2)):
         for k in range(n):
-            ang = math.pi + (k + 0.5 + off) * math.pi / n
-            ang = -math.pi / 2 + (ang + math.pi / 2) * 0.9
-            ex, ey = cx + math.cos(ang) * ln, cy + dy + math.sin(ang) * ln * 0.75
-            m, _ = K.capsule(W, H, [(cx + math.cos(ang) * 1.0, cy + dy), ((cx + ex) / 2, (cy + dy + ey) / 2), (ex, ey)],
-                             wd, 0.6, n=4)
-            nrm = K.dome_normals(m, R=2, blur=1)
-            v = K.lambert(nrm, amb=0.2) + 0.08 * ring
-            K.paint_v(a, m, v, ['jade1', 'jade2', 'jade3', 'jade4', 'jade5'], cuts=[0.3, 0.48, 0.66, 0.84])
-            put(a, ex, ey, 'pink3' if ey < cy else 'pink2')
-    put(a, cx, cy - 1, 'jade5'); put(a, cx - 1, cy - 1, 'leaf4')
+            ang = 2 * math.pi * (k + off) / n
+            ex, ey = math.cos(ang) * ln, math.sin(ang) * ln * 0.55 - lift * 4
+            order.append((ey, ang, ln, wd, ex, ey))
+    order.sort()
+    for (_, ang, ln, wd, ex, ey) in order:
+        m = leaf(a, cx + ex * 0.15, cy + ey * 0.15 + 1, math.atan2(ey, ex), math.hypot(ex, ey) * 0.95 + 1, wd, JR, vein=False)
+        tx, ty = cx + ex * 1.05, cy + ey * 1.05 + 1
+        put(a, tx, ty, 'pink3' if ty < cy + 1 else 'pink2')
+    put(a, cx, cy - 1, 'jade5'); put(a, cx + 1, cy - 1, 'jade4'); put(a, cx, cy, 'jade3')
     return [K.finish(a)]
 
 
