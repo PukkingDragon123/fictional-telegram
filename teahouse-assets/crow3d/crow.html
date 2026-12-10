@@ -65,7 +65,7 @@ body.capture .stage{border:0;border-radius:0;height:auto;min-height:0}
 <div class="wrap">
   <header>
     <h1>Ashwood Crow</h1>
-    <p>A puffed-up crow of the Ashwood Forest, pipe in beak, on a mossy ashwood perch.</p>
+    <p>A puffed-up crow of the Ashwood Forest, pipe in beak, on a lichen-grey ashwood perch.</p>
   </header>
   <div class="stage" id="stage">
     <div class="loading" id="loading">growing feathers&hellip;</div>
@@ -823,23 +823,29 @@ function buildCrow(atlas){
   // eyes: small glossy black beads set in the feathers at the side of the head
   const eyeR=0.042;
   const eyes=[];
-  const eyeMat=new THREE.MeshPhysicalMaterial({color:'#020203',roughness:0.1,metalness:0,clearcoat:0.6,clearcoatRoughness:0.03,specularIntensity:0.7,envMapIntensity:0.28});
-  const lidMat=new THREE.MeshStandardMaterial({color:'#2a2730',roughness:0.8,side:THREE.DoubleSide});
+  const eyeMat=new THREE.MeshPhysicalMaterial({color:'#020203',roughness:0.14,metalness:0,specularIntensity:0.4,envMapIntensity:0.1});
+  const lidMat=new THREE.MeshStandardMaterial({color:'#121116',roughness:0.9,envMapIntensity:0.1,side:THREE.DoubleSide});
+  const ringMatE=new THREE.MeshStandardMaterial({color:'#0c0b0f',roughness:0.85,envMapIntensity:0.1});
   for(const side of [-1,1]){
     const dir=new V3(side*0.8,0.14,0.6).normalize();
     let lo=0,hi=0.5;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(headSDF(dir.x*m,dir.y*m,dir.z*m)<0)lo=m;else hi=m;}
     const sp=dir.clone().multiplyScalar(lo);const sn=grad(headSDF,sp.x,sp.y,sp.z);
-    const c=sp.clone().addScaledVector(sn,-eyeR*0.5);
+    const c=sp.clone().addScaledVector(sn,-eyeR*0.32);
     const eg=new THREE.Group();eg.position.copy(c);eg.lookAt(c.clone().add(sn));
     const ball=new THREE.Mesh(new THREE.SphereGeometry(eyeR,32,24),eyeMat);ball.name='EyeBead';eg.add(ball);
     // eyelids (blink) - thin dark caps
     const lid=new THREE.Mesh(new THREE.SphereGeometry(eyeR*1.13,28,10,0,Math.PI*2,0,Math.PI*0.5),lidMat);
     lid.rotation.x=-Math.PI*0.5; // cap now points along -z: hidden behind
     const lidPivot=new THREE.Group();lidPivot.add(lid);const lidTilt=new THREE.Group();lidTilt.rotation.z=side*0.42;lidTilt.add(lidPivot);eg.add(lidTilt);
-    const glint=new THREE.Mesh(new THREE.CircleGeometry(eyeR*0.17,16),new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false,transparent:true,opacity:0.95,depthWrite:false}));
+    // thin dark feather ring where the bead meets the head
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(eyeR*0.95,eyeR*0.17,8,40),ringMatE);ring.position.z=eyeR*0.3;ring.name='EyeRing';eg.add(ring);
+    // one crisp catchlight (key light) and a faint second reflection (bounce light), placed every frame
+    const glint=new THREE.Mesh(new THREE.CircleGeometry(eyeR*0.2,20),new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false,transparent:true,opacity:0.97,depthWrite:false}));
     glint.name='Catchlight';glint.renderOrder=2;eg.add(glint);
+    const glint2=new THREE.Mesh(new THREE.CircleGeometry(eyeR*0.1,16),new THREE.MeshBasicMaterial({color:'#e9e4ff',toneMapped:false,transparent:true,opacity:0.38,depthWrite:false}));
+    glint2.name='Catchlight2';glint2.renderOrder=2;eg.add(glint2);
     headInner.add(eg);
-    eyes.push({g:eg,lidPivot,side,c,sn,glint});
+    eyes.push({g:eg,lidPivot,side,c,sn,glint,glint2});
   }
 
   // beak: thick strong crow beak, lofted
@@ -888,7 +894,7 @@ function buildCrow(atlas){
   const beakSDF=(x,y,z)=>sdEll(x,y,z, 0,-0.04,0.48, 0.095,0.095,0.3);
   const headDrape=(x,y,z)=>Math.min(headSDF(x,y,z),beakSDF(x,y,z));
   const hpts=sampleSurface(hm,headSDF,30000,p=>{
-    for(const e of eyes){if(p.distanceTo(e.c)<eyeR*1.05)return 0;}
+    for(const e of eyes){if(p.distanceTo(e.c)<eyeR*1.3)return 0;}
     if(p.z>0.3&&Math.abs(p.y+0.05)<0.11&&Math.abs(p.x)<0.11)return 0; // beak root
     return p.y<-0.12?0.024:0.019;
   },R);
@@ -907,7 +913,7 @@ function buildCrow(atlas){
     // keep the eye clear
     let tooClose=false;
     for(const ey of eyes){
-      for(let s=0.25;s<=1;s+=0.25){const q=p.clone().addScaledVector(dir,len*s);if(q.distanceTo(ey.c)<eyeR*1.18){tooClose=true;}}
+      for(let s=0.25;s<=1;s+=0.25){const q=p.clone().addScaledVector(dir,len*s);if(q.distanceTo(ey.c)<eyeR*1.35){tooClose=true;}}
     }
     if(tooClose){len*=0.45;if(p.distanceTo(eyes[0].c)<eyeR*1.6||p.distanceTo(eyes[1].c)<eyeR*1.6)continue;}
     const tex=throat>0.4?pick(rects.hackle):pick(rects.head);
@@ -1027,7 +1033,7 @@ function buildPerch(){
   const g=new THREE.Group();g.name='AshwoodPerch';
   const bark=canvasTex(1024,512,barkPaint);bark.wrapS=bark.wrapT=THREE.RepeatWrapping;bark.repeat.set(2,3);
   const bump=canvasTex(1024,512,barkPaint,false);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(2,3);
-  const barkMat=new THREE.MeshStandardMaterial({map:bark,bumpMap:bump,bumpScale:4,roughness:0.92,color:'#77736f',envMapIntensity:0.4});
+  const barkMat=new THREE.MeshStandardMaterial({map:bark,bumpMap:bump,bumpScale:4,roughness:0.92,color:'#6c6a6b',envMapIntensity:0.35});
   const rings=canvasTex(512,512,ringsPaint);
   const ringMat=new THREE.MeshStandardMaterial({map:rings,roughness:0.85,color:'#433e3a',envMapIntensity:0.3});
   // branch
@@ -1059,11 +1065,11 @@ function buildPerch(){
   }
   // moss (shell layers) on the branch top and the base
   const mossTex=canvasTex(512,512,mossPaint,false);mossTex.wrapS=mossTex.wrapT=THREE.RepeatWrapping;
-  const mossMat=new THREE.MeshStandardMaterial({color:'#556043',map:mossTex,roughness:1,alphaTest:0.5,envMapIntensity:0.35});
+  const mossMat=new THREE.MeshStandardMaterial({color:'#47444e',map:mossTex,roughness:1,alphaTest:0.5,envMapIntensity:0.35});
   mossMat.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShell;varying float vShell;').replace('#include <begin_vertex>','#include <begin_vertex>\nvShell=aShell;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vShell;')
-      .replace('#include <map_fragment>','float mA=texture2D(map,vMapUv).r;float mv=texture2D(map,vMapUv*0.13).r;diffuseColor.rgb*=mix(vec3(0.4,0.42,0.42),vec3(1.2,1.15,0.9),vShell)*mix(vec3(0.85,0.82,1.0),vec3(1.1,1.08,0.9),mv);')
+      .replace('#include <map_fragment>','float mA=texture2D(map,vMapUv).r;float mv=texture2D(map,vMapUv*0.13).r;diffuseColor.rgb*=mix(vec3(0.45,0.44,0.47),vec3(1.06,1.05,1.07),vShell)*mix(vec3(0.84,0.8,0.95),vec3(1.12,1.12,1.1),mv);')
       .replace('#include <alphatest_fragment>','if(mA<vShell*0.9+0.06) discard;');
   };
   mossMat.customProgramCacheKey=()=>'moss';
@@ -1157,14 +1163,14 @@ const stage=document.getElementById('stage');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:CAPTURE,powerPreference:'high-performance'});
 renderer.setPixelRatio(CAPTURE?1:Math.min(window.devicePixelRatio,2));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 stage.appendChild(renderer.domElement);
 renderer.domElement.setAttribute('aria-label','3D view of the Ashwood crow');
 renderer.domElement.tabIndex=0;
 
 const scene=new THREE.Scene();
-const bgTex=canvasTex(512,512,(g,w,h)=>{const gr=g.createRadialGradient(w*0.5,h*0.36,10,w*0.5,h*0.5,w*0.75);gr.addColorStop(0,'#4a3c42');gr.addColorStop(0.55,'#241d24');gr.addColorStop(1,'#110d11');g.fillStyle=gr;g.fillRect(0,0,w,h);
+const bgTex=canvasTex(512,512,(g,w,h)=>{const gr=g.createRadialGradient(w*0.5,h*0.36,10,w*0.5,h*0.5,w*0.75);gr.addColorStop(0,'#5e4c58');gr.addColorStop(0.55,'#30263a');gr.addColorStop(1,'#17121b');g.fillStyle=gr;g.fillRect(0,0,w,h);
   const R=mulberry32(3);for(let i=0;i<4000;i++){g.fillStyle=`rgba(255,255,255,${R()*0.012})`;g.fillRect(R()*w,R()*h,1,1);}});
 scene.background=bgTex;
 const pmrem=new THREE.PMREMGenerator(renderer);
@@ -1176,7 +1182,7 @@ const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.0,-0.1);controls.enableDamping=true;controls.minDistance=2.2;controls.maxDistance=16;controls.maxPolarAngle=Math.PI*0.62;
 controls.update();
 
-const hemi=new THREE.HemisphereLight('#efe6f2','#241e26',0.72);scene.add(hemi);
+const hemi=new THREE.HemisphereLight('#efe6f2','#2a232c',0.85);scene.add(hemi);
 const bounce=new THREE.DirectionalLight('#d9c6b0',0.7);bounce.position.set(0.5,-2.5,4);scene.add(bounce);
 const key=new THREE.DirectionalLight('#ffeedd',3.3);key.position.set(-3.2,5.2,4.6);key.castShadow=true;
 key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-3.2;key.shadow.camera.right=3.2;key.shadow.camera.top=3.2;key.shadow.camera.bottom=-2.4;
@@ -1184,7 +1190,7 @@ key.shadow.camera.near=1;key.shadow.camera.far=16;key.shadow.bias=-0.0006;key.sh
 key.target.position.set(0,0.6,0);scene.add(key,key.target);
 const rim=new THREE.DirectionalLight('#b9bdf2',2.1);rim.position.set(3.6,3.4,-4.4);scene.add(rim);
 const rim2=new THREE.DirectionalLight('#d3c8ee',1.2);rim2.position.set(-4,2.0,-3.5);scene.add(rim2);
-const fill=new THREE.DirectionalLight('#d9d2e6',0.65);fill.position.set(3,1.0,4);scene.add(fill);
+const fill=new THREE.DirectionalLight('#d9d2e6',0.85);fill.position.set(3,1.0,4);scene.add(fill);
 
 const atlas=makeAtlas();
 const crow=buildCrow(atlas);
@@ -1238,7 +1244,7 @@ function update(dt){
   A.blinkTimer-=dt;
   if(A.blinkTimer<=0&&A.blinkT<0){A.blinkT=0;A.blinkTimer=2.5+AR()*4;}
   if(A.blinkT>=0){A.blinkT+=dt;const b=A.blinkT;A.blink=b<0.07?b/0.07:b<0.12?1:b<0.26?1-(b-0.12)/0.14:0;if(b>0.26){A.blinkT=-1;A.blink=0;if(AR()<0.2){A.blinkTimer=0.18;}}}
-  for(const e of crow.eyes){e.lidPivot.rotation.x=lerp(1.08,Math.PI,A.blink);}
+  for(const e of crow.eyes){e.lidPivot.rotation.x=lerp(0.12,Math.PI,A.blink);}
   // turn around on the perch (small hop)
   if(A.turnT>=0){
     A.turnT+=dt/(REDUCED?0.35:0.95);const s=clamp(A.turnT,0,1);const e=s<0.5?2*s*s:1-Math.pow(-2*s+2,2)/2;
@@ -1249,16 +1255,24 @@ function update(dt){
   // catchlight = mirror point of the key light on each bead for the current view
   crow.root.updateMatrixWorld(true);
   const kd=key.position.clone().sub(key.target.position).normalize();
-  for(const e of crow.eyes){
+  const bd=bounce.position.clone().sub(bounce.target.position).normalize();
+  const placeGlint=(e,gl,ld,minZ)=>{
     const ec=e.g.getWorldPosition(TMP2);
     const v=camera.position.clone().sub(ec).normalize();
-    const h=kd.clone().add(v).normalize();
     const inv=e.g.matrixWorld.clone().invert();
-    const hl=h.clone().transformDirection(inv);
-    const vis=hl.z>0.15&&hl.y<0.42; // in front and below the resting lid
-    e.glint.visible=vis&&A.blink<0.3;
-    e.glint.position.copy(hl).multiplyScalar(eyeR_*1.01);
-    e.glint.lookAt(e.g.localToWorld(hl.clone().multiplyScalar(2)));
+    const vl=v.clone().transformDirection(inv);
+    const hl=ld.clone().add(v).normalize().transformDirection(inv);
+    // keep the reflection on the part of the bead the camera can see (slide it toward the view)
+    for(let i=0;i<14&&(hl.z<minZ||hl.dot(vl)<0.45);i++)hl.lerp(vl,0.22).normalize();
+    gl.visible=vl.z>0.12&&hl.z>=minZ*0.9&&A.blink<0.3;
+    gl.position.copy(hl).multiplyScalar(eyeR_*1.004);
+    gl.lookAt(e.g.localToWorld(hl.clone().multiplyScalar(2)));
+    return hl;
+  };
+  for(const e of crow.eyes){
+    const h1=placeGlint(e,e.glint,kd,0.5);
+    const h2=placeGlint(e,e.glint2,bd,0.45);
+    if(h1.dot(h2)>0.93)e.glint2.visible=false;
   }
   // smoke-ring sequence: draw on pipe (ember glows) -> jaw opens -> rings
   let glowT=0.55+0.15*Math.sin(t*3.1)+0.1*Math.sin(t*7.3);

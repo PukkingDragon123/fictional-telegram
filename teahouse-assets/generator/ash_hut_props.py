@@ -328,49 +328,104 @@ def room3():
     """The storage: sacks and crates of the forest's goods, barrels, racks, the mushrooms growing."""
     R = 3
     ox = 1280
-    gr = HP.grow_rack_frames(96, 150, 24, 1)
-    add('mushroom_grow_rack', R, 'wall', ox + 54, 70, gr,
-        'A rack of inoculated logs, mushrooms pushing up and opening on them, puffing spores (24 frames)', fps=6, item='ghostgill')
-    for i, x in enumerate((ox + 170, ox + 206)):
-        bs = HP.bark_strips(70 + i * 12, n=5, seed=10 + i)
-        add(f'bark_strips_peg_{i}', R, 'wall', x, 64, HP.swing(bs, 8, 1.0, i), 'Strips of bark hung on a peg to dry (8 frames)',
-            fps=6, item='ash_bark' if i == 0 else 'heartbark')
-    add('rope_coil_store', R, 'wall', ox + 250, 70, HP.rope_coil(28, 3), 'A coil of rope')
-    shf = HP.wall_shelf(150, 6, 9)
-    add('wall_shelf_store', R, 'wall', ox + 262, 140, shf, 'A shelf of stores', draggable=False)
-    x = ox + 266
-    for i, spr in enumerate((HP.jar_brine(20, 'violet_ear', 2), HP.jar_brine(16, 'ghostgill', 4), HP.crock(18, 'ash', cloth='ash'),
-                             PR.axe(22, 7), HP.whetstone(14), HP.jar_brine(18, 'ashpuff', 6), HP.crock(16, 'copper'))):
-        if i == 3:
-            spr.a = np.rot90(spr.a, -1).copy()
-            c2 = Canvas(spr.a.shape[1], spr.a.shape[0]); c2.a = spr.a; spr = c2
-        item = ('violet_ear', 'ghostgill', None, None, None, 'ashpuff', None)[i]
-        add(f'store_shelf_{i}', R, 'wall', x, on(145, spr), spr, 'On the storage shelf: jars in brine, a spare axe head', item=item)
-        x += spr.w + 3
-    crow = HP.crow_frames2(8)
-    add('crow_on_perch', R, 'wall', ox + 326, 84, crow, 'The woodcutter\'s crow asleep on its perch, breathing (8 '
-        'frames); click it, or ring the bell, and it wakes and caws (anims idle / wake)', fps=4,
-        anims={'idle': (crow, 4), 'wake': (HP.crow_wake_frames(16), 8)},
+    # the hero: three inoculated logs stood on end against the wall, flushing with the four species
+    for i, (cx, lean, kinds, h, item, nm) in enumerate((
+            (84, -4, ('lantern_cap', 'ashpuff'), 172, 'lantern_cap', 'Lantern Caps and Ashpuffs'),
+            (140, 5, ('ghostgill', 'violet_ear'), 180, 'ghostgill', 'Ghostgills and Violet Ears'),
+            (196, -3, ('violet_ear', 'ashpuff'), 166, 'violet_ear', 'Violet Ears and Ashpuffs'))):
+        lg = HP.mushroom_log_frames(h, r=12.0, lean=lean, kinds=kinds, seed=i + 1)
+        add(f'mushroom_log_{i}', R, 'wall', ox + cx - lg[0].w // 2, 268 - lg[0].h, lg,
+            f'An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with '
+            f'{nm}; spores drift off the ripe caps and the lantern caps glow (24 frames)', fps=6, item=item)
+    # the loft under the roof and the ladder up to it
+    lf = HP.loft(196, 2)
+    add('storage_loft', R, 'ceiling', ox + 46, 52, lf, 'The storage loft: a log beam and a plank deck carrying the '
+        'overflow - sacks of root, a crate of bark, ashpuffs in a basket, rope', draggable=False)
+    ld = HP.ladder(192, 20, 9)
+    add('loft_ladder', R, 'ceiling', ox + 222, 268 - ld.h, ld, 'A ladder of ash poles up to the loft', draggable=False)
+    sb = HP.silence_bundle(30, 4)
+    add('silence_bundle_ladder', R, 'ceiling', ox + 224, 126, HP.swing(sb, 8, 0.9, 0.7), 'Silence root hung on a '
+        'rung of the ladder to dry (8 frames)', fps=6, item='silence_root')
+    # the drying rail along the top of the wall: silence root and mistberries hung head-down
+    rail = Canvas(182, 4)
+    for x in range(182):
+        rail.px(x, 0, 'ash6'); rail.px(x, 1, 'ash4'); rail.px(x, 2, 'ash2')
+    for x in (2, 179):
+        rail.px(x, 3, 'paper2')
+    add('drying_rail', R, 'ceiling', ox + 246, 56, rail, 'A drying rail of peeled ash along the top of the wall',
+        draggable=False)
+    for j, x in enumerate((250, 270, 291, 352, 373, 394, 412)):
+        if j % 2 == 0:
+            spr = HP.silence_bundle(28 + (j * 5) % 9, 10 + j)
+            it, d = 'silence_root', 'A bundle of silence root hung head-down to dry'
+        else:
+            spr = HP.mistberry_bundle(30 + (j * 3) % 6, 10 + j)
+            it, d = 'mistberry', 'Mistberry sprigs hung head-down to dry, tied in violet twine'
+        add(f'rail_bundle_{j}', R, 'ceiling', ox + x, 58, HP.swing(spr, 8, 0.9, j * 0.8), d + ' (8 frames)', fps=6,
+            item=it)
+    # the crow on its perch
+    idle = HP.crow_perch_frames(['sleep'])
+    add('crow_on_perch', R, 'wall', ox + 248, 82, idle,
+        'The woodcutter\'s crow (the Ashwood crow) asleep on a crooked perch of peeled ash in two forked pegs, '
+        'droppings down the logs under it, a feather or two; click it, or ring the shop bell, and it starts awake '
+        'and caws (anims idle / wake / caw / surprised / sleepy)', fps=6, draggable=False,
+        anims={'idle': (idle, 6), 'wake': (HP.crow_perch_frames(['surprised', 'caw', 'caw']), 10),
+               'caw': (HP.crow_perch_frames(['caw']), 10), 'surprised': (HP.crow_perch_frames(['surprised']), 8),
+               'sleepy': (HP.crow_perch_frames(['sleepy']), 6)},
         on_click=[dict(prop='crow_on_perch', play='wake', then='idle')])
-    for i, x in enumerate((ox + 60, ox + 600)):
-        sb = HP.silence_bundle(30, i + 5)
-        add(f'silence_bundle_store_{i}', R, 'ceiling', x, 44, HP.swing(sb, 8, 1.1, i), 'Silence root drying (8 frames)', fps=6,
-            item='silence_root')
-    ga = HP.garland(150, 'violet_ear', 9)
-    add('violet_ear_garland', R, 'ceiling', ox + 150, 46, ga, 'Violet ears strung up to dry', item='violet_ear')
-    add('red_lantern', R, 'ceiling', ox + 330, 46,
+    # shelves: one beside the crow, two long ones below, one under the window
+    def shelf_row(name, x0, w, y, sprs, desc, items):
+        add(name, R, 'wall', ox + x0, y, HP.wall_shelf(w, 6, len(name)), 'A shelf of stores', draggable=False)
+        x = ox + x0 + 3
+        for i, spr in enumerate(sprs):
+            if x + spr.w > ox + x0 + w - 2:
+                break
+            add(f'{name}_{i}', R, 'wall', x, on(y + 1, spr), spr, desc[i] if isinstance(desc, list) else desc,
+                item=items[i])
+            x += spr.w + 2
+    shelf_row('store_shelf_a', 334, 92, 146,
+              [HP.jar_brine(20, 'violet_ear', 2), HP.jar_brine(16, 'ghostgill', 4), HP.crock(18, 'ash', cloth='ash'),
+               HP.jar_brine(18, 'ashpuff', 6)],
+              ['A jar of violet ears in brine', 'A jar of ghostgills in brine', 'A crock under a cloth',
+               'A jar of ashpuffs in brine'], ['violet_ear', 'ghostgill', None, 'ashpuff'])
+    shelf_row('store_shelf_b', 246, 180, 190,
+              [PR.bark_bundle(26, 14, 'ash', 31), PR.bark_bundle(24, 13, 'char', 32), PR.bark_bundle(22, 15, 'heart', 33),
+               PR.basket(26, 14, fill=PR.fill_berries), PR.syrup_jar(16, 5), PR.bark_bundle(26, 12, 'ash', 34),
+               HP.crock(16, 'copper')],
+              ['Ashwood bark, stripped and tied in a bundle', 'Charred bark, tied', 'Violet heartbark, tied',
+               'A basket of mistberries', 'A jar of ash syrup', 'Ashwood bark, tied', 'A copper-glazed crock'],
+              ['ash_bark', 'charred_bark', 'heartbark', 'mistberry', 'ash_syrup_jar', 'ash_bark', None])
+    shelf_row('store_shelf_c', 246, 180, 234,
+              [PR.basket(28, 15, fill=PR.fill_mushrooms('lantern_cap')), HP.crock(18, 'ashsoil', cloth='ash'),
+               PR.sack(22, 22, seed=9, ramp=['ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4', 'ashsoil5'], fill=PR.fill_roots),
+               HP.jar_brine(18, 'violet_ear', 8), PR.basket(26, 14, fill=PR.fill_mushrooms('ghostgill')),
+               HP.bottle(20, 'squat', 'amber', 0.7, 'wax', 'paper', seed=12)],
+              ['A basket of lantern caps', 'A crock under a cloth', 'A sack of silence root', 'Violet ears in brine',
+               'A basket of ghostgills', 'A bottle of ash syrup'],
+              ['lantern_cap', None, 'silence_root', 'violet_ear', 'ghostgill', 'ash_syrup_bottle'])
+    shelf_row('store_shelf_d', 432, 104, 236,
+              [PR.bark_bundle(28, 14, 'char', 41), PR.bark_bundle(26, 13, 'ash', 42), PR.bark_bundle(24, 14, 'heart', 43),
+               PR.bark_bundle(18, 12, 'ash', 44)],
+              ['Charred bark, tied', 'Ashwood bark, tied', 'Violet heartbark, tied', 'Ashwood bark, tied'],
+              ['charred_bark', 'ash_bark', 'heartbark', 'ash_bark'])
+    # right of the window: bark strips on a peg, silence root on a nail, rope
+    bs = HP.bark_strips(84, n=5, seed=10)
+    add('bark_strips_peg_0', R, 'wall', ox + 546, 64, HP.swing(bs, 8, 1.0, 0), 'Strips of bark hung on a peg to dry (8 frames)',
+        fps=6, item='ash_bark')
+    sb2 = HP.silence_bundle(36, 9)
+    add('silence_bundle_wall', R, 'wall', ox + 572, 150, HP.swing(sb2, 8, 0.8, 1.5), 'Silence root drying on a nail (8 frames)',
+        fps=6, item='silence_root')
+    add('rope_coil_store', R, 'wall', ox + 548, 160, HP.rope_coil(24, 3), 'A coil of rope on a peg')
+    hb = HP.hanging_basket(30, PR.fill_mushrooms('ghostgill'), 2)
+    add('hanging_basket', R, 'wall', ox + 550, 196, hb, 'A basket of ghostgills hung on a peg', item='ghostgill')
+    # over the window and in the corners
+    ga = HP.garland(118, 'violet_ear', 9)
+    add('violet_ear_garland', R, 'ceiling', ox + 426, 46, ga, 'Violet ears strung up to dry over the window', item='violet_ear')
+    add('red_lantern', R, 'ceiling', ox + 318, 46,
         [HP.paper_lantern(24, 0.86 + 0.14 * math.sin(2 * math.pi * f / 8 + 2.2)) for f in range(8)],
         'An ash-paper lantern in the storage (8 frames)', fps=6)
-    dt = HP.drying_tray(70, 'violet_ear', 5)
-    add('drying_tray_store', R, 'wall', ox + 172, 170, dt, 'Violet ears drying on a twine tray', item='violet_ear')
-    hb = HP.hanging_basket(36, PR.fill_mushrooms('ghostgill'), 2)
-    add('hanging_basket', R, 'wall', ox + 262, 176, hb, 'A basket of ghostgills hung on a peg', item='ghostgill')
-    for i, x in enumerate((ox + 314, ox + 350)):
-        bs = HP.bark_strips(64 + i * 10, n=4, seed=20 + i)
-        add(f'bark_strips_peg_{i + 2}', R, 'wall', x, 170, HP.swing(bs, 8, 0.8, i + 2), 'Bark strips drying on a peg (8 frames)',
-            fps=6, item='charred_bark' if i else 'ash_bark')
-    sb2 = HP.silence_bundle(36, 9)
-    add('silence_bundle_wall', R, 'wall', ox + 394, 178, HP.swing(sb2, 8, 0.8, 1.5), 'Silence root drying on a nail (8 frames)',
+    sb3 = HP.silence_bundle(30, 6)
+    add('silence_bundle_store_1', R, 'ceiling', ox + 600, 44, HP.swing(sb3, 8, 1.1, 1), 'Silence root drying (8 frames)',
         fps=6, item='silence_root')
     # on the sorting bench
     cy = LY.COUNTER_Y

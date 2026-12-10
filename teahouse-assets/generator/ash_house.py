@@ -57,28 +57,29 @@ K.set_origin(SX0, SY0)
 
 # ---------------------------------------------------------------- the cabin's measures (world units = px)
 FLOOR = 12                   # porch and floor
-BX0, BX1 = 0, 200            # the cabin along the front
+BX0, BX1 = 0, 222            # the cabin along the front
 BZ0, BZ1 = 0, 64             # front to back
 LOG_H = 6                    # one wall log
 WALL_TOP = FLOOR + 66
 EAVE = WALL_TOP + 3          # roof surface at the eave
 EAVE_T = 4
 EZ0, EZ1 = -32, 78           # eaves, front (over the porch) and back
-EX0, EX1 = -8, 210           # verges, left and right
+EX0, EX1 = -8, 232           # verges, left and right
 PITCH = 0.62
 RIDGE_Z = (EZ0 + EZ1) / 2
 RIDGE_Y = EAVE + PITCH * (RIDGE_Z - EZ0)
 RIDGE_R = 3.0
+SAG = 3.2                    # the ridge has sagged in the middle with the years
 CHIM = (-24.0, -8.0, 22.0, 38.0, 140.0)    # outside stone chimney: x0, x1, z0, z1, top
 VZ0 = -26                    # porch front edge
-VX0, VX1 = -6, 206
+VX0, VX1 = -6, 228
 WINDOW = (12, 46, FLOOR + 22, FLOOR + 46)  # x0, x1, sill, head
 DOOR = (62, 88, FLOOR + 48)                # x0, x1, head
 PANEL = (94, 120)                          # the planked stretch (where the salamander climbs)
 HATCH = (128, 162, FLOOR + 22, FLOOR + 46) # the shop hatch: x0, x1, sill, head
 STEPS = [(56.0, 94.0, 8.0, -26.0, -34.0), (54.0, 96.0, 4.0, -34.0, -42.0)]   # x0, x1, top y, z0, z1
-POSTS = [(-3.0, -24.0), (54.0, -24.0), (203.0, -24.0)]
-WINDOW2 = (170, 194, FLOOR + 28, FLOOR + 46)  # a small window by the corner
+POSTS = [(-3.0, -24.0), (54.0, -24.0), (225.0, -24.0)]
+WINDOW2 = (174, 196, FLOOR + 28, FLOOR + 46)  # a small window by the corner
 
 # the Wrung Ash behind the cabin
 TX, TZ = 232.0, 84.0
@@ -176,7 +177,20 @@ F_CHIM, F_CHIM_L, F_CHIM_TOP, F_TRUNK = 40, 41, 42, 60
 
 @njit(cache=True)
 def _roof_top(x, z):
-    return EAVE + PITCH * min(z - EZ0, EZ1 - z)
+    m = min(z - EZ0, EZ1 - z)
+    u = min(1.0, max(0.0, (x - EX0) / (EX1 - EX0)))
+    return EAVE + PITCH * m - SAG * math.sin(math.pi * u) * (m / (RIDGE_Z - EZ0))
+
+
+@njit(cache=True)
+def _ridge_sag(x):
+    u = min(1.0, max(0.0, (x - EX0) / (EX1 - EX0)))
+    return SAG * math.sin(math.pi * u)
+
+
+def sag_np(X):
+    """The ridge's sag at world x (numpy)."""
+    return SAG * np.sin(np.pi * np.clip((X - EX0) / (EX1 - EX0), 0, 1))
 
 
 @njit(cache=True)
@@ -190,7 +204,7 @@ def _inside(x, y, z):
     if cx0 - 1.5 <= x <= cx1 + 1.5 and cz0 - 1.5 <= z <= cz1 + 1.5 and ctop - 2.5 <= y <= ctop:
         return 4
     if EX0 - 1.0 <= x <= EX1 + 1.0:
-        rt = EAVE + PITCH * (RIDGE_Z - EZ0)
+        rt = EAVE + PITCH * (RIDGE_Z - EZ0) - _ridge_sag(x)
         dy = y - (rt + RIDGE_R * 0.3)
         if dy * dy + (z - RIDGE_Z) ** 2 <= RIDGE_R * RIDGE_R:
             return 3
@@ -360,6 +374,17 @@ def _shingles(U, Q, salt, lift=0):
     idx = np.where(rep & (r < int(SH_COURSE) - 1), np.where(k == 0, 2, 1) + lift, idx)
     curl = (_h2(sid, qi, salt + 11) < 0.1) & (r == 0) & (k == wdt - 1)
     idx = np.where(curl, 0, idx)
+    # lifted shingles: the butt stands proud, bright, and throws a dark line on the course below
+    lifted = _h2(sid, qi, salt + 15) < 0.06
+    idx = np.where(lifted & (r == 0), t + 2, idx)
+    idx = np.where(lifted & (r == 1), t + 1, idx)
+    # missing shingles: a dark hole to the boards under them, the edge of the next one lit
+    gone = _h2(sid, qi, salt + 13) < 0.035
+    idx = np.where(gone & (r < int(SH_COURSE) - 1), 0, idx)
+    idx = np.where(gone & (r < int(SH_COURSE) - 1) & (k == 0), 1, idx)
+    # split shingles: a dark crack down one
+    split = (_h2(sid, qi, salt + 17) < 0.07) & (k == (wdt * 2) // 3) & (r > 0)
+    idx = np.where(split, t - 2, idx)
     return idx, qi, sid, r, k
 
 
@@ -530,6 +555,9 @@ def shade_roof(f, p, rng):
     idx = np.where((tonev > 0.45) & (r > 0) & (r < 3), idx + 1, idx)
     idx = np.where((tonev < -0.35) & (r > 0), idx - 1, idx)
     idx = np.where((RIDGE_Y - (EAVE + PITCH * d)) < 3.0, idx - 1, idx)
+    # weathered: patches where the shingles have gone grey and soft (the moss gets in there)
+    old = (WG.noise2(X / 23.0, Z / 11.0, 4.0) > 0.62) & (r > 0)
+    idx = np.where(old, idx - 1, idx)
     put(m, idx, 'ashsoil')
     put(f == F_BACK, np.full((h, w), 2), 'ashsoil')
     # the front edge: three layers of shingle butts, the fascia, the rafter ends
@@ -581,7 +609,7 @@ def shade_roof(f, p, rng):
     # the ridge: a peeled log with rope bands
     m = (f == F_RIDGE) | (f == F_RIDGE_END)
     if m.any():
-        rtop = EAVE + PITCH * (RIDGE_Z - EZ0) + RIDGE_R * 0.3
+        rtop = EAVE + PITCH * (RIDGE_Z - EZ0) + RIDGE_R * 0.3 - sag_np(X)
         ny = (Y - rtop) / RIDGE_R
         nz = (Z - RIDGE_Z) / RIDGE_R
         lam = np.clip(ny * 0.75 - nz * 0.55 + 0.25, -1, 1)
@@ -816,6 +844,21 @@ def porch_top(rng):
         for row in range(0, nr):
             if (xx * 7 + row * 3) % 5 and row > 1:
                 cv.shift(xx, row, 1)
+    # run down: a board gone (the dark under the deck showing, a joist across it), a split board,
+    # a loose one lifting at its end
+    gx = 146 - VX0
+    for xx in range(gx, gx + 15):
+        cv.px(xx, 3, 'char0')
+        cv.px(xx, 4, 'char1' if xx % 7 else 'ashsoil1')
+    cv.px(gx - 1, 3, 'ash3'); cv.px(gx + 15, 3, 'ash6'); cv.px(gx + 15, 4, 'ash4')
+    for xx in range(gx + 4, gx + 6):
+        cv.px(xx, 3, 'ashsoil2')                                              # the joist
+    for xx in range(188 - VX0, 204 - VX0):
+        cv.px(xx, 1, 'ash2' if xx % 5 else 'char2')                           # split
+    lx = 18 - VX0
+    for xx in range(lx, lx + 13):
+        cv.px(xx, 5, 'ash7' if xx > lx + 8 else 'ash6')
+        cv.px(xx, 6, 'char2' if xx > lx + 6 else 'ash3')
     return cv
 
 
@@ -1499,7 +1542,7 @@ def lantern_frames(f, beam_y_screen):
     return cv
 
 
-LANTERN_X = (50.0, 125.0, 166.0)
+LANTERN_X = (50.0, 125.0, 168.0)
 BEAM_Y = EAVE + PITCH * (POSTS[0][1] - EZ0) - EAVE_T - 2.5
 
 

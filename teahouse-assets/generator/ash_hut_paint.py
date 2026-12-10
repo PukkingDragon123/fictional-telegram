@@ -1071,3 +1071,298 @@ def crow_frames2(n=8):
         cv.px(17, 30, 'ash3'); cv.px(18, 30, 'ash2'); cv.px(23, 30, 'ash3'); cv.px(24, 30, 'ash2')   # feet
         out.append(cv)
     return out
+
+
+# ---------------------------------------------------------------- the storage, filled (lead polish pass)
+import os as _os
+import json as _json
+from PIL import Image as _Image
+
+CROW_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'ashwood_forest', 'fauna', 'crow')
+
+
+def fauna_crow(anim):
+    """Frames (RGBA arrays), fps and anchor of one of the Ashwood crow's animations (ashwood_forest/fauna/crow)."""
+    j = _json.load(open(_os.path.join(CROW_DIR, f'crow_{anim}.json')))
+    sh = np.asarray(_Image.open(_os.path.join(CROW_DIR, j['sheet'])).convert('RGBA'))
+    w, h, n, cols = j['w'], j['h'], j['frames'], j['sheet_cols']
+    fr = [sh[(i // cols) * h:(i // cols + 1) * h, (i % cols) * w:(i % cols + 1) * w].copy() for i in range(n)]
+    return fr, j['fps'], tuple(j['anchor'])
+
+
+PERCH_W, PERCH_H = 80, 86
+PERCH_Y = 58                     # the perch's top row in the prop
+PERCH_COLS = ('ash5', 'ash4', 'ash4', 'ash2', 'char1')
+
+
+def _perch_base():
+    """The crow's perch: a crooked peeled ash branch resting in two forked pegs driven into the logs,
+    droppings on it and streaked down the wall under it, two of the crow's feathers."""
+    cv = Canvas(PERCH_W, PERCH_H)
+    top = []
+    for x in range(2, PERCH_W - 3):
+        y = PERCH_Y + int(round(1.2 * math.sin(x / 9.0 + 0.6)))
+        top.append((x, y))
+    # the forked pegs (under the branch)
+    for px_ in (9, PERCH_W - 14):
+        y0 = PERCH_Y + 2
+        for y in range(y0, y0 + 10):
+            cv.px(px_, y, 'ashsoil4'); cv.px(px_ + 1, y, 'ashsoil3'); cv.px(px_ + 2, y, 'ashsoil1')
+        cv.px(px_ - 1, y0 - 1, 'ashsoil4'); cv.px(px_ + 3, y0 - 1, 'ashsoil2')           # the fork's tines
+        cv.px(px_, y0 + 10, 'ashsoil2'); cv.px(px_ + 1, y0 + 10, 'char1')             # driven in
+    # the droppings streaked down the logs under the perch
+    for (x, ln) in ((29, 5), (41, 8)):
+        cv.px(x, PERCH_Y + 5, 'ash7'); cv.px(x + 1, PERCH_Y + 5, 'ash6')
+        for k in range(1, ln):
+            cv.px(x, PERCH_Y + 5 + k, 'ash6' if k < ln - 2 else 'ash5')
+        cv.px(x, PERCH_Y + 5 + ln, 'ash7')
+    # the branch
+    for (x, y) in top:
+        for k, c in enumerate(PERCH_COLS):
+            cv.px(x, y + k, c)
+        if hsh(x // 4, 3) < 0.3:                                     # bark left on in patches
+            cv.px(x, y + 1, 'ash3'); cv.px(x, y + 2, 'ash2'); cv.px(x, y + 3, 'char2')
+    for (x, y) in top[::17]:                                         # knots
+        cv.px(x, y + 2, 'char2'); cv.px(x + 1, y + 1, 'ash4')
+    x, y = top[-1]                                                  # the sawn end
+    cv.px(x + 1, y + 1, 'ashsoil5'); cv.px(x + 1, y + 2, 'ashsoil4'); cv.px(x + 1, y + 3, 'ashsoil3')
+    for (x, y) in top[:3]:                                           # a broken twig end
+        cv.px(x - 1, y - 1, 'ash5')
+    # droppings on the branch
+    for x in (24, 41, 53):
+        y = dict(top)[x]
+        cv.px(x, y, 'ash7'); cv.px(x + 1, y, 'ash6')
+    # feathers: one caught on the far peg, one stuck in the logs lower down
+    def feather(x0, y0, dx, dy, n):
+        for k in range(n):
+            x, y = x0 + int(round(dx * k)), y0 + int(round(dy * k))
+            cv.px(x, y, 'ash4')                                      # the shaft
+            if 1 <= k < n - 1:
+                cv.px(x + 1, y, 'char1' if k % 2 else 'char2')
+                cv.px(x - 1, y, 'char0')
+                if k % 3 == 1:
+                    cv.px(x + 1, y, 'spirit1')                       # the violet sheen
+    feather(PERCH_W - 11, PERCH_Y + 5, 0.45, 1.0, 10)
+    feather(14, PERCH_Y + 17, 0.8, 0.6, 9)
+    return cv, top
+
+
+def crow_perch_frames(anims):
+    """The woodcutter's crow (the fauna sprites, at their own size) on its perch: frames for each of
+    `anims` (a list of fauna animation names), concatenated in order. The perch passes in front of the
+    crow's toes and tail."""
+    base, top = _perch_base()
+    front = Canvas(PERCH_W, PERCH_H)                                 # the perch's lower rows, in front
+    for (x, y) in top:
+        for k, c in enumerate(PERCH_COLS):
+            if k >= 2:
+                front.px(x, y + k, base.get(x, y + k)[:3] if base.get(x, y + k)[3] else c)
+    out = []
+    for a in anims:
+        fr, fps, (ax, ay) = fauna_crow(a)
+        for f in fr:
+            cv = base.copy()
+            ox, oy = 36 - ax, PERCH_Y - ay + 1
+            m = f[..., 3] > 0
+            ys, xs = np.nonzero(m)
+            ok = (ys + oy >= 0) & (ys + oy < PERCH_H) & (xs + ox >= 0) & (xs + ox < PERCH_W)
+            cv.a[ys[ok] + oy, xs[ok] + ox] = f[ys[ok], xs[ok]]
+            fm = front.a[..., 3] > 0
+            cv.a[fm] = front.a[fm]
+            out.append(cv)
+    return out
+
+
+def mushroom_log_frames(h, r=11.0, lean=-4, kinds=('lantern_cap', 'ashpuff'), seed=0, n=24, side=18):
+    """An inoculated ash log stood on end and leaned on the wall: its bark fissured, wax-sealed plug
+    holes in rows, the sawn top end; mushrooms bursting out of it in dense clusters - caps from the
+    front, brackets off the sides, puffballs in the crotches. Spores drift off the ripe ones and the
+    lantern caps' spots pulse (n frames)."""
+    rng = random.Random(seed)
+    W_ = int(2 * r + 2 * side + abs(lean)) + 2
+    H_ = h + 18
+    bx = side + r + max(0, -lean) + 1                                # the foot's centre
+    ox0, oy0 = K.ORIGIN[0], K.ORIGIN[1]
+    K.set_origin(0, H_ - 1)
+    sc = K.Scene(W_, H_)
+    K.tube(sc, (bx, 0.0, 0.0), (bx + lean, float(h), 0.0), r, r * 0.9, 1,
+           K.fibre_bark(seed * 3.1 + 2.0, lift=-3, lam=6.0), cap=False)
+    K.set_origin(ox0, oy0)
+    log = K.to_canvas(sc) if hasattr(K, 'to_canvas') else sc.canvas()
+
+    def axis(t):
+        return bx + lean * t, H_ - 1 - h * t
+    # the sawn top: an end-grain ellipse
+    tx, ty = axis(1.0)
+    PR.end_grain(log, tx, ty, r * 0.92, r * 0.42, 'ash', crack=True)
+    # wax-sealed plugs in a diamond pattern
+    for i in range(int(h / 14)):
+        t = 0.08 + i * 14 / h
+        cx, cy = axis(t)
+        for s in ((-0.45, 0.55) if i % 2 else (0.0,)):
+            x = int(round(cx + s * r))
+            log.px(x, int(cy), 'paper2'); log.px(x + 1, int(cy), 'paper1')
+            log.px(x, int(cy) - 1, 'paper3')
+    # moss in the bark's cracks low down and on the shaded side
+    for j in range(5):
+        t = 0.04 + j * 0.13
+        cx, cy = axis(t)
+        nm = ('moss_b', 'moss_a', 'moss_b', 'moss_a', 'moss_b')[j]
+        st = K.stamp_canvas(nm, 'ashleaf', 0)
+        log.blit(st, int(cx + (r * 0.1 if j % 2 else -r * 0.7)), int(cy) - st.h)
+    cv = Canvas(W_, H_)
+    cv.blit(log, 0, 0)
+    # the mushrooms: (t up the log, where: 'L' / 'R' side or 'F' front, kind, size); each spot a main
+    # flush and a smaller one beside it
+    k0, k1 = kinds[0], kinds[1 % len(kinds)]
+    plan = [(0.07, 'F', k1, 13), (0.14, 'R', k0, 17), (0.22, 'L', k0, 18), (0.31, 'F', k0, 16),
+            (0.39, 'R', k1, 14), (0.46, 'L', k1, 14), (0.55, 'F', k0, 17), (0.63, 'R', k0, 18),
+            (0.71, 'L', k0, 16), (0.79, 'F', k1, 13), (0.86, 'R', k1, 14), (0.92, 'L', k0, 15), (0.98, 'F', k0, 15)]
+    plan += [(t + 0.035, w_, k, max(9, sz - 5)) for (t, w_, k, sz) in plan[1::2]]
+    spores = []
+    for j, (t, where, kind, sz) in enumerate(plan):
+        sz = int(sz + rng.randint(-1, 1))
+        spr = PR.mushroom(sz, kind, seed=seed * 31 + j, n=None if kind != 'violet_ear' else 2 + j % 2)
+        spr, _, _ = spr.trim()
+        if where != 'F' and kind not in ('violet_ear', 'ashpuff'):
+            spr = _lean_out(spr, where)
+        o = K.outlined(spr)
+        cx, cy = axis(t)
+        if where == 'L':
+            x = int(round(cx - r - o.w + 5))
+        elif where == 'R':
+            x = int(round(cx + r - 5))
+        else:
+            x = int(round(cx - o.w / 2 + rng.randint(-3, 3)))
+        y = int(round(cy - o.h + 3))
+        cv.blit(o, x, y)
+        if kind in ('ghostgill', 'lantern_cap', 'violet_ear'):
+            spores.append((x + o.w // 2, y + 1, j, kind))
+    frames = []
+    for f in range(n):
+        fr = cv.copy()
+        pulse = math.sin(2 * math.pi * f / n) > 0
+        if not pulse:                                                # the lantern caps' spots dim and come up
+            m = np.all(fr.a[..., :3] == PAL['lamp5'], -1) & (fr.a[..., 3] > 0)
+            fr.a[m, :3] = PAL['lamp4']
+        for (sx, sy, j, kind) in spores:
+            ph = (f + j * 7) % n
+            if ph >= 14:
+                continue
+            for q in range(2):
+                age = ph - q * 5
+                if age < 0:
+                    continue
+                x = sx + int(round(math.sin(age * 0.45 + j) * 1.5 + age * 0.25 * (1 if j % 2 else -1)))
+                y = sy - 1 - age
+                c = {'lantern_cap': 'lamp4', 'violet_ear': 'spirit4'}.get(kind, 'mist5')
+                if age > 8:
+                    c = {'lantern_cap': 'lamp2', 'violet_ear': 'spirit2'}.get(kind, 'ash5')
+                fr.px(x, y, c)
+        frames.append(fr)
+    return frames
+
+
+def _lean_out(spr, where):
+    """A cap growing from the side of an upright log bends out and up: shear its stem rows outward."""
+    out = Canvas(spr.w + 3, spr.h)
+    for y in range(spr.h):
+        t = y / max(1, spr.h - 1)                                    # 0 at the cap, 1 at the foot
+        dx = int(round(3 * t)) if where == 'L' else -int(round(3 * t))
+        for x in range(spr.w):
+            c = spr.get(x, y)
+            if c[3]:
+                out.px(x + dx + (0 if where == 'L' else 3), y, c[:3])
+    return out
+
+
+def loft(w, seed=0):
+    """A storage loft under the roof: a log beam carrying a deck of planks, braced to the wall; on it
+    the overflow - sacks, a crate, a basket, a coil of rope, a bundle of bark - their feet hidden by
+    the beam, a sack's corner and a rope's end hanging over it."""
+    rng = random.Random(seed)
+    H_ = 48
+    beam_y = 24
+    cv = Canvas(w, H_)
+    # what stands on it (drawn first; the beam hides their feet)
+    x = 4
+    things = [PR.sack(22, 22, seed=1, ramp=['ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4', 'ashsoil5'], fill=PR.fill_roots),
+              PR.crate(26, 18, seed=2, fill=PR.fill_bark), PR.basket(20, 13, seed=3, fill=PR.fill_mushrooms('ashpuff')),
+              rope_coil(18, 4), PR.sack(20, 21, seed=5, ramp=['ash2', 'ash3', 'ash4', 'ash5', 'ash6']),
+              PR.bark_bundle(24, 12, 'char', seed=6), PR.sack(22, 20, seed=7, fill=PR.fill_berries),
+              PR.crate(22, 16, seed=8)]
+    for t in things:
+        o = K.outlined(t)
+        if x + o.w > w - 2:
+            break
+        cv.blit(o, x, beam_y + 3 - o.h)
+        x += o.w - 2 + rng.randint(0, 3)
+    # the beam: a squared log, lit on top, its underside in shade
+    for xx in range(w):
+        for k, c in enumerate(('ash6', 'ash5', 'ash5', 'ash4', 'ash4', 'ash3', 'ash2', 'char2')):
+            cv.px(xx, beam_y + k, c)
+    K.WG.grain_pass(cv, 0, beam_y + 1, w, beam_y + 6, 'h', seed=seed + 5.0, board=5, contrast=0.5, ramps=('ash',))
+    for xx in range(w):
+        cv.px(xx, beam_y + 8, 'char1')                               # the deck's edge in shadow under it
+    # the braces down to the wall, rope-lashed
+    for bx0 in (6, w - 14):
+        for k in range(14):
+            for j in range(3):
+                cv.px(bx0 + k // 2 + j, beam_y + 8 + k, ('ash5', 'ash4', 'ash2')[j])
+        cv.px(bx0 + 1, beam_y + 8, 'paper2'); cv.px(bx0 + 2, beam_y + 9, 'paper1')
+    # a sack's corner and a rope end hanging over
+    for k in range(7):
+        cv.px(w // 3 + (k % 2), beam_y + 8 + k, 'paper2' if k % 3 else 'paper1')
+    for yy in range(beam_y + 1, beam_y + 5):
+        for xx in range(w - 40, w - 33):
+            cv.px(xx, yy, 'ashsoil4' if yy == beam_y + 1 else 'ashsoil3')
+    return cv
+
+
+def ladder(h, w=20, lean=8, seed=0):
+    """A ladder of two ash poles with pegged rungs, leaned up to the loft; the left pole in the light."""
+    cv = Canvas(w + lean + 2, h)
+    rails = []
+    for (x0, lit) in ((1, True), (w - 3, False)):
+        pts = []
+        for y in range(h):
+            t = 1 - y / (h - 1)
+            x = int(round(x0 + lean * t))
+            cols = ('ash7', 'ash5', 'ash3') if lit else ('ash5', 'ash4', 'ash2')
+            for k, c in enumerate(cols):
+                cv.px(x + k, y, c)
+            if hsh(y // 5, x0, seed) < 0.12:
+                cv.px(x + 1, y, 'ash3')
+            pts.append(x)
+        rails.append(pts)
+    for y in range(6, h - 2, 12):
+        a, b = rails[0][y] + 3, rails[1][y]
+        for x in range(a, b):
+            cv.px(x, y, 'ash6'); cv.px(x, y + 1, 'ash4'); cv.px(x, y + 2, 'char2')
+        cv.px(rails[0][y] + 1, y + 1, 'paper2'); cv.px(rails[1][y] + 1, y + 1, 'paper1')   # the pegs
+    return cv
+
+
+def mistberry_bundle(h, seed=0):
+    """Mistberry sprigs hung head-down to dry, tied at the top in violet twine: the stalks spread,
+    a cluster of dusky berries at each end, a few ashen leaves."""
+    rng = random.Random(seed)
+    w = max(14, int(h * 0.62))
+    cv = Canvas(w, h)
+    tie = (w // 2, 5)
+    ends = []
+    for k in range(4):
+        ex = 2 + k * (w - 6) // 3 + rng.randint(-1, 1)
+        ey = h - 9 - rng.randint(0, h // 4)
+        ends.append((ex, ey))
+        PR.K_line(cv, tie[0], tie[1], ex, ey, 'ash3' if k % 2 else 'ashleaf2')
+    for k, (ex, ey) in enumerate(ends):
+        cl = PR.mistberry_cluster(10, 10, seed=seed * 5 + k, n=4)
+        cl, _, _ = cl.trim()
+        cl.a = cl.a[::-1].copy()                                     # head-down
+        cv.blit(cl, ex - cl.w // 2, ey - 1)
+    for y in range(0, 5):
+        cv.px(tie[0], y, 'paper2')
+    for x in range(tie[0] - 2, tie[0] + 3):
+        cv.px(x, 5, 'spirit3' if x % 2 else 'spirit2'); cv.px(x, 6, 'spirit2')
+    return cv

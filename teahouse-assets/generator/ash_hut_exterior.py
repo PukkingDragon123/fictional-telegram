@@ -88,36 +88,280 @@ def write_sprite(d, name, frames, fps, anchor, extra=None, pad=1):
 
 
 # ---------------------------------------------------------------- the cabin
+SIGN_W, SIGN_H = 32, 18
+_AXE = ["....####....",
+        "...######...",
+        "..###eeeee..",
+        "..##eeeeeee.",
+        "..###eeeee..",
+        "...#.###....",
+        "...##.......",
+        "...##.......",
+        "..##........",
+        "..##........",
+        ".##.........",
+        ".##.........",
+        "##.........."]
+_LEAF = ["...##...",
+         "..####..",
+         "...##...",
+         "##.#..##",
+         ".#######",
+         "...#....",
+         "##.#..##",
+         ".#######",
+         "...#....",
+         "##.#..##",
+         ".#######",
+         "...#....",
+         "...#...."]
+
+
+def carved_sign():
+    """The hut's sign, no words on it: a slab of charred ash, its live edge left on top, an axe carved
+    into it and rubbed pale, an ash leaf beside it inlaid in violet, a dot of violet at each end."""
+    cv = Canvas(SIGN_W, SIGN_H)
+    cut = {(0, 0), (1, 0), (0, 1), (SIGN_W - 1, 0), (SIGN_W - 2, 0), (SIGN_W - 1, 1), (0, SIGN_H - 1), (1, SIGN_H - 1),
+           (0, SIGN_H - 2), (SIGN_W - 1, SIGN_H - 1), (SIGN_W - 2, SIGN_H - 1), (SIGN_W - 1, SIGN_H - 2)}
+    for y in range(SIGN_H):
+        for x in range(SIGN_W):
+            if (x, y) in cut:
+                continue
+            c = 'ashsoil2' if (y + int(K.hsh(x // 5, y // 2, 3) * 3)) % 4 else 'ashsoil1'
+            if y <= 1 or x <= 1:
+                c = 'ashsoil4' if (y == 0 or x == 0) else 'ashsoil3'
+            if y >= SIGN_H - 1 or x >= SIGN_W - 1:
+                c = 'char1'
+            cv.px(x, y, c)
+    for x in range(3, SIGN_W - 3):                                  # the live edge: bark left on along the top
+        if K.hsh(x, 7) < 0.45:
+            cv.px(x, 0, 'ash3' if K.hsh(x, 8) < 0.5 else 'ash2')
+
+    def carve(art, x0, y0, fill, rim, edge):
+        on = {(i, j) for j, row in enumerate(art) for i, ch in enumerate(row) if ch != '.'}
+        for j, row in enumerate(art):
+            for i, ch in enumerate(row):
+                if ch == '.':
+                    continue
+                c = edge if ch == 'e' else fill
+                if (i - 1, j) not in on or (i, j - 1) not in on:
+                    c = rim                                         # the cut's upper-left wall in shadow
+                cv.px(x0 + i, y0 + j, c)
+    carve(_AXE, 4, 3, 'ash6', 'ash3', 'ash7')
+    carve(_LEAF, 20, 3, 'spirit3', 'spirit1', 'spirit4')
+    for x in (2, SIGN_W - 3):
+        cv.px(x, SIGN_H // 2, 'spirit4')
+        cv.px(x, SIGN_H // 2 + 1, 'spirit2')
+    return cv
+
+
+def sign_frame(f, AH):
+    board = K.outlined(carved_sign())
+    cv = Canvas(44, 36)
+    s = K.sway(AH.SIGN_AT[0], f, amp=1.0, lag=2.0)
+    dx = int(round(s * 0.8))
+    cv.line(6, 0, 6 + dx, 9, 'paper1')
+    cv.line(29, 0, 29 + dx, 9, 'paper1')
+    cv.blit(board, 2 + dx, 9)
+    return cv
+
+
+def moss_cushion(w, h, seed):
+    """A cushion of the grey-violet roof moss: a few round puffs grown together, lit from the upper
+    left, its fruiting stalks standing up out of it with violet tips."""
+    import random
+    import ash_hut_paint as HP
+    rng = random.Random(seed)
+    m = np.zeros((h + 3, w), bool)
+    for i in range(2 + w // 6):
+        r = rng.uniform(h * 0.42, h * 0.62)
+        cx = rng.uniform(r, w - r)
+        m |= HP._ell(w, h + 3, cx, h + 3 - r * 0.85, r * rng.uniform(1.0, 1.45), r)
+    cv = Canvas(w, h + 3)
+    PR._paint(m, ['ashleaf0', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5'], cv, R=max(2.0, h * 0.5), amb=0.3)
+    for i in range(max(1, w // 6)):
+        x = rng.randint(2, w - 3)
+        ys = np.nonzero(m[:, x])[0]
+        if len(ys) and ys[0] >= 3:
+            cv.px(x, ys[0] - 1, 'ashleaf2')
+            cv.px(x, ys[0] - 2, 'spirit3' if rng.random() < 0.6 else 'ashleaf5')
+    return cv
+
+
+def firewood_stack(AH):
+    """Split firewood stacked against the left wall in front of the chimney: the end grain toward
+    us, the bark sides of the rounds running back along the wall."""
+    front = PR.woodpile(24, 34, seed=9, roof=False)
+    depth = 9
+    side = Canvas(depth + 1, front.h + 5)
+    for c_ in range(depth):                                        # c_ = 0 is the far end, up against the chimney
+        for v in range(front.h):
+            row = v % 6
+            c = 'char1' if row == 0 else ('ash5' if row == 1 else ('ash4' if row < 4 else 'ash3'))
+            if row == 2 and K.hsh(c_, v, 4) < 0.3:
+                c = 'ash6'                                          # a fleck of light on the bark
+            side.px(c_, v + int(round(c_ * 0.5)), c)
+    return front, side
+
+
 def exterior():
+    import random
     import ash_house as AH
+    import ash_hut_paint as HP
     sc, core = AH.build_hut()
-    # the cabin alone: the Wrung Ash and its limbs belong to the clearing scene, not the sprite
+    K.set_origin(AH.SX0, AH.SY0)
+    rng = random.Random(23)
+    PT_DRESS = 20                                                   # what the yard has leant and set round the cabin
+    # -- what stands round the cabin, depth-tested into the scene before it is flattened
+    fr_, sd_ = firewood_stack(AH)
+    sx, sy = AH.P(-19.0, 0.0, 2.0)
+    sc.sprite(K.outlined(fr_), int(sx) - 1, int(sy) - fr_.h - 1, 2.0, PT_DRESS)
+    sc.sprite(K.outlined(sd_), int(sx) - sd_.w - 2, int(sy) - fr_.h - 5, 10.0, PT_DRESS)
+    for (wx, wz, y0) in ((212.0, -15.0, AH.FLOOR), (203.0, -19.0, AH.FLOOR), (-24.0, -8.0, 0.0)):   # sap buckets
+        bk = K.outlined(PR.bucket(11, 11, 'syrup', seed=int(wx)))
+        bx, by = AH.P(wx, y0, wz)
+        sc.sprite(bk, int(bx) - bk.w // 2, int(by) - bk.h + 1, wz - 0.5, PT_DRESS)
+    # mushrooms and moss tufts at the foundation: the porch's foot, the chimney's, the woodpile's
+    foot = [(8, 'lantern_cap', 11), (22, 'tuft_b', 0), (36, 'ashpuff', 9), (46, 'violet_ear', 11), (104, 'ghostgill', 10),
+            (116, 'tuft_a', 0), (134, 'lantern_cap', 12), (150, 'ashpuff', 8), (172, 'violet_ear', 12), (190, 'tuft_c', 0),
+            (206, 'ghostgill', 11), (222, 'lantern_cap', 10)]
+    for j, (wx, kind, hh) in enumerate(foot):
+        if kind.startswith('tuft'):
+            spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1))
+        else:
+            spr = K.outlined(PR.mushroom(hh, kind, seed=50 + j).trim()[0])
+        bx, by = AH.P(float(wx), 0.0, AH.VZ0 - 1.0)
+        sc.sprite(spr, int(bx) - spr.w // 2, int(by) - spr.h + 2, AH.VZ0 - 1.5, PT_DRESS)
+    for j, (wx, wz, kind, hh) in enumerate(((-26.0, 24.0, 'ashpuff', 9), (-22.0, 20.0, 'violet_ear', 12),
+                                              (-12.0, 21.0, 'tuft_b', 0), (-21.0, 1.0, 'lantern_cap', 10))):
+        spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1)) if kind.startswith('tuft') else \
+            K.outlined(PR.mushroom(hh, kind, seed=70 + j).trim()[0])
+        bx, by = AH.P(wx, 0.0, wz)
+        sc.sprite(spr, int(bx) - spr.w // 2, int(by) - spr.h + 2, wz - 2.0, PT_DRESS)
     keep = ~np.isin(sc.part, (AH.PT_TRUNK, AH.PT_LIMB))
+    part = np.where(keep, sc.part, 0)
     hut = K.to_canvas(sc)
     hut.a[~keep] = 0
+    # -- the roof: ragged eave (a shingle hanging lower here, a notch there), lichen, moss
+    roof = part == AH.PT_ROOF
+    H_, W_ = roof.shape
+    for x in range(W_):
+        ys = np.nonzero(roof[:, x])[0]
+        if not len(ys):
+            continue
+        yb = ys[-1]
+        if yb + 1 < H_ and part[yb + 1, x] == AH.PT_ROOF:
+            continue
+        hsh_ = K.hsh(x, 91)
+        if hsh_ < 0.13:                                             # a shingle tip hanging lower
+            for k in range(1, 3 if hsh_ < 0.05 else 2):
+                hut.px(x, yb + k, 'ashsoil2' if k == 1 else 'ashsoil1')
+        elif hsh_ > 0.92:                                           # a notch where one has gone
+            hut.a[yb, x] = 0 if yb + 1 >= H_ or hut.a[yb + 1, x, 3] == 0 else hut.a[yb + 1, x]
+    for j in range(34):                                             # lichen rosettes on the shingles
+        wx = rng.uniform(AH.EX0 + 6, AH.EX1 - 6)
+        wz = rng.uniform(AH.EZ0 + 3, AH.RIDGE_Z - 3)
+        lx, ly = AH.P(wx, AH._roof_top(wx, wz), wz)
+        lx, ly = int(lx), int(ly)
+        if not (0 <= ly < H_ - 2 and 0 <= lx < W_ - 3 and roof[ly, lx] and roof[ly + 1, lx + 2]):
+            continue
+        if j % 3 == 0:
+            for (dx, dy, c) in ((1, 0, 'ash7'), (0, 1, 'mist5'), (1, 1, 'ash4'), (2, 1, 'ash7'), (1, 2, 'ash6')):
+                hut.px(lx + dx, ly + dy, c)
+        elif j % 3 == 1:
+            hut.px(lx, ly, 'ash7'); hut.px(lx + 1, ly, 'mist5')
+        else:
+            for (dx, dy, c) in ((0, 0, 'mist5'), (1, 0, 'ash7'), (2, 0, 'ash6'), (1, 1, 'ash5')):
+                hut.px(lx + dx, ly + dy, c)
+    cushions = []
+    x = AH.EX0 + 3
+    while x < AH.EX1 - 6:                                           # along the eave, with gaps
+        w_ = rng.randint(9, 22)
+        if rng.random() < 0.78:
+            cushions.append((x + w_ / 2, AH.EZ0 + 1.2, w_, rng.randint(4, 7)))
+        x += w_ + rng.randint(2, 16)
+    for (wx, wz, w_, h_) in ((14, -12, 20, 7), (58, -2, 14, 5), (96, -16, 24, 8), (142, -6, 16, 6), (176, -20, 22, 7),
+                             (214, -10, 18, 6), (36, 12, 12, 5), (128, 14, 14, 5), (196, 10, 12, 5), (-2, 2, 16, 6),
+                             (226, -22, 12, 5), (80, 20, 10, 4)):
+        cushions.append((float(wx), float(wz), w_, h_))
+    cushions.sort(key=lambda c: -c[1])
+    for j, (wx, wz, w_, h_) in enumerate(cushions):
+        cu = K.outlined(moss_cushion(w_, h_, 300 + j))
+        cx, cy = AH.P(wx, AH._roof_top(wx, wz), wz)
+        hut.blit(cu, int(cx) - cu.w // 2, int(cy) - cu.h + 3)
+    for (wx, nm) in ((30, 'moss_hang'), (92, 'moss_hang'), (158, 'moss_hang'), (208, 'moss_hang')):   # beards off the eave
+        sx_, sy_ = AH.P(wx, AH.EAVE - AH.EAVE_T, AH.EZ0)
+        hut.blit(K.outlined(K.stamp_canvas(nm, 'ashleaf', 0), steps=1), int(sx_) - 1, int(sy_))
+    for ((wx, wz), nm) in AH.ROOF_LITTER:
+        y = AH.EAVE + AH.PITCH * (wz - AH.EZ0)
+        sx_, sy_ = AH.P(wx, y, wz)
+        hut.blit(K.outlined(K.group_canvas(nm), steps=1), int(sx_), int(sy_))
     hut.a = AP.selout(hut.a)
     hut.a = AP.despeckle(hut.a)
-    # moss along the eave and leaves on the roof (the stamps), not the tree's leaves
-    for (x, nm) in AH.ROOF_MOSS:
-        z = AH.EZ0 + 2.0
-        sx, sy = AH.P(x, AH.EAVE + AH.PITCH * 2.0, z)
-        hut.blit(K.outlined(K.stamp_canvas(nm, 'ashleaf', 0), steps=1), int(sx) - 1, int(sy) - len(K.STAMPS[nm]) + 1)
-    for (x, nm) in AH.ROOF_HANG:
-        sx, sy = AH.P(x, AH.EAVE - AH.EAVE_T, AH.EZ0)
-        hut.blit(K.outlined(K.stamp_canvas(nm, 'ashleaf', 0), steps=1), int(sx) - 1, int(sy))
-    for ((x, z), nm) in AH.ROOF_LITTER:
-        y = AH.EAVE + AH.PITCH * (z - AH.EZ0)
-        sx, sy = AH.P(x, y, z)
-        hut.blit(K.outlined(K.group_canvas(nm), steps=1), int(sx), int(sy))
-    # the sign on its bracket (static part), the foot plants
-    import random
+    # -- the sign's bracket (static part)
     props, _ = AH.props_layer(random.Random(7))
     bx, by = AH.Pi(AH.POSTS[0][0], AH.FLOOR + 62, AH.POSTS[0][1])
     hut.a[by - 2:by + 14, bx - 30:bx + 4] = np.where(props.a[by - 2:by + 14, bx - 30:bx + 4, 3:4] > 0,
                                                      props.a[by - 2:by + 14, bx - 30:bx + 4], hut.a[by - 2:by + 14, bx - 30:bx + 4])
+    # -- the worn path to the steps, and the cabin's soft shadow on the ground (drawn without outline)
+    ground = Canvas(W_, H_)
+    for zi in range(0, 34):
+        wz = AH.STEPS[1][4] - 0.5 - zi * 1.0
+        half = 21 - zi * 0.25
+        cxw = 75 + zi * 0.35 + 2.5 * math.sin(zi / 6.0)
+        for xi in range(int(-half), int(half) + 1):
+            wx = cxw + xi
+            px_, py_ = AH.P(wx, 0.0, wz)
+            px_, py_ = int(px_), int(py_)
+            u = abs(xi) / half
+            if u > 0.86 and K.hsh(int(wx), int(wz), 5) < 0.5:
+                continue                                            # ragged edges
+            c = 'ashsoil3' if u < 0.55 else 'ashsoil2'
+            if u < 0.3 and K.hsh(int(wx) // 3, int(wz) // 2, 6) < 0.35:
+                c = 'ashsoil4'                                      # trodden pale
+            ground.px(px_, py_, c)
+    for (wx, wz, rw) in ((70.0, -48.0, 3.0), (84.0, -56.0, 2.6), (72.0, -64.0, 2.8), (88.0, -70.0, 2.2)):
+        px_, py_ = AH.P(wx, 0.0, wz)
+        for dx in range(-int(rw * 1.6), int(rw * 1.6) + 1):
+            for dy in (-1, 0):
+                c = 'stone3' if dy < 0 else 'stone1'
+                if dy < 0 and dx < 0:
+                    c = 'stone4'
+                ground.px(int(px_) + dx, int(py_) + dy, c)
+    for (wx, wz, nm) in ((50.0, -50.0, 'tuft_a'), (104.0, -60.0, 'tuft_b'), (58.0, -70.0, 'tuft_c'), (110.0, -46.0, 'tuft_a')):
+        st = K.outlined(K.stamp_canvas(nm, 'ashleaf', 1))
+        px_, py_ = AH.P(wx, 0.0, wz)
+        ground.blit(st, int(px_) - st.w // 2, int(py_) - st.h + 1)
+    shade = Canvas(W_, H_)                                          # the porch's shadow on the ground
+    for wx in np.arange(AH.VX0, AH.VX1 + 6, 0.5):
+        for k in range(3):
+            px_, py_ = AH.P(wx, 0.0, AH.VZ0 - 1 - k * 2.0)
+            shade.px(int(px_), int(py_) + 1, 'ink')
+    shade.a[..., 3] = np.where(shade.a[..., 3] > 0, 90, 0)
+    base = Canvas(W_, H_)
+    base.a = shade.a.copy()
+    gm = ground.a[..., 3] > 0
+    base.a[gm] = ground.a[gm]
+    hm = hut.a[..., 3] > 0
+    base.a[hm] = hut.a[hm]
+    hut = base
+    # -- what moves: window light, the sign, lanterns (and the pools of their light), smoke, the bark rack
     win_rects = [(AH.Pi(AH.WINDOW[0], AH.WINDOW[3], 0), AH.Pi(AH.WINDOW[1], AH.WINDOW[2], 0)),
                  (AH.Pi(AH.HATCH[0], AH.HATCH[3], 0), AH.Pi(AH.HATCH[1], AH.HATCH[2], 0)),
                  (AH.Pi(AH.WINDOW2[0], AH.WINDOW2[3], 0), AH.Pi(AH.WINDOW2[1], AH.WINDOW2[2], 0))]
+    yy, xx = np.mgrid[0:H_, 0:W_]
+    porch_top = (part == AH.PT_PORCH) & (yy <= AH.P(0, AH.FLOOR, AH.VZ0)[1] + 0.5)
+    wall = (part == AH.PT_FWALL) | (part == AH.PT_POST)
+    pools = []
+    for i, lxw in enumerate(AH.LANTERN_X):
+        ax, ay = AH.P(lxw, AH.BEAM_Y - 2.4, AH.POSTS[0][1])
+        fx, fy = AH.P(lxw, AH.FLOOR, -12.0)
+        d_floor = np.hypot((xx + 0.5 - fx) / 19.0, (yy + 0.5 - fy) / 4.5)
+        d_wall = np.hypot((xx + 0.5 - ax) / 13.0, (yy + 0.5 - (ay + 13)) / 11.0)
+        pools.append((porch_top, d_floor, wall, d_wall))
+    rack_x = (200.0, 220.0)
+    strips = [HP.swing(HP.bark_strips(20 + k * 3, n=3 + k % 2, seed=60 + k), N, 1.0, k * 1.3) for k in range(3)]
+    from pixel import step as _step
     frames = []
     for f in range(N):
         cv = hut.copy()
@@ -128,15 +372,34 @@ def exterior():
                 for hi, lo in (('lamp3', 'lamp2'), ('lamp2', 'lamp1')):
                     mm = np.all(reg[..., :3] == PAL[hi], -1)
                     reg[mm, :3] = PAL[lo]
-        cv.blit(AH.sign_frame(f), AH.SIGN_AT[0] - 2, AH.SIGN_AT[1] - 8)
-        lt = AH.lantern_frames(f, 0)
-        cv.blit(lt, 0, 0)
+        for i, (pt, dfl, wl, dw) in enumerate(pools):               # lantern light on the boards and the logs
+            flick = 0.85 + 0.15 * math.sin(2 * math.pi * (f * 7 / N + i * 0.37)) * math.sin(2 * math.pi * f * 3 / N)
+            for (msk, d) in ((pt, dfl), (wl, dw)):
+                warm = msk & (d < flick) & (cv.a[..., 3] > 0)
+                for y_, x_ in zip(*np.nonzero(warm)):
+                    K.warm(cv, x_, y_)
+                core_ = msk & (d < flick * 0.45) & (cv.a[..., 3] > 0)
+                for y_, x_ in zip(*np.nonzero(core_)):
+                    cv.a[y_, x_, :3] = _step(tuple(int(v) for v in cv.a[y_, x_, :3]), 1)
+        # the bark-strip rack hung under the eave at the right end of the porch
+        r0x, r0y = AH.P(rack_x[0], AH.BEAM_Y - 4.0, AH.POSTS[0][1] + 1.0)
+        r1x, r1y = AH.P(rack_x[1], AH.BEAM_Y - 4.0, AH.POSTS[0][1] + 1.0)
+        bx0, by0 = AH.P(rack_x[0], AH.BEAM_Y - 0.5, AH.POSTS[0][1] + 1.0)
+        bx1, by1 = AH.P(rack_x[1], AH.BEAM_Y - 0.5, AH.POSTS[0][1] + 1.0)
+        cv.line(int(bx0), int(by0), int(r0x), int(r0y), 'paper1')
+        cv.line(int(bx1), int(by1), int(r1x), int(r1y), 'paper1')
+        for k_, st in enumerate(strips):
+            cv.blit(st[f], int(r0x) + 1 + k_ * 7 - 3, int(r0y) + 1)
+        for x_ in range(int(r0x) - 1, int(r1x) + 2):
+            cv.px(x_, int(r0y), 'ash6'); cv.px(x_, int(r0y) + 1, 'ash3')
+        cv.blit(sign_frame(f, AH), AH.SIGN_AT[0] - 2, AH.SIGN_AT[1] - 8)
+        cv.blit(AH.lantern_frames(f, 0), 0, 0)
         sm, ox, oy = AH.anim_smoke(f)
         cv.blit(sm, ox, oy)
         frames.append(cv.a)
     door = AH.Pi((AH.DOOR[0] + AH.DOOR[1]) / 2, AH.FLOOR, 0)
     gx, gy = AH.Pi((AH.STEPS[1][0] + AH.STEPS[1][1]) / 2, 0, AH.STEPS[1][4] - 1)
-    porch = [AH.Pi(x, AH.FLOOR, -12) for x in (14.0, 40.0, 110.0, 150.0)]
+    porch = [AH.Pi(x, AH.FLOOR, -12) for x in (14.0, 40.0, 110.0, 150.0, 190.0)]
     steps = [AH.Pi((s[0] + s[1]) / 2 + dx, s[2], (s[3] + s[4]) / 2) for s in AH.STEPS for dx in (-8.0, 10.0)]
     cw0 = AH.Pi(AH.PANEL[0] + 1, AH.WALL_TOP - 8, 0)
     cw1 = AH.Pi(AH.PANEL[1] - 1, AH.FLOOR + 3, 0)
@@ -144,9 +407,14 @@ def exterior():
                         extra=dict(ground_centre=[gx, gy], door=list(door), porch=[list(p) for p in porch],
                                    steps=[list(p) for p in steps], climb_wall=[cw0[0], cw0[1], cw1[0], cw1[1]],
                                    note='The woodcutter\'s cabin seen from the clearing (oblique 3/4 like the teahouse): '
-                                        'smoke, swinging lanterns, the sign and the windows\' light move. anchor = '
-                                        'ground_centre: the foot of the steps. climb_wall: the planked stretch '
-                                        '[x0, y0, x1, y1] where a salamander can climb.'))
+                                        'a sagging bark-shingle roof, ragged, grown over with grey-violet moss and '
+                                        'lichen; firewood stacked against the side wall, sap buckets, mushrooms at the '
+                                        'foundation, a worn path to the steps. Smoke, the swinging lanterns and their '
+                                        'light on the porch, the carved sign (an axe and an ash leaf), the bark strips '
+                                        'drying on the rack under the eave and the windows\' light move. The ground '
+                                        'shadow is see-through (ink at alpha 90). anchor = ground_centre: the foot of '
+                                        'the steps. climb_wall: the planked stretch [x0, y0, x1, y1] where a salamander '
+                                        'can climb.'))
 
 
 # ---------------------------------------------------------------- the yard
