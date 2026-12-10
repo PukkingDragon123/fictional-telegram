@@ -677,11 +677,11 @@ def _crow_fan(a, sx, sy, pose, near=True, size=1.0):
     poly.append(back)
     m = _poly_mask(W, H, poly)
     if near:
-        vane, line, cov, lead, tipc = (('ash2', 'char1', 'ash1', 'ash4', 'char1') if under else
-                                       ('char2', 'char0', 'ash1', 'ash3', 'char0'))
-        vlit = 'ash3' if under else 'gloss3'
+        vane, line, cov, lead, tipc = (('ash3', 'char1', 'ash2', 'ash5', 'ash1') if under else
+                                       ('ash1', 'char0', 'ash2', 'ash4', 'char1'))
+        vlit = 'ash4' if under else 'gloss4'
     else:
-        vane, line, cov, lead, tipc, vlit = 'char0', 'char0', 'char1', 'char2', 'char0', 'char1'
+        vane, line, cov, lead, tipc, vlit = 'char1', 'char0', 'char2', 'ash1', 'char0', 'char2'
     a[m, :3] = rgb(vane)
     a[m, 3] = 255
     tipm = m & ~_poly_mask(W, H, [S, P] + [at(*P, arm + sgn * (0.1 + 0.2 * i), 10.5 * sc) for i in range(5)] + secs[::-1])
@@ -1114,7 +1114,7 @@ def crow3(p):
                 if mw[y_ - 1, x_]:
                     a[y_ - 1, x_, :3] = pixel.step(tuple(int(v) for v in a[y_ - 1, x_, :3]), 1)
         far = new(a.shape[1], a.shape[0])
-        _crow_fan(far, 2 + 25, 2 + 9, q['wing'], near=False, size=1.45)
+        _crow_fan(far, 2 + 25, 2 + 9, q['wing'], near=False, size=1.85)
         m = (far[..., 3] > 0) & (a[..., 3] == 0)
         a[m] = far[m]
     if q['breath']:                                        # breathing: the breast swells forward a pixel
@@ -1130,7 +1130,7 @@ def crow3(p):
         for (x0, c) in ((22, 'char1'), (23, 'ash2'), (25, 'char1'), (26, 'ash2')):
             px(a, 2 + x0, 2 + 37, c)
     if fanw:
-        _crow_fan(a, 2 + 28, 2 + 10, q['wing'], near=True, size=1.45)
+        _crow_fan(a, 2 + 28, 2 + 10, q['wing'], near=True, size=1.85)
     if q['tuck']:
         _crow3_head(a, part, eye='closed', dx=-3, dy=4, nobeak=True)
         stamp(a, G("""

@@ -2532,3 +2532,145 @@ def render(planes, t, cam, order=ORDER):
     f = int(t * FPS) % N
     rgb, sk = compose(planes, order, f, cam, t)
     return shade(rgb, sk, t)
+
+
+# ---------------------------------------------------------------- export, previews, the page
+def _crop(frames):
+    al = np.zeros(frames[0].shape[:2], bool)
+    for a in frames:
+        al |= a[..., 3] > 0
+    ys, xs = np.where(al)
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def export(planes, out_dir, order=ORDER):
+    """layers/<name>/<name>_sheet.png + <name>.json for every plane (cropped to the rows it holds; frames
+    left to right, row by row), and scene.json with the spots for the river's creatures."""
+    recs = {}
+    for name in order:
+        p = planes[name]
+        fr = p['frames']
+        x0, y0, x1, y1 = _crop(fr)
+        if not p.get('screen'):
+            x0, x1 = 0, fr[0].shape[1]
+        w, h = x1 - x0, y1 - y0
+        cols = max(1, min(len(fr), 4096 // w))
+        rows = -(-len(fr) // cols)
+        sheet = np.zeros((rows * h, cols * w, 4), np.uint8)
+        for i, a in enumerate(fr):
+            r, c = divmod(i, cols)
+            sheet[r * h:(r + 1) * h, c * w:(c + 1) * w] = a[y0:y1, x0:x1]
+        d = os.path.join(out_dir, 'layers', name)
+        os.makedirs(d, exist_ok=True)
+        Image.fromarray(sheet).save(os.path.join(d, f'{name}_sheet.png'), optimize=True)
+        meta = dict(name=name, sheet=f'{name}_sheet.png', frames=len(fr), fps=FPS, w=w, h=h, sheet_cols=cols,
+                    x=x0, y=y0, parallax=0.0 if p.get('screen') else p['rate'], drift=p.get('drift', 0.0),
+                    tile_w=0 if p.get('screen') else TW)
+        json.dump(meta, open(os.path.join(d, f'{name}.json'), 'w'), indent=1)
+        recs[name] = meta
+        print(f'{name:9s} {len(fr):3d}f {w}x{h} {os.path.getsize(os.path.join(d, name + "_sheet.png")) / 2 ** 20:.2f} MiB')
+    xs = list(range(0, TW, 16))
+    scene = dict(
+        name='The Eel River', screen=[W, H], scale='integer, nearest-neighbour', fps=FPS, frames=N, tile_w=TW,
+        scroll_px_per_s=SPEED, sun=list(SUN), look=LOOK, draw_order=order,
+        layers={k: f'layers/{k}/{k}.json' for k in order},
+        floor_plane='river',
+        floor_parallax=RATE['river'],
+        eel_pool=list(EEL_POOL),
+        water_line_y=EEL_POOL[1],
+        fish_jump=list(FISH_JUMP),
+        creatures_draw_after='rocks',
+        river=dict(flows='right to left', far_bank_y=[round(float(far_y(x)), 1) for x in xs],
+                   near_bank_y=[round(float(near_y(x)), 1) for x in xs], sample_x=xs,
+                   falls=dict(x=FALLS_X, lip_y=FALLS_TOP, shelf_y=FALLS_LEDGE, plunge_y=POOL_BACK),
+                   pool_x=list(POOL), shrine=list(SHRINE_AT), sacred_rope=[list(ROPE[0]), list(ROPE[1])]),
+        notes=("eel_pool is [x, y, w] in the floor plane's tile (the 'river' plane, parallax 0.6): open deep water "
+               "from x to x + w with its surface at y, nothing standing in it; the guardian rises there, in "
+               "front of the waterfall. water_line_y is that surface. fish_jump is [x, y] in the same plane: a "
+               "gap in the right-hand rapids, white water round it, room to leap (the river runs right to "
+               "left, so a leap downstream goes toward smaller x). Draw creatures after 'rocks' (before "
+               "'spray', so the foam and mist stay in front of them), at screen x = x - floor(cam * 0.6) "
+               "mod tile_w."),
+        how=("Each layer's screen x = x - floor(cam * parallax + t * drift) mod tile_w (also drawn one tile_w to the "
+             "right); a layer with tile_w 0 is fixed to the screen. Frame = floor(t * fps) mod frames. Then the light "
+             "pass (main_menu_wide/wide_shader.glsl with `look`) with the open-sky mask."))
+    json.dump(scene, open(os.path.join(out_dir, 'scene.json'), 'w'), indent=1)
+    return recs
+
+
+def previews(planes, out_dir, seconds=20, fps=32, pan=24.0, cams=(560, 120, 1720), cam0=380.0):
+    import subprocess
+    P = os.path.join(out_dir, 'preview')
+    os.makedirs(P, exist_ok=True)
+    for i, cam in enumerate(cams):
+        im = render(planes, 0.75, cam)
+        Image.fromarray(im).resize((W * 3, H * 3), Image.NEAREST).save(os.path.join(P, f'still_{i + 1}_3x.png'))
+    mp4 = os.path.join(P, 'eel_river_1080p.mp4')
+    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
+                          '-r', str(fps), '-i', '-', '-vf', 'scale=1920:1080:flags=neighbor', '-c:v', 'libx264',
+                          '-preset', 'slow', '-crf', '24', '-tune', 'animation', '-pix_fmt', 'yuv420p',
+                          '-movflags', '+faststart', mp4], stdin=subprocess.PIPE)
+    gif = []
+    for k in range(seconds * fps):
+        t = k / fps
+        im = render(planes, t, cam0 + t * pan)
+        p.stdin.write(im.tobytes())
+        if k % (fps // FPS) == 0 and t < 6:
+            gif.append(Image.fromarray(im))
+    p.stdin.close()
+    p.wait()
+    pal = gif[len(gif) // 2].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    q = [g.quantize(palette=pal, dither=Image.Dither.NONE) for g in gif]
+    q[0].save(os.path.join(P, 'eel_river.gif'), save_all=True, append_images=q[1:], duration=int(1000 / FPS), loop=0,
+              optimize=True)
+
+
+def page(scene_dir, out_html, start=560.0):
+    """The scene as one playable page: the exported planes scroll in parallax (mist and leaves drifting on
+    their own), wide_shader.glsl lights the frame. Built like ash_page.py."""
+    import ash_page as APG
+    import wide_page as WP
+    sc = json.load(open(os.path.join(scene_dir, 'scene.json')))
+    layers = []
+    for k in sc['draw_order']:
+        m = json.load(open(os.path.join(scene_dir, 'layers', k, k + '.json')))
+        layers.append(dict(name=k, src=APG.uri(os.path.join(scene_dir, 'layers', k, m['sheet'])), x=m['x'], y=m['y'],
+                           w=m['w'], h=m['h'], cols=m['sheet_cols'], frames=m['frames'], rate=m['parallax'],
+                           drift=m.get('drift', 0.0), tile=bool(m['tile_w'])))
+    one = dict(src=APG.BLANK, x=0, y=0, w=1, h=1, cols=1, frames=1)
+    data = dict(fps=sc['fps'], frames=sc['frames'], tile_w=sc['tile_w'], speed=sc['scroll_px_per_s'], horizon=999,
+                sun=sc['sun'], start=start, look=dict(sc['look'], glint=[255, 255, 255]), layers=layers,
+                title=one, post=dict(src=APG.BLANK, x=0, y=0), buttons=[], cursor=dict(one, hx=0, hy=0), motes=[],
+                mote_near='#ffffff', mote_far='#ffffff')
+    shader = open(os.path.join(os.path.dirname(WP.ROOT), 'main_menu_wide', 'wide_shader.glsl')).read()
+    html = WP.PAGE
+    for a, b in (
+            ('<title>Summer Teahouse Menu</title>', '<title>The Eel River</title>'),
+            ('aria-label="Main menu"', 'aria-label="The Eel River"'),
+            ('<p>The view drifts on its own. Drag the scenery to look around; click a board on the signpost.</p>',
+             '<p>The Eel River runs past on its own. Drag to look up and down the gorge.</p>'),
+            ('#ui { cursor: none;', '#ui { cursor: grab;'),
+            ('function scene(f, cam) {', 'function scene(f, cam) { const T = f / D.fps;'),
+            ('Math.floor(cam * l.rate) % TW', 'Math.floor(cam * l.rate + T * (l.drift || 0)) % TW')):
+        assert a in html, a
+        html = html.replace(a, b)
+    html = html.replace('__DATA__', json.dumps(data)).replace('__SHADER__', shader)
+    assert html.startswith('<title>The Eel River</title>')
+    os.makedirs(os.path.dirname(os.path.abspath(out_html)), exist_ok=True)
+    open(out_html, 'w').write(html)
+    print(f'{out_html}: {os.path.getsize(out_html) / 2 ** 20:.1f} MiB')
+
+
+def rebuild(out_dir=ROOT, video=True):
+    """Build every plane, export the layers and scene.json, render the stills, GIF and video, write the page."""
+    planes, F = build_planes()
+    os.makedirs(out_dir, exist_ok=True)
+    export(planes, out_dir)
+    if video:
+        previews(planes, out_dir)
+    page(out_dir, os.path.join(out_dir, 'eel_river.html'))
+    return planes
+
+
+if __name__ == '__main__':
+    rebuild(sys.argv[1] if len(sys.argv) > 1 else ROOT, video='--no-video' not in sys.argv)
