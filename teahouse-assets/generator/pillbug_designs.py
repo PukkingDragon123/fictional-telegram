@@ -575,7 +575,8 @@ class Vinyl(Design):
         j = b.names.index(node)
         u, ang, h, rho = self.plate_coords(j, L)
         X = L[..., 0] / self.kx(L[..., 0])          # the lobes' edges rise toward the creases
-        return h - self.lobe * (1 - self.lobe_weight(j, X))
+        m = h - self.lobe * (1 - self.lobe_weight(j, X))
+        return np.where(h < -0.02, 9.0, m)          # (below the walking cut: only rolled up, not skirt)
 
     def px_paint(self, S):
         super().px_paint(S)
