@@ -1,0 +1,14 @@
+{
+ "name": "rocks",
+ "sheet": "rocks_sheet.png",
+ "frames": 1,
+ "fps": 16,
+ "w": 1280,
+ "h": 350,
+ "sheet_cols": 1,
+ "x": 0,
+ "y": 10,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280
+}

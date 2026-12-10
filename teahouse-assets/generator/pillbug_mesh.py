@@ -171,6 +171,8 @@ def target_verts(c):
         return 240
     if c.name == 'chain':
         return 3200
+    if c.mat == 'root':
+        return 900
     n = sum(1 for p in c.prims if p[1] != 1)
     return int(min(4000, 120 + 90 * n))
 

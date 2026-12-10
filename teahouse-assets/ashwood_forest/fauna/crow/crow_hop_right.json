@@ -1,0 +1,18 @@
+{
+ "name": "crow",
+ "anim": "hop_right",
+ "frames": 8,
+ "fps": 10,
+ "w": 59,
+ "h": 66,
+ "sheet_cols": 8,
+ "anchor": [
+  26,
+  50
+ ],
+ "facing": "right",
+ "species": "the crow (Ashwood smoking crow)",
+ "loop": true,
+ "note": "move him about 10 px right over the loop",
+ "sheet": "crow_hop_right_sheet.png"
+}

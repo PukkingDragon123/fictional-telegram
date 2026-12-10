@@ -1,0 +1,152 @@
+{
+ "name": "Teahouse lighting",
+ "version": 1,
+ "native_resolution": [
+  1920,
+  360
+ ],
+ "tile": [
+  640,
+  360
+ ],
+ "note": "room_light.py (rebuild / build_lighting) run on the hut: draw after 30_foreground in place of 40_light_overlay, then grade each room with its LUT",
+ "draw_order": [
+  "... the room as in scene.json draw_order, up to 30_foreground",
+  "50_shadow_multiply",
+  "60_light_add",
+  "grade (per room LUT, full-screen post pass)"
+ ],
+ "layers": [
+  {
+   "name": "50_shadow_multiply",
+   "file": "50_shadow_multiply.png",
+   "frames": 1,
+   "parallax": 1.0,
+   "blend": "multiply",
+   "formula": "out.rgb = dst.rgb * (1 - a + a * src.rgb)",
+   "gl": "premultiply src.rgb by a, then glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA)",
+   "engines": {
+    "godot": "CanvasItemMaterial blend_mode = MUL on a premultiplied texture, or a shader: COLOR.rgb = mix(vec3(1.0), tex.rgb, tex.a)",
+    "phaser_pixi": "blendMode MULTIPLY (premultiplied alpha)",
+    "unity": "Blend DstColor OneMinusSrcAlpha with premultiplied src"
+   },
+   "what": "ambient occlusion in the creases, under the counter overhang, table, desk, shelves and bed; soft shadows of every placed prop, cast away from each light and softer as they reach; the far side of each room deeper and blue-violet, warm near the fire"
+  },
+  {
+   "name": "60_light_add",
+   "file": "60_light_add.png",
+   "sheet": "60_light_add_sheet.png",
+   "frames": 12,
+   "fps": 10,
+   "sheet_layout": "frames stacked top to bottom",
+   "parallax": 1.0,
+   "blend": "add",
+   "formula": "out.rgb = dst.rgb + src.rgb * a",
+   "gl": "glBlendFunc(GL_SRC_ALPHA, GL_ONE)",
+   "engines": {
+    "godot": "CanvasItemMaterial blend_mode = ADD",
+    "phaser_pixi": "blendMode ADD",
+    "unity": "Blend SrcAlpha One"
+   },
+   "what": "sun pools through each window (mullions as bars), sun shafts with dust, warm bounce, the furnace, lanterns and candle (inverse-square falloff, flickering in step with the fire sprite: 12 frames at 10 fps = its loop), rims on props facing a light or the window, a faint sheen on the glass"
+  }
+ ],
+ "grade": {
+  "files": [
+   "grade_room1.png",
+   "grade_room2.png",
+   "grade_room3.png"
+  ],
+  "per_room": true,
+  "size": [
+   256,
+   16
+  ],
+  "layout": "16 slices of blue left to right (slice = round(b*15)); in each 16x16 slice red runs left to right and green top to bottom. Sample with trilinear filtering: u = (floor(b*15)*16 + r*15 + 0.5)/256, v = (g*15 + 0.5)/16, lerp two blue slices",
+  "what": "warm highlights, cool shadows and a gentle S curve, a little stronger in the cook room (firelight) and the bedroom (cool shadows); apply it to the whole frame of the room on screen, last. When the camera spans two rooms, blend the two LUTs by screen x"
+ },
+ "lights": [
+  {
+   "name": "furnace_fire",
+   "kind": "fire",
+   "room": 1,
+   "x": 141.0,
+   "y": 311.0,
+   "depth_k": 1.979,
+   "colour": "#f0802c",
+   "flickers": true,
+   "baked": true,
+   "reach_px": 260
+  },
+  {
+   "name": "paper_lantern_a",
+   "kind": "lantern",
+   "room": 1,
+   "x": 449.0,
+   "y": 62.6,
+   "depth_k": 1.08,
+   "colour": "#e8a468",
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
+  },
+  {
+   "name": "candle",
+   "kind": "candle",
+   "room": 1,
+   "x": 543.8,
+   "y": 273.0,
+   "depth_k": 1.679,
+   "colour": "#eac660",
+   "flickers": true,
+   "baked": true,
+   "reach_px": 55
+  },
+  {
+   "name": "paper_lantern_b",
+   "kind": "lantern",
+   "room": 2,
+   "x": 959.0,
+   "y": 59.5,
+   "depth_k": 1.08,
+   "colour": "#e8a468",
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
+  },
+  {
+   "name": "red_lantern",
+   "kind": "lantern",
+   "room": 3,
+   "x": 1618.0,
+   "y": 57.4,
+   "depth_k": 1.08,
+   "colour": "#fc987e",
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
+  }
+ ],
+ "sun": {
+  "2": {
+   "dx": 0.12,
+   "dy": 0.52,
+   "dz": -1
+  },
+  "3": {
+   "dx": 0.04,
+   "dy": 0.56,
+   "dz": -1
+  },
+  "4": {
+   "dx": 0.25,
+   "dy": 0.5,
+   "dz": -1
+  }
+ },
+ "alpha": "straight (not premultiplied) PNG alpha in both layers",
+ "frame_sync": "frame f of 60_light_add goes with frame f of the furnace_fire sprite (both 12 frames at 10 fps): start them together and the firelight breathes with the flames",
+ "dynamic_props": "The layers are baked for the default placements in scene.json. A prop you drag keeps its own small contact shadow; the lights list above gives the position, colour and reach of each light if you want a dynamic light for a moved lantern or candle.",
+ "palette_note": "every rgb in the layers is a colour of the pack palette (pixel.RAMPS); only alpha varies",
+ "seasons_note": "made for the base (summer) scene; the seasonal 40_light_overlay files still work for the other seasons"
+}

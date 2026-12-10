@@ -1,0 +1,17 @@
+{
+ "name": "deer_far",
+ "anim": "graze",
+ "frames": 16,
+ "fps": 8,
+ "w": 46,
+ "h": 44,
+ "sheet_cols": 16,
+ "anchor": [
+  24,
+  41
+ ],
+ "facing": "right",
+ "species": "Ashwood deer",
+ "loop": true,
+ "sheet": "deer_far_graze_sheet.png"
+}

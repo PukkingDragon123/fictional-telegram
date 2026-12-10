@@ -1,0 +1,14 @@
+{
+ "name": "life",
+ "sheet": "life_sheet.png",
+ "frames": 32,
+ "fps": 16,
+ "w": 1280,
+ "h": 65,
+ "sheet_cols": 3,
+ "x": 0,
+ "y": 198,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280
+}

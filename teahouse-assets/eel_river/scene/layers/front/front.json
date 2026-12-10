@@ -1,0 +1,14 @@
+{
+ "name": "front",
+ "sheet": "front_sheet.png",
+ "frames": 1,
+ "fps": 16,
+ "w": 1280,
+ "h": 46,
+ "sheet_cols": 1,
+ "x": 0,
+ "y": 314,
+ "parallax": 1.0,
+ "drift": 0.0,
+ "tile_w": 1280
+}

@@ -101,6 +101,8 @@ RIVER_RAMPS = {
                  (220, 136, 66), (240, 178, 88), (252, 216, 128)],
     'pit':      [(40, 20, 18), (66, 36, 26), (98, 58, 36), (134, 84, 48), (170, 114, 64), (204, 148, 86),
                  (230, 186, 120)],
+    'plumpit':  [(40, 16, 24), (70, 28, 32), (106, 46, 40), (142, 72, 52), (178, 106, 68), (208, 144, 90),
+                 (232, 186, 126), (248, 224, 172)],
     'veil':     [(98, 30, 34), (150, 52, 40), (202, 88, 48), (236, 132, 64), (250, 180, 102), (254, 222, 160),
                  (255, 244, 214)],
     'fisheye':  [(14, 10, 20), (30, 22, 40), (54, 40, 70), (88, 70, 110)],
@@ -2127,8 +2129,8 @@ def build_fish(p, zoom=1.0):
     cl.add(W_(P), Wn(N), F_BODY, x, ph + 0 * x, a=sy_ + 0 * x, b=cy_ + 0 * x)
     # big glossy eyes, bulging a little
     for side in (1, -1):
-        c = np.array([9.5, 3.5, side * 9.4])
-        sphere(cl, W_(c[None, :])[0], 4.3, F_EYE, zoom, axis=Wn(np.array([0.3, 0.1, side * 1.0])), tag=side)
+        c = np.array([10.5, 4.0, side * 8.0])
+        sphere(cl, W_(c[None, :])[0], 4.3, F_EYE, zoom, axis=Wn(np.array([0.55, 0.12, side * 0.83])), tag=side)
     # fins: translucent goldfish veils
     sw = p['fins']
     # the double tail, splayed, long and ruffled
@@ -2164,9 +2166,9 @@ def build_fish(p, zoom=1.0):
     up = p['pec_up']
     for side in (1, -1):
         paddle = math.sin(T * 2 + side) * 0.35 * sw
-        o = np.array([-0.55 + 1.1 * up, -0.35 + 1.25 * up + paddle * (1 - up), side * (0.75 - 0.35 * up)])
-        fin(F_PEC, [[8.5, -5.5, side * 9.5], [5.5, -8.0, side * 9.0]], [o, o], [8.5, 7.5], T * 2 + side, 1.0 * sw,
-            80 + side, flip_lat=side)
+        o = np.array([-0.55 + 0.75 * up, -0.35 + 1.5 * up + paddle * (1 - up), side * (0.75 - 0.05 * up)])
+        fin(F_PEC, [[8.5, -5.5 + 4 * up, side * 9.5], [5.5, -8.0 + 4 * up, side * 9.0]], [o, o],
+            [8.5 + 5 * up, 7.5 + 4 * up], T * 2 + side, 1.0 * sw, 80 + side, flip_lat=side)
         fin(F_PELV, [[1.5, -13.0, side * 4.0], [-1.5, -13.5, side * 3.5]], [[-0.4, -1, side * 0.5]] * 2, [8, 7],
             T * 2 + 1 + side, 1.2 * sw, 84 + side, flip_lat=side)
         fin(F_ANAL, [[-8.5, -11.5, side * 2.5], [-12.0, -9.0, side * 2.0]], [[-0.7, -0.8, side * 0.4]] * 2, [9, 8],
@@ -2226,10 +2228,11 @@ def fish_eye_stamps(img, b, p, zoom, ox, oy):
     eye = b.part == F_EYE
     gold, dark, glw = RIVER_RAMPS['gold'], RIVER_RAMPS['fisheye'], RIVER_RAMPS['glow']
     for side in (1, -1):
-        c = np.array([9.5, 3.5, side * 9.4])
-        n = _norm(M @ np.array([0.3, 0.1, side * 1.0]))
+        c = np.array([10.5, 4.0, side * 8.0])
+        dirn = _norm(np.array([0.55, 0.12, side * 0.83]))
+        n = _norm(M @ dirn)
         face = float(n @ VIEW)
-        cw = M @ (c + 4.3 * np.array([0.3, 0.1, side * 1.0]) / np.linalg.norm([0.3, 0.1, 1.0])) + off
+        cw = M @ (c + 4.3 * dirn) + off
         X, Y, D = project(cw, zoom, ox, oy)
         Xi, Yi = int(X), int(Y)
         if face < 0.05 or not (0 <= Xi < b.W and 0 <= Yi < b.H) or not eye[max(0, Yi - 1):Yi + 2, max(0, Xi - 1):Xi + 2].any():
@@ -2286,3 +2289,381 @@ def fish_mouth(img, b, p, zoom, ox, oy):
     for dx, dy in ((-1, 0), (0, -1), (1, -1)):
         if img.al[Yi + dy, Xi + dx] and not img.keep[Yi + dy, Xi + dx]:
             img.rgb[Yi + dy, Xi + dx] = RIVER_RAMPS['veil'][2]
+
+
+# ================================================================ PLUM SEEDS (the special item)
+L2 = _norm(np.array([-0.62, -0.68, 0.62]))      # screen-space light for flat painted items (x right, y down)
+
+
+def paint_stone(a, keep, cx, cy, hl, hw, ang, detail=1.0, seed=0, ramp='plumpit', shine=None):
+    """One glossy plum stone: an almond with a pointed tip, wrinkled, its seam along the upper
+    edge, a wet glint. hl/hw: half length / half width in px, ang: tilt of the long axis."""
+    H, W = a.shape[:2]
+    rmp = R(ramp)
+    ca, sa = math.cos(ang), math.sin(ang)
+    Rr = int(hl + 2)
+    rng = random.Random(seed)
+    for py in range(int(cy - Rr), int(cy + Rr) + 1):
+        for px in range(int(cx - Rr), int(cx + Rr) + 1):
+            if not (0 <= px < W and 0 <= py < H):
+                continue
+            dx, dy = px + 0.5 - cx, py + 0.5 - cy
+            u = (dx * sa - dy * ca) / hl          # +1 at the tip (up along the axis)
+            vv = (dx * ca + dy * sa) / hw
+            wv = (1 - min(1.0, u * u)) ** (0.5 + 0.3 * max(0.0, u)) * (1 - 0.12 * u)
+            if abs(u) > 1 or abs(vv) > wv:
+                continue
+            nv = vv / max(wv, 1e-3)
+            nx_, ny_ = nv * 0.85, -u * 0.6
+            n3 = np.array([nx_ * ca + ny_ * sa * 0, 0.0, 0.0])
+            sx = nv * ca + u * 0.55 * sa
+            sy = nv * sa - u * 0.55 * ca
+            sz = math.sqrt(max(0.05, 1 - min(0.95, sx * sx + sy * sy)))
+            n = np.array([sx, sy, sz])
+            n /= np.linalg.norm(n)
+            lit = float(n @ L2)
+            k = 1 + lit * 4.4
+            if detail >= 1:
+                d1, d2, _ = worley(np.array(u * 2.6 * detail + seed), np.array(nv * 1.6 * detail), 5.0 + seed)
+                if float(d2 - d1) < 0.12:
+                    k -= 1.2
+                elif float(d2 - d1) < 0.26 and lit > 0.5:
+                    k += 0.6
+                if abs(nv - 0.62) < 0.09 * (2 if hw < 6 else 1) and u > -0.75:
+                    k += 1.0                                              # the seam ridge
+            if abs(nv) > 0.82 and (sx + sy) > 0.3:
+                k -= 1                                                    # the dark rim on the shadow side
+            edge_ = (wv - abs(vv)) * hw < 1.0 or (1 - abs(u)) * hl < 1.0
+            if edge_:
+                k = min(k, 1.0 if (sx + sy) > -0.2 else 2.0)             # each stone keeps its own outline
+            ki = int(np.clip(k, 0, len(rmp) - 1))
+            if shine is not None and shine(px, py):
+                ki = min(len(rmp) - 1, ki + 2)
+            a[py, px, :3] = rmp[ki]
+            a[py, px, 3] = 255
+    # the wet glint
+    gx = cx + (-0.4 * ca) * hw + 0.28 * hl * sa
+    gy = cy + (-0.4 * sa) * hw - 0.28 * hl * ca
+    pts = [(0, 0)] + ([(0, 1), (1, 1), (1, 2)] if hl >= 8 else ([(0, 1)] if hl >= 5 else []))
+    for k_, (ox_, oy_) in enumerate(pts):
+        gxi, gyi = int(gx) + ox_, int(gy) + oy_
+        if 0 <= gxi < W and 0 <= gyi < H and a[gyi, gxi, 3]:
+            a[gyi, gxi, :3] = R('gold')[5] if k_ == 0 else rmp[-1]
+            keep[gyi, gxi] = True
+
+
+def paint_cord(a, keep, pts, width, bow=None, tails=None, t=0.0):
+    """The red cord: a twisted band through pts, a knot, a little bow and two tails."""
+    tas = R('tassel')
+    H, W = a.shape[:2]
+    C = catmull(pts, 24)
+    for i, (x, y) in enumerate(C):
+        for w_ in range(width):
+            xi, yi = int(x), int(y) + w_
+            if 0 <= xi < W and 0 <= yi < H:
+                tw = (xi + yi + w_) % 3 == 0
+                a[yi, xi, :3] = tas[(2 if w_ == width - 1 else 4) - (1 if tw else 0)]
+                a[yi, xi, 3] = 255
+                keep[yi, xi] = True
+    if bow:
+        bx, by, s = bow
+        for (dx, dy, rx, ry) in ((-s * 1.05, -s * 0.55, s * 0.95, s * 0.75), (s * 1.05, -s * 0.55, s * 0.95, s * 0.75)):
+            for py in range(int(by + dy - ry - 1), int(by + dy + ry + 2)):
+                for px in range(int(bx + dx - rx - 1), int(bx + dx + rx + 2)):
+                    if not (0 <= px < W and 0 <= py < H):
+                        continue
+                    d = math.hypot((px + 0.5 - bx - dx) / rx, (py + 0.5 - by - dy) / ry)
+                    if d < 1.0:
+                        inner = d < 0.42 and s >= 2.5
+                        rim_ = d > 0.78
+                        lit = (px - bx - dx) + (py - by - dy) < 0
+                        a[py, px, :3] = tas[0 if inner else (2 if rim_ and not lit else (5 if lit and not rim_ else 3))]
+                        a[py, px, 3] = 255
+                        keep[py, px] = True
+        for py in range(int(by - s * 0.6), int(by + s * 0.6) + 1):
+            for px in range(int(bx - s * 0.5), int(bx + s * 0.5) + 1):
+                if 0 <= px < W and 0 <= py < H:
+                    a[py, px, :3] = tas[4 if (px - bx) + (py - by) < 0 else 2]
+                    a[py, px, 3] = 255
+                    keep[py, px] = True
+    for tl in (tails or []):
+        C = catmull(tl, 10)
+        for i, (x, y) in enumerate(C):
+            xi, yi = int(x), int(y)
+            if 0 <= xi < W and 0 <= yi < H:
+                a[yi, xi, :3] = tas[3 if i < len(C) - 3 else 2]
+                a[yi, xi, 3] = 255
+                keep[yi, xi] = True
+
+
+def glow_halo(a, rings=((1, 120), (2, 64), (3, 30)), col=None, pulse=1.0):
+    """A faint golden glow round the silhouette, in alpha steps (outside only)."""
+    col = R('gold') if col is None else col
+    m = a[..., 3] > 0
+    out = a.copy()
+    prev = m
+    for k, (r, al) in enumerate(rings):
+        grown = ndi.binary_dilation(m, iterations=r)
+        ring = grown & ~prev & (out[..., 3] == 0)
+        out[ring, :3] = col[4 - min(k, 1)]
+        out[ring, 3] = int(np.clip(al * pulse, 0, 255))
+        prev = grown
+    return out
+
+
+def seed_bundle(size, f=0, n=8, glow=True):
+    """The Plum Seeds icon, drawn for its size: 64 (four stones, wrinkles, seam, twisted cord and
+    a bow), 32 (three stones, a knot), or the little gift the fish holds (16)."""
+    a = np.zeros((size, size, 4), np.uint8)
+    keep = np.zeros((size, size), bool)
+    t = f / n
+    sweep = -size * 0.3 + (size * 1.9) * min(1.0, t / 0.7)
+    shine = (lambda px, py: 0 <= (px + py) - sweep < max(1.5, size / 24)) if f < n * 0.75 else None
+    if size >= 48:
+        s = size / 64
+        stones = [(20.5, 31, 11.5, 7.6, -0.5, 1), (43.5, 31, 11.5, 7.6, 0.5, 2), (32, 27.5, 13.0, 8.6, 0.0, 3)]
+        for (x, y, hl, hw, ang, sd) in stones:
+            paint_stone(a, keep, x * s, y * s, hl * s, hw * s, ang, 1.0, sd, shine=shine)
+        paint_cord(a, keep, [(13 * s, 39 * s), (22 * s, 41.5 * s), (32 * s, 42 * s), (42 * s, 41.5 * s), (51 * s, 39 * s)],
+                   2, bow=(32 * s, 42 * s, 4.4 * s),
+                   tails=[[(31 * s, 44 * s), (29 * s, 50 * s), (27 * s, 57 * s)], [(33 * s, 44 * s), (35.5 * s, 50 * s), (38 * s, 56 * s)]])
+        rings = ((1, 84), (2, 48), (3, 24), (4, 10))
+    elif size >= 24:
+        s = size / 32
+        for (x, y, hl, hw, ang, sd) in ((10.5, 15, 6.2, 4.2, -0.5, 1), (21.5, 15, 6.2, 4.2, 0.5, 2),
+                                        (16, 13.5, 7.0, 4.7, 0.0, 3)):
+            paint_stone(a, keep, x * s, y * s, hl * s, hw * s, ang, 0.6, sd, shine=shine)
+        paint_cord(a, keep, [(8 * s, 19 * s), (16 * s, 20.5 * s), (24 * s, 19 * s)], 1,
+                   tails=[[(15.5 * s, 21 * s), (14.5 * s, 24 * s), (13.5 * s, 26 * s)], [(16.5 * s, 21 * s), (17.5 * s, 24 * s), (18.5 * s, 26 * s)]])
+        for (dx, dy) in ((15, 20), (16, 20), (15, 21), (16, 21)):
+            a[int(dy * s), int(dx * s), :3] = R('tassel')[4 if (dx + dy) % 2 else 3]
+        rings = ((1, 80), (2, 36), (3, 14))
+    else:
+        s = size / 16
+        for (x, y, hl, hw, ang, sd) in ((5.5, 7.5, 3.8, 2.7, -0.5, 1), (10.5, 7.5, 3.8, 2.7, 0.5, 2),
+                                        (8, 6.5, 4.3, 3.0, 0.0, 3)):
+            paint_stone(a, keep, x * s, y * s, hl * s, hw * s, ang, 0.0, sd, shine=shine)
+        yc = int(round(10.5 * s))
+        for x in range(int(3.5 * s), int(12.5 * s) + 1):
+            a[yc, x, :3] = R('tassel')[4 if x % 2 else 5]
+            a[yc, x, 3] = 255
+            keep[yc, x] = True
+        for (dx, dy) in ((0, 1), (-1, 2), (1, 2), (-1, 3), (1, 3)):
+            xx, yy = int(8 * s) + dx, yc + dy
+            if yy < size:
+                a[yy, xx, :3] = R('tassel')[3]
+                a[yy, xx, 3] = 255
+                keep[yy, xx] = True
+        rings = ((1, 150), (2, 80), (3, 30))
+    d = AP.despeckle(a)
+    d[keep] = a[keep]
+    out = AP.selout(d)
+    # twinkle: a little four-point star near the top right
+    if f >= n * 0.6:
+        tw = 1 + (f - int(n * 0.6)) % 2
+        sx, sy = int(size * 0.72), int(size * 0.2)
+        gold = R('gold')
+        for k in range(-tw - (size >= 48), tw + 1 + (size >= 48)):
+            for (xx, yy) in ((sx + k, sy), (sx, sy + k)):
+                if 0 <= xx < size and 0 <= yy < size:
+                    out[yy, xx] = (*gold[5 if k == 0 else 4], 255)
+    if glow:
+        out = glow_halo(out, rings, pulse=0.85 + 0.3 * math.sin(2 * math.pi * t))
+    return out
+
+
+# ---------------------------------------------------------------- the fish, drawn
+def sparkle(a, x, y, size, phase):
+    """A four-point twinkle (size 1..3), brightest at phase 0.5."""
+    H, W = a.shape[:2]
+    gold, glw = R('gold'), R('glow')
+    k = int(round(size * math.sin(math.pi * min(1.0, max(0.0, phase)))))
+    if k <= 0:
+        return
+    for d in range(-k, k + 1):
+        for (xx, yy) in ((x + d, y), (x, y + d)):
+            if 0 <= xx < W and 0 <= yy < H:
+                a[yy, xx] = (*(gold[5] if d == 0 else (gold[4] if abs(d) < k else gold[3])), 255)
+
+
+def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14):
+    """A crown of water thrown up round an entry point, and droplets flying off it."""
+    if not (0 < phase < 1):
+        return
+    H, W = a.shape[:2]
+    foam = R('foam')
+    rng = random.Random(seed)
+    for k in range(n):
+        ang = 2 * math.pi * (k + rng.uniform(-0.3, 0.3)) / n
+        front = math.sin(ang) > 0
+        if front_only and not front:
+            continue
+        r = rx * (1.0 + 0.6 * phase)
+        bx, by = X + math.cos(ang) * r, Y + math.sin(ang) * r * SP * 1.3
+        h = height * math.sin(math.pi * phase) * rng.uniform(0.5, 1.0)
+        for j in range(int(h)):
+            xi, yi = int(bx + math.cos(ang) * j * 0.25), int(by - j)
+            if 0 <= xi < W and 0 <= yi < H and (front or a[yi, xi, 3] < 255):
+                a[yi, xi] = (*foam[4 if j > h - 2 else (3 if j > h * 0.5 else 2)], 255)
+        # droplets
+        if rng.random() < 0.7:
+            t_ = phase * 1.3
+            dx = math.cos(ang) * (r + 14 * t_ * rng.uniform(0.6, 1.2))
+            dy = -(height * 1.6 * t_ - 22 * t_ * t_) * rng.uniform(0.7, 1.1)
+            xi, yi = int(X + dx), int(Y + math.sin(ang) * r * SP * 1.3 + dy)
+            if 0 <= xi < W and 0 <= yi < H - 1 and dy < 2:
+                a[yi, xi] = (*foam[4], 255)
+                if rng.random() < 0.5:
+                    a[yi + 1, xi] = (*foam[3], 255)
+
+
+def surface_rings(a, X, Y, r0, t, n=2, spread=22, seed=0, alpha=1.0):
+    H, W = a.shape[:2]
+    foam = R('foam')
+    for j in range(n):
+        f = (t + j / n) % 1.0
+        R_ = r0 + spread * f
+        ring, ang, _ = ellipse_ring(H, W, X, Y, R_, R_ * SP * 1.3, 1.0)
+        m = ring & (np.cos(ang * 7 + j * 2 + seed) > -0.2 + 0.8 * f) & (a[..., 3] < 200)
+        put_px(a, m, foam[2 if f < 0.5 else 1], int((170 * (1 - f) + 40) * alpha))
+
+
+def draw_fish(p, W, H, ox, oy, water=True, gift=None, zoom=1.0):
+    """One frame of the fish. gift: (fish-space point, frame) to hold the plum-seed bundle there."""
+    cl = build_fish(p, zoom)
+    b = render(cl, W, H, zoom, ox, oy, thin=F_THIN, shadow_bias=1.2)
+    img = paint_fish(b, p, zoom)
+    fish_eye_stamps(img, b, p, zoom, ox, oy)
+    fish_mouth(img, b, p, zoom, ox, oy)
+    inner_lines(img, b, thr=2.5)
+    if water:
+        below, uw = split_water(img, b, zoom, depths=(3.0, 7.0, 13.0), alphas=(190, 125, 65))
+    else:
+        below = np.zeros((H, W, 4), np.uint8)
+    a = img.rgba()
+    keep = img.keep.copy()
+    d = AP.despeckle(a)
+    d[keep] = a[keep]
+    d = AP.selout(d)
+    above = d[..., 3] > 0
+    out = below.copy()
+    out[above] = d[above]
+    if water:                                        # foam where the body meets the surface
+        wl = b.m & (np.abs(b.P[..., 1]) < 0.75) & above
+        foam = R('foam')
+        put_px(out, wl, foam[3])
+        put_px(out, shifted(wl, 0, -1) & ~above & (out[..., 3] < 255) & shifted(b.m, 0, -1), foam[2], 220)
+        for dx in (-1, 1):
+            side = shifted(wl, 0, dx) & ~above
+            put_px(out, side, foam[3], 255)
+            put_px(out, shifted(side, 0, dx) & ~above & (out[..., 3] < 255), foam[2], 200)
+    if gift is not None:
+        gp, gf = gift
+        M = fish_rot(p)
+        off = np.array([p['x'], p['y'] + p['bob'], p['z']])
+        X, Y, D = project(M @ np.array(gp) + off, zoom, ox, oy)
+        g = seed_bundle(20, gf, 8, glow=True)
+        x0, y0 = int(X) - 10, int(Y) - 10
+        h_, w_ = g.shape[:2]
+        sl = (slice(max(0, y0), min(H, y0 + h_)), slice(max(0, x0), min(W, x0 + w_)))
+        src = g[max(0, -y0):max(0, -y0) + sl[0].stop - sl[0].start, max(0, -x0):max(0, -x0) + sl[1].stop - sl[1].start]
+        dst = out[sl]
+        m = src[..., 3] == 255
+        dst[m] = src[m]
+        soft = (src[..., 3] > 0) & ~m & (dst[..., 3] == 0)
+        dst[soft] = src[soft]
+    return out, b
+
+
+FISH = {   # anim: (frames, fps, w, h, ox, oy_water)
+    'swim': (12, 10, 72, 60, 36, 30),
+    'jump': (24, 12, 176, 120, 0, 100),
+    'present_gift': (20, 10, 80, 84, 40, 70),
+    'happy': (16, 12, 80, 104, 40, 92),
+    'splash_down': (16, 12, 88, 100, 44, 80),
+}
+
+
+def fish_frame(anim, f):
+    n, fps, W, H, ox, oy = FISH[anim]
+    t = f / n
+    T = 2 * math.pi * t
+    extra = {}
+    if anim == 'swim':
+        p = fish_pose(t=t, bob=1.0 if 3 <= f < 9 else 0.0, mouth=0.9 if f in (4, 5, 10, 11) else 0.2)
+        a, b = draw_fish(p, W, H, ox, oy, water=False)
+        return a, (ox, oy - p['bob'] * CP)
+    if anim == 'jump':
+        if f <= 2:
+            x, y, pitch = 34 + 2 * f, -16 + 5.5 * f, 0.85
+        elif f <= 16:
+            s_ = (f - 3) / 13.0
+            x, y = 40 + 92 * s_, 2 + 280 * s_ * (1 - s_)
+            pitch = math.atan2(280 * (1 - 2 * s_), 92) * 0.8
+        else:
+            k = f - 16
+            x, y, pitch = 134 + 2.2 * k, 2 - 7.5 * k, -0.95
+        p = fish_pose(t=t, x=x, y=y, yaw=math.radians(84), pitch=pitch, roll=0.18 * math.sin(math.pi * min(1, max(0, (f - 3) / 13))),
+                      tail=1.6, fins=1.3, mouth=0.6 if 5 <= f <= 12 else 0.2)
+        a, b = draw_fish(p, W, H, ox, oy)
+        # take-off and entry splashes, rings, a trail of drops
+        splash_crown(a, ox + 40, oy, 7, (f - 1.5) / 7.0, 11, height=16)
+        splash_crown(a, ox + 137, oy, 8, (f - 15.5) / 8.0, 12, height=18)
+        if f >= 4:
+            surface_rings(a, ox + 40, oy, 8, (f - 4) / 20.0 * 1.0, 2, 26, 1, alpha=max(0.0, 1 - (f - 4) / 20))
+        if f >= 17:
+            surface_rings(a, ox + 137, oy, 9, (f - 17) / 7.0 * 0.7, 2, 24, 2)
+        if 4 <= f <= 15:
+            rng = random.Random(f)
+            for k in range(5):
+                q = max(0.0, (f - 3 - k * 0.7) / 13.0)
+                tx, ty = 40 + 92 * q, 2 + 280 * q * (1 - q) - 3 * k * k * 0.4
+                xi, yi = int(ox + tx - 6), int(oy - ty * CP + 2)
+                if 0 <= xi < W and 0 <= yi < H and q > 0:
+                    a[yi, xi] = (*R('foam')[4 if k < 3 else 3], 255)
+        cx, cy, _ = project(np.array([x, y, 0.0]), 1.0, ox, oy)
+        return a, (cx, cy)
+    if anim == 'present_gift':
+        happy = 1.0 if 7 <= f <= 12 else 0.0
+        bob = round(1.2 * math.sin(T))
+        lift = 1.5 if 8 <= f <= 11 else 0.0
+        p = fish_pose(t=t, yaw=0.62, y=8.0, bob=bob, roll=0.13 * math.sin(2 * T), pec_up=1.0, fins=0.8, tail=0.7,
+                      happy=happy, mouth=0.9 if f in (4, 5, 14, 15) else 0.3)
+        a, b = draw_fish(p, W, H, ox, oy, gift=((F_LEN * 0.95, 17.0 + lift, 0.0), f % 8))
+        surface_rings(a, ox, oy, 15, t, 2, 14, 3)
+        cx, cy, _ = project(np.array([0, 8.0 + bob, 0.0]), 1.0, ox, oy)
+        for k, (dx, dy, ph) in enumerate(((-14, -26, 0.0), (13, -30, 0.33), (-3, -40, 0.66), (18, -14, 0.5))):
+            sparkle(a, int(cx + dx), int(cy + dy), 2 if k < 2 else 1, ((t * 2 + ph) % 1.0))
+        return a, (cx, cy)
+    if anim == 'happy':
+        up = math.sin(math.pi * min(1.0, max(0.0, (f - 1) / 13.0)))
+        y = 6 + 32 * up
+        yaw = 0.2 + 2 * math.pi * float(smooth01((f - 2) / 11.0))
+        p = fish_pose(t=t, y=y, yaw=yaw, pec_up=0.6, fins=1.2, tail=1.2, happy=1.0 if 3 <= f <= 12 else 0.0,
+                      mouth=0.9 if 4 <= f <= 10 else 0.3, pitch=0.12 * up)
+        a, b = draw_fish(p, W, H, ox, oy)
+        splash_crown(a, ox, oy, 9, (f + 0.5) / 5.0, 21, height=10)
+        splash_crown(a, ox, oy, 9, (f - 12.5) / 4.0, 22, height=9)
+        surface_rings(a, ox, oy, 12, t, 2, 16, 4)
+        cx, cy, _ = project(np.array([0, y, 0.0]), 1.0, ox, oy)
+        for k in range(5):
+            ang = T * 1.0 + k * 2 * math.pi / 5
+            sparkle(a, int(cx + math.cos(ang) * 24), int(cy + math.sin(ang) * 16 - 4), 2 if k % 2 else 1,
+                    (t * 2 + k / 5) % 1.0 if 2 <= f <= 13 else 0)
+        return a, (cx, cy)
+    if anim == 'splash_down':
+        if f <= 3:
+            k = f / 3.0
+            y, yaw, pitch = 6 + 12 * math.sin(math.pi * 0.5 * k), 0.2 + 1.2 * k, -0.6 * k
+        else:
+            k = (f - 3) / 5.0
+            y, yaw, pitch = 18 - 40 * min(1.0, k) ** 1.4, 1.4, -0.6 - 0.75 * min(1.0, k)
+        p = fish_pose(t=t, y=y, yaw=yaw, pitch=pitch, fins=1.2, tail=1.5, mouth=0.3)
+        a, b = draw_fish(p, W, H, ox, oy)
+        splash_crown(a, ox + 2, oy, 8, (f - 5.0) / 8.0, 31, height=17, n=16)
+        if f >= 7:
+            surface_rings(a, ox + 2, oy, 9, (f - 7) / 9.0 * 0.8, 3, 28, 5, alpha=max(0.2, 1 - (f - 7) / 10))
+            bubbles(a, ox + 2, oy, t, 4, 33 + f, spread=6)
+        cx, cy, _ = project(np.array([0, y, 0.0]), 1.0, ox, oy)
+        return a, (cx, cy)
+    raise KeyError(anim)

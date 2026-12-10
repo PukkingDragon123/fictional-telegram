@@ -1,0 +1,17 @@
+{
+ "name": "deer_hero",
+ "anim": "ear_flick",
+ "frames": 10,
+ "fps": 8,
+ "w": 214,
+ "h": 204,
+ "sheet_cols": 10,
+ "anchor": [
+  110,
+  201
+ ],
+ "facing": "right",
+ "species": "Ashwood deer",
+ "loop": true,
+ "sheet": "deer_hero_ear_flick_sheet.png"
+}

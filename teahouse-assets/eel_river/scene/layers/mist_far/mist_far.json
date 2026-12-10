@@ -1,0 +1,14 @@
+{
+ "name": "mist_far",
+ "sheet": "mist_far_sheet.png",
+ "frames": 1,
+ "fps": 16,
+ "w": 1280,
+ "h": 38,
+ "sheet_cols": 1,
+ "x": 0,
+ "y": 152,
+ "parallax": 0.14,
+ "drift": 1.6,
+ "tile_w": 1280
+}

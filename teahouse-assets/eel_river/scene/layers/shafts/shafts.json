@@ -1,0 +1,14 @@
+{
+ "name": "shafts",
+ "sheet": "shafts_sheet.png",
+ "frames": 32,
+ "fps": 16,
+ "w": 306,
+ "h": 248,
+ "sheet_cols": 13,
+ "x": 169,
+ "y": 108,
+ "parallax": 0.0,
+ "drift": 0.0,
+ "tile_w": 0
+}

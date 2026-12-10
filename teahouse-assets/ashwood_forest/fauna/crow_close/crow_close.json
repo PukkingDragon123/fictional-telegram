@@ -1,0 +1,142 @@
+{
+ "name": "crow_close",
+ "animations": [
+  {
+   "name": "crow_close",
+   "anim": "idle",
+   "frames": 16,
+   "fps": 8,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 16,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "close-up facing the viewer, perched; anchor = the perch under the feet",
+   "sheet": "crow_close_idle_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_neutral",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_neutral_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_smug",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_smug_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_surprised",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_surprised_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_laugh",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_laugh_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_annoyed",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_annoyed_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "talk_sleepy",
+   "frames": 8,
+   "fps": 10,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 8,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_talk_sleepy_sheet.png"
+  },
+  {
+   "name": "crow_close",
+   "anim": "smoke_ring",
+   "frames": 12,
+   "fps": 8,
+   "w": 160,
+   "h": 160,
+   "sheet_cols": 12,
+   "anchor": [
+    80,
+    157
+   ],
+   "facing": "front",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_close_smoke_ring_sheet.png"
+  }
+ ]
+}

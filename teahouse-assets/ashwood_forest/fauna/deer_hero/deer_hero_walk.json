@@ -1,0 +1,18 @@
+{
+ "name": "deer_hero",
+ "anim": "walk",
+ "frames": 12,
+ "fps": 8,
+ "w": 214,
+ "h": 204,
+ "sheet_cols": 12,
+ "anchor": [
+  110,
+  201
+ ],
+ "facing": "right",
+ "species": "Ashwood deer",
+ "loop": true,
+ "note": "move it about 34 px per loop",
+ "sheet": "deer_hero_walk_sheet.png"
+}

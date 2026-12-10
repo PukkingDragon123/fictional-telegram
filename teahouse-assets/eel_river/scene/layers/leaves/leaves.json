@@ -1,0 +1,14 @@
+{
+ "name": "leaves",
+ "sheet": "leaves_sheet.png",
+ "frames": 32,
+ "fps": 16,
+ "w": 1280,
+ "h": 264,
+ "sheet_cols": 3,
+ "x": 0,
+ "y": 37,
+ "parallax": 0.8,
+ "drift": -5.0,
+ "tile_w": 1280
+}

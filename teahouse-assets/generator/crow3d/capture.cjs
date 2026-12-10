@@ -108,6 +108,10 @@ const STILL_HEADS = {
       if (i % 10 === 0) console.log('frame', i, ((Date.now() - t) / 1000 / (i + 1)).toFixed(2), 's/frame');
     }
     await browser.close();
+  } else if (mode === 'atlas') {
+    const { browser, page } = await open(320, 240);
+    save(await page.evaluate(() => CROW.atlas()), a1);
+    await browser.close();
   } else if (mode === 'glb') {
     const { browser, page } = await open(640, 480);
     const b64 = await page.evaluate(async () => { CROW.still(true); CROW.setHead({ y: 0, p: 0.03, r: 0 }); for (let i = 0; i < 10; i++) CROW.update(1 / 30); return await CROW.glb(); });

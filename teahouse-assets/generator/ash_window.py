@@ -388,7 +388,8 @@ def floor(top, plane, seed):
     moss = patch > 0.5
     base = {'far': 4, 'mid': 4, 'near': 3, 'under': 3}[plane]
     wig = fbm(xx, yy * 2, 24, seed + 3, octaves=2) - 0.5
-    tone = np.clip(base - np.floor(depth * 2.2 + wig * 0.9).astype(int), 1, 6)
+    drop = 2.2 if plane in ('far', 'mid', 'near') else 1.5
+    tone = np.clip(base - np.floor(depth * drop + wig * 0.9).astype(int), 2 if plane == 'under' else 1, 6)
     a[m, :3] = np.where(moss[m, None], ramp_arr(MOSS)[tone[m]], ramp_arr(SOIL)[tone[m]])
     a[m, 3] = 255
     edge = (yy == top[None, :])
@@ -411,7 +412,7 @@ def floor(top, plane, seed):
                         and rng.random() < 0.7:
                     q = rng.random()
                     lt = LITTER[2] if q < 0.04 else (LITTER[3] if q < 0.1 else rng.choice((LITTER[0], LITTER[1])))
-                    _stamp_sway(a, lt, xi, y, 0, None)
+                    _stamp_sway(a, lt, xi, y + rng.randint(-2, 2), 0, None)
             x += step * rng.uniform(0.6, 1.3)
         y += 3 if plane in ('far', 'mid') else 4
     return a
@@ -523,7 +524,7 @@ def far_forest():
     on the far floor and sink into fog."""
     a = empty()
     rng = random.Random(91)
-    rows = [(172, 0.62, 0.58, 20), (178, 0.7, 0.44, 16), (186, 0.8, 0.3, 12)]       # feet y, size, haze, count
+    rows = [(170, 0.56, 0.6, 30), (176, 0.64, 0.47, 26), (183, 0.74, 0.34, 20)]       # feet y, size, haze, count
     for ri, (fy, kk, hz, n) in enumerate(rows):
         top = floor_line(fy - 1, 1.5, 92 + ri)
         fl = floor(top, 'far', 93 + ri)
@@ -547,11 +548,12 @@ def far_forest():
 
 
 # ---------------------------------------------------------------- 03 mid trees, 05 near trees
-MID = [(40, 'leafy', 0.95), (150, 'bare', 0.85), (250, 'violet', 0.9), (372, 'leafy', 1.0), (470, 'bare', 0.8),
-       (585, 'leafy', 0.95), (700, 'leafy', 0.85), (790, 'violet', 1.0), (905, 'bare', 0.9), (1010, 'leafy', 0.9),
-       (1110, 'leafy', 1.0), (1205, 'bare', 0.85)]
-NEAR = [(60, 'leafy', 1.15, False), (330, 'bare', 1.0, False), (560, 'violet', 1.2, True), (845, 'leafy', 1.05, False),
-        (1080, 'leafy', 1.25, True)]
+MID = [(40, 'leafy', 0.95), (98, 'bare', 0.75), (150, 'bare', 0.85), (250, 'violet', 0.9), (318, 'leafy', 0.8),
+       (372, 'leafy', 1.0), (470, 'bare', 0.8), (520, 'leafy', 0.75), (585, 'leafy', 0.95), (642, 'bare', 0.8),
+       (700, 'leafy', 0.85), (790, 'violet', 1.0), (850, 'leafy', 0.8), (905, 'bare', 0.9), (1010, 'leafy', 0.9),
+       (1060, 'bare', 0.8), (1110, 'leafy', 1.0), (1205, 'bare', 0.85)]
+NEAR = [(60, 'leafy', 1.15, False), (214, 'bare', 0.9, False), (330, 'bare', 1.0, False), (560, 'violet', 1.2, True),
+        (724, 'leafy', 0.95, False), (845, 'leafy', 1.05, False), (1080, 'leafy', 1.25, True)]
 
 
 def tree_plane(specs, plane, floor_y, foot_range, haze, seed):
@@ -611,7 +613,11 @@ def tree_plane(specs, plane, floor_y, foot_range, haze, seed):
 
 def mid_trees():
     frs, top = tree_plane(MID, 'mid', FLOOR_MID, (198, 214), 0.14, 31)
-    return frs
+    out = []
+    for f, a in enumerate(frs):                       # the fog lying among the middle wood's feet, drifting
+        dx = int(round(6 * math.sin(2 * math.pi * f / F_TREE)))
+        out.append(_over(a, fog_band(204, 14, 'mist6', 0.55, 0, dx)))
+    return out
 
 
 def near_trees():
@@ -825,7 +831,7 @@ def undergrowth():
         if fbm(np.array([x]), np.array([3.0]), 12, 74)[0] > 0.45:
             plants.append(('tall', x, int(top[int(x) % W]) + 4 + rng.randint(0, 3)))
         x += rng.uniform(4, 9)
-    for _ in range(260):                                               # tufts across the floor
+    for _ in range(420):                                               # tufts across the floor
         x = rng.uniform(0, W)
         plants.append(('tuft', x, rng.randint(int(top[int(x)]) + 6, H - 2)))
     plants.sort(key=lambda p_: p_[2])
@@ -952,27 +958,41 @@ def life():
     return frames, (0, LIFE_Y)
 
 
-def mist_low():
-    """Ground fog lying where the planes meet: lumpy banks (a wavy, rolling top), thin at the top and
-    thicker toward the ground, drifting a little back and forth."""
-    bands = [(200, 14, 'mist6', 0.55), (224, 12, 'mist5', 0.5), (250, 10, 'mist5', 0.4)]
+def fog_band(yb, th, c, dens, seed, dx=0):
+    """One lumpy bank of ground fog (RGBA, stepped alpha): a rolling top, thicker toward the ground."""
     yy, xx = np.mgrid[0:H, 0:W]
+    a = empty()
+    xs = (xx - dx) % W
+    lump = fbm(xs, yy * 0 + seed, 10, 131 + seed, octaves=3)
+    roll = np.abs(np.sin(xs * 2 * np.pi / W * (9 + seed % 5 * 3) + seed)) ** 0.6
+    top = yb - th * (0.2 + 1.3 * lump * (0.5 + 0.5 * roll))
+    d = (yy - top) / th
+    al = np.where(d < 0.3, 60, np.where(d < 0.8, 95, 125)) * dens
+    al = np.where(d > 1.3, al * 0.5, al)
+    m = (d > 0) & (d < 1.8) & (al > 18)
+    a[m, :3] = PAL[c]
+    a[m, 3] = al[m].astype(np.uint8)
+    return a
+
+
+def _over(a, fog):
+    out = Image.fromarray(a)
+    out.alpha_composite(Image.fromarray(fog))
+    return np.array(out)
+
+
+def mist_low():
+    """Ground fog lying round the feet of the near trees and over the near floor, drifting a little back
+    and forth (the fog of the far planes lies in those planes, behind the near trunks)."""
+    bands = [(226, 12, 'mist5', 0.45), (252, 10, 'mist5', 0.38)]
     out = []
     for f in range(F_MIST):
         a = empty()
         for i, (yb, th, c, dens) in enumerate(bands):
             dx = int(round(8 * math.sin(2 * math.pi * f / F_MIST + i * 1.7)))
-            xs = (xx - dx) % W
-            lump = fbm(xs, yy * 0 + i * 7, 10, 131 + i, octaves=3)
-            roll = np.abs(np.sin(xs * 2 * np.pi / W * (9 + i * 3) + i)) ** 0.6
-            top = yb - th * (0.2 + 1.3 * lump * (0.5 + 0.5 * roll))
-            d = (yy - top) / th
-            al = np.where(d < 0.3, 60, np.where(d < 0.8, 95, 125)) * dens
-            al = np.where(d > 1.3, al * 0.5, al)
-            m = (d > 0) & (d < 1.8) & (al > 18)
-            sel = m & (al > a[..., 3])
-            a[sel, :3] = PAL[c]
-            a[sel, 3] = al[sel].astype(np.uint8)
+            fb = fog_band(yb, th, c, dens, i + 1, dx)
+            sel = fb[..., 3] > a[..., 3]
+            a[sel] = fb[sel]
         out.append(a)
     return out
 

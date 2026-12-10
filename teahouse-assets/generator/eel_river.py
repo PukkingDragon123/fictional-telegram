@@ -366,7 +366,7 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
                     a[y + ddy, x + ddx, :3] = cc
     # moss cushions on the faces that look up
     if moss > 0:
-        mossify(a, m, NRM, lam, seed + 7, moss, moss_ramp, top, hgt, drips=drips)
+        mossify(a, m, NRM, lam, seed + 7, moss, moss_ramp, top, hgt, drips=drips, dark=dark * 0.8)
     # the wet band: darker, glossy, with glints, rising in streaks above the waterline
     if wet_y is not None:
         wy = np.broadcast_to(np.asarray(wet_y, float), (w,)) if np.ndim(wet_y) == 0 else np.asarray(wet_y, float)
@@ -392,7 +392,7 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
     return a
 
 
-def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None):
+def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None, dark=0):
     """Moss on the faces that look up, as a pixel artist paints it: overlapping round cushions laid
     back to front, each lit at its top left, dark at its bottom right, standing a little proud of the
     rock's silhouette; a contact shadow under them and a few strands hanging down the steep faces."""
@@ -435,7 +435,7 @@ def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None)
         if not e.any():
             continue
         yc, xc = int(min(h - 1, max(0, cy))), int(min(w - 1, max(0, cx)))
-        base = 1.6 + 2.8 * float(lam[yc, xc]) if m[yc, xc] else 2.6
+        base = (1.6 + 2.8 * float(lam[yc, xc]) if m[yc, xc] else 2.6) - dark
         d = -(u * 0.6 + v * 0.8)                                  # toward the light
         t = np.where(d > 0.5, base + 2, np.where(d > 0.1, base + 1, np.where(d < -0.55, base - 1.5, base)))
         t = np.where((d < -0.75), base - 2.2, t)
@@ -456,7 +456,7 @@ def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None)
             X, Y = int(cx - rx * 0.4), int(cy - ry * 0.7)
             if 0 <= X < w and 0 <= Y < h and cover[Y, X]:
                 a[Y, X, :3] = mr[nm - 1]
-        if rng.random() < 0.035 and cy < top + hgt * 0.5:
+        if rng.random() < 0.012 and cy < top + hgt * 0.5:
             X, Y = int(cx), int(cy - ry)
             ln = rng.randint(2, 4)
             for k in range(1, ln + 1):
@@ -836,7 +836,7 @@ def water_frames(F, seed=11):
     crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
     trough = wet & (crest < -0.55) & (white > 0.3)
     glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35) |
-                        ((pk > 0.5) & (hgrid(xx // 6, yy // 3, 21) > 0.82))) & (dfar > 3)
+                        ((pk > 0.5) & (hgrid(xx // 8, yy // 4, 21) > 0.9) & (base >= 4))) & (dfar > 3)
     frames = []
     for f in range(N):
         idx = base.copy()
@@ -1015,6 +1015,15 @@ def river_rock(r):
         wet_h = wet_h - 1
     a = rock_sprite(lumps, wc, hc, ox, by, ramp=r['ramp'], seed=seed, moss=r['moss'], cracks=2 + (rx > 20) * 2,
                     wet_y=arc, wet_h=wet_h, cut_y=arc + 0.5, strata=(1 if kind != 'pebble' else 0), lichen=0.6)
+    if rx >= 15 and r['moss'] > 0.4:
+        moss_px = [tuple(c) for c in RAMPS['ermoss']]
+        tops = []
+        for x in range(wc):
+            col = np.nonzero(a[:, x, 3])[0]
+            if len(col) and tuple(int(v) for v in a[col[0] + 1, x, :3]) in moss_px:
+                tops.append((x, col[0] + 1))
+        if tops:
+            flowers(a, tops, seed + 3, kinds=('daisy', 'pink', 'bell'), n=int(rx / 9), wrap=False)
     return a, int(round(r['x'] - ox)), int(round(r['y'] - by))
 
 
@@ -1429,7 +1438,7 @@ def pool_fx(frames, F, bank, falls, seed=53):
         mix = cur * (1 - k[:, None]) + r3 * k[:, None]
         # keep foam and glints on top of the reflection
         is_foam = (cur.min(1) > 150)
-        q = quant_pal(mix[None], pal, dither=5.0, yy=Y[None] % 4, xx=X[None] % 4)[0]
+        q = quant_pal(mix[None], pal)[0]
         q = np.where(is_foam[:, None], cur.astype(np.uint8), q)
         a[ys, xs, :3] = q
         # rings spreading from the plunge, a light crest with a dark trough inside it
@@ -1531,7 +1540,7 @@ def near_shore(seed=61):
     ground = yy >= edge[None, :] + 1
     gv = 0.4 + 0.35 * tnoise(xx, yy, 14, 5, seed)
     so = R('ersoil')
-    gi = np.clip((2.2 + gv * 3 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.8).astype(int), 0, 6)
+    gi = np.clip((3.0 + gv * 2.4).astype(int), 0, 6)
     a[ground, :3] = so[gi][ground]
     a[ground, 3] = 255
     stones = []
@@ -1563,7 +1572,7 @@ def near_shore(seed=61):
         for X in range(int(x - r * 0.6), int(x + r * 0.6) + 1):
             Y = int(y + ry + 1)
             if Y < H and a[Y, X % TW, 3]:
-                putw(a, X, Y, so[1])
+                putw(a, X, Y, so[2])
         if wet and r > 2.0 and rng.random() < 0.4:
             putw(a, x - r * 0.35, y - ry * 0.5, C('erfoam', 4))
     a[~ground & (yy < edge[None, :] - 2)] = 0
@@ -1706,11 +1715,15 @@ def trunk(a, pts, r0, r1, seed, ramp='erbark', plates=True, roots=None):
             if u < -0.75:
                 tone -= 0.6
             if plates and r > 2:
-                s = int(seglen[i] / 3.2)
-                if (s, int((u + 1) * 2)) not in fiss and h2(seed, s, int((u + 1) * 2)) > 0.7:
-                    tone -= 2
-                elif h2(seed + 1, s) > 0.55 and abs((seglen[i] % 3.2) - 0.2) < 0.4:
-                    tone -= 1.5
+                col_ = int((u + 1) * 1.6 * (r / 3.0))                   # plate column across the trunk
+                along = seglen[i] / 4.5 + col_ * 0.5 + h2(seed, col_) * 0.8
+                plate = int(along)
+                fr_ = along - plate
+                seam = abs(((u + 1) * 1.6 * (r / 3.0)) % 1.0 - 0.5) > 0.38
+                if fr_ < 0.16 or (seam and h2(seed + 3, plate, col_) > 0.35):
+                    tone -= 2.0                                          # the fissures between plates
+                elif fr_ < 0.36 and u < 0.4:
+                    tone += 0.7                                          # the plate's lit upper lip
             Xi, Yi = int(round(X)), int(round(Y))
             if 0 <= Xi < w and 0 <= Yi < h:
                 a[Yi, Xi, :3] = rr[int(np.clip(round(tone), 0, nr - 1))]
@@ -1859,21 +1872,19 @@ def rope_span(a, p0, p1, sag, seed, thick=3, fringe=True):
 
 
 def shide(a, x, y, seed, sway=0.0):
-    """A zigzag paper streamer, hung from (x, y): four folds stepping down left and right."""
+    """A zigzag paper streamer (shide), hung from (x, y): four folds stepping down right and left, each
+    fold's underside a shade darker."""
     pp = R('erpaper')
     x = int(round(x)); y = int(round(y))
     put(a, x, y, pp[1])
     cur = x
     for k, step in enumerate((1, -1, 1, -1)):
+        off = int(round(sway * (k + 1) / 4.0))
         for j in range(3):
             yy = y + 1 + k * 3 + j
-            off = int(round(sway * (k + j / 3.0) / 4.0))
-            for dx in range(3):
-                X = cur + dx + off
-                put(a, X, yy, pp[3] if dx < 2 else pp[1])
-            if j == 2:
-                put(a, cur + off, yy, pp[2])
-        cur += step * 2
+            put(a, cur + off, yy, pp[3] if j < 2 else pp[1])
+            put(a, cur + off + 1, yy, pp[2] if j < 2 else pp[0])
+        cur += step
 
 
 def beads(a, x, y, length, seed, sway=0.0, kind=0):
@@ -1922,7 +1933,10 @@ def sky():
     v = 0.1 + 0.85 * np.clip(yy / 210.0, 0, 1) ** 1.2 + 0.5 * np.clip(1 - d / 260, 0, 1) ** 2
     sr = R('ersky')
     a = blank(H, W)
-    idx = np.clip(np.floor(v * 6 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.9), 0, 6).astype(int)
+    fv = v * 6
+    idx = np.floor(fv)
+    seam = (fv - idx < 0.12) & ((xx + yy) % 2 == 0)
+    idx = np.clip(idx - seam, 0, 6).astype(int)
     a[..., :3] = sr[idx]
     a[..., 3] = 255
     rng = random.Random(5)
@@ -1980,10 +1994,36 @@ def mountains(seed=91):
         for f in np.unique(FID[m]):
             sel = FID == f
             idx[sel] = lo + lam[sel].mean() * 3.6
-        forest = m & (yy > 128 + 8 * np.sin(xx * 0.04)) & (hgrid(xx, yy, 3 + ri) < 0.4 + (yy - 128) / 70.0)
-        idx = np.where(forest & (ri == 1), idx - 1.6, idx)
         hz = np.clip((yy - 120) / 90.0, 0, 1) + hz0
-        idx = np.clip(np.floor(idx + hz * 2.6 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.7), 0, 6).astype(int)
+        idx = np.clip(np.floor(idx + np.floor(hz * 2.6 * 2) / 2 + 0.25), 0, 6).astype(int)
+        if ri == 1:
+            # gullies: darker clefts running down the lit faces from the ridges
+            rng_g = random.Random(seed + 7)
+            for _ in range(70):
+                gx = rng_g.uniform(0, TW + 2 * pad)
+                col = np.nonzero(m[:, int(gx)])[0]
+                if not len(col):
+                    continue
+                gy = col[0] + rng_g.uniform(4, 20)
+                for k in range(int(rng_g.uniform(10, 40))):
+                    X, Y = int(gx), int(gy + k)
+                    if 0 <= Y < H and m[Y, X] and lam[Y, X] > 0.3:
+                        idx[Y, X] = max(0, idx[Y, X] - 1)
+                    gx += rng_g.uniform(-0.6, 0.6) + 0.15
+            # conifers on the lower slopes: little dark spires with a lit left edge
+            rng_t = random.Random(seed + 9)
+            for _ in range(2600):
+                tx, ty = rng_t.uniform(0, TW + 2 * pad), rng_t.uniform(124, 200)
+                X, Y = int(tx), int(ty)
+                if not (m[min(H - 1, Y + 1), X] and m[max(0, Y - 4), X]):
+                    continue
+                if rng_t.random() > (ty - 120) / 60.0:
+                    continue
+                k = int(np.clip(idx[Y, X] - 2, 0, 6))
+                for j, half in enumerate((0, 0, 1, 1, 2)):
+                    for dx in range(-half, half + 1):
+                        if 0 <= X + dx < m.shape[1] and 0 <= Y - 4 + j < H:
+                            idx[Y - 4 + j, X + dx] = k + (1 if dx < 0 else 0)
         lay = blank(H, TW + 2 * pad)
         lay[m, :3] = mr[idx[m]]
         lay[m, 3] = 255
@@ -1994,11 +2034,15 @@ def mountains(seed=91):
     # the cave: a band of bare grey cliff, the dark arch with a lit lip, the river spilling out
     cx, cy = CAVE
     sl = R('erslate')
-    for Y in range(cy - 16, cy + 12):
-        for X in range(cx - 22, cx + 22):
-            u, v = (X - cx) / 22.0, (Y - cy + 2) / 14.0
-            if u * u + v * v < 1 and a[Y, X, 3] and hgrid(X // 2, Y // 3, 9) < 1.2 - u * u - v * v:
-                a[Y, X, :3] = haze(np.array([[list(sl[3 if X < cx - 2 else 2]) + [255]]], np.uint8), 0.35)[0, 0, :3]
+    face = [tuple(haze(np.array([[list(sl[k]) + [255]]], np.uint8), 0.4)[0, 0, :3]) for k in range(8)]
+    for Y in range(cy - 17, cy + 13):
+        for X in range(cx - 21, cx + 22):
+            u, v = (X - cx) / (21.0 + 2 * math.sin(Y * 0.7)), (Y - cy + 2) / 15.0
+            if u * u + v * v < 1 and a[Y, X, 3]:
+                k = 5 if u < -0.35 else (4 if u < 0.25 else 3)
+                if (Y + (X // 5)) % 6 == 0:
+                    k -= 1                                                   # bedding in the rock
+                a[Y, X, :3] = face[k]
     for Y in range(cy - 10, cy + 7):
         for X in range(cx - 10, cx + 11):
             u, v = (X - cx) / 9.5, (Y - cy) / 10.0
@@ -2050,13 +2094,39 @@ def ridges(seed=93):
     return a
 
 
+def wisps(seed=11, n=26, y0=200, y1=250, alpha=0.36):
+    """Low wisps of mist over the water: long thin streamers, each in two clean steps of density."""
+    rng = random.Random(seed)
+    a = blank(H, TW)
+    mr = R('ermist')
+    for _ in range(n):
+        cx, cy = rng.uniform(0, TW), rng.uniform(y0, y1)
+        L, th = rng.uniform(50, 140), rng.uniform(2.0, 4.0)
+        for X in range(int(cx - L), int(cx + L)):
+            u = (X - cx) / L
+            prof = (1 - u * u) * (0.75 + 0.25 * math.sin(X * 0.09 + cx))
+            half = th * prof
+            yc = cy + 2.5 * math.sin(X * 0.03 + cy)
+            for Y in range(int(yc - half - 1), int(yc + half + 2)):
+                d = abs(Y - yc) / max(0.5, half)
+                if d > 1:
+                    continue
+                lvl = 2 if (d < 0.45 and prof > 0.45) else 1
+                Xi = X % TW
+                al = int(255 * alpha * lvl / 2)
+                if a[Y, Xi, 3] < al:
+                    a[Y, Xi, :3] = mr[4 if lvl == 2 else 3]
+                    a[Y, Xi, 3] = al
+    return a
+
+
 def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged=0.5, patchy=0.0):
     """A drifting bank of mist across the tile: soft-edged, its density in ordered-dither steps."""
     yy, xx = np.mgrid[0:H, 0:TW]
     n = tnoise(xx, yy, 90, 22, seed) * 0.65 + tnoise(xx, yy, 30, 9, seed + 3) * 0.35
     prof = np.exp(-((yy - yc - (n - 0.5) * thick * ragged) / thick) ** 2)
     dens = np.clip(prof * (0.55 + 0.9 * n) - 0.12 - patchy * (1 - n) * 1.4, 0, 1) * alpha
-    q = np.floor(dens * levels + BAYER[yy % 4, xx % 4]) / levels
+    q = np.floor(dens * levels + 0.35) / levels
     a = blank(H, TW)
     mr = R('ermist')
     a[..., :3] = mr[np.clip(np.floor(ramp_lo + (n * 0.8 + prof * 0.2) * (ramp_hi - ramp_lo + 0.99)), 0, 4).astype(int)]
@@ -2136,28 +2206,88 @@ def mid_plane(seed=95):
 
 
 def front_plane(seed=97):
-    """Rate 1: the near rocks and ferns at the bottom of the view, darker, in the shade of the near bank."""
+    """Rate 1: the near rocks and ferns at the bottom of the view, a step darker, in the shade of the
+    near bank, framing the river without hiding it."""
     rng = random.Random(seed)
     a = blank(H, TW)
-    groups = [(30, 46, 30), (420, 30, 20), (760, 38, 26), (1060, 52, 34)]
+    groups = [(40, 48, 44), (330, 26, 26), (640, 34, 34), (980, 56, 50), (1180, 30, 30)]
     for gi, (x, rx, h) in enumerate(groups):
-        L = [dict(c=(0, h * 0.3, 0), r=(rx, h * 1.1, rx * 0.8), n=34, seed=seed + gi, jit=0.07)]
+        L = [dict(c=(0, h * 0.2, 0), r=(rx, h * 0.95, rx * 0.8), n=36, seed=seed + gi, jit=0.07)]
         if rx > 34:
-            L.append(dict(c=(rx * 0.6, h * 0.55, 6), r=(rx * 0.55, h * 0.7, rx * 0.5), n=24, seed=seed + gi + 50, jit=0.08))
-        wc, hc = int(rx * 3.2), int(h * 1.6) + 10
-        spr = rock_sprite(L, wc, hc, wc * 0.42, hc - h * 0.4, ramp='erstone', seed=seed + gi, moss=0.7, dark=2,
+            L.append(dict(c=(rx * 0.65, h * 0.45, 6), r=(rx * 0.55, h * 0.6, rx * 0.5), n=24, seed=seed + gi + 50,
+                          jit=0.08))
+        wc, hc = int(rx * 3.2), int(h * 1.7) + 12
+        oy = hc - int(h * 0.55)
+        spr = rock_sprite(L, wc, hc, wc * 0.42, oy, ramp='erstone', seed=seed + gi, moss=0.75, dark=2,
                           cracks=4, strata=1)
-        paste(a, spr, x - wc * 0.42, H - hc + h * 0.4 + 4)
+        ys_ = np.nonzero(spr[..., 3].any(1))[0]
+        top = ys_.min()
+        paste(a, spr, x - wc * 0.42, H - h - top + 4)
         for k in range(rng.randint(2, 4)):
-            f = fern(rng.randint(16, 26), seed + 10 * gi + k, dark=1)
-            paste(a, f, x + rng.uniform(-rx, rx) - f.shape[1] / 2, H - f.shape[0] + rng.randint(2, 8))
+            f = fern(rng.randint(18, 30), seed + 10 * gi + k, dark=1)
+            paste(a, f, x + rng.uniform(-rx * 1.2, rx * 1.2) - f.shape[1] / 2, H - f.shape[0] + rng.randint(4, 12))
         for k in range(rng.randint(3, 6)):
-            t = tuft(rng.randint(10, 18), seed + 20 * gi + k, tone=2)
-            paste(a, t, x + rng.uniform(-rx * 1.3, rx * 1.3) - t.shape[1] / 2, H - t.shape[0] + 2)
+            t = tuft(rng.randint(12, 22), seed + 20 * gi + k, tone=2)
+            paste(a, t, x + rng.uniform(-rx * 1.5, rx * 1.5) - t.shape[1] / 2, H - t.shape[0] + 3)
     return a
 
 
 # ---------------------------------------------------------------- what moves on top
+def haystacks(frames, F, seed=115):
+    """Standing waves in the rapids: humps that stay put while the water runs through them, in short
+    trains down the streamlines - a dark trough before each, a lit face, and a white cap that breaks,
+    spills and re-forms. Drawn into the river frames (rows Y0..)."""
+    rng = random.Random(seed)
+    WRc = R('erwater')
+    FR = R('erfoam')
+    sp, rk, wet, u, v = F['speed'], F['rk'], F['wet'], F['u'], F['v']
+    clear = ~ndi.binary_dilation(F['rock'], np.ones((9, 15)))
+    ok = wet & clear & (rk > 0.45) & (sp > 1.6)
+    ys, xs = np.nonzero(ok)
+    heads = []
+    for _ in range(400):
+        i = rng.randrange(len(ys))
+        if all(abs(xs[i] - hx) + abs(ys[i] - hy) * 2.5 > 26 for hx, hy in heads):
+            heads.append((xs[i], ys[i]))
+        if len(heads) >= 30:
+            break
+    fx, fy = FISH_JUMP
+    heads.append((fx + 18, fy - Y0))
+    humps = []
+    for hx, hy in heads:
+        x, y = float(hx), float(hy)
+        for k in range(rng.randint(3, 5)):
+            xi, yi = int(x) % TW, int(round(y))
+            if not (0 <= yi < wet.shape[0]) or not ok[yi, xi]:
+                break
+            s_ = sp[yi, xi]
+            humps.append((xi, yi, int(np.clip(4 + s_ * 1.2 + rng.uniform(-1, 1.5), 4, 10)), rng.randrange(N), s_))
+            step = rng.uniform(8, 12)
+            x -= step
+            y += step * (v[yi, xi] / (abs(u[yi, xi]) + 1e-3))
+    for f in range(N):
+        a = frames[f]
+        for (x, y, w, ph, s_) in humps:
+            br = (f + ph) % 8                                      # the cap's little cycle: build, break, spill
+            for dx in range(-w // 2, w - w // 2):
+                X = (x + dx) % TW
+                edge = abs(dx + 0.5) / (w / 2)
+                for (yy, c) in ((y + 1, WRc[3]), (y, WRc[7] if edge < 0.8 else WRc[6])):
+                    if 0 <= yy < a.shape[0] and wet[yy, X]:
+                        a[yy, X, :3] = c
+                if edge < 0.7 and 0 <= y - 1 < a.shape[0] and wet[y - 1, X]:
+                    cap = FR[4] if (br < 4 and edge < 0.45) else FR[3]
+                    if br >= 6 and dx > 0:
+                        cap = FR[2]
+                    a[y - 1, X, :3] = cap
+            if br in (3, 4, 5) and s_ > 2.2:                       # the spill down its downstream face
+                for k in range(2 + (br - 3)):
+                    X = (x - w // 2 - k) % TW
+                    if wet[y, X]:
+                        a[y, X, :3] = FR[3]
+    return frames
+
+
 def falls_spray(frames, seed=99):
     """Mist rolling up off the plunge pool and spreading as it rises (a soft, dithered cloud whose
     texture climbs through it once a loop), and spray arcing out of the plunge, into the spray frames."""
@@ -2176,7 +2306,7 @@ def falls_spray(frames, seed=99):
         a = frames[f]
         n = tex[(xx - x0), ((yy - y0) + f * P // N) % P]
         dens = np.clip(env * (0.35 + 0.9 * n) - 0.18, 0, 1) * 0.75
-        q = np.floor(dens * 3 + BAYER[yy % 4, xx % 4]) / 3
+        q = np.floor(dens * 3 + 0.4) / 3
         on = q > 0
         col = np.where((n > 0.55)[..., None], mr[4], mr[3])
         Y, X = yy[on], xx[on] % TW
@@ -2285,11 +2415,11 @@ def shafts():
         for i, (a0, wd, k) in enumerate(beams):
             br = k * (0.75 + 0.25 * math.sin(2 * math.pi * f / N + i * 1.7))
             v += br * np.clip(1 - np.abs(ang - a0) / wd, 0, 1) ** 1.5
-        v *= np.clip(1 - dist / 560.0, 0, 1) ** 0.8 * np.clip((dist - 60) / 140.0, 0, 1)
-        q = np.floor(np.clip(v, 0, 1) * 0.55 * 4 + BAYER[yy % 4, xx % 4]) / 4
+        v *= np.clip(1 - dist / 600.0, 0, 1) ** 0.7 * np.clip((yy - 70) / 90.0, 0, 1)
+        q = np.floor(np.clip(v, 0, 1) * 3.2) / 3
         a = blank(H, W)
         a[..., :3] = col
-        a[..., 3] = np.clip(q * 255 * 0.42, 0, 255).astype(np.uint8)
+        a[..., 3] = np.clip(q * 255 * 0.2, 0, 255).astype(np.uint8)
         frames.append(a)
     return frames
 
@@ -2455,6 +2585,7 @@ def build_planes(verbose=True):
     log('bank')
     water = water_frames(F)
     eddies(water, F)
+    haystacks(water, F)
     falls = falls_frames()
     pool_fx(water, F, bank, falls)
     river = []
@@ -2481,7 +2612,7 @@ def build_planes(verbose=True):
         rocks=dict(frames=[rocks]),
         spray=dict(frames=spray),
         life=dict(frames=dragonflies()),
-        mist_low=dict(frames=[mist_band(214, 12, 11, alpha=0.42, ramp_lo=3, ramp_hi=4, ragged=1.2, patchy=0.45)]),
+        mist_low=dict(frames=[wisps(seed=11)]),
         front=dict(frames=[front_plane()]),
         leaves=dict(frames=leaves_plane()),
         shafts=dict(frames=shafts(), screen=True),

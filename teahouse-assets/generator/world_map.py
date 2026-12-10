@@ -730,10 +730,8 @@ def paint_ground(M):
     # meadow tones: big clean patches of sun and shade
     n1 = noise((H, W), 20, 21, 2)
     n2 = noise((H, W), 7, 22)
-    light = clean_mask((n1 + 0.30 * n2) > 0.55, 2)
-    dark = clean_mask((n1 + 0.30 * n2) < -0.75, 2)
-    G[light] = ci('leaf4')
-    G[dark] = ci('leaf2')
+    light = np.zeros((H, W), bool)
+    dark = np.zeros((H, W), bool)
     # drier sage grass toward the volcano and the Ashwood, ash soil in the forest itself
     vr = M['volcano_r']
     dry = (vr < VOLCANO['R'] * 1.15 + 18 * n2)
@@ -946,8 +944,9 @@ def render_terrain(M, G):
     crease = (lap > 0.45)
     stp = stp + ridge.astype(np.int16) - crease.astype(np.int16)
     base = np.full((H, W), -1, np.int16)
-    base[grass] = ci('leaf3')
-    base[grass & (hs > 26 + 5 * nz2) & sharp_s] = ci('sage4')
+    base[grass] = ci('leaf2')
+    base[grass & (hs > 26 + 5 * nz2) & sharp_s] = ci('sage3')
+    stp[grass] = np.clip(stp[grass], -2, 1)
     base[rock] = ci('rock3')
     base[rock & (hs < 14 + 4 * nz2)] = ci('rock2')
     base[snow] = ci('snow3')
@@ -1576,13 +1575,13 @@ def ground_marks(M, G):
             continue
         mark(G, x, y, rnd.choice(TUFT_ROWS), TUFT_LEG, meadow)
     # flower patches: a few specks of one colour together, a darker pixel under each
-    flowers = meadow & (n1 > 0.05)
-    for (cx, cy) in poisson(flowers, 16, 73):
-        if rnd.random() < 0.35:
+    flowers = meadow & (n1 > 0.25)
+    for (cx, cy) in poisson(flowers, 22, 73):
+        if rnd.random() < 0.4:
             continue
         col = ci(rnd.choice(FLOWER_COLS))
-        for _ in range(rnd.randint(3, 7)):
-            x, y = int(cx + rnd.gauss(0, 2.2)), int(cy + rnd.gauss(0, 1.5))
+        for _ in range(rnd.randint(3, 6)):
+            x, y = int(cx + rnd.gauss(0, 1.3)), int(cy + rnd.gauss(0, 0.9))
             if 0 <= x < W and 0 <= y < H - 1 and flowers[y, x]:
                 G[y, x] = col
                 if flowers[y + 1, x] and rnd.random() < 0.6:
@@ -2683,17 +2682,18 @@ def reveal_frames(puffs, centre, shape, seed):
             x, y, r = pf[0], pf[1], pf[2]
             key = pf[4] if len(pf) > 4 else y + r * 0.35
             q = d / dmax
-            p = np.clip((t - 0.42 * q) / 0.58, 0, 1)
+            p = np.clip((t - 0.30 * q) / 0.70, 0, 1)
             if d < 1e-3:
                 ux, uy = 1.0, 0.0
             else:
                 ux, uy = (x - cx) / d, (y - cy) / d
-            e = p ** 1.6
-            push = (26 + 30 * q) * e
-            nx = x + ux * push + 16 * e
-            ny = y + uy * push * 0.8 - 5 * e
-            nr = r * (1 - 0.45 * e)
-            cur.append((nx, ny, nr, min(1.0, p ** 1.15 * 1.05), key + (ny - y)))
+            e = 1 - (1 - p) ** 2
+            push = (30 + 26 * q) * e
+            nx = x + ux * push + 18 * p * p
+            ny = y + uy * push * 0.8 - 5 * p * p
+            nr = r * (1 - 0.40 * p)
+            dis = np.clip((p - 0.45) / 0.55, 0, 1) ** 1.1 * 1.04
+            cur.append((nx, ny, nr, float(dis), key + (ny - y)))
         idx = render_puffs(cur, shape, seed=seed)
         frames.append(idx)
     return frames
@@ -3074,8 +3074,7 @@ def life_frames(M, S):
 
 
 # ====================================================================== decorative clouds
-DECO_CLOUDS = [(150, 262, 1.0), (420, 560, 0.8), (700, 130, 1.1), (980, 470, 0.9), (1190, 250, 0.75),
-               (560, 330, 0.6)]
+DECO_CLOUDS = [(170, 268, 1.7), (660, 118, 2.0), (1010, 472, 1.8), (430, 590, 1.3)]
 CLOUD_SHADOW_OFF = (26, 50)
 
 
@@ -3122,8 +3121,8 @@ def deco_clouds():
 LABEL_POS = {
     'tea_house': (207, 491), 'great_river': (520, 404), 'bay': (548, 694),
     'ketropolis': (852, 279), 'coastal_bay_village': (812, 590), 'iron_roads': (1104, 226),
-    'volcano': (122, 248), 'cave': (431, 124), 'eel_river': (548, 234), 'ashwood': (1226, 170),
-    'ra': (54, 460), 'ning': (96, 664),
+    'volcano': (122, 248), 'cave': (431, 124), 'eel_river': (548, 234), 'ashwood': (1212, 150),
+    'ra': (54, 460), 'ning': (74, 622),
 }
 
 
@@ -3448,3 +3447,482 @@ def rebuild(out=OUT, previews=True, page=True):
     if page:
         build_page(out)
         print(f'page {time.time() - t0:.1f}s')
+
+
+# ====================================================================== previews
+CROPS = {   # landmark crops for the 3x previews (x0, y0, x1, y1)
+    'tea_house': (120, 392, 340, 532), 'volcano': (0, 10, 300, 360), 'cave': (330, 50, 560, 230),
+    'eel_river': (470, 150, 700, 320), 'great_river': (330, 400, 620, 560),
+    'ketropolis': (640, 250, 1060, 570), 'iron_roads': (1030, 80, 1190, 380),
+    'ashwood': (1140, 130, 1280, 560), 'coastal_bay_village': (660, 570, 1060, 712),
+    'bay': (400, 580, 760, 720),
+}
+
+
+def _rgba_over(base, idx):
+    out = base.copy()
+    m = idx >= 0
+    out[m, :3] = PALARR[idx[m]]
+    out[m, 3] = 255
+    return out
+
+
+def _over(base, rgba):
+    a = Image.fromarray(base)
+    a.alpha_composite(Image.fromarray(rgba))
+    return np.array(a)
+
+
+def _shift_x(rgba, off):
+    return np.roll(rgba, off, axis=1)
+
+
+def _gif(frames, path, ms):
+    ims = [Image.fromarray(f).convert('RGB') for f in frames]
+    pal = ims[0].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    qs = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
+    qs[0].save(path, save_all=True, append_images=qs[1:], duration=ms, loop=0, optimize=False, disposal=1)
+
+
+def make_previews(out, S, M, wf, lf, clouds, shadows, fog_full, rj, lab_layer):
+    pv = os.path.join(out, 'preview')
+    os.makedirs(pv, exist_ok=True)
+    T = rgba_of(S)
+    frame = np.array(Image.open(os.path.join(out, 'frame.png')).convert('RGBA'))
+    base = _rgba_over(T, wf[0])
+    base = _over(base, shadows)
+    base = _rgba_over(base, lf[0])
+    plain = base.copy()
+    # cleared: everything revealed, the clouds drifting over, every banner up
+    clear = _over(base, clouds)
+    clear = _rgba_over(clear, lab_layer)
+    clear = _over(clear, frame)
+    Image.fromarray(clear).resize((W * 2, H * 2), Image.NEAREST).save(os.path.join(pv, 'map_clear_2x.png'),
+                                                                        optimize=True)
+    # the start of a new game: hidden regions under thick fog, half-known ones parted at the centre
+    regs = {r['id']: r for r in rj['regions']}
+    fog = base.copy()
+    for rid in rj['fog_order']:
+        r = regs[rid]
+        if r['state'] == 'discovered':
+            continue
+        sheet = np.array(Image.open(os.path.join(out, r['reveal']['image'])).convert('RGBA'))
+        k = 0 if r['state'] == 'hidden' else VEIL_FRAME
+        x0, y0, w, h, cols = (r['reveal'][q] for q in ('x', 'y', 'w', 'h', 'columns'))
+        rr, cc = divmod(k, cols)
+        cell = np.zeros((H, W, 4), np.uint8)
+        cell[y0:y0 + h, x0:x0 + w] = sheet[rr * h:(rr + 1) * h, cc * w:(cc + 1) * w]
+        fog = _over(fog, cell)
+    fog = _over(fog, clouds)
+    for r in rj['regions']:
+        if r['state'] != 'hidden':
+            b = np.array(Image.open(os.path.join(out, r['label']['image'])).convert('RGBA'))
+            cell = np.zeros((H, W, 4), np.uint8)
+            x, y = r['label']['x'], r['label']['y']
+            hh, ww = b.shape[:2]
+            cell[max(0, y):y + hh, max(0, x):x + ww] = b[max(0, -y):, max(0, -x):][:H - max(0, y), :W - max(0, x)]
+            fog = _over(fog, cell)
+    fog = _over(fog, frame)
+    Image.fromarray(fog).resize((W * 2, H * 2), Image.NEAREST).save(os.path.join(pv, 'map_fog_2x.png'),
+                                                                    optimize=True)
+    # 3x crops of the landmarks, without clouds or banners
+    for k, (x0, y0, x1, y1) in CROPS.items():
+        Image.fromarray(plain[y0:y1, x0:x1]).resize(((x1 - x0) * 3, (y1 - y0) * 3), Image.NEAREST).save(
+            os.path.join(pv, f'crop_{k}_3x.png'), optimize=True)
+    # the animation: one game screen (tea house, river, fields, the bay) at 2x, 8 s at 12 fps
+    x0, y0 = 150, 330
+    frames = []
+    for f in range(LIFE_N):
+        a = _rgba_over(T, wf[(f * WATER_FPS // LIFE_FPS) % WATER_N])
+        off = (f // 3) % W
+        a = _over(a, _shift_x(shadows, off))
+        a = _rgba_over(a, lf[f])
+        a = _over(a, _shift_x(clouds, off))
+        frames.append(np.array(Image.fromarray(a[y0:y0 + 360, x0:x0 + 640]).resize((1280, 720), Image.NEAREST)))
+    _gif(frames, os.path.join(pv, 'anim_screen_2x.gif'), 83)
+    frames = []
+    for f in range(0, LIFE_N, 2):
+        a = _rgba_over(T, wf[(f * WATER_FPS // LIFE_FPS) % WATER_N])
+        a = _rgba_over(a, lf[f])
+        frames.append(a)
+    _gif(frames, os.path.join(pv, 'anim_full_1x.gif'), 166)
+    # one reveal: the clouds part over the volcano
+    r = regs['volcano']
+    sheet = np.array(Image.open(os.path.join(out, r['reveal']['image'])).convert('RGBA'))
+    x0, y0, w, h, cols = (r['reveal'][q] for q in ('x', 'y', 'w', 'h', 'columns'))
+    bx0, by0, bx1, by1 = 0, 0, 420, 400
+    frames = []
+    seq = [0] * 10 + list(range(REVEAL_N)) + [REVEAL_N - 1] * 14
+    for i, k in enumerate(seq):
+        f = i % LIFE_N
+        a = _rgba_over(T, wf[(f * WATER_FPS // LIFE_FPS) % WATER_N])
+        a = _over(a, shadows)
+        a = _rgba_over(a, lf[f])
+        rr, cc = divmod(k, cols)
+        cell = np.zeros((H, W, 4), np.uint8)
+        cell[y0:y0 + h, x0:x0 + w] = sheet[rr * h:(rr + 1) * h, cc * w:(cc + 1) * w]
+        for rid in rj['fog_order']:
+            if rid in ('volcano',) or regs[rid]['state'] == 'discovered':
+                continue
+            if rid in ('cave', 'eel_river', 'ra'):
+                a = _over(a, np.array(Image.open(os.path.join(out, regs[rid]['fog'])).convert('RGBA')))
+        a = _over(a, cell)
+        frames.append(np.array(Image.fromarray(a[by0:by1, bx0:bx1]).resize(((bx1 - bx0) * 2, (by1 - by0) * 2),
+                                                                           Image.NEAREST)))
+    _gif(frames, os.path.join(pv, 'reveal_volcano_2x.gif'), 83)
+
+
+# ====================================================================== the interactive page
+PAGE = r'''<title>Florenia Map</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #15111a;
+  --panel: #221a24;
+  --panel-2: #2c2230;
+  --line: #4a3a40;
+  --ink: #f0e4c2;
+  --muted: #b8a88c;
+  --accent: #eac660;
+  --accent-ink: #26161a;
+  --fog: #d4dae6;
+  --ok: #7fbf7a;
+  --part: #e0a85a;
+  --hid: #8a8ca4;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #ece2cb; --panel: #f6efdc; --panel-2: #efe4c8; --line: #c8b48c; --ink: #2a1c18;
+    --muted: #6e5a46; --accent: #8a5a1c; --accent-ink: #fff6e0;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px));
+}
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 auto 10px; max-width: 1600px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+header p { margin: 0; color: var(--muted); font-size: 13px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 auto 10px; max-width: 1600px; align-items: center; }
+.bar .sp { flex: 1; }
+button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 11px; cursor: pointer; min-height: 34px;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.stage {
+  position: relative; margin: 0 auto; max-width: 1600px; width: 100%; aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 150px); min-height: 200px; overflow: hidden; background: #0c0a10;
+  border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: grab;
+}
+.stage.drag { cursor: grabbing; }
+.stage canvas {
+  position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.tip {
+  position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
+  color: var(--ink); font-size: 12px; padding: 3px 8px; border-radius: 5px; white-space: nowrap; display: none;
+}
+.legend { max-width: 1600px; margin: 12px auto 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.legend button { display: inline-flex; align-items: center; gap: 7px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--hid); }
+.dot.clear { background: var(--ok); } .dot.partial { background: var(--part); }
+.note { max-width: 1600px; margin: 10px auto 0; color: var(--muted); font-size: 12.5px; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+@media (max-width: 560px) { h1 { font-size: 17px; } button { padding: 6px 9px; } }
+</style>
+<header>
+  <h1>Florenia</h1>
+  <p>World map: drag to pan, wheel or buttons to zoom, click a clouded region to clear its fog.</p>
+</header>
+<div class="bar" role="toolbar" aria-label="Map controls">
+  <button id="zfit" aria-pressed="true">Fit</button>
+  <button id="z1">1&times;</button>
+  <button id="z2">2&times;</button>
+  <button id="z3">3&times;</button>
+  <span class="sp"></span>
+  <button id="labels" aria-pressed="true">Names</button>
+  <button id="anim" aria-pressed="true">Animate</button>
+  <button id="reveal">Clear all fog</button>
+  <button id="reset">Reset fog</button>
+</div>
+<div class="stage" id="stage">
+  <canvas id="map" width="1280" height="720" aria-label="Pixel-art world map of Florenia"></canvas>
+  <div class="tip" id="tip"></div>
+  <div class="loading" id="loading">Unrolling the map&hellip;</div>
+</div>
+<div class="legend" id="legend" aria-label="Regions"></div>
+<p class="note">Green: discovered. Amber: half-known (the clouds have parted over it). Grey: under cloud. Click a region on the map or its name here to reveal it.</p>
+<script>
+const D = __DATA__;
+const W = 1280, H = 720;
+const cv = document.getElementById('map');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const stage = document.getElementById('stage');
+const tip = document.getElementById('tip');
+const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduce = mq.matches;
+let animOn = !reduce;
+let labelsOn = true;
+const I = {};
+const load = src => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; });
+
+async function boot() {
+  const jobs = [];
+  const put = (k, src) => jobs.push(load(src).then(im => { I[k] = im; }));
+  put('terrain', D.img.terrain); put('clouds', D.img.clouds); put('shadows', D.img.shadows); put('frame', D.img.frame);
+  I.water = []; I.life = []; I.reveal = {}; I.label = {}; I.hl = {};
+  D.img.water.forEach((s, i) => jobs.push(load(s).then(im => { I.water[i] = im; })));
+  D.img.life.forEach((s, i) => jobs.push(load(s).then(im => { I.life[i] = im; })));
+  for (const r of D.regions) {
+    jobs.push(load(D.img.reveal[r.id]).then(im => { I.reveal[r.id] = im; }));
+    jobs.push(load(D.img.label[r.id]).then(im => { I.label[r.id] = im; }));
+    jobs.push(load(D.img.hl[r.id]).then(im => { I.hl[r.id] = im; }));
+  }
+  await Promise.all(jobs);
+  document.getElementById('loading').remove();
+  resetFog(); buildLegend(); fit(); requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------- fog state
+const S = {};
+function initial(r) { return r.state === 'discovered' ? 'clear' : r.state === 'partial' ? 'partial' : 'hidden'; }
+function resetFog() { for (const r of D.regions) S[r.id] = { mode: initial(r) }; updateLegend(); dirty = true; }
+function reveal(id, now) {
+  const s = S[id];
+  if (!s || s.mode === 'clear' || s.mode === 'revealing') return;
+  if (reduce) { S[id] = { mode: 'clear' }; updateLegend(); dirty = true; return; }
+  S[id] = { mode: 'revealing', from: s.mode === 'partial' ? D.veil : 0, t0: now ?? performance.now() };
+  updateLegend(); dirty = true;
+}
+const byId = Object.fromEntries(D.regions.map(r => [r.id, r]));
+
+// ---------------------------------------------------------------- legend
+function buildLegend() {
+  const el = document.getElementById('legend');
+  el.innerHTML = '';
+  for (const r of D.regions) {
+    const b = document.createElement('button');
+    b.dataset.id = r.id;
+    b.innerHTML = '<span class="dot"></span><span></span>';
+    b.lastChild.textContent = r.name;
+    b.addEventListener('click', () => reveal(r.id));
+    b.addEventListener('mouseenter', () => { hover = r.id; dirty = true; });
+    b.addEventListener('mouseleave', () => { hover = null; dirty = true; });
+    b.addEventListener('focus', () => { hover = r.id; dirty = true; });
+    b.addEventListener('blur', () => { hover = null; dirty = true; });
+    el.appendChild(b);
+  }
+  updateLegend();
+}
+function updateLegend() {
+  for (const b of document.querySelectorAll('#legend button')) {
+    const m = S[b.dataset.id] ? S[b.dataset.id].mode : 'hidden';
+    const dot = b.firstChild;
+    dot.className = 'dot ' + (m === 'clear' || m === 'revealing' ? 'clear' : m === 'partial' ? 'partial' : '');
+    b.setAttribute('aria-label', byId[b.dataset.id].name + ': ' + (m === 'clear' || m === 'revealing' ? 'discovered' : m === 'partial' ? 'half-known, press to reveal' : 'under cloud, press to reveal'));
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+let hover = null, dirty = true, lastKey = '';
+function wrapDraw(im, off) {
+  ctx.drawImage(im, off, 0);
+  if (off > 0) ctx.drawImage(im, off - W, 0);
+}
+function tick(now) {
+  const t = now / 1000;
+  const moving = animOn && !reduce;
+  const wf = moving ? Math.floor(t * D.waterFps) % D.img.water.length : 0;
+  const lf = moving ? Math.floor(t * D.lifeFps) % D.img.life.length : 0;
+  const off = moving ? Math.floor(t * 4) % W : 0;
+  let revealing = false;
+  for (const id in S) if (S[id].mode === 'revealing') revealing = true;
+  const key = wf + ':' + lf + ':' + off;
+  if (moving || revealing || dirty || key !== lastKey) {
+    lastKey = key; dirty = false;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(I.terrain, 0, 0);
+    ctx.drawImage(I.water[wf], 0, 0);
+    wrapDraw(I.shadows, off);
+    ctx.drawImage(I.life[lf], 0, 0);
+    for (const id of D.fogOrder) {
+      const s = S[id], r = byId[id], rv = r.reveal;
+      let k = null;
+      if (s.mode === 'hidden') k = 0;
+      else if (s.mode === 'partial') k = D.veil;
+      else if (s.mode === 'revealing') {
+        k = s.from + Math.floor((now - s.t0) / 1000 * D.revealFps);
+        if (k >= rv.frames) { S[id] = { mode: 'clear' }; k = null; updateLegend(); }
+      }
+      if (k !== null) {
+        const c = k % rv.columns, row = Math.floor(k / rv.columns);
+        ctx.drawImage(I.reveal[id], c * rv.w, row * rv.h, rv.w, rv.h, rv.x, rv.y, rv.w, rv.h);
+      }
+    }
+    wrapDraw(I.clouds, off);
+    if (hover) ctx.drawImage(I.hl[hover], 0, 0);
+    for (const r of D.regions) {
+      const m = S[r.id].mode;
+      const show = r.id === hover || (labelsOn && (m === 'clear' || m === 'partial'));
+      if (show) ctx.drawImage(I.label[r.id], r.label.x, r.label.y);
+    }
+    ctx.drawImage(I.frame, 0, 0);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------- view: fit, zoom, pan
+let scale = 1, tx = 0, ty = 0, mode = 'fit';
+function fitScale() { return Math.min(stage.clientWidth / W, stage.clientHeight / H); }
+function clampPan() {
+  const sw = stage.clientWidth, sh = stage.clientHeight, mw = W * scale, mh = H * scale;
+  tx = mw <= sw ? (sw - mw) / 2 : Math.min(0, Math.max(sw - mw, tx));
+  ty = mh <= sh ? (sh - mh) / 2 : Math.min(0, Math.max(sh - mh, ty));
+}
+function apply() {
+  clampPan();
+  cv.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${scale})`;
+  for (const [id, m] of [['zfit', 'fit'], ['z1', 1], ['z2', 2], ['z3', 3]])
+    document.getElementById(id).setAttribute('aria-pressed', String(mode === m));
+}
+function zoomTo(s, cx, cy, m) {
+  const old = scale;
+  cx = cx ?? stage.clientWidth / 2; cy = cy ?? stage.clientHeight / 2;
+  const mx = (cx - tx) / old, my = (cy - ty) / old;
+  scale = s; mode = m;
+  tx = cx - mx * s; ty = cy - my * s;
+  apply();
+}
+function fit() { scale = fitScale(); mode = 'fit'; tx = 0; ty = 0; apply(); }
+document.getElementById('zfit').onclick = fit;
+document.getElementById('z1').onclick = () => zoomTo(1, null, null, 1);
+document.getElementById('z2').onclick = () => zoomTo(2, null, null, 2);
+document.getElementById('z3').onclick = () => zoomTo(3, null, null, 3);
+window.addEventListener('resize', () => { if (mode === 'fit') fit(); else apply(); });
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  const f = e.deltaY < 0 ? 1.25 : 0.8;
+  const s = Math.min(4, Math.max(fitScale(), scale * f));
+  zoomTo(s, e.clientX - r.left, e.clientY - r.top, Math.abs(s - fitScale()) < 1e-3 ? 'fit' : 'free');
+}, { passive: false });
+
+function toMap(e) {
+  const r = stage.getBoundingClientRect();
+  return [(e.clientX - r.left - tx) / scale, (e.clientY - r.top - ty) / scale];
+}
+function inPoly(x, y, p) {
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, yi] = p[i], [xj, yj] = p[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function regionAt(x, y) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  for (const r of D.regions) if (inPoly(x, y, r.polygon)) return r.id;
+  return null;
+}
+let drag = null;
+stage.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false, id: e.pointerId };
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  if (drag && drag.id === e.pointerId) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; stage.classList.add('drag'); }
+    if (drag.moved) { tx = drag.tx + dx; ty = drag.ty + dy; apply(); }
+  }
+  const [mx, my] = toMap(e);
+  const id = regionAt(mx, my);
+  if (id !== hover) { hover = id; dirty = true; }
+  if (id && e.pointerType === 'mouse') {
+    const r = stage.getBoundingClientRect();
+    const m = S[id].mode;
+    tip.style.display = 'block';
+    tip.textContent = byId[id].name + (m === 'hidden' ? ' — click to clear the clouds' : m === 'partial' ? ' — half-known, click to explore' : '');
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 14) + 'px';
+    tip.style.top = Math.min(r.height - 28, e.clientY - r.top + 14) + 'px';
+  } else tip.style.display = 'none';
+});
+stage.addEventListener('pointerleave', () => { hover = null; dirty = true; tip.style.display = 'none'; });
+stage.addEventListener('pointerup', e => {
+  if (drag && !drag.moved) {
+    const [mx, my] = toMap(e);
+    const id = regionAt(mx, my);
+    if (id) reveal(id);
+  }
+  drag = null; stage.classList.remove('drag');
+});
+
+document.getElementById('labels').onclick = e => { labelsOn = !labelsOn; e.currentTarget.setAttribute('aria-pressed', String(labelsOn)); dirty = true; };
+const animBtn = document.getElementById('anim');
+animBtn.setAttribute('aria-pressed', String(animOn));
+animBtn.onclick = () => { animOn = !animOn; animBtn.setAttribute('aria-pressed', String(animOn)); dirty = true; };
+mq.addEventListener('change', e => { reduce = e.matches; if (reduce) { animOn = false; animBtn.setAttribute('aria-pressed', 'false'); } dirty = true; });
+document.getElementById('reset').onclick = resetFog;
+document.getElementById('reveal').onclick = () => { const now = performance.now(); for (const r of D.regions) reveal(r.id, now); };
+boot();
+</script>
+'''
+
+
+def _uri(path):
+    with open(path, 'rb') as fh:
+        return 'data:image/png;base64,' + base64.b64encode(fh.read()).decode('ascii')
+
+
+def _uri_arr(rgba):
+    bio = io.BytesIO()
+    tmp = os.path.join(OUT, '.tmp_hl.png')
+    save_png(rgba, tmp)
+    with open(tmp, 'rb') as fh:
+        data = fh.read()
+    os.remove(tmp)
+    return 'data:image/png;base64,' + base64.b64encode(data).decode('ascii')
+
+
+def build_page(out=OUT):
+    """map.html: one self-contained page, every image inlined as a data URI."""
+    with open(os.path.join(out, 'regions.json')) as fh:
+        rj = json.load(fh)
+    lab = np.array(Image.open(os.path.join(out, 'regions.png')))
+    img = dict(terrain=_uri(os.path.join(out, 'terrain.png')), clouds=_uri(os.path.join(out, 'clouds.png')),
+               shadows=_uri(os.path.join(out, 'cloud_shadows.png')), frame=_uri(os.path.join(out, 'frame.png')),
+               water=[_uri(os.path.join(out, 'water', f'water_{f:02d}.png')) for f in range(WATER_N)],
+               life=[_uri(os.path.join(out, 'life', f'life_{f:02d}.png')) for f in range(LIFE_N)],
+               reveal={}, label={}, hl={})
+    regions = []
+    for r in rj['regions']:
+        img['reveal'][r['id']] = _uri(os.path.join(out, r['reveal']['image']))
+        img['label'][r['id']] = _uri(os.path.join(out, r['label']['image']))
+        # the hover highlight: a dotted gold line round the region and a faint warm wash
+        m = lab == r['mask_index']
+        e = m & ~erode(m, 1)
+        hl = np.zeros((H, W, 4), np.uint8)
+        yy, xx = np.nonzero(e)
+        dots = ((xx + yy) // 2) % 2 == 0
+        hl[yy[dots], xx[dots]] = (*pixel.PAL['gold4'], 255)
+        hl[yy[~dots], xx[~dots]] = (*pixel.PAL['wood1'], 200)
+        img['hl'][r['id']] = _uri_arr(hl)
+        regions.append(dict(id=r['id'], name=r['name'], state=r['state'], polygon=r['polygon'],
+                            label=r['label'], reveal=r['reveal']))
+    data = dict(img=img, regions=regions, fogOrder=rj['fog_order'], veil=VEIL_FRAME,
+                revealFps=rj['reveal']['fps'], waterFps=WATER_FPS, lifeFps=LIFE_FPS)
+    html = PAGE.replace('__DATA__', json.dumps(data, separators=(',', ':')))
+    with open(os.path.join(out, 'map.html'), 'w') as fh:
+        fh.write(html)
+    return len(html)
+
+
+if __name__ == '__main__':
+    rebuild()

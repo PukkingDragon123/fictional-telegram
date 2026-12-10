@@ -133,6 +133,7 @@ function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-
 const NECK = new V3(0,1.8,0.44);            // neck pivot (head rotates here)
 const HEAD_OFF = new V3(0,0.22,0.1);        // head centre relative to pivot
 const HEADC = NECK.clone().add(HEAD_OFF);
+const HS = 1.12; // head scale
 
 function bodySDF(x,y,z){
   let d = sdEll(x,y,z, 0,1.05,-0.04, 1.0,0.88,0.98);           // the ball
@@ -260,14 +261,16 @@ function makeAtlas(){
 
   function vane(X,Y,W,H,o){
     const cx=X+W/2,base=Y+H-2,len=H-4,hw=W/2-2;
-    const shapeL=o.shapeL||o.shape,shapeR=o.shapeR||o.shape;
+    const taper=t=>smooth(o.down*0.35,o.down+(o.taperLen??0.22),t);
+    const sL=o.shapeL||o.shape,sR=o.shapeR||o.shape;
+    const shapeL=t=>sL(t)*taper(t),shapeR=t=>sR(t)*taper(t);
     g.save();g.beginPath();g.rect(X,Y,W,H);g.clip();g.lineCap='round';g.lineJoin='round';
     // under-fill so the vane keeps its coverage when mip-mapped
     if(o.fill>0){
       g.beginPath();
       for(let t=o.down;t<=1.0001;t+=0.01)g.lineTo(cx-shapeL(t)*hw*o.fill,base-t*len);
       for(let t=1;t>=o.down;t-=0.01)g.lineTo(cx+shapeR(t)*hw*o.fill,base-t*len);
-      g.closePath();g.fillStyle=col(o.lum*235,o.fillA??0.92);g.fill();
+      g.closePath();g.fillStyle=col(o.lum*170,o.fillA??0.92);g.filter='blur(3px)';g.fill();g.filter='none';
     }
     // barbs
     for(const side of [-1,1]){
@@ -285,15 +288,15 @@ function makeAtlas(){
           pts.push([x,yy]);
         }
         if(pts.length<2)continue;
-        const lv=o.lum*(0.78+0.3*R())*255*(o.tipDark?(1-o.tipDark*smooth(0.75,1,(base-y)/len)):1);
+        const lv=o.lum*(0.6+0.55*R())*255*(o.tipDark?(1-o.tipDark*smooth(0.75,1,(base-y)/len)):1);
         const nf=Math.floor(pts.length*(1-(o.fringeW||0)));
         g.lineWidth=o.barbW*(0.8+0.5*R());
-        g.strokeStyle=col(lv,o.barbA*(0.8+0.2*R()));
-        g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<=Math.max(1,nf);i++)if(pts[i])g.lineTo(pts[i][0],pts[i][1]);g.stroke();
-        if(o.fringeW&&nf<pts.length-1){
-          g.strokeStyle=col(o.fringeLum*255*(0.85+0.3*R()),o.barbA*0.95);
-          g.beginPath();g.moveTo(pts[nf][0],pts[nf][1]);for(let i=nf+1;i<pts.length;i++)g.lineTo(pts[i][0],pts[i][1]);g.stroke();
-        }
+        const ba=o.barbA*(0.8+0.2*R());
+        const seg=(i0,i1,l,a)=>{if(i1<=i0)return;g.strokeStyle=col(l,a);g.beginPath();g.moveTo(pts[i0][0],pts[i0][1]);for(let i=i0+1;i<=i1;i++)g.lineTo(pts[i][0],pts[i][1]);g.stroke();};
+        const n1=pts.length-1,cut=Math.floor(n1*0.72),cut2=Math.floor(n1*0.9);
+        const fl=o.fringeW?o.fringeLum*255*(0.85+0.3*R()):lv;
+        const lAt=i=>i>=nf?fl:lv;
+        seg(0,cut,lAt(cut),ba);seg(cut,cut2,lAt(cut2),ba*0.7);seg(cut2,n1,lAt(n1),ba*0.42);
       }
     }
     // downy base
@@ -348,23 +351,24 @@ function makeAtlas(){
   const longf=(tipStart)=>t=>(t<tipStart?1:Math.sqrt(Math.max(0,1-Math.pow((t-tipStart)/(1-tipStart),2))))*smooth(0,0.1,t);
 
   // Row A: contour x4, covert x2, head x2
-  for(let i=0;i<4;i++){vane(i*256,0,256,256,{shape:contour,down:0.22,spacing:2.2,angle:0.62,curl:0.25,gap:0.06,lum:0.82,barbW:1.6,barbA:0.85,fill:0.86,downN:70,rachisW:2.2,fringeW:i===3?0.22:0,fringeLum:1.0,tipDark:0.15});reg('contour',i*256,0,256,256);}
-  for(let i=0;i<2;i++){vane(1024+i*256,0,256,256,{shape:covert,down:0.16,spacing:2.0,angle:0.55,curl:0.3,gap:0.03,lum:0.7,barbW:1.7,barbA:0.9,fill:0.9,downN:40,rachisW:2.4,fringeW:0.2,fringeLum:1.0});reg('covert',1024+i*256,0,256,256);}
-  for(let i=0;i<2;i++){vane(1536+i*256,0,256,256,{shape:headf,down:0.25,spacing:2.4,angle:0.6,curl:0.2,gap:0.08,lum:0.85,barbW:2.0,barbA:0.85,fill:0.84,downN:40,rachisW:2.0});reg('head',1536+i*256,0,256,256);}
+  for(let i=0;i<4;i++){vane(i*256,0,256,256,{shape:contour,down:0.2,spacing:2.0,angle:0.62,curl:0.25,gap:0.06,lum:0.82,barbW:1.6,barbA:0.9,fill:0.66,downN:70,rachisW:2.2,fringeW:i===3?0.22:0,fringeLum:1.0,tipDark:0.15});reg('contour',i*256,0,256,256);}
+  for(let i=0;i<2;i++){vane(1024+i*256,0,256,256,{shape:covert,down:0.16,spacing:1.9,angle:0.55,curl:0.3,gap:0.03,lum:0.7,barbW:1.7,barbA:0.92,fill:0.72,downN:40,rachisW:2.4,fringeW:0.2,fringeLum:1.0});reg('covert',1024+i*256,0,256,256);}
+  for(let i=0;i<2;i++){vane(1536+i*256,0,256,256,{shape:headf,down:0.22,spacing:2.2,angle:0.6,curl:0.2,gap:0.08,lum:0.85,barbW:2.0,barbA:0.9,fill:0.66,downN:40,rachisW:2.0});reg('head',1536+i*256,0,256,256);}
   // Row B: down plumes x4, bristles x1, ash-fringed covert x1, down x2
   for(let i=0;i<4;i++){plume(i*256,256,256,256,{n:150,lum:0.85});reg('down',i*256,256,256,256);}
   strands(1024,256,256,256,{n:26,spread:0.5,tipSpread:0.15,w:2.4,lum:0.9});reg('bristle',1024,256,256,256);
-  vane(1280,256,256,256,{shape:covert,down:0.16,spacing:2.0,angle:0.55,curl:0.3,gap:0.03,lum:0.66,barbW:1.7,barbA:0.9,fill:0.9,downN:40,rachisW:2.4,fringeW:0.32,fringeLum:1.0});reg('covertAsh',1280,256,256,256);
-  for(let i=0;i<2;i++){plume(1536+i*256,256,256,256,{n:190,lum:0.9});reg('down',1536+i*256,256,256,256);}
+  vane(1280,256,256,256,{shape:covert,down:0.16,spacing:1.9,angle:0.55,curl:0.3,gap:0.03,lum:0.66,barbW:1.7,barbA:0.92,fill:0.7,downN:40,rachisW:2.4,fringeW:0.32,fringeLum:1.0});reg('covertAsh',1280,256,256,256);
+  plume(1536,256,256,256,{n:190,lum:0.9});reg('down',1536,256,256,256);
+  vane(1792,256,256,256,{shape:covert,down:0.16,spacing:1.9,angle:0.55,curl:0.3,gap:0.04,lum:0.62,barbW:1.7,barbA:0.92,fill:0.72,downN:40,rachisW:2.0});reg('covertPlain',1792,256,256,256);
   // Rows C-D: ruff hair feathers 128x512 x16
-  for(let i=0;i<16;i++){vane(i*128,512,128,512,{shape:hair,down:0.12,spacing:3.0,angle:1.18,curl:0.12,gap:0.18,lum:0.85,barbW:1.6,barbA:0.9,fill:i%2?0.5:0.35,fillA:0.85,downN:30,rachisW:1.8,rachis:0.85,tipDark:0.1});reg('ruff',i*128,512,128,512);}
+  for(let i=0;i<16;i++){vane(i*128,512,128,512,{shape:hair,down:0.12,spacing:2.4,angle:1.2,curl:0.1,gap:0.12,lum:0.85,barbW:1.5,barbA:0.95,fill:0.45,fillA:0.9,downN:40,rachisW:1.7,rachis:0.88,tipDark:0.05,taperLen:0.3});reg('ruff',i*128,512,128,512);}
   // Rows E-H: primaries x3 (256x1024), tail x2, secondaries x2 (256x512)
-  for(let i=0;i<3;i++){vane(i*256,1024,256,1024,{shapeL:longf(0.86),shapeR:t=>0.48*longf(0.8)(t),down:0.08,spacing:2.2,angle:1.05,curl:0.1,gap:0.03,lum:0.8,barbW:1.6,barbA:0.92,fill:0.92,downN:30,rachisW:3.0,rachis:0.97,tipDark:0.25});reg('primary',i*256,1024,256,1024);}
-  for(let i=0;i<2;i++){vane(768+i*256,1024,256,1024,{shape:longf(0.9),down:0.06,spacing:2.2,angle:0.98,curl:0.1,gap:0.03,lum:0.8,barbW:1.6,barbA:0.92,fill:0.92,downN:30,rachisW:3.2,rachis:0.97,tipDark:0.35});reg('tail',768+i*256,1024,256,1024);}
-  for(let i=0;i<2;i++){vane(1280,1024+i*512,256,512,{shape:longf(0.78),down:0.1,spacing:2.1,angle:0.85,curl:0.15,gap:0.03,lum:0.78,barbW:1.7,barbA:0.92,fill:0.92,downN:30,rachisW:2.8,rachis:0.95,tipDark:0.2,fringeW:0.08,fringeLum:0.95});reg('secondary',1280,1024+i*512,256,512);}
+  for(let i=0;i<3;i++){vane(i*256,1024,256,1024,{shapeL:longf(0.86),shapeR:t=>0.48*longf(0.8)(t),down:0.08,spacing:2.2,angle:1.05,curl:0.1,gap:0.03,lum:0.8,barbW:1.6,barbA:0.92,fill:0.75,downN:30,rachisW:3.0,rachis:0.97,tipDark:0.25,taperLen:0.1});reg('primary',i*256,1024,256,1024);}
+  for(let i=0;i<2;i++){vane(768+i*256,1024,256,1024,{shape:longf(0.9),down:0.06,spacing:2.2,angle:0.98,curl:0.1,gap:0.05,lum:0.8,barbW:1.6,barbA:0.92,fill:0.75,downN:30,rachisW:3.2,rachis:0.97,tipDark:0.3,fringeW:0.07,fringeLum:1.0,taperLen:0.08});reg('tail',768+i*256,1024,256,1024);}
+  for(let i=0;i<2;i++){vane(1280,1024+i*512,256,512,{shape:longf(0.78),down:0.1,spacing:2.1,angle:0.85,curl:0.15,gap:0.03,lum:0.78,barbW:1.7,barbA:0.92,fill:0.75,downN:30,rachisW:2.8,rachis:0.95,tipDark:0.2,fringeW:0.08,fringeLum:0.95,taperLen:0.14});reg('secondary',1280,1024+i*512,256,512);}
   // extra hair variants for the throat hackles (pointed lance shape)
   const lance=t=>0.9*Math.pow(Math.max(0,Math.sin(Math.PI*Math.pow(t,0.5))),0.9);
-  for(let i=0;i<4;i++){vane(1536+i*128,1024,128,512,{shape:lance,down:0.15,spacing:2.4,angle:1.05,curl:0.1,gap:0.1,lum:0.85,barbW:1.7,barbA:0.9,fill:0.6,downN:20,rachisW:1.8,rachis:0.9});reg('hackle',1536+i*128,1024,128,512);}
+  for(let i=0;i<4;i++){vane(1536+i*128,1024,128,512,{shape:lance,down:0.15,spacing:2.4,angle:1.05,curl:0.1,gap:0.1,lum:0.85,barbW:1.7,barbA:0.9,fill:0.45,downN:20,rachisW:1.8,rachis:0.9,taperLen:0.3});reg('hackle',1536+i*128,1024,128,512);}
   for(let i=0;i<4;i++){plume(1536+i*128,1536,128,256,{n:70,lum:0.85});reg('downSmall',1536+i*128,1536,128,256);}
   const tex=new THREE.CanvasTexture(cv);
   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.generateMipmaps=true;
@@ -498,14 +502,17 @@ float fAng(){
 }`;
 function patchVertex(sh,withNormal){
   Object.assign(sh.uniforms,U);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+GLSL_COMMON+(withNormal?'\nvarying float vIri;':''));
-  if(withNormal)sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=rotAx(objectNormal,aAxis,fAng());\nvIri=aAnim.w;');
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+GLSL_COMMON+(withNormal?'\nvarying float vIri;varying vec3 vIriP;':''));
+  if(withNormal)sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=rotAx(objectNormal,aAxis,fAng());\nvIri=aAnim.w;vIriP=aRoot;');
   sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n{float fa=fAng();vec3 rel=transformed-aRoot;rel*=1.0+0.14*uPuff*aAnim.x;transformed=aRoot+rotAx(rel,aAxis,fa);}');
 }
+const SPEC_TINT=`vec3 outgoingLight = totalDiffuse + totalSpecular*specTint() + totalEmissiveRadiance;`;
+const IRI_PARS=`
+vec3 specTint(){ return mix(vec3(0.55,0.5,1.25),vec3(0.75,0.55,1.15),0.5+0.5*sin(dot(vIriP,vec3(2.3,3.1,1.7))))*1.15; }`;
 const IRI_GLSL=(k)=>`
 { float ndv=clamp(dot(normal,geometryViewDir),0.0,1.0);
   float irr=dot(totalDiffuse,vec3(0.3333))/max(dot(diffuseColor.rgb,vec3(0.3333)),0.015);
-  float h=ndv*2.6+vIriF*3.0;
+  float h=ndv*2.4+0.9*sin(dot(vIriP,vec3(2.3,3.1,1.7)))+vIriF*0.6;
   vec3 iri=mix(vec3(0.33,0.22,1.0),vec3(0.58,0.24,0.92),0.5+0.5*sin(h));
   iri=mix(iri,vec3(0.16,0.36,1.0),0.3+0.3*sin(h*1.7+1.3));
   float fr=0.22+0.78*pow(1.0-ndv,2.2);
@@ -514,12 +521,13 @@ const IRI_GLSL=(k)=>`
 }
 #include <opaque_fragment>`;
 function featherMaterial(atlas){
-  const m=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:0.6,metalness:0,side:THREE.DoubleSide,alphaTest:0.42,alphaToCoverage:true,envMapIntensity:0.32});
+  const m=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:0.55,metalness:0,side:THREE.DoubleSide,alphaTest:0.42,alphaToCoverage:true,envMapIntensity:0.3});
   m.onBeforeCompile=sh=>{
     patchVertex(sh,true);
     sh.uniforms.uIri=U.uIri;
     sh.fragmentShader=sh.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying float vIri;\nuniform float uIri;\n#define vIriF vIri')
+      .replace('#include <common>','#include <common>\nvarying float vIri;varying vec3 vIriP;\nuniform float uIri;\n#define vIriF vIri'+IRI_PARS)
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',SPEC_TINT)
       .replace('#include <alphatest_fragment>',`
         { float a=diffuseColor.a;
           vec2 dx=dFdx(vMapUv*${ATL}.0),dy=dFdy(vMapUv*${ATL}.0);
@@ -528,7 +536,7 @@ function featherMaterial(atlas){
           a=(a-alphaTest)/max(1.6*fwidth(a),1e-4)+0.5;
           diffuseColor.a=clamp(a,0.0,1.0);
           if(diffuseColor.a<0.02) discard; }`)
-      .replace('#include <opaque_fragment>',IRI_GLSL('0.05'));
+      .replace('#include <opaque_fragment>',IRI_GLSL('0.04'));
   };
   m.customProgramCacheKey=()=>'feather';
   const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:atlas,alphaTest:0.45,side:THREE.DoubleSide});
@@ -540,7 +548,9 @@ function iriSolid(params,k='0.05',iri=0.6){
   const m=new THREE.MeshStandardMaterial(params);
   m.onBeforeCompile=sh=>{
     sh.uniforms.uIri=U.uIri;
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\nuniform float uIri;\n#define vIriF ${iri.toFixed(2)}`)
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vIriP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvIriP=position;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\nuniform float uIri;varying vec3 vIriP;\n#define vIriF ${iri.toFixed(2)}`+IRI_PARS)
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',SPEC_TINT)
       .replace('#include <opaque_fragment>',IRI_GLSL(k));
   };
   m.customProgramCacheKey=()=>'iriSolid'+k;
@@ -572,7 +582,7 @@ function buildCrow(atlas){
   const torso=new THREE.Group();torso.name='Body';root.add(torso);
   const neck=new THREE.Group();neck.name='NeckPivot';neck.position.copy(NECK);root.add(neck);
   const head=new THREE.Group();head.name='Head';neck.add(head);
-  const headInner=new THREE.Group();headInner.position.copy(HEAD_OFF);head.add(headInner);
+  const headInner=new THREE.Group();headInner.position.copy(HEAD_OFF);headInner.scale.setScalar(HS);head.add(headInner);
 
   // ---------- body base mesh
   const bm=surfaceNets(bodySDF,[-1.25,0.0,-1.62],[1.25,2.16,1.2],0.034);
@@ -582,7 +592,7 @@ function buildCrow(atlas){
   torso.add(bodyMesh);
 
   // head-in-body-space SDF (rest pose) for culling / draping
-  const headBody=(x,y,z)=>headSDF(x-HEADC.x,y-HEADC.y,z-HEADC.z);
+  const headBody=(x,y,z)=>headSDF((x-HEADC.x)/HS,(y-HEADC.y)/HS,(z-HEADC.z)/HS)*HS;
   const bodyAndHead=(x,y,z)=>Math.min(bodySDF(x,y,z),headBody(x,y,z)+0.01);
 
   // ---------- wing parametrisation (cylindrical about the body axis)
@@ -641,7 +651,7 @@ function buildCrow(atlas){
       const hd=headBody(p.x,p.y,p.z);
       const len=lerp(0.24,0.42,rw)*rr(0.85,1.15)*lerp(0.55,1,smooth(0.06,0.35,hd));
       body.add({root,n,dir:dir.applyAxisAngle(n,rr(-0.25,0.25)),len,wid:len*rr(0.24,0.3),lift:lerp(0.28,0.6,rw)*rr(0.8,1.2),bend:lerp(0.55,1.1,rw),bendPow:1.3,cup:0.12,roll:rr(-0.3,0.3),
-        rect:pick(rects.ruff),color:featherColor(ash?COL.ashD:COL.ruff,0.14),w:0.35+0.65*rw,phase:R(),iri:lerp(0.6,1.0,rw)*rr(0.8,1.1),segs:5,sdf:bodyAndHead,clear0:0.005,clear1:0.03,nb:0.5});
+        rootDark:0.5,rect:pick(rects.ruff),color:featherColor(ash?COL.ashD:COL.ruff,0.14),w:0.35+0.65*rw,phase:R(),iri:lerp(0.6,1.0,rw)*rr(0.8,1.1),segs:5,sdf:bodyAndHead,clear0:0.005,clear1:0.03,nb:0.5});
       stats.ruff++;
       if(R()<0.55){
         const ln=len*rr(0.5,0.7);
@@ -665,11 +675,11 @@ function buildCrow(atlas){
 
   // ---------- wings: rows of scale-like coverts, two dark bars, secondaries, tertials, primaries
   for(const side of [-1,1]){
-    const rows=[0.04,0.12,0.2,0.28,0.36,0.45,0.55,0.66];
+    const rows=[];for(let k=0;k<12;k++)rows.push(lerp(0.03,0.64,Math.pow(k/11,0.92)));
     rows.forEach((u,k)=>{
       const z=lerp(W.zF,W.zB,u);
-      const size=lerp(0.16,0.34,Math.pow(k/(rows.length-1),1.2));
-      const isBar=(k===5||k===7);
+      const size=lerp(0.12,0.27,Math.pow(k/(rows.length-1),1.3));
+      const isBar=(k===8||k===11);
       const vs=[];
       const step=(size*0.62)/1.0;
       const thRange=[W.tT,W.tB];
@@ -679,23 +689,23 @@ function buildCrow(atlas){
       for(const th of vs){
         const {p,n}=cylProj(z+rr(-0.015,0.015),th,side);
         const v=(th-W.tT)/(W.tB-W.tT);
-        const lift=0.05+(rows.length-k)*0.007+0.03*Math.sin(Math.PI*v);
+        const lift=0.05+(rows.length-k)*0.005+0.03*Math.sin(Math.PI*v);
         const root=p.clone().addScaledVector(n,lift);
         const dir=new V3(0,-0.22-0.25*v,-1);
         const len=size*rr(0.95,1.08);
         const ashy=!isBar&&R()<0.5;
-        body.add({root,n,dir,len,wid:len*0.95,lift:rr(0.03,0.08),bend:0.12,cup:0.22,rect:isBar?pick(rects.covert):(ashy?rects.covertAsh[0]:pick(rects.covert)),
-          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.08),w:0.04,phase:R(),iri:isBar?1.0:0.55,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,nb:0.4,flipU:side<0});
+        body.add({root,n,dir,len,wid:len*0.95,lift:rr(0.03,0.08),bend:0.12,cup:0.22,rect:isBar?rects.covertPlain[0]:(ashy?rects.covertAsh[0]:pick(rects.covert)),
+          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.07),w:0.04,phase:R(),iri:isBar?1.0:0.5,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,nb:0.66,flipU:side<0,rootDark:isBar?0.7:0.6});
         stats.coverts++;
       }
     });
     // tertials (top-back) and primaries
     for(let i=0;i<10;i++){
       const f=i/9;
-      const th=lerp(1.05,1.72,f);
+      const th=lerp(1.15,1.65,f);
       const {p,n}=cylProj(lerp(-0.22,-0.4,f),th,side);
       const root=p.clone().addScaledVector(n,0.1);
-      const tip=new V3(side*lerp(0.13,0.36,f),lerp(0.2,0.36,f),lerp(-1.34,-1.2,f));
+      const tip=new V3(side*lerp(0.1,0.26,f),lerp(0.2,0.34,f),lerp(-1.36,-1.24,f));
       const dir=tip.clone().sub(root);const len=dir.length()*1.02;
       body.add({root,n,dir,len,wid:0.2,lift:0.0,bend:0.0,cup:0.14,roll:side*0.25,rect:pick(rects.primary),color:featherColor(COL.charD,0.06),w:0.02,phase:R(),iri:0.85,segs:9,sdf:bodySDF,clear0:0.1,clear1:0.1+0.01*(9-i)+0.02,nb:0.45,flipU:side<0,rootDark:0.6});
       stats.flight++;
@@ -708,11 +718,11 @@ function buildCrow(atlas){
       body.add({root,n,dir,len:rr(0.5,0.6),wid:0.19,lift:0.02,bend:0.08,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.black,0.06),w:0.02,phase:R(),iri:1.0,segs:5,sdf:bodySDF,clear0:0.13,clear1:0.16,nb:0.35,flipU:side<0});
       stats.flight++;
     }
-    for(let i=0;i<6;i++){ // tertials, long over the back
-      const th=lerp(0.45,0.95,i/5);
-      const {p,n}=cylProj(-0.08+rr(-0.03,0.03),th,side);
-      const root=p.clone().addScaledVector(n,0.14);
-      body.add({root,n,dir:new V3(-side*0.05,-0.45,-1),len:rr(0.55,0.65),wid:0.18,lift:0.02,bend:0.1,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.14,clear1:0.19,nb:0.35,flipU:side<0});
+    for(let i=0;i<8;i++){ // tertials over the lower back
+      const th=lerp(0.45,1.0,i/7);
+      const {p,n}=cylProj(-0.1+rr(-0.04,0.04),th,side);
+      const root=p.clone().addScaledVector(n,0.12);
+      body.add({root,n,dir:new V3(-side*0.05,-0.45,-1),len:rr(0.42,0.52),wid:0.17,lift:0.03,bend:0.12,cup:0.18,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.12,clear1:0.16,nb:0.6,flipU:side<0});
       stats.flight++;
     }
   }
@@ -721,11 +731,11 @@ function buildCrow(atlas){
   const tailPitch=0.95;
   for(let i=0;i<12;i++){
     const f=i/11-0.5;
-    const a=f*0.46;
+    const a=f*0.6;
     const stack=Math.abs(f);
     const root=new V3(f*0.34,0.8-stack*0.09,-0.84-stack*0.06);
     const dir=new V3(Math.sin(a)*0.6,-Math.sin(tailPitch),-Math.cos(tailPitch)).normalize();
-    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*0.9).normalize();
+    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*1.7).normalize();
     const len=1.8-stack*0.45+rr(-0.03,0.03);
     body.add({root,n,dir,len,wid:0.27,lift:0.04,bend:-0.05,cup:0.12,rect:pick(rects.tail),color:featherColor(COL.charD,0.06),w:0.03,phase:R(),iri:0.9,segs:9,sdf:bodySDF,clear0:0.06+(0.5-stack)*0.04,clear1:0.0,nb:0.25,flipU:f<0});
     stats.tail++;
@@ -804,7 +814,7 @@ function buildCrow(atlas){
     const dir=new V3(side*0.86,0.13,0.5).normalize();
     let lo=0,hi=0.5;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(headSDF(dir.x*m,dir.y*m,dir.z*m)<0)lo=m;else hi=m;}
     const sp=dir.clone().multiplyScalar(lo);const sn=grad(headSDF,sp.x,sp.y,sp.z);
-    const c=sp.clone().addScaledVector(sn,-eyeR*0.35);
+    const c=sp.clone().addScaledVector(sn,-eyeR*0.5);
     const eg=new THREE.Group();eg.position.copy(c);eg.lookAt(c.clone().add(sn));
     const ball=new THREE.Mesh(new THREE.SphereGeometry(eyeR,32,24),eyeMat);ball.name='EyeBead';eg.add(ball);
     // eyelids (blink) - thin dark caps
@@ -822,10 +832,10 @@ function buildCrow(atlas){
   const mouth=t=>-0.03*t*t-0.022*Math.pow(1-t,5);
   const hU=t=>0.135*Math.pow(Math.max(0,1-Math.pow(t,1.55)),0.78)+0.004;
   const hL=t=>0.088*Math.pow(Math.max(0,1-Math.pow(t/0.97,1.25)),0.85)+0.003;
-  const bw=t=>0.105*Math.pow(Math.max(0,1-Math.pow(t,1.3)),0.7)*(0.75+0.25*(1-t))+0.003;
+  const bw=t=>0.084*Math.pow(Math.max(0,1-Math.pow(t,1.3)),0.7)*(0.75+0.25*(1-t))+0.003;
   function loft(upper){
     const S=48,Rg=28,pos=[],col=[],idx=[];
-    const horn=new THREE.Color('#131215'),worn=new THREE.Color('#57524c'),edge=new THREE.Color('#2c2a2b');
+    const horn=new THREE.Color('#0f0e11'),worn=new THREE.Color('#4a4642'),edge=new THREE.Color('#222024');
     for(let i=0;i<=S;i++){
       const t=Math.pow(i/S,0.9)*(upper?1:0.965);
       const z=t*BL,m=mouth(t),w=bw(t)*(upper?1.04:0.97);
@@ -849,7 +859,7 @@ function buildCrow(atlas){
     g.setIndex(idx);g.computeVertexNormals();
     return g;
   }
-  const beakMat=new THREE.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:0.38,clearcoat:0.45,clearcoatRoughness:0.25,envMapIntensity:0.3,side:THREE.DoubleSide});
+  const beakMat=new THREE.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:0.5,clearcoat:0.3,clearcoatRoughness:0.35,envMapIntensity:0.22,specularIntensity:0.6,side:THREE.DoubleSide});
   const upperB=new THREE.Mesh(loft(true),beakMat);upperB.name='UpperMandible';upperB.castShadow=true;
   const lowerPivot=new THREE.Group();lowerPivot.name='LowerMandiblePivot';
   const lowerB=new THREE.Mesh(loft(false),beakMat);lowerB.name='LowerMandible';lowerB.castShadow=true;
@@ -861,9 +871,9 @@ function buildCrow(atlas){
   const beakSDF=(x,y,z)=>sdEll(x,y,z, 0,-0.04,0.48, 0.095,0.095,0.3);
   const headDrape=(x,y,z)=>Math.min(headSDF(x,y,z),beakSDF(x,y,z));
   const hpts=sampleSurface(hm,headSDF,30000,p=>{
-    for(const e of eyes){if(p.distanceTo(e.c)<eyeR*1.25)return 0;}
+    for(const e of eyes){if(p.distanceTo(e.c)<eyeR*1.05)return 0;}
     if(p.z>0.3&&Math.abs(p.y+0.05)<0.11&&Math.abs(p.x)<0.11)return 0; // beak root
-    return p.y<-0.12?0.03:0.026;
+    return p.y<-0.12?0.024:0.019;
   },R);
   for(const e of hpts){
     const p=e.p,n=e.n;
@@ -871,9 +881,9 @@ function buildCrow(atlas){
     const nape=smooth(0.0,-0.25,p.z)*smooth(0.1,-0.2,p.y);
     let dir=p.clone().sub(beakBase);dir.y-=0.08;dir.addScaledVector(n,-dir.dot(n)).normalize();
     // brow: feathers above the eye sweep back and slightly down -> stern brow
-    let len=lerp(0.075,0.11,smooth(0.25,-0.2,p.z));
+    let len=lerp(0.05,0.085,smooth(0.25,-0.2,p.z));
     len+=throat*0.09+nape*0.05;
-    let lift=rr(0.08,0.16)+throat*0.35+nape*0.25;
+    let lift=rr(0.06,0.13)+throat*0.35+nape*0.2;
     const brow=Math.abs(p.x)>0.1&&p.y>0.05&&p.y<0.16&&p.z>0.02;
     if(brow){dir.y-=0.25;dir.addScaledVector(n,-dir.dot(n)).normalize();lift=0.22;len*=1.15;}
     // keep the eye clear
@@ -883,8 +893,8 @@ function buildCrow(atlas){
     }
     if(tooClose){len*=0.45;if(p.distanceTo(eyes[0].c)<eyeR*1.6||p.distanceTo(eyes[1].c)<eyeR*1.6)continue;}
     const tex=throat>0.4?pick(rects.hackle):pick(rects.head);
-    hb.add({root:p.clone().addScaledVector(n,-0.004),n,dir,len,wid:len*(throat>0.4?0.4:0.85),lift,bend:0.18+throat*0.35,cup:0.15,rect:tex,color:featherColor(COL.char,0.08),
-      w:0.1+throat*0.4,phase:R(),iri:0.5+0.3*R(),segs:throat>0.4?4:3,sdf:headDrape,clear0:0.0,clear1:0.008,nb:0.5});
+    hb.add({root:p.clone().addScaledVector(n,-0.004),n,dir,len,wid:len*(throat>0.4?0.4:0.7),lift,bend:0.18+throat*0.35,cup:0.15,rect:tex,color:featherColor(COL.char,0.05),
+      w:0.1+throat*0.4,phase:R(),iri:0.5+0.3*R(),segs:throat>0.4?4:3,sdf:headDrape,clear0:0.0,clear1:0.006,nb:0.72,rootDark:0.78});
     stats.head++;
   }
   // nasal bristles over the nostrils
@@ -892,8 +902,8 @@ function buildCrow(atlas){
     const x=rr(-0.085,0.085),y=rr(-0.0,0.065);
     let p=project(headSDF,new V3(x,y,0.36),6);
     if(p.z<0.2)continue;
-    const n=grad(headSDF,p.x,p.y,p.z);
-    const dir=new V3(x*0.6,-0.12,1);
+    const n=new V3(x*1.5,1,0.25).normalize();
+    const dir=new V3(x*0.8,-0.16,1);
     const len=rr(0.12,0.2);
     hb.add({root:p.clone().addScaledVector(n,0.005),n,dir,len,wid:len*0.42,lift:0.05,bend:0.06,cup:0.1,rect:rects.bristle[0],color:featherColor(R()<0.3?COL.ashD:COL.charD,0.1),w:0.04,phase:R(),iri:0.5,segs:3,sdf:(x,y,z)=>sdEll(x,y,z,0,-0.06,0.42,0.1,0.13,0.32),clear0:0.008,clear1:0.012,nb:0.4});
     stats.bristle++;
@@ -902,14 +912,12 @@ function buildCrow(atlas){
   headFeathers.castShadow=true;headFeathers.receiveShadow=true;headFeathers.frustumCulled=false;
   headInner.add(headFeathers);
 
-  // ---------- pipe (in the right mouth corner, bird's right = -x)
-  const pipe=new THREE.Group();pipe.name='AshwoodPipe';headInner.add(pipe);
+  // ---------- pipe: held in the right corner of the beak (bird's right = -x), built in beak space
+  const pipe=new THREE.Group();pipe.name='AshwoodPipe';beak.add(pipe);
   const wood=canvasTex(512,512,grainPaint);wood.wrapS=wood.wrapT=THREE.RepeatWrapping;
-  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#c4c3c6',roughness:0.45,clearcoat:0.3,clearcoatRoughness:0.35,envMapIntensity:0.45});
-  const bitMat=new THREE.MeshStandardMaterial({color:'#1c1a1f',roughness:0.3});
-  const silver=new THREE.MeshStandardMaterial({color:'#cfcfd8',roughness:0.25,metalness:1});
-  const bowlC=new V3(-0.33,-0.27,0.78);
-  const stemCurve=new THREE.CatmullRomCurve3([new V3(-0.06,-0.072,0.36),new V3(-0.14,-0.1,0.44),new V3(-0.24,-0.17,0.58),new V3(-0.31,-0.25,0.72),bowlC.clone().add(new V3(0,0.02,0))]);
+  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#a9a7a8',roughness:0.5,clearcoat:0.25,clearcoatRoughness:0.4,envMapIntensity:0.35});
+  const bitMat=new THREE.MeshStandardMaterial({color:'#18161b',roughness:0.35,envMapIntensity:0.3});
+  const silver=new THREE.MeshStandardMaterial({color:'#d6d6de',roughness:0.22,metalness:1,envMapIntensity:0.9});
   const varTube=(curve,r0,r1,segs,rad,bump)=>{
     const fr=curve.computeFrenetFrames(segs,false);const pos=[],nr=[],uv=[],idx=[];
     for(let i=0;i<=segs;i++){const t=i/segs;const c=curve.getPointAt(t);let r=lerp(r0,r1,t);if(bump)r*=bump(t);
@@ -918,18 +926,25 @@ function buildCrow(atlas){
     for(let i=0;i<segs;i++)for(let j=0;j<rad;j++){const a=i*(rad+1)+j,b=a+1,c=a+rad+1,d=c+1;idx.push(a,c,b,b,c,d);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nr,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
   };
-  const bitCurve=new THREE.CatmullRomCurve3(stemCurve.points.slice(0,2).concat([stemCurve.getPointAt(0.18)]));
-  pipe.add(new THREE.Mesh(varTube(new THREE.CatmullRomCurve3([stemCurve.getPointAt(0),stemCurve.getPointAt(0.09),stemCurve.getPointAt(0.18)]),0.014,0.017,10,14),bitMat));
-  const stem=new THREE.Mesh(varTube(new THREE.CatmullRomCurve3(stemCurve.getPoints(40).slice(7)),0.02,0.026,40,16,t=>1+0.12*Math.pow(Math.max(0,Math.sin(t*Math.PI*6)),8)),woodMat);stem.castShadow=true;pipe.add(stem);
-  const ferrule=new THREE.Mesh(new THREE.TorusGeometry(0.021,0.006,8,20),silver);
-  ferrule.position.copy(stemCurve.getPointAt(0.18));ferrule.lookAt(stemCurve.getPointAt(0.24));pipe.add(ferrule);
-  // bowl: lathe with carved rings
-  const prof=[];const BH=0.15;
-  for(let i=0;i<=40;i++){const t=i/40;let r=0.042+0.022*Math.sin(Math.PI*Math.pow(t,0.8))+0.0035*Math.pow(Math.max(0,Math.sin(t*Math.PI*4.5)),12);if(t<0.06)r*=lerp(0.55,1,t/0.06);prof.push(new THREE.Vector2(r,t*BH));}
-  prof.push(new THREE.Vector2(0.05,BH+0.004));prof.push(new THREE.Vector2(0.04,BH));prof.push(new THREE.Vector2(0.038,BH*0.3));prof.push(new THREE.Vector2(0.001,BH*0.28));
-  const bowl=new THREE.Mesh(new THREE.LatheGeometry(prof,40),woodMat);bowl.position.copy(bowlC).add(new V3(0,-0.07,0));bowl.castShadow=true;pipe.add(bowl);
-  const char=new THREE.Mesh(new THREE.CircleGeometry(0.039,24),new THREE.MeshStandardMaterial({color:'#141014',roughness:1}));
-  char.rotation.x=-Math.PI/2;char.position.copy(bowl.position).add(new V3(0,BH*0.62,0));pipe.add(char);
+  const BH=0.13;
+  const bowlBase=new V3(-0.205,-0.215,0.43);
+  const stemPts=[new V3(-0.02,-0.012,0.11),new V3(-0.088,-0.02,0.135),new V3(-0.15,-0.065,0.25),new V3(-0.19,-0.14,0.36),new V3(-0.2,-0.18,0.415)];
+  const stemCurve=new THREE.CatmullRomCurve3(stemPts);
+  const bit=new THREE.Mesh(varTube(new THREE.CatmullRomCurve3([stemCurve.getPointAt(0),stemCurve.getPointAt(0.12),stemCurve.getPointAt(0.24)]),0.011,0.015,12,14),bitMat);bit.castShadow=true;pipe.add(bit);
+  const stem=new THREE.Mesh(varTube(new THREE.CatmullRomCurve3(stemCurve.getPoints(40).slice(9)),0.017,0.022,40,16,t=>1+0.14*Math.pow(Math.max(0,Math.sin(t*Math.PI*5)),10)),woodMat);stem.castShadow=true;pipe.add(stem);
+  const ferrule=new THREE.Mesh(new THREE.CylinderGeometry(0.019,0.019,0.022,20,1),silver);
+  ferrule.position.copy(stemCurve.getPointAt(0.235));ferrule.quaternion.setFromUnitVectors(new V3(0,1,0),stemCurve.getTangentAt(0.235));pipe.add(ferrule);
+  // bowl: billiard shape with two carved bands, charred chamber
+  const prof=[];
+  for(let i=0;i<=48;i++){const t=i/48;
+    let r=t<0.28?0.041*Math.sqrt(Math.sin(Math.min(1,t/0.28)*Math.PI/2)):0.041+0.007*(t-0.28);
+    const gv=(c)=>0.0035*Math.exp(-Math.pow((t-c)/0.012,2));
+    r-=gv(0.74)+gv(0.8);
+    prof.push(new THREE.Vector2(Math.max(r,0.001),t*BH));}
+  prof.push(new THREE.Vector2(0.0465,BH+0.003));prof.push(new THREE.Vector2(0.034,BH+0.003));prof.push(new THREE.Vector2(0.031,BH*0.35));prof.push(new THREE.Vector2(0.001,BH*0.33));
+  const bowlG=new THREE.Group();bowlG.position.copy(bowlBase);bowlG.rotation.x=-0.12;pipe.add(bowlG);
+  const bowl=new THREE.Mesh(new THREE.LatheGeometry(prof,48),woodMat);bowl.castShadow=true;bowlG.add(bowl);
+  const rimBand=new THREE.Mesh(new THREE.TorusGeometry(0.0468,0.0032,8,40),silver);rimBand.rotation.x=Math.PI/2;rimBand.position.y=BH*0.53;bowlG.add(rimBand);
   const emberMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uGlow:{value:0.6}},transparent:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader:`varying vec2 vUv;uniform float uT,uGlow;
@@ -941,11 +956,14 @@ function buildCrow(atlas){
         vec3 ash=vec3(0.16,0.14,0.17);
         vec3 hot=mix(vec3(0.55,0.2,0.95),vec3(1.0,0.75,1.0),pow(g,2.0));
         gl_FragColor=vec4(mix(ash,hot*(0.6+1.4*uGlow),g),1.0);}`});
-  const ember=new THREE.Mesh(new THREE.CircleGeometry(0.038,28),emberMat);ember.name='Ember';
-  ember.rotation.x=-Math.PI/2;ember.position.copy(bowl.position).add(new V3(0,BH*0.9,0));pipe.add(ember);
-  const emberLight=new THREE.PointLight('#b47cff',0.25,0.9,2);emberLight.position.copy(ember.position).add(new V3(0,0.06,0));pipe.add(emberLight);
-  const smokeSrc=new THREE.Object3D();smokeSrc.position.copy(ember.position).add(new V3(0,0.02,0));pipe.add(smokeSrc);
-  const mouthSrc=new THREE.Object3D();mouthSrc.position.set(-0.02,-0.09,0.7);headInner.add(mouthSrc);
+  const ember=new THREE.Mesh(new THREE.CircleGeometry(0.032,28),emberMat);ember.name='Ember';
+  ember.rotation.x=-Math.PI/2;ember.position.y=BH*0.86;bowlG.add(ember);
+  const glowTex=canvasTex(128,128,(g,w,h)=>{const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);gr.addColorStop(0,'rgba(235,190,255,1)');gr.addColorStop(0.25,'rgba(170,100,255,0.55)');gr.addColorStop(1,'rgba(120,60,220,0)');g.fillStyle=gr;g.fillRect(0,0,w,h);});
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:'#ffffff',blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.5}));
+  glow.scale.setScalar(0.16);glow.position.y=BH*1.05;glow.userData.noExport=true;glow.renderOrder=11;bowlG.add(glow);
+  const emberLight=new THREE.PointLight('#b47cff',0.05,1.2,2);emberLight.position.set(0.05,BH*2.2,0.08);bowlG.add(emberLight);
+  const smokeSrc=new THREE.Object3D();smokeSrc.position.y=BH+0.02;bowlG.add(smokeSrc);
+  const mouthSrc=new THREE.Object3D();mouthSrc.position.set(0,-0.075,0.62);headInner.add(mouthSrc);
 
   // ---------- feet gripping the perch
   const feetG=new THREE.Group();feetG.name='Feet';root.add(feetG);
@@ -976,7 +994,7 @@ function buildCrow(atlas){
     const lm=new THREE.Mesh(scaly(leg,0.055,0.06,24,9),footMat);lm.castShadow=true;feetG.add(lm);
   }
 
-  return {root,torso,neck,head,headInner,eyes,lowerPivot,ember,emberMat,emberLight,smokeSrc,mouthSrc,stats,featherMat:fm.m,bodyMesh};
+  return {root,torso,neck,head,headInner,eyes,lowerPivot,ember,emberMat,emberLight,glow,smokeSrc,mouthSrc,stats,featherMat:fm.m,bodyMesh};
 }
 
 /* ------------------------------------------------------------------ perch */
@@ -986,7 +1004,7 @@ function buildPerch(){
   const bump=canvasTex(1024,512,barkPaint,false);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(2,3);
   const barkMat=new THREE.MeshStandardMaterial({map:bark,bumpMap:bump,bumpScale:3,roughness:0.92,color:'#8f8b86',envMapIntensity:0.5});
   const rings=canvasTex(512,512,ringsPaint);
-  const ringMat=new THREE.MeshStandardMaterial({map:rings,roughness:0.85,color:'#7a736c',envMapIntensity:0.4});
+  const ringMat=new THREE.MeshStandardMaterial({map:rings,roughness:0.85,color:'#5b5550',envMapIntensity:0.35});
   // branch
   const L=4.6,x0=-2.25;
   const geo=new THREE.CylinderGeometry(0.2,0.215,L,48,80,true);geo.rotateZ(Math.PI/2);
@@ -1218,7 +1236,7 @@ function update(dt){
   crow.lowerPivot.rotation.x=A.jaw*0.12;
   A.emberGlow+=(glowT-A.emberGlow)*(1-Math.exp(-dt*6));
   crow.emberMat.uniforms.uT.value=t;crow.emberMat.uniforms.uGlow.value=A.emberGlow;
-  crow.emberLight.intensity=0.12+0.25*A.emberGlow;
+  crow.emberLight.intensity=0.02+0.05*A.emberGlow;crow.glow.material.opacity=0.25+0.35*A.emberGlow;crow.glow.scale.setScalar(0.12+0.06*A.emberGlow);
   // pipe smoke stream
   A.emit+=dt*(REDUCED?5:10);
   const src=crow.smokeSrc.getWorldPosition(new V3());
@@ -1309,5 +1327,6 @@ window.CROW={
   frameJpeg(q=0.94){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/jpeg',q);},
   async glb(){const buf=await exportGLB();let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);},
   stats:st,startRing,startPuff,startTurn,
+  atlas(){return atlas.canvas.toDataURL('image/png');},
 };
 </script>

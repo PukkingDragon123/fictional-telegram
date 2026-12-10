@@ -294,7 +294,10 @@ def lighting(sc):
             b[:, :HW] = a
             if name == '10_room_shell':
                 b[:, HW:] = a[:, 1280:1920]
-                b[:, HW:, 3] = 255                             # room 4: closed (no window, no light)
+                b[:, HW:, 3] = 255                             # room 4 (cut away later): the storage again,
+                wr = LY.WIN_ROUND                              # its round window open so the lighting finds glass
+                yy, xx = np.mgrid[0:LY.H, 0:LY.W]
+                b[np.hypot(xx + 0.5 - wr['cx'], yy + 0.5 - wr['cy']) < wr['r'] - 6, 3] = 0
             big.append(b)
         Image.fromarray(big[0]).save(os.path.join(tmp, 'room', name + '.png'))
         if len(big) > 1:

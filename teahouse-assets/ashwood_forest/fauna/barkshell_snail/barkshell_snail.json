@@ -1,0 +1,23 @@
+{
+ "name": "barkshell_snail",
+ "animations": [
+  {
+   "name": "barkshell_snail",
+   "anim": "crawl",
+   "frames": 12,
+   "fps": 6,
+   "w": 30,
+   "h": 13,
+   "sheet_cols": 12,
+   "anchor": [
+    16,
+    11
+   ],
+   "facing": "right",
+   "species": "barkshell snail",
+   "loop": true,
+   "note": "crawls in place with its trail; move it 3 px right per loop",
+   "sheet": "barkshell_snail_crawl_sheet.png"
+  }
+ ]
+}

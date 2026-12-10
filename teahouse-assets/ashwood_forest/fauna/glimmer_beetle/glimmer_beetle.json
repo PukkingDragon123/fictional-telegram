@@ -1,0 +1,23 @@
+{
+ "name": "glimmer_beetle",
+ "animations": [
+  {
+   "name": "glimmer_beetle",
+   "anim": "walk",
+   "frames": 6,
+   "fps": 10,
+   "w": 13,
+   "h": 14,
+   "sheet_cols": 6,
+   "anchor": [
+    6,
+    8
+   ],
+   "facing": "up",
+   "species": "glimmer beetle",
+   "loop": true,
+   "note": "top view, walking up; move it up about 3 px per loop",
+   "sheet": "glimmer_beetle_walk_sheet.png"
+  }
+ ]
+}
