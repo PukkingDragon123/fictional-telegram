@@ -135,11 +135,12 @@ header p { margin: 0; color: var(--ink-dim); font-size: 14px; }
 }
 .tabs button[aria-selected="true"] { border-color: var(--violet); color: #fff; background: #3a3044; }
 .tabs button:focus-visible, .basket button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.stage-wrap { position: relative; display: flex; justify-content: center; }
+.stage-wrap { position: relative; display: flex; justify-content: center; min-width: 0; }
 .stage { position: relative; line-height: 0; }
 canvas#view {
   image-rendering: pixelated; image-rendering: crisp-edges; display: block;
   border: 2px solid var(--panel-edge); background: #b2b2c4; touch-action: manipulation;
+  max-width: 100%; height: auto;
 }
 .tip {
   position: absolute; z-index: 3; pointer-events: none; min-width: 170px; max-width: 250px;
@@ -156,8 +157,8 @@ canvas#view {
 .tip .hint { font-size: 12px; margin-top: 6px; color: #6a5a48; }
 .tip button { pointer-events: auto; font: inherit; font-size: 13px; margin-top: 7px; background: #5a3a64; color: #fff;
   border: 2px solid #2a1a30; padding: 4px 10px; cursor: pointer; }
-.layout { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
-@media (min-width: 1100px) { .layout { grid-template-columns: 1fr 300px; align-items: start; } .layout .stage-wrap { grid-column: 1; } }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+@media (min-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
 .basket { background: var(--panel); border: 2px solid var(--panel-edge); padding: 12px 14px; }
 .basket h2 { font-size: 17px; margin: 0 0 8px; }
 .basket ul { list-style: none; margin: 0; padding: 0; }
@@ -217,7 +218,7 @@ async function loadAll() {
 }
 function fitCanvas() {
   const wrap = document.querySelector('.stage-wrap');
-  const avail = wrap.clientWidth - 4;
+  const avail = Math.max(160, wrap.clientWidth - 4);
   let s = avail / W;
   if (s >= 1) s = Math.max(1, Math.floor(s * 2) / 2);
   s = Math.min(s, 3);

@@ -428,7 +428,11 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
         A = SP.anims(design)
         clips['walk'] = ([k / 12 for k in range(9)], [A['walk'][k % 8]['pose'] for k in range(9)])
         clips['idle'] = ([k / 12 for k in range(13)], [A['idle'][k % 12]['pose'] for k in range(13)])
-        clips['ko_wiggle'] = ([k / 12 for k in range(13)], [A['ko'][k % 12]['pose'] for k in range(13)])
+        ko = []
+        for k in range(13):                     # legs and antennae only: the page flips the whole toy itself
+            p = A['ko'][k % 12]['pose']
+            ko.append(PM.Pose(legs=p.legs, ant=p.ant))
+        clips['ko_wiggle'] = ([k / 12 for k in range(13)], ko)
         for cname, (times, poses) in clips.items():
             tracks = {nm: ([], []) for nm in order}
             for p in poses:

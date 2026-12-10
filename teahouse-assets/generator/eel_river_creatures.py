@@ -678,7 +678,7 @@ def build_soft(cl, p, fr, neck, zoom):
             zs = side * (H_W(xs) - 3.0)
             base = to_world(fr, xs, ys, zs)
             f = np.linspace(1, -1, n)[:, None]
-            out = _norm(-0.8 * F + (oy + 0.3 * f) * U + side * 0.6 * L)
+            out = _norm(-0.62 * F + (oy + 0.3 * f) * U + side * 0.78 * L)
             ph = T + side * 0.9 + k * 1.7
             wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 3.0 - t * 2.0) * 2.6 * sw * t ** 1.3)[..., None] * L[None, None, :] * side
                                                + (6.0 * t ** 2)[..., None] * down[None, None, :]
@@ -734,7 +734,7 @@ def bead_path(neck, p):
     C, Rn, dors = neck['C'], neck['R'], neck['dors']
     Tn = _norm(np.gradient(C, axis=0))
     out = []
-    for turn, (yc, sag) in enumerate(((150.0, 7.0), (128.0, 15.0))):
+    for turn, (yc, sag) in enumerate(((128.0, 7.0), (106.0, 15.0))):
         i = int(np.argmin(np.abs(C[:, 1] - yc)))
         c, T, D = C[i], Tn[i], dors[i]
         B = np.cross(T, D)

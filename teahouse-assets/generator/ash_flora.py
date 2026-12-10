@@ -455,8 +455,9 @@ class AshTree:
         return len(self.limbs) - 1
 
     def hand(self, ctrl3, parent=-1, z=0.0, ground=-1, level=0, end=None, violet=False, dim=0, leafy=0.0,
-             gnarl=0.0, bare=False, twist=0.0):
-        """a limb placed by hand: control points (x, y, r) in design pixels (scaled by the tree's k)"""
+             gnarl=0.0, bare=False, twist=0.0, wob=True):
+        """a limb placed by hand: control points (x, y, r) in design pixels (scaled by the tree's k);
+        wob=False keeps its line exactly (the wrungbark's coils) while its outline still goes uneven"""
         k_ = self.k
         ox, oy = self.off
         ctrl3 = [((c[0] + ox) * k_, (c[1] + oy) * k_, max(0.6, c[2] * k_)) for c in ctrl3]
@@ -470,7 +471,7 @@ class AshTree:
         L = Limb(pts, r, z, parent, k, level, ground)
         L.end, L.violet, L.dim, L.leafy, L.bare, L.twist = end, violet, dim, leafy, bare, twist
         if len(L.pts) > 4 and r.max() > 1.2 * k_:
-            L.organic(self.rng, (0.45 + gnarl * 4) * (1.0 if not self.far else 0.6))
+            L.organic(self.rng, (0.45 + gnarl * 4) * (1.0 if not self.far else 0.6), wobble=wob)
         return self.add(L)
 
     def twigs(self, lid, rng, st, every=(10, 18), start=0.15, stop=0.95, lenf=(0.35, 0.6), rf=(0.4, 0.6),
@@ -631,13 +632,13 @@ def shade_bark(B, T, notch=True):
     lit = lit + 0.05 * np.sin(U * 0.13 + ph)
     dim = np.array([L.dim for L in T.limbs])[ids]
     twist = np.array([L.twist for L in T.limbs])[ids]
-    big = R >= 2.4
+    big = R >= 3.2
     thin = R < 1.4
     AC = np.arcsin(np.clip(S, -1, 1)) * R - twist * U
     sx = np.where(R > 10, 5.2, np.where(R > 5, 4.4, 3.6))
     e, cdx, cdy, cid = ash_net(AC, U, ids, sx)
     e_scr = e * np.maximum(nz, 0.3)
-    furrow = big & (e_scr < 0.46)
+    furrow = big & (e_scr < np.where(R > 5, 0.46, 0.3))
     deep = big & (e_scr < 0.26)
     # the plate's bevel: which way from the plate's middle this pixel lies, on screen
     qx, qy = cdx / sx, cdy / (sx * 2.7 * 1.6)                       # mostly across: long ridges
@@ -651,7 +652,7 @@ def shade_bark(B, T, notch=True):
     idx = idx + np.where(bevel & (toward > 0.3) & (lit > 0.78), 1, 0)       # ash7 only on the best-lit ridges
     refl = (S * nl > 0.0) & (np.abs(S) > 0.8) & (lit < 0.1) & big          # reflected light on the far edge
     idx = np.where(refl, np.minimum(idx + 1, 3), idx)
-    idx = np.where(thin, np.where(lit > 0.32, 4, 3), np.where(R < 2.4, np.minimum(idx, 5), idx))
+    idx = np.where(thin, np.where(lit > 0.32, 4, 3), np.where(R < 3.2, np.minimum(idx, 5), idx))
     idx = idx - dim
     idx = idx - cast1[m] - 2 * cast2[m]
     gr = np.array([L.ground for L in T.limbs])[ids]
@@ -1871,7 +1872,7 @@ def inner_hollow(D, lid, side, f0, f1):
         if sv > edge + 0.16:
             col = 'char0' if sv > edge + 0.45 else ('char1' if (int(B.U[y, x]) // 3) % 2 else 'char2')
         elif sv > edge:
-            col = 'ash7'
+            col = 'ash5'
         else:
             continue
         D.px(x, y, col, lid)
@@ -1906,11 +1907,11 @@ def wrungbark_ash(k=1.0, far=False):
                     ([(100, 232, 6), (96, 238, 4.5), (93, 242, 3)], 9)):
         T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.08, twist=tw)
     top = T.hand(curl(106, 70, -math.pi / 2 - 0.25, 92, 6.2, 7.0, 2.0, n=18, ease=1.7), trunk, z=1, gnarl=0.05,
-                 twist=tw * 0.8)
-    left = T.hand(curl(118, 152, -2.55, 112, -6.6, 6.6, 1.9, n=20, ease=1.7), trunk, z=4, gnarl=0.05, twist=-tw * 0.8)
-    right = T.hand(curl(123, 128, -0.6, 100, 6.4, 6.0, 1.8, n=18, ease=1.7), trunk, z=-3, gnarl=0.05, twist=tw * 0.8)
-    small = T.hand(curl(110, 100, -2.3, 56, -5.8, 4.4, 1.3, n=14, ease=1.6), trunk, z=-6, dim=1, twist=-tw * 0.6)
-    low = T.hand(curl(104, 196, -0.3, 44, 5.4, 4.8, 1.3, n=12, ease=1.6), trunk, z=6, twist=tw * 0.6)
+                 twist=tw * 0.8, wob=False)
+    left = T.hand(curl(118, 152, -2.55, 112, -6.6, 6.6, 1.9, n=20, ease=1.7), trunk, z=4, gnarl=0.05, twist=-tw * 0.8, wob=False)
+    right = T.hand(curl(123, 128, -0.6, 100, 6.4, 6.0, 1.8, n=18, ease=1.7), trunk, z=-3, gnarl=0.05, twist=tw * 0.8, wob=False)
+    small = T.hand(curl(110, 100, -2.3, 56, -5.8, 4.4, 1.3, n=14, ease=1.6), trunk, z=-6, dim=1, twist=-tw * 0.6, wob=False)
+    low = T.hand(curl(104, 196, -0.3, 44, 5.4, 4.8, 1.3, n=12, ease=1.6), trunk, z=6, twist=tw * 0.6, wob=False)
     for lid in (top, left, right, small, low):
         T.twigs(lid, rng, TWIG, every=(16, 24), start=0.2, stop=0.55, leafy=1.0, p=0.8)
         T.limbs[lid].leafy = 0.32
