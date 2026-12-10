@@ -6,38 +6,57 @@ ashen silver-lilac leaves still clinging; here and there the old purple lingers 
 heartwood of a split branch, a few last leaves. The tribe lives on among them and uses the
 wood, so the trunks carry their cuts: sawn limb scars with growth rings, axe notches, stumps.
 
+Species (each sprite's JSON carries its "species"):
+  trees      Heartscar Ash (the giant: a glowing violet split down its trunk), Wrungbark Ash (trunk
+             twisted like wrung cloth, limbs curling into spirals), Lantern Ash (forked, tiered, hung
+             with papery seed-pod lanterns, some glowing), Bell Ash (split trunk standing on an arch, a
+             bell of drooping limbs with round bell leaves), Veil Ash (curtains of leaf strands),
+             Fistcrown Ash (snapped top, pollard fists sprouting whips), Stiltroot Ash (trunk held up
+             on arching stilt roots); and a small, pale far version of each for the misty background
+  grass      Hushblade, Wisp-grass (seed plumes), Ashsedge (seed spikes), Curlgrass (hooked tips)
+  ferns      Hush-fern (croziers that never unroll), Ghost-lace Fern, Wraith-tongue Fern, Crown-fern
+  shrubs     Mistberry Bramble, Silence Root (bone-white root arches hung with mute bells)
+  flowers    Moon-lily, Spirit-bell, Gloam-thistle, Ash-lily, Candle-spire, Wraith-pipe, Wisp-clover,
+             Star-anemone, Dusk-bluebell
+  fungi etc  Ashcap, Wispcap, Bonestalk, Tinder-shelf; Cushion moss, Ember-moss (capsules glowing like
+             embers); Ash-lace and Pixie-cup lichen; mossy stones; ash leaf litter and fallen twigs
+
 How it is drawn (everything from ash_palette's ramps, light from the upper left):
 
-  - Trees are skeletons of tapering tubes. The trunk and big limbs are placed by hand for each
-    silhouette; the side branches and twigs are grown from them by simple rules (elbowed
-    segments, upturned tips for ash, drooping ones for the weeping tree). Each tube is
-    rasterised (numba) into a depth buffer that also keeps, per pixel, where it sits on the
-    branch: along the grain (u) and across it (s). The bark is shaded from that, in a few
-    clean bands of the ash ramp, and the ash's interlacing furrows run along the grain as
-    one-pixel charcoal lines with a lit wall beside them. Because the texture lives in branch
-    coordinates, it rides with the branch when the tree sways; nothing swims.
-  - Knots, hollows, sawn scars with growth rings (some with violet heartwood), axe notches,
-    peeling strips, violet splits, burls, lichen rosettes and moss are painted on the tree at
-    rest and pinned, pixel by pixel, to the branch point beneath them.
-  - Leaves are drawn one by one. Ash leaves are compound, so each leaf is a drooping stalk with
-    pairs of small pointed leaflets and one at the tip; every leaflet has a lit half and a
-    shaded half and a dark edge where it lies over something. They grow in opposite pairs along
-    the twigs; some branches are bare with black buds; a few leaves are still violet; a few dry
-    leaves hang on threads.
-  - Wind: every branch point has a compliance (how far it gives, growing toward the tips), and
-    each frame moves it by a whole number of pixels on a slow sway plus a quicker flutter, so
-    the loop closes exactly. Some leaves tremble on their own and flash their pale undersides.
-  - Undergrowth is drawn the same way at a smaller scale: blades and stems are thin tubes,
-    flower heads, berries and bells are hand-pixelled templates, rocks are faceted.
+  - Trees are skeletons of tapering tubes. Every trunk, root and limb that makes a silhouette is
+    placed by hand (control points per species); only the small side twigs are grown from them, by
+    a few restrained rules. Each tube is rasterised (numba) into a depth buffer that also keeps,
+    per pixel, where it sits on its branch: along the grain (u) and across it (s). The bark is
+    shaded from that in a few clean bands of the ash ramp, each bark plate a slightly different grey,
+    and the ash's interlacing furrows run along the grain as one-pixel charcoal lines with a lit wall
+    beside them (spiralling round the Wrungbark). Because the texture lives in branch coordinates it
+    rides with the branch when the tree sways; nothing swims.
+  - Knots, hollows, sawn scars with growth rings (some with violet hearts), axe notches, peeling
+    strips, violet splits, the breathing Heartscar glow, lichen rosettes and moss are painted on the
+    tree at rest and pinned, pixel by pixel, to the branch point beneath them.
+  - Leaves are hand-drawn stamps (LEAFLET_ART: a small pointed leaflet in each direction, lit half
+    and shaded half), set by the ash's rule: compound leaves of leaflet pairs on drooping stalks, in
+    opposite pairs along the twigs. Bell leaves, lantern pods, veil strands and dry hanging leaves are
+    their own templates. Where a leaflet lies over something a dark edge parts them.
+  - Wind: every branch point has a compliance growing toward the tips and moves a whole number of
+    pixels on a slow sway plus a quicker flutter (16 frames, exact loop); some leaves tremble on their
+    own and flash their pale undersides; pods and strands swing.
+  - Undergrowth is written out by hand: every blade, stem, frond and cane is a stroke list of control
+    points (TUFTS, CURLS, the fern / bramble / flower builders), every head, bell, berry, cap and
+    crozier a pixel template. The engine renders the strokes as tapering tubes in three or four tones
+    (lit toward the upper left, dark at the root, the tip catching the light), parts a front blade from
+    the ones behind with a dark edge, and bends the strokes more toward their tips in the wind
+    (8 frames, exact loop). Variants are further hand-made designs, plus mirrored stems re-lit.
   - Every frame gets ash_palette.selout() (selective outline: each edge two steps darker in its
     own ramp, one step on the lit side) and ash_palette.despeckle().
 
-    python3 ash_flora.py            # rebuilds everything into ashwood_forest/flora/
+    python3 ash_flora.py            # build(): rebuilds everything into ashwood_forest/flora/
 
-build() writes, for every sprite: <name>_sheet.png (frames left to right, wrapping at 4096 px),
-<name>.png (frame 0), <name>.json ({name, kind, frames, fps, w, h, sheet_cols, anchor}) and
-<name>_3x.png (frame 0 at 3x, nearest neighbour); plus contact_sheet_3x.png (everything at 3x on
-the forest floor) and background_check_3x.png (the far trees in rows over a mist gradient)."""
+build() writes, for every sprite: <kind>/<name>_sheet.png (frames left to right, wrapping at 4096 px),
+<name>.png (frame 0), <name>.json ({name, species, kind, frames, fps, w, h, sheet_cols, anchor}) and
+<name>_3x.png (frame 0 at 3x, nearest neighbour); plus index.json (every record), contact_sheet_3x.png
+(everything at 3x on the forest floor, labelled) and background_check_3x.png (the far trees in three
+rows over a mist gradient, the back rows one and two steps further into the mist via lighten())."""
 import json
 import math
 import os
@@ -255,8 +274,13 @@ def export(name, kind, frames, anchor, fps=None, out=OUT, species=None):
     Image.fromarray(frames[0], 'RGBA').resize((w * 3, h * 3), Image.NEAREST).save(
         os.path.join(d, name + '_3x.png'), optimize=True)
     fps = fps if fps is not None else (FPS_TREE if len(frames) == F_TREE else (FPS_PLANT if len(frames) > 1 else 0))
+    if anchor is None:                                        # flat decals: their own middle
+        ax, ay = w // 2, h // 2
+    else:
+        ax, ay = int(round(anchor[0] - x0)), int(round(anchor[1] - y0))
+    ax, ay = int(np.clip(ax, 0, w - 1)), int(np.clip(ay, 0, h - 1))
     rec = dict(name=name, species=species or name, kind=kind, frames=len(frames), fps=fps, w=int(w), h=int(h),
-               sheet_cols=int(cols), anchor=[int(round(anchor[0] - x0)), int(round(anchor[1] - y0))])
+               sheet_cols=int(cols), anchor=[ax, ay])
     with open(os.path.join(d, name + '.json'), 'w') as fh:
         json.dump(rec, fh, indent=1)
     RECORDS.append(dict(rec, path=os.path.join(kind, name), frame0=frames[0]))
@@ -1337,7 +1361,7 @@ TWIG = _style(p_child=0.5, spacing=(13, 22), max_level=3, child_len=(0.4, 0.65),
               trop=0.1, seg=(5, 9))
 
 
-def heartscar_ash(k=1.0, far=False):
+def heartscar_ash(k=0.95, far=False):
     """Heartscar Ash, the giant. A flared trunk on finger roots, three great limbs twisting up and out, a
     sparse ashen crown. Down its trunk runs the Heartscar: a split where the violet heartwood still glows,
     breathing. The tribe has sawn off one limb (a stub with a violet heart), another snapped in splinters;
@@ -2873,7 +2897,7 @@ FUNGUS_CLUSTERS = {
                                     ('wispcap', -2, 1)]),
     'bonestalk_cluster': ('Bonestalk', [('bonestalk', -3, -1), ('bonestalk', 0, 0), ('bonestalk', 3, 1),
                                         ('ashcap_s', 6, 1)]),
-    'mixed_cluster': ('Ashcap and Wispcap', [('ashcap_l', -4, 0), ('wispcap', 2, -1), ('wispcap_l', 6, 1),
+    'ashcap_wispcap_cluster': ('Ashcap and Wispcap', [('ashcap_l', -4, 0), ('wispcap', 2, -1), ('wispcap_l', 6, 1),
                                              ('ashcap_s', -9, 1)]),
 }
 
@@ -3001,14 +3025,14 @@ def lichen_patch(name):
 
 # ---------------------------------------------------------------- mossy rocks: hand-drawn outlines, flat facets
 ROCKS = {
-    'mossy_rock_a': ([(4, 30), (2, 21), (7, 11), (17, 5), (30, 3), (40, 8), (46, 17), (48, 30)],
+    'mossy_stone_a': ([(4, 30), (2, 21), (7, 11), (17, 5), (30, 3), (40, 8), (46, 17), (48, 30)],
                      [((13, 9), 'top'), ((29, 6), 'top'), ((38, 11), 'upper'), ((6, 19), 'left'), ((17, 17), 'upper'),
                       ((27, 18), 'front'), ((42, 21), 'right'), ((9, 27), 'low'), ((24, 27), 'front'),
                       ((39, 28), 'low')]),
-    'mossy_rock_b': ([(3, 22), (5, 13), (12, 6), (21, 6), (28, 12), (31, 22)],
+    'mossy_stone_b': ([(3, 22), (5, 13), (12, 6), (21, 6), (28, 12), (31, 22)],
                      [((13, 9), 'top'), ((22, 10), 'upper'), ((6, 17), 'left'), ((16, 16), 'front'), ((27, 18), 'right'),
                       ((12, 21), 'low')]),
-    'mossy_rock_c': ([(2, 40), (4, 27), (9, 15), (19, 6), (30, 7), (37, 17), (41, 29), (45, 40)],
+    'mossy_stone_c': ([(2, 40), (4, 27), (9, 15), (19, 6), (30, 7), (37, 17), (41, 29), (45, 40)],
                      [((18, 10), 'top'), ((28, 11), 'upper'), ((10, 21), 'left'), ((21, 20), 'upper'),
                       ((33, 21), 'right'), ((8, 33), 'left'), ((22, 31), 'front'), ((38, 33), 'right'),
                       ((16, 38), 'low'), ((32, 38), 'low')]),
@@ -3174,13 +3198,13 @@ def build(out=OUT, log=print):
         export(n, 'moss', frs, anc, species={'ember_moss': 'Ember-moss'}.get(n, 'Cushion moss'))
     for n in ('ashlace_lichen', 'pixiecup_lichen'):
         fr, anc = lichen_patch(n)
-        export(n, 'moss', [fr], anc, species={'ashlace_lichen': 'Ash-lace Lichen', 'pixiecup_lichen': 'Pixie-cup Lichen'}[n])
+        export(n, 'moss', [fr], None, species={'ashlace_lichen': 'Ash-lace Lichen', 'pixiecup_lichen': 'Pixie-cup Lichen'}[n])
     for n in ROCKS:
         fr, anc = mossy_rock(n)
         export(n, 'rocks', [fr], anc, species='Mossy Stone')
     for n in list(LITTER) + list(TWIGS):
         fr, anc = litter(n)
-        export(n, 'ground', [fr], anc, species='Ash leaf litter' if n in LITTER else 'Fallen ash twigs')
+        export(n, 'ground', [fr], None, species='Ash leaf litter' if n in LITTER else 'Fallen ash twigs')
     log('sprites', len(RECORDS))
     contact_sheet(out)
     background_check(out, fars)

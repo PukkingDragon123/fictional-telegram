@@ -100,7 +100,7 @@ def yunomi_art(kind='matcha', seed=0):
         bead[by - 1, bx] = True
     glazed = m & (yy + 0.5 < gline)
     clay = m & ~glazed
-    K.snap(cv, glazed, v, GLAZE_W, [0.24, 0.42, 0.6, 0.83, 1.3])
+    K.snap(cv, glazed, v, GLAZE_W, [0.17, 0.38, 0.6, 0.83, 1.3])
     K.snap(cv, clay, v, CLAY, [0.32, 0.5, 0.74, 1.3])
     # the glaze is thick: its edge rolls over, lit above, a shadow on the clay under it
     gl_edge = glazed & ~K.sh(glazed, 0, -1)
@@ -526,21 +526,19 @@ def runner_art():
         a = inset(y)
         body[y, int(round(x_l + a)):int(round(x_r - a)) + 1] = True
     K.put(cv, body, 'indigo2')
-    # sashiko seigaiha: overlapping arcs in pale thread, stitched as short dashes
-    cell = 12
-    for y in range(y0 + 3, y0 + h - 3):
-        for x in range(W):
-            if not body[y, x]:
-                continue
-            a = inset(y)
-            uu = x - (x_l + a)
-            row = (y - y0 - 3) // 4
-            ccx = (uu // cell) * cell + cell / 2 + (cell / 2 if row % 2 else 0)
-            r = math.hypot((uu - ccx) * 0.85, ((y - y0 - 3) % 4 + 0.5) * 2.6)
-            if abs(r - 5.2) < 0.5:
-                cv.px(x, y, 'indigo3')
-            elif abs(r - 2.8) < 0.42:
-                cv.px(x, y, 'indigo1')
+    # sashiko seigaiha: rows of overlapping wave arcs in pale thread, each with an inner arc
+    arc = [(0, 2), (1, 1), (2, 0), (3, 0), (4, 0), (5, 1), (6, 2)]
+    inner_arc = [(2, 2), (3, 1), (4, 2)]
+    for r_, y in enumerate(range(y0 + 3, y0 + h - 4, 3)):
+        a = inset(y)
+        off = 0 if r_ % 2 == 0 else 4
+        for x in range(int(x_l + a) + off - 8, int(x_r - a), 8):
+            for (dx, dy) in arc:
+                if body[y + dy, x + dx] and y + dy < y0 + h - 3:
+                    cv.px(x + dx, y + dy, 'indigo3')
+            for (dx, dy) in inner_arc:
+                if body[y + dy, x + dx] and y + dy < y0 + h - 3:
+                    cv.px(x + dx, y + dy, 'indigo1')
     # hems: folded edges with running stitch
     for y in (y0, y0 + 1, y0 + h - 2, y0 + h - 1):
         K.put(cv, body & (yy == y), 'indigo1' if y in (y0, y0 + h - 1) else 'indigo2')
@@ -557,17 +555,17 @@ def runner_art():
     # a tea ring left by a wet cup
     ring = K.ell(H, W, 58, y0 + 8, 5.5, 2.8) & ~K.ell(H, W, 58, y0 + 8, 4.4, 1.9)
     K.put(cv, ring & body & (xx < 61), 'indigo1')
-    # a darned repair: a patch of paler cloth with criss-cross stitches
+    # a darned repair: a patch of mismatched cloth sewn on with big stitches
     for y in range(y0 + 5, y0 + 10):
-        for x in range(150, 160):
+        for x in range(151, 159):
             if body[y, x]:
-                cv.px(x, y, 'indigo3' if (x + y) % 2 else 'indigo2')
-    for y in range(y0 + 5, y0 + 10):
-        cv.px(150, y, 'indigo1'); cv.px(159, y, 'indigo1')
-    for x in range(150, 160):
-        cv.px(x, y0 + 4, 'indigo1'); cv.px(x, y0 + 10, 'indigo1')
-    for k in range(4):
-        cv.px(152 + k * 2, y0 + 6, 'cloud1'); cv.px(153 + k * 2, y0 + 8, 'cloud1')
+                cv.px(x, y, 'indigo1')
+    for x in range(151, 159):
+        cv.px(x, y0 + 5, 'indigo2')
+    for k, (x, y) in enumerate(((150, y0 + 6), (150, y0 + 8), (159, y0 + 6), (159, y0 + 8), (153, y0 + 4), (156, y0 + 4),
+                                (153, y0 + 10), (156, y0 + 10))):
+        cv.px(x, y, 'cloud1')
+    cv.px(154, y0 + 7, 'indigo0'); cv.px(155, y0 + 7, 'indigo0')
     # two soft wrinkles: a lit crest and a shadow trough across the cloth
     for (wx, wl) in ((32, 16), (176, 12)):
         for k in range(wl):
@@ -575,19 +573,19 @@ def runner_art():
             x = wx + int(round(k * 0.45))
             if body[y, x]:
                 cv.px(x, y, 'indigo3'); cv.px(x + 1, y, 'indigo1')
-    # fringe at both ends: threads splaying out onto the counter, knotted in bunches
+    # fringe at both ends: a knotted band, then loose threads splaying out onto the counter
     for side in (-1, 1):
-        for k, y in enumerate(range(y0 + 1, y0 + h - 1)):
+        for k, y in enumerate(range(y0 + 1, y0 + h)):
             a = inset(y)
-            xe = int(round(x_l + a)) - 1 if side < 0 else int(round(x_r - a)) + 1
-            ln = 3 + (k * 7) % 3 + (1 if y > y0 + h // 2 else 0)
-            for j in range(ln):
-                x = xe + side * j
-                yo = y + (1 if j >= ln - 1 and k % 3 == 0 else 0)
-                if 0 < x < W - 1 and 0 < yo < H - 1:
-                    cv.px(x, yo, 'indigo3' if (k + j) % 2 == 0 else 'indigo2')
-            if k % 4 == 1:
-                cv.px(xe, y, 'indigo1')                                           # a knot
+            xe = int(round(x_l + a)) if side < 0 else int(round(x_r - a))
+            cv.px(xe, y, 'indigo0' if k % 3 == 1 else 'indigo1')                 # the knotted edge
+            if k % 2 == 0:
+                ln = 4 + (k * 5) % 3
+                for j in range(1, ln):
+                    x = xe + side * j
+                    yo = y + (1 if j > ln - 2 and k % 4 == 0 else 0)
+                    if 0 < x < W - 1 and 0 < yo < H - 1:
+                        cv.px(x, yo, 'indigo3' if j < ln - 1 else 'indigo2')
     return K.outline(cv, 2, 1)
 
 
@@ -595,3 +593,397 @@ def runner_art():
         'darned repair, a tea ring and fringed ends')
 def tea_runner():
     return runner_art()
+
+
+# ---------------------------------------------------------------- yunomi tray
+def tray_art():
+    """Negoro-style lacquer tray: red over black, the red worn through to the black
+    on the rim and the corners, the glossy top mirroring the four cups that stand on
+    it, gold dots at the corners, a contact shadow under each cup."""
+    W, H = 114, 40
+    cv = Canvas(W, H)
+    yy, xx = K.grid(H, W)
+    back, front, bot = 23, 31, 37
+    top = np.zeros((H, W), bool)
+    for y in range(back, front + 1):
+        a = (front - y) * 0.35
+        top[y, int(round(2 + a)):int(round(W - 2 - a))] = True
+    face = (yy > front) & (yy <= bot) & (xx >= 2) & (xx < W - 2)
+    K.put(cv, top, 'red2')
+    K.put(cv, top & (yy > back + 2) & (xx < 60), 'red3')                            # the sheen nearer the light
+    # raised rim round the top: a lit inner lip at the back, a lit edge at the front
+    rimb = top & (yy <= back + 1)
+    K.put(cv, rimb, 'red3'); K.put(cv, top & (yy == back), 'red4')
+    K.put(cv, top & (yy == back + 2), 'red1')                                      # inside the back rim, in shade
+    side_l = top & (xx < 2 + (front - yy) * 0.35 + 2)
+    side_r = top & (xx > W - 4 - (front - yy) * 0.35)
+    K.put(cv, side_l, 'red4'); K.put(cv, side_r, 'red1')
+    K.put(cv, top & (yy == front), 'red4')
+    # the front face: lit top edge, darker below, black at the bottom edge
+    K.put(cv, face, 'red2')
+    K.put(cv, face & (yy == front + 1), 'red3')
+    K.put(cv, face & (yy >= bot - 1), 'red1')
+    K.put(cv, face & (yy == bot), 'red0')
+    K.put(cv, face & (xx > W - 6), 'red1')
+    K.put(cv, face & (xx < 4), 'red3')
+    # worn through to the black: the corners and along the front edge where hands lift it
+    for (x0, x1, y) in ((3, 9, front + 1), (24, 30, front + 1), (W - 10, W - 5, front + 1), (52, 55, back), (3, 6, back + 4)):
+        for x in range(x0, x1):
+            if top[y, x] or face[y, x]:
+                cv.px(x, y, 'ink1' if (x - x0) % 4 else 'red0')
+    for (x, y) in ((2, front + 2), (2, front + 3), (3, front + 2), (W - 3, front + 2), (W - 3, front + 3), (W - 3, bot - 1)):
+        cv.px(x, y, 'ink1')
+    # gold dots on the front corners
+    for x in (6, W - 8):
+        cv.px(x, front + 3, 'gold3'); cv.px(x + 1, front + 3, 'gold2'); cv.px(x, front + 4, 'gold1')
+    # the cups, each mirrored darkly in the lacquer under it and with its own contact shadow
+    for i, t in enumerate(('matcha', 'hojicha', 'sencha', 'water')):
+        cup = yunomi_art(t, i)
+        x0 = 5 + i * 26
+        sh_m = K.ell(H, W, x0 + 12.5, 30.0, 11.0, 2.0) & top
+        K.shift(cv, sh_m, -1, only=('red',))
+        refl = cup.a[::-1][:6, :, 3] > 0
+        rm = np.zeros((H, W), bool)
+        rm[31 - 0:31 + 0 + 1, :] = False
+        ys, xs_ = np.nonzero(refl)
+        for y_, x_ in zip(ys, xs_):
+            Y, X = 31 + y_, x0 + x_
+            if 0 <= Y < H and 0 <= X < W and top[Y, X] and y_ < 2:
+                cv.px(X, Y, 'red1')
+        cv.blit(cup, x0, 0)
+    return K.outline(cv, 2, 1)
+
+
+@remake('yunomi_tray', 'contact', 'Negoro lacquer tray (red over black, worn through on the edges) with four ribbed '
+        'yunomi: matcha, hojicha, sencha, water')
+def tray():
+    return tray_art()
+
+
+# ---------------------------------------------------------------- incense burner
+F8 = 8
+
+
+def incense_art(f):
+    """Bronze koro on three legs: a lit lip with an engraved band, green patina in
+    the hollows, grey ash in the bowl, a stick with a glowing tip, and a ribbon of
+    smoke that rises, curls and thins into wisps (loops over 8 frames)."""
+    W, H = 36, 60
+    cv = Canvas(W, H)
+    yy, xx = K.grid(H, W)
+    bronze = ['gold0', 'gold1', 'gold2', 'gold3', 'gold4']
+    cx = 18.0
+    # two back legs, then the round body, then the front leg over it
+    for (lx, c, c2) in ((8, 'gold1', 'gold2'), (27, 'gold0', 'gold1')):
+        for y in range(50, 57):
+            cv.px(lx, y, c2 if lx < 20 else c); cv.px(lx + 1, y, c)
+        cv.px(lx - 1 if lx < 20 else lx + 2, 56, c)
+    cy_, rx_, ry_ = 46.6, 14.8, 8.2
+    hws = []
+    for y in range(41, 56):
+        d = (y + 0.5 - cy_) / ry_
+        hws.append(max(11.6 if y < cy_ else 0, rx_ * math.sqrt(max(0.0, 1 - d * d))))
+    m, v, u = K.turned(H, W, cx, 41, hws)
+    K.snap(cv, m, v, bronze, [0.28, 0.5, 0.76, 1.05])
+    # engraved band round the shoulder: a dark line with a lit line under it
+    band = K.bow_line(H, W, cx, 13.8, 44.2, 2.8, -0.94, 0.9) & m
+    K.shift(cv, band, -1)
+    K.shift(cv, K.sh(band, 0, 1) & m & ~band & (u < 0.3), 1)
+    # a soft highlight on the shoulder
+    for (x, y) in ((9, 46), (10, 45), (11, 45), (8, 47)):
+        if m[y, x]:
+            cv.px(x, y, 'gold4')
+    # patina: teal-green collecting under the band and low on the bowl
+    for (x, y, c) in ((12, 48, 'teal1'), (13, 48, 'teal2'), (13, 49, 'teal1'), (14, 49, 'teal0'),
+                      (24, 48, 'teal0'), (25, 48, 'teal1'), (25, 49, 'teal0'), (19, 53, 'teal0'), (20, 53, 'teal0')):
+        if m[y, x]:
+            cv.px(x, y, c)
+    # front leg: a short curled foot
+    for y in range(53, 58):
+        cv.px(18, y, 'gold2' if y < 56 else 'gold1'); cv.px(19, y, 'gold1')
+    cv.px(17, 57, 'gold2'); cv.px(20, 57, 'gold0'); cv.px(18, 53, 'gold3')
+    # lip and ash
+    lip = K.ell(H, W, cx, 42.5, 14.8, 3.4)
+    K.put(cv, lip, 'gold2')
+    K.put(cv, lip & (xx > cx + 7), 'gold1')
+    K.put(cv, lip & (xx < cx - 2) & (yy > 42), 'gold3')
+    K.put(cv, lip & (xx < cx - 6) & (xx > cx - 11) & (yy > 43), 'gold4')
+    ash = K.ell(H, W, cx + 0.3, 42.6, 12.6, 2.4)
+    K.put(cv, ash, 'stone2')
+    K.put(cv, ash & (yy < 42), 'stone1')
+    K.put(cv, ash & K.ell(H, W, cx + 3, 43.0, 5.0, 1.2), 'stone3')
+    cv.px(13, 43, 'stone4'); cv.px(22, 42, 'stone3')
+    # the stick, a glowing tip with a fleck of ash
+    for y in range(26, 42):
+        cv.px(18, y, 'red2' if y > 27 else 'red1')
+        cv.px(19, y, 'red1')
+    glow = (f % 4) in (1, 2)
+    cv.px(18, 25, 'fire5' if glow else 'fire4'); cv.px(19, 25, 'fire3')
+    cv.px(18, 24, 'stone3'); cv.px(19, 24, 'stone2')
+    # smoke: a thin thread rising from the tip, swaying wider as it climbs, then
+    # spreading into a soft ribbon that breaks and drifts (loops over 8 frames)
+    ph = 2 * math.pi * f / F8
+    for j in range(23):
+        y = 23 - j
+        amp = 0.3 + j * 0.17
+        x = 18.5 + math.sin(j * 0.45 - ph) * amp + j * 0.06
+        if ((j * 2 + f * 3) % 14) in (12, 13) and j > 7:
+            continue                                            # a break drifting up the ribbon
+        xi = int(math.floor(x))
+        if j < 11:
+            cv.px(xi, y, 'cloud2' if j < 6 else 'cloud1')
+        else:
+            side = 1 if math.cos(j * 0.45 - ph) > 0 else -1
+            cv.px(xi, y, 'cloud1')
+            if j > 14:
+                cv.px(xi + side, y, 'cloud0')
+    return K.outline(cv, 2, 1)
+
+
+@remake('incense_burner', 'contact', 'Bronze incense burner on three legs, green patina, ash in the bowl, a glowing stick '
+        'and smoke curling up (8 frames)')
+def incense():
+    return [incense_art(f) for f in range(F8)]
+
+
+# ---------------------------------------------------------------- candle
+def candle_art(f):
+    """A melted candle stub in a little brass dish: wax runs down the side and pools
+    in the dish, the top is a soft crater lit warm by the flame, the flame has a
+    blue root, a bright core and a flickering tip (8 frames)."""
+    W, H = 20, 44
+    cv = Canvas(W, H)
+    yy, xx = K.grid(H, W)
+    wax = ['paper1', 'paper2', 'paper3', 'paper4', 'white']
+    cx = 10.0
+    # dish: a shallow brass saucer with a lit rim
+    dm, dv, du = K.vessel(H, W, cx, 38.6, 40.6, lambda t: 8.4 - 1.2 * t, 2.0)
+    K.snap(cv, dm, dv, ['gold0', 'gold1', 'gold2', 'gold3'], [0.3, 0.55, 0.85])
+    rim = K.ell(H, W, cx, 38.6, 8.4, 2.0)
+    K.put(cv, rim, 'gold2'); K.put(cv, rim & (xx < cx - 2), 'gold3')
+    K.put(cv, K.ell(H, W, cx + 0.2, 38.8, 7.0, 1.3), 'gold1')
+    # wax pooled in the dish
+    pool = K.ell(H, W, cx + 1.2, 38.6, 5.8, 1.2)
+    K.put(cv, pool, 'paper3'); K.put(cv, pool & (xx > cx + 3), 'paper2')
+    # the stub
+    m, v, u = K.vessel(H, W, cx, 21.0, 37.6, lambda t: 4.8 + 0.3 * t, 1.4)
+    K.snap(cv, m, v, wax, [0.3, 0.52, 0.78, 1.25])
+    # the warm light of the flame on the top of the wax
+    top = K.ell(H, W, cx, 21.0, 4.8, 1.4)
+    K.put(cv, top, 'paper4')
+    K.put(cv, K.ell(H, W, cx + 0.4, 21.3, 3.2, 0.8), 'gold4' if f % 3 else 'paper4')
+    # runs of wax down the side, each a lit bead with a shadow side
+    for (x, y0, ln) in ((5, 21, 7), (14, 22, 4), (8, 22, 3), (12, 23, 9)):
+        for y in range(y0, y0 + ln):
+            cv.px(x, y, 'paper4' if x < cx else 'paper3')
+            if x + 1 < W and m[y, x + 1]:
+                cv.px(x + 1, y, 'paper2' if x < cx else 'paper1')
+        cv.px(x, y0 + ln, 'paper3' if x < cx else 'paper2')
+    cv.px(4, 26, 'paper3'); cv.px(4, 27, 'paper4'); cv.px(4, 28, 'paper3')      # a drip standing proud
+    # wick
+    cv.px(int(cx), 19, 'ink'); cv.px(int(cx), 20, 'wood1')
+    # flame: height and lean flicker; blue root, white-gold core, orange edge, red tip
+    hgt = [10, 11, 10, 9, 10, 12, 11, 9][f]
+    lean = [0, 0.5, 1, 0.5, 0, -0.5, -0.5, 0][f]
+    for k in range(hgt):
+        t = k / (hgt - 1)
+        y = 18 - k
+        x = cx + lean * t * t * 1.6
+        hw = 2.2 * math.sin(math.pi * min(1, 0.25 + t * 0.9)) ** 0.8 * (1 - t * 0.55)
+        for xi in range(int(math.floor(x - hw)), int(math.ceil(x + hw)) + 1):
+            d = abs(xi + 0.5 - x) / max(0.6, hw)
+            if d > 1.05:
+                continue
+            if t < 0.12:
+                c = 'sky2' if d > 0.7 else 'fire3'
+            elif d < 0.45 and t < 0.6:
+                c = 'white' if t < 0.4 else 'fire5'
+            elif d < 0.8 and t < 0.85:
+                c = 'fire4'
+            else:
+                c = 'fire3' if t < 0.85 else 'fire2'
+            cv.px(xi, y, c)
+    return K.outline(cv, 2, 1)
+
+
+@remake('candle', 'contact', 'Melted candle stub in a brass dish: wax runs, a lit crater, a flickering flame (8 frames)')
+def candle():
+    return [candle_art(f) for f in range(F8)]
+
+
+# ---------------------------------------------------------------- journal
+def journal_closed_art():
+    """The keeper's journal, shut: a red cloth cover worn pale at the corners and
+    along the spine, a gold label, a green ribbon hanging out, the page block
+    showing at the front, its edges thumbed dark."""
+    W, H = 42, 15
+    cv = Canvas(W, H)
+    # page block (front edge), under the cover
+    for y in range(9, 13):
+        for x in range(3, 39):
+            cv.px(x, y, 'paper3' if (y + x // 7) % 3 else 'paper2')
+    for x in range(3, 39):
+        cv.px(x, 12, 'paper1')
+        if x % 9 in (2, 3):
+            cv.px(x, 10, 'paper1')                                    # thumbed, grubby pages
+    # cover: top board seen from above, a thick front edge
+    for y in range(1, 9):
+        for x in range(1, 41):
+            cv.px(x, y, 'red2')
+    for x in range(1, 41):
+        cv.px(x, 1, 'red4'); cv.px(x, 8, 'red1'); cv.px(x, 9, 'red0' if x > 3 else 'red1')
+    for x in range(2, 40):
+        cv.px(x, 2, 'red3')
+    # spine at the left, rounded, cloth worn through to the board
+    for y in range(1, 10):
+        cv.px(1, y, 'red1'); cv.px(2, y, 'red3'); cv.px(3, y, 'red2'); cv.px(4, y, 'red1')
+    for (x, y) in ((2, 3), (2, 4), (3, 6), (2, 7)):
+        cv.px(x, y, 'paper1')
+    # worn corners: cloth rubbed off, the grey board beneath
+    for (x, y, c) in ((40, 1, 'paper1'), (39, 1, 'paper2'), (40, 2, 'paper0'), (40, 8, 'paper0'), (39, 8, 'paper1'),
+                      (40, 7, 'paper1')):
+        cv.px(x, y, c)
+    # gold label with a rune, the gilt flaking
+    for y in range(3, 7):
+        for x in range(17, 30):
+            cv.px(x, y, 'gold2')
+    for x in range(17, 30):
+        cv.px(x, 3, 'gold3'); cv.px(x, 6, 'gold1')
+    for (x, y) in ((19, 4), (20, 5), (22, 4), (23, 4), (23, 5), (25, 5), (26, 4), (27, 5)):
+        cv.px(x, y, 'gold0')
+    cv.px(28, 4, 'red2'); cv.px(29, 5, 'red2')                       # flaked gilt
+    # ribbon bookmark hanging out at the front
+    for y in range(8, 14):
+        cv.px(32, y, 'jade3' if y < 11 else 'jade2'); cv.px(33, y, 'jade2' if y < 11 else 'jade1')
+    cv.px(32, 13, 'jade1'); cv.px(34, 13, 'jade1')
+    return K.outline(cv, 2, 1)
+
+
+def journal_open_art():
+    """The journal lying open: two pages bowing up from the stitched gutter, lines of
+    rune handwriting in brown ink with a correction, a pressed ginkgo leaf, a tea ring,
+    the page block thickness at each side and the red cover under it."""
+    rng = random.Random(3400)
+    W, H = 68, 24
+    cv = Canvas(W, H)
+    yy, xx = K.grid(H, W)
+    g = 34                                                   # the gutter
+    # cover under the pages
+    cov = K.poly(H, W, [(1, 21), (4, 4), (g, 6), (W - 4, 4), (W - 1, 21), (g, 22.5)])
+    K.put(cv, cov, 'red1')
+    K.put(cv, cov & (yy > 20), 'red0')
+    # page blocks: each page bows up from the gutter, then drops at the outer edge
+    lp = K.poly(H, W, [(3, 20), (5.5, 4), (16, 3), (g - 1, 5.5), (g - 1, 21), (16, 19.5)])
+    rp = K.poly(H, W, [(g + 1, 21), (g + 1, 5.5), (W - 16, 3), (W - 6.5, 4), (W - 4, 20), (W - 16, 19.5)])
+    K.put(cv, lp, 'paper4'); K.put(cv, rp, 'paper3')
+    K.put(cv, lp & (xx > g - 6), 'paper3'); K.put(cv, rp & (xx < g + 5), 'paper2')    # curving down into the gutter
+    K.put(cv, rp & (xx > W - 10), 'paper2')
+    # stacked page edges at both outer sides and along the bottom
+    for y in range(4, 21):
+        cv.px(int(3 + (20 - y) * 0.15), y, 'paper2'); cv.px(int(W - 4 - (20 - y) * 0.15), y, 'paper1')
+    K.put(cv, (lp | rp) & ~K.sh(lp | rp, 0, -1), 'paper1')
+    # the gutter: a shadow and the stitching
+    for y in range(5, 22):
+        cv.px(g, y, 'paper0'); cv.px(g - 1, y, 'paper2')
+        if y % 3 == 0:
+            cv.px(g, y, 'wood2')
+    # handwriting: small brown script, a struck-out word, a heading on the right page
+    for k, y in enumerate(range(7, 20, 3)):
+        w_ = 22 if k < 4 else 12
+        K.scrawl(cv, 7 + (k % 2), y, w_ - (k % 3), 'wood1', rng, light='wood3')
+    for x in range(14, 21):
+        cv.px(x, 12, 'red1')                                 # a word struck out in red
+    for k, y in enumerate(range(7, 12, 3)):
+        K.scrawl(cv, g + 4, y, 22 - k * 6, 'wood1', rng, light='wood3')
+    # pressed ginkgo leaf on the right page
+    leaf = K.blob(H, W, [(46, 18), (49, 13), (53, 12), (57, 13), (58, 16), (54, 17)])
+    K.put(cv, leaf & rp, 'gold2')
+    K.put(cv, leaf & rp & (xx < 52) & (yy < 16), 'gold3')
+    cv.line(46, 19, 50, 16, 'gold1')
+    for (x, y) in ((52, 13), (55, 14), (50, 15)):
+        cv.px(x, y, 'gold1')
+    # a tea ring on the left page
+    ring = K.ell(H, W, 23, 16, 4.0, 2.2) & ~K.ell(H, W, 23, 16, 3.0, 1.4)
+    K.put(cv, ring & lp & ((xx + yy) % 5 != 0), 'paper2')
+    return K.outline(cv, 2, 1)
+
+
+@remake('journal_closed', 'contact', "Keeper's journal (closed): red cloth cover worn at the corners, gilt label, ribbon "
+        "bookmark - lives in the drawer")
+def journal_closed():
+    return journal_closed_art()
+
+
+@remake('journal_open', 'contact', "Keeper's journal lying open: rune handwriting, a struck-out word, a tea ring and a "
+        "pressed ginkgo leaf")
+def journal_open():
+    return journal_open_art()
+
+
+# ---------------------------------------------------------------- drawer
+def drawer_art():
+    """The journal drawer pulled open: hinoki sides with dovetails, the dark inside
+    with the journal, a folded paper, a coin and a stub of pencil, the front with its
+    grain, a worn patch round the iron ring pull."""
+    import woodgrain as WG
+    W, H = 114, 46
+    cv = Canvas(W, H)
+    yy, xx = K.grid(H, W)
+    # the open box seen from above: back edge, two sides, the dark inside
+    box = (yy >= 1) & (yy < 13) & (xx >= 1) & (xx < W - 1)
+    K.put(cv, box, 'hinoki1')
+    inside = (yy >= 3) & (yy < 13) & (xx >= 4) & (xx < W - 4)
+    K.put(cv, inside, 'wood0')
+    K.put(cv, inside & (yy >= 9), 'wood1')                                          # the floor, nearer the light
+    K.put(cv, (yy == 1) & box, 'hinoki3'); K.put(cv, (yy == 2) & box & (xx > 3) & (xx < W - 4), 'hinoki2')
+    for x in (1, 2, 3):
+        K.put(cv, box & (xx == x), 'hinoki3' if x == 2 else 'hinoki2')
+    for x in (W - 4, W - 3, W - 2):
+        K.put(cv, box & (xx == x), 'hinoki1' if x == W - 3 else 'hinoki0')
+    for y in (4, 7, 10):                                                           # dovetails on the side
+        cv.px(2, y, 'hinoki1'); cv.px(W - 3, y, 'hinoki0')
+    # inside: the journal, a folded paper, a coin, a pencil stub
+    j = journal_closed_art()
+    cv.blit(j, 12, -1)
+    for y in range(4, 8):
+        for x in range(60, 74):
+            cv.px(x, y, 'paper3' if y > 4 else 'paper4')
+    for x in range(60, 74):
+        cv.px(x, 8, 'paper1')
+    cv.line(66, 4, 68, 8, 'paper2')
+    K.put(cv, K.ell(H, W, 84, 7, 3.0, 1.8), 'gold2'); cv.px(83, 6, 'gold4'); cv.px(85, 8, 'gold1'); cv.px(84, 7, 'gold3')
+    for x in range(92, 100):
+        cv.px(x, 10, 'gold2' if x > 93 else 'wood2'); cv.px(x, 11, 'gold1' if x > 93 else 'wood1')
+    cv.px(91, 10, 'ink'); cv.px(100, 10, 'paper3')
+    # the front: a hinoki board with real grain, bevelled edges
+    fy0, fy1 = 13, H - 2
+    WG.board(cv, 1, fy0, W - 2, fy1 - fy0 + 1, 'hinoki', 2, 7.3, 'h', ring=3.0)
+    K.put(cv, (yy == fy0) & (xx >= 1) & (xx < W - 1), 'hinoki4')
+    K.put(cv, (yy == fy0 + 1) & (xx >= 2) & (xx < W - 2), 'hinoki3')
+    K.put(cv, (xx == 1) & (yy >= fy0) & (yy <= fy1), 'hinoki3')
+    K.put(cv, (xx == W - 2) & (yy >= fy0) & (yy <= fy1), 'hinoki0')
+    K.put(cv, (yy == fy1) & (xx >= 1) & (xx < W - 1), 'hinoki0')
+    K.put(cv, (yy == fy1 - 1) & (xx >= 2) & (xx < W - 2), 'hinoki1')
+    # a worn, darkened patch round the pull, where fingers go
+    pcx, pcy = W // 2, 13 + (H - 15) // 2 + 1
+    worn = K.ell(H, W, pcx, pcy + 1, 7, 4)
+    K.shift(cv, worn & (yy > fy0 + 1) & (yy < fy1 - 1), -1, only=('hinoki',))
+    # iron ring pull on a plate
+    plate = K.ell(H, W, pcx, pcy - 3, 2.6, 1.6)
+    K.put(cv, plate, 'stone2'); cv.px(pcx - 1, pcy - 4, 'stone3')
+    ring = K.ell(H, W, pcx, pcy + 1.2, 4.2, 3.6) & ~K.ell(H, W, pcx, pcy + 1.2, 3.0, 2.4)
+    K.put(cv, ring, 'stone1')
+    K.put(cv, ring & (xx < pcx) & (yy < pcy + 1), 'stone3')
+    K.put(cv, ring & (yy > pcy + 2), 'stone0')
+    K.put(cv, K.sh(ring, 1, 1) & ~ring & ~plate & (yy > fy0), 'hinoki0')          # its shadow on the board
+    # chips on the front edge, a nail
+    for (x, y, c) in ((20, fy0, 'hinoki2'), (21, fy0, 'hinoki2'), (88, fy0, 'hinoki1'), (89, fy0 + 1, 'hinoki2')):
+        cv.px(x, y, c)
+    cv.px(6, fy0 + 4, 'stone1'); cv.px(W - 7, fy0 + 4, 'stone1')
+    return K.outline(cv, 2, 1)
+
+
+@remake('drawer_open', 'none', 'Drawer pulled open with the journal inside (a folded note, a coin, a pencil stub) - '
+        'swap in over the closed drawer')
+def drawer_open():
+    return drawer_art()

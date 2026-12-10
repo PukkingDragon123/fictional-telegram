@@ -9,7 +9,7 @@
   640,
   360
  ],
- "note": "Overlay layers that light the four rooms: draw them over the finished room (after 30_foreground), in place of layers/room/40_light_overlay. Then grade each room with its LUT.",
+ "note": "Overlay layers that light the four rooms: draw them over the finished room (after 30_foreground), in place of layers/room/40_light_overlay. Then grade each room with its LUT. Paths are relative to this file. Rebuild with generator/room_light.py (rebuild / build_lighting).",
  "draw_order": [
   "... the room as in scene.json draw_order, up to 30_foreground",
   "50_shadow_multiply",
@@ -75,7 +75,9 @@
    "y": 311.0,
    "depth_k": 1.979,
    "colour": "#f0802c",
-   "flickers": true
+   "flickers": true,
+   "baked": true,
+   "reach_px": 260
   },
   {
    "name": "paper_lantern_a",
@@ -85,7 +87,9 @@
    "y": 79.5,
    "depth_k": 1.08,
    "colour": "#e8a468",
-   "flickers": false
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
   },
   {
    "name": "paper_lantern_b",
@@ -95,7 +99,9 @@
    "y": 79.7,
    "depth_k": 1.08,
    "colour": "#e8a468",
-   "flickers": false
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
   },
   {
    "name": "desk_candle",
@@ -105,7 +111,9 @@
    "y": 207.0,
    "depth_k": 1.4,
    "colour": "#eac660",
-   "flickers": true
+   "flickers": true,
+   "baked": true,
+   "reach_px": 55
   },
   {
    "name": "red_lantern",
@@ -115,7 +123,21 @@
    "y": 78.7,
    "depth_k": 1.08,
    "colour": "#fc987e",
-   "flickers": false
+   "flickers": false,
+   "baked": true,
+   "reach_px": 120
+  },
+  {
+   "name": "candle",
+   "kind": "candle",
+   "room": 3,
+   "x": 1665.0,
+   "y": 253,
+   "baked": false,
+   "colour": "#eac660",
+   "flickers": true,
+   "reach_px": 55,
+   "note": "not placed by default, so not in the layers: draw a soft additive glow here if you place it"
   }
  ],
  "sun": {
@@ -135,6 +157,8 @@
    "dz": -1
   }
  },
+ "alpha": "straight (not premultiplied) PNG alpha in both layers",
+ "frame_sync": "frame f of 60_light_add goes with frame f of the furnace_fire sprite (both 12 frames at 10 fps): start them together and the firelight breathes with the flames",
  "dynamic_props": "The layers are baked for the default placements in scene.json. A prop you drag keeps its own small contact shadow; the lights list above gives the position, colour and reach of each light if you want a dynamic light for a moved lantern or candle.",
  "palette_note": "every rgb in the layers is a colour of the pack palette (pixel.RAMPS); only alpha varies",
  "seasons_note": "made for the base (summer) scene; the seasonal 40_light_overlay files still work for the other seasons"

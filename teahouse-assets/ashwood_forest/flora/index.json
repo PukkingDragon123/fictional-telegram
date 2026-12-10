@@ -6,11 +6,11 @@
   "frames": 16,
   "fps": 8,
   "w": 348,
-  "h": 395,
+  "h": 375,
   "sheet_cols": 11,
   "anchor": [
-   184,
-   393
+   182,
+   373
   ],
   "path": "trees/heartscar_ash"
  },
@@ -735,6 +735,21 @@
   "path": "flowers/moonlily_0"
  },
  {
+  "name": "moonlily_1",
+  "species": "Moon-lily",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 30,
+  "h": 47,
+  "sheet_cols": 8,
+  "anchor": [
+   17,
+   44
+  ],
+  "path": "flowers/moonlily_1"
+ },
+ {
   "name": "spiritbell_0",
   "species": "Spirit-bell",
   "kind": "flowers",
@@ -748,6 +763,21 @@
    32
   ],
   "path": "flowers/spiritbell_0"
+ },
+ {
+  "name": "spiritbell_1",
+  "species": "Spirit-bell",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 56,
+  "h": 33,
+  "sheet_cols": 8,
+  "anchor": [
+   35,
+   32
+  ],
+  "path": "flowers/spiritbell_1"
  },
  {
   "name": "gloamthistle_0",
@@ -765,6 +795,21 @@
   "path": "flowers/gloamthistle_0"
  },
  {
+  "name": "gloamthistle_1",
+  "species": "Gloam-thistle",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 26,
+  "h": 45,
+  "sheet_cols": 8,
+  "anchor": [
+   13,
+   43
+  ],
+  "path": "flowers/gloamthistle_1"
+ },
+ {
   "name": "ashlily_0",
   "species": "Ash-lily",
   "kind": "flowers",
@@ -778,6 +823,21 @@
    41
   ],
   "path": "flowers/ashlily_0"
+ },
+ {
+  "name": "ashlily_1",
+  "species": "Ash-lily",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 18,
+  "h": 43,
+  "sheet_cols": 8,
+  "anchor": [
+   12,
+   41
+  ],
+  "path": "flowers/ashlily_1"
  },
  {
   "name": "candlespire_0",
@@ -795,6 +855,21 @@
   "path": "flowers/candlespire_0"
  },
  {
+  "name": "candlespire_1",
+  "species": "Candle-spire",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 28,
+  "h": 59,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   56
+  ],
+  "path": "flowers/candlespire_1"
+ },
+ {
   "name": "wraithpipe_0",
   "species": "Wraith-pipe",
   "kind": "flowers",
@@ -808,6 +883,21 @@
    22
   ],
   "path": "flowers/wraithpipe_0"
+ },
+ {
+  "name": "wraithpipe_1",
+  "species": "Wraith-pipe",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 21,
+  "h": 24,
+  "sheet_cols": 8,
+  "anchor": [
+   10,
+   22
+  ],
+  "path": "flowers/wraithpipe_1"
  },
  {
   "name": "wispclover_0",
@@ -825,6 +915,21 @@
   "path": "flowers/wispclover_0"
  },
  {
+  "name": "wispclover_1",
+  "species": "Wisp-clover",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 29,
+  "h": 21,
+  "sheet_cols": 8,
+  "anchor": [
+   16,
+   20
+  ],
+  "path": "flowers/wispclover_1"
+ },
+ {
   "name": "staranemone_0",
   "species": "Star-anemone",
   "kind": "flowers",
@@ -840,6 +945,21 @@
   "path": "flowers/staranemone_0"
  },
  {
+  "name": "staranemone_1",
+  "species": "Star-anemone",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 26,
+  "h": 22,
+  "sheet_cols": 8,
+  "anchor": [
+   13,
+   21
+  ],
+  "path": "flowers/staranemone_1"
+ },
+ {
   "name": "duskbluebell_0",
   "species": "Dusk-bluebell",
   "kind": "flowers",
@@ -853,6 +973,21 @@
    30
   ],
   "path": "flowers/duskbluebell_0"
+ },
+ {
+  "name": "duskbluebell_1",
+  "species": "Dusk-bluebell",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 41,
+  "h": 32,
+  "sheet_cols": 8,
+  "anchor": [
+   26,
+   30
+  ],
+  "path": "flowers/duskbluebell_1"
  },
  {
   "name": "ashcap_cluster",
@@ -900,7 +1035,7 @@
   "path": "fungi/bonestalk_cluster"
  },
  {
-  "name": "mixed_cluster",
+  "name": "ashcap_wispcap_cluster",
   "species": "Ashcap and Wispcap",
   "kind": "fungi",
   "frames": 1,
@@ -912,7 +1047,7 @@
    12,
    8
   ],
-  "path": "fungi/mixed_cluster"
+  "path": "fungi/ashcap_wispcap_cluster"
  },
  {
   "name": "cushion_moss_s",
@@ -970,7 +1105,7 @@
   "sheet_cols": 1,
   "anchor": [
    8,
-   6
+   4
   ],
   "path": "moss/ashlace_lichen"
  },
@@ -985,12 +1120,12 @@
   "sheet_cols": 1,
   "anchor": [
    8,
-   9
+   6
   ],
   "path": "moss/pixiecup_lichen"
  },
  {
-  "name": "mossy_rock_a",
+  "name": "mossy_stone_a",
   "species": "Mossy Stone",
   "kind": "rocks",
   "frames": 1,
@@ -1000,27 +1135,27 @@
   "sheet_cols": 1,
   "anchor": [
    25,
-   32
+   31
   ],
-  "path": "rocks/mossy_rock_a"
+  "path": "rocks/mossy_stone_a"
  },
  {
-  "name": "mossy_rock_b",
+  "name": "mossy_stone_b",
   "species": "Mossy Stone",
   "kind": "rocks",
   "frames": 1,
   "fps": 0,
   "w": 31,
-  "h": 22,
+  "h": 21,
   "sheet_cols": 1,
   "anchor": [
    15,
-   21
+   20
   ],
-  "path": "rocks/mossy_rock_b"
+  "path": "rocks/mossy_stone_b"
  },
  {
-  "name": "mossy_rock_c",
+  "name": "mossy_stone_c",
   "species": "Mossy Stone",
   "kind": "rocks",
   "frames": 1,
@@ -1030,9 +1165,9 @@
   "sheet_cols": 1,
   "anchor": [
    23,
-   38
+   37
   ],
-  "path": "rocks/mossy_rock_c"
+  "path": "rocks/mossy_stone_c"
  },
  {
   "name": "leaf_litter_a",
@@ -1044,8 +1179,8 @@
   "h": 10,
   "sheet_cols": 1,
   "anchor": [
-   17,
-   4
+   15,
+   5
   ],
   "path": "ground/leaf_litter_a"
  },
@@ -1059,8 +1194,8 @@
   "h": 10,
   "sheet_cols": 1,
   "anchor": [
-   18,
-   4
+   8,
+   5
   ],
   "path": "ground/leaf_litter_b"
  },
@@ -1074,8 +1209,8 @@
   "h": 10,
   "sheet_cols": 1,
   "anchor": [
-   17,
-   4
+   11,
+   5
   ],
   "path": "ground/leaf_litter_violet"
  },
@@ -1089,8 +1224,8 @@
   "h": 9,
   "sheet_cols": 1,
   "anchor": [
-   18,
-   5
+   15,
+   4
   ],
   "path": "ground/twig_litter_a"
  },
@@ -1104,7 +1239,7 @@
   "h": 9,
   "sheet_cols": 1,
   "anchor": [
-   18,
+   16,
    4
   ],
   "path": "ground/twig_litter_b"

@@ -569,3 +569,17 @@ def compose(art, W, H, ax, ay=0, shadow='none', **kw):
     ok = (ys2 >= 0) & (ys2 < H) & (xs2 >= 0) & (xs2 < W)
     out.a[ys2[ok], xs2[ok]] = art.a[ys[ok], xs[ok]]
     return out
+
+
+def soot(cv, m, t, starts, amp=0.06, scale=7.0, seed=0.0, dither_rows=True):
+    """Darken the pixels of mask m in clean tone bands: one tone where the field t
+    passes each value in `starts`. The band edges wander (smooth noise), with a
+    single checker row on each edge - clusters, not dither soup."""
+    h, w = m.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(float)
+    nz = (WG.noise2(xx / scale, yy / (scale * 0.6), seed) - 0.5) * 2 * amp
+    tt = t + nz
+    for st in starts:
+        hit = m & (tt > st)
+        edge = m & (tt > st - 0.035) & ~hit & (((xx + yy).astype(int) % 2) == 0) if dither_rows else np.zeros_like(m)
+        sh_mask(cv, hit | edge, -1)

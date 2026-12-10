@@ -276,8 +276,8 @@ def bark_net(u, v, seed=0.0, lam=6.5, slope=0.23, w=0.27):
 def bark_tones(val, fis, crest):
     """Ash ramp names for bark: four or five clear bands of value, the fibre crests a step up in the
     light, the fissures charcoal (a dark ash in full light)."""
-    idx = np.clip(np.floor(1.6 + val * 5.6), 1, 7).astype(int)
-    idx = idx + np.where((crest > 0.6) & (val > 0.55), 1, 0)
+    idx = np.clip(np.floor(1.4 + val * 5.3), 1, 6).astype(int)
+    idx = idx + np.where((crest > 0.6) & (val > 0.6), 1, 0)
     out = np.array([f'ash{i}' for i in idx.ravel()], object).reshape(idx.shape)
     fz = np.where(val > 0.7, 'ash2', np.where(val > 0.4, 'char2', np.where(val > 0.2, 'char1', 'char0')))
     return np.where(fis, fz, out)
@@ -760,3 +760,74 @@ def to_canvas(sc):
     cv.a[..., :3] = sc.rgb
     cv.a[..., 3] = sc.al
     return cv
+
+
+# ---------------------------------------------------------------- exporting a layered scene
+def _bbox(arrs):
+    al = np.zeros(arrs[0].shape[:2], bool)
+    for a in arrs:
+        al |= a[..., 3] > 0
+    ys, xs = np.nonzero(al)
+    if not len(xs):
+        return 0, 0, 1, 1
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def export_scene(out_dir, scene, layers, extra=None, gif_scale=1, preview_scale=3):
+    """Write a layered scene. layers: list of dicts {name, frames: [RGBA arrays, full scene size] or
+    one array, fps}. Static layers are cropped to what they cover; animated ones become a sheet of
+    frames left to right, wrapping to rows no wider than 4096 px. Returns the scene's record."""
+    import json, os
+    from PIL import Image
+    os.makedirs(out_dir, exist_ok=True)
+    recs = []
+    for L in layers:
+        frames = L['frames'] if isinstance(L['frames'], list) else [L['frames']]
+        x0, y0, x1, y1 = _bbox(frames)
+        w, h = x1 - x0, y1 - y0
+        name = L['name']
+        rec = {'name': name, 'x': x0, 'y': y0, 'w': w, 'h': h, 'frames': len(frames)}
+        if len(frames) == 1:
+            Image.fromarray(frames[0][y0:y1, x0:x1], 'RGBA').save(os.path.join(out_dir, f'{name}.png'), optimize=True)
+            rec['file'] = f'{name}.png'
+        else:
+            cols = max(1, min(len(frames), 4096 // max(1, w)))
+            rows = (len(frames) + cols - 1) // cols
+            sheet = np.zeros((rows * h, cols * w, 4), np.uint8)
+            for i, a in enumerate(frames):
+                r, c = divmod(i, cols)
+                sheet[r * h:(r + 1) * h, c * w:(c + 1) * w] = a[y0:y1, x0:x1]
+            Image.fromarray(sheet, 'RGBA').save(os.path.join(out_dir, f'{name}_sheet.png'), optimize=True)
+            Image.fromarray(frames[0][y0:y1, x0:x1], 'RGBA').save(os.path.join(out_dir, f'{name}.png'), optimize=True)
+            rec.update(file=f'{name}_sheet.png', frame0=f'{name}.png', fps=L.get('fps', FPS), sheet_cols=cols,
+                       sheet_rows=rows, loops=True)
+        for k in ('note', 'click'):
+            if k in L:
+                rec[k] = L[k]
+        recs.append(rec)
+    # the composite, frame by frame
+    nfr = max(len(L['frames']) if isinstance(L['frames'], list) else 1 for L in layers)
+    comps = []
+    for f in range(nfr):
+        cv = Canvas(W, H, fill='mist3')
+        for L in layers:
+            fr = L['frames'] if isinstance(L['frames'], list) else [L['frames']]
+            tmp = Canvas(W, H)
+            tmp.a = fr[f % len(fr)]
+            cv.blit(tmp, 0, 0)
+        comps.append(cv)
+    comps[0].image(preview_scale).save(os.path.join(out_dir, f'{scene}_preview_{preview_scale}x.png'), optimize=True)
+    comps[0].image(1).save(os.path.join(out_dir, f'{scene}_frame0.png'), optimize=True)
+    ims = [c.image(gif_scale).convert('RGB') for c in comps]
+    pal = ims[0].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    q = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
+    q[0].save(os.path.join(out_dir, f'{scene}.gif'), save_all=True, append_images=q[1:], duration=int(round(1000 / FPS)),
+              loop=0, disposal=1)
+    rec = {'scene': scene, 'w': W, 'h': H, 'frames': nfr, 'fps': FPS, 'layers': recs,
+           'draw_order': [r['name'] for r in recs], 'preview': f'{scene}_preview_{preview_scale}x.png',
+           'gif': f'{scene}.gif'}
+    if extra:
+        rec.update(extra)
+    with open(os.path.join(out_dir, f'{scene}.json'), 'w') as fh:
+        json.dump(rec, fh, indent=1)
+    return rec, comps

@@ -45,7 +45,7 @@ LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
 class Body:
     """The plate layout for one design (R0, W0 and the walking fan)."""
 
-    def __init__(self, R0=0.6, W0=0.76, t=0.12, parts=PARTS, fan_t=0.16, fan_p=0.26, overlap=0.03):
+    def __init__(self, R0=0.6, W0=0.76, t=0.12, parts=PARTS, fan_t=0.16, fan_p=0.26, overlap=0.03, fan_scale=None):
         self.R0, self.W0, self.t = R0, W0, t
         self.names = [p[0] for p in parts]
         self.w = np.array([p[1] for p in parts]) * (R0 / 0.6)
@@ -67,6 +67,8 @@ class Body:
         # walking pose: the angle between neighbours
         self.fan = np.array([fan_t if (self.names[j].startswith('t') and self.names[j + 1].startswith('t')) else fan_p
                              for j in range(n - 1)])
+        if fan_scale is not None:
+            self.fan = self.fan * np.asarray(fan_scale, float)
         self.ball_rel = self.theta[:-1] - self.theta[1:]
         # hinges on the back between plate j and j+1 (ball frame)
         self.hinge = []

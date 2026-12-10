@@ -894,11 +894,11 @@ def chopping_block(w, h, seed=0):
         hw = bw / 2 * flare
         for x in range(int(w / 2 - hw), int(math.ceil(w / 2 + hw))):
             m[y, x] = True
-    _paint(m, ['char1', 'ash2', 'ash3', 'ash4', 'ash5'], cv, R=bw / 2)
+    _paint(m, ['ash1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6'], cv, R=bw / 2)
     for y in range(body_top, h - 1):
         for x in range(w):
-            if m[y, x] and hsh(x // 2, y // 3, seed) < 0.2:
-                cv.px(x, y, 'char1')
+            if m[y, x] and hsh(x // 2, y // 3, seed) < 0.16:
+                cv.px(x, y, 'ash2' if x < w / 2 else 'char2')
     # the top: end grain, an ellipse seen from above
     end_grain(cv, w / 2, body_top, bw / 2, top_ry, 'ash', crack=True)
     for k in range(int(bw * 0.3)):                  # chop marks

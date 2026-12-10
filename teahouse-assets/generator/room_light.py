@@ -92,8 +92,8 @@ AMB_LEVEL = 1.0             # the cool fill everywhere, before occlusion
 SKY_POWER = 5.0             # the windows as area lights
 SUN_POWER = 4.5             # sun straight through the glass
 BOUNCE_GAIN = 2.0           # warm light thrown back off the sunlit pools
-FIRE_POWER = 40000.0        # the furnace
-FIRE_FACE = 0.9             # the glow on the stones round its mouth
+FIRE_POWER = 32000.0        # the furnace
+FIRE_FACE = 0.55            # the glow on the stones round its mouth
 FIRE_K = 1.08               # how far in front of the furnace face its glow is centred (x its depth)
 LANTERN_POWER = 1400.0
 CANDLE_POWER = 300.0
@@ -123,7 +123,7 @@ FIRELIGHT = _c('fire', 3)
 LANTERN = {'paper_lantern_a': _c('copper', 4), 'paper_lantern_b': _c('copper', 4), 'red_lantern': _c('scarlet', 4)}
 CANDLE = _c('gold', 3)
 BOUNCE = _c('copper', 3)
-AMBIENT = np.array([0.80, 0.84, 1.00], np.float32)      # the cool fill (blue-violet shadow side)
+AMBIENT = np.array([0.85, 0.88, 1.00], np.float32)      # the cool fill (blue-violet shadow side)
 
 # what the layers may be painted with
 SHADOW_TINTS = [('indigo', 2), ('indigo', 3), ('pong', 2), ('pong', 3), ('pong', 4), ('night', 2), ('night', 3),
@@ -227,6 +227,7 @@ class Pack:
         self.counter = _layer_frames(room_dir, '20_counter')[0]
         self.fg = _layer_frames(room_dir, '30_foreground') or [np.zeros((H, W, 4), np.uint8)]
         self.old_light = _layer_frames(room_dir, '40_light_overlay') or [np.zeros((H, W, 4), np.uint8)]
+        self.all_props = props
         self.props = [p for p in props if p.get('placed_by_default', True)]
         self.prop_frames = {p['name']: _frames_of(p, prop_path) for p in self.props}
 
@@ -331,7 +332,6 @@ class Geo:
             kind[fr] = 6
         # the props, as cards at the depth of their foot
         self.cards = []
-        prop_px = np.zeros((H, W), bool)
         emit = np.zeros((H, W), bool)
         for i, p in enumerate(pack.props):
             fr0 = pack.prop_frames[p['name']][0]
@@ -346,7 +346,6 @@ class Geo:
             self.cards.append(card)
             m = own == i
             K[m] = k
-            prop_px |= m
             # a facing that bends round at the silhouette: flat inside, turned out at the edge;
             # things standing on a surface show their top, so the top band of each column faces up
             d = ndimage.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1]
@@ -377,7 +376,6 @@ class Geo:
         self.Y = (yy - EYE) / K
         self.N = N
         self.kind = kind
-        self.prop_px = prop_px
         self.emit = emit                             # the lights themselves: left as painted
         self.xx, self.yy = xx, yy
 
@@ -399,9 +397,6 @@ class Geo:
                 return K_FURN_FRONT * 0.97
             return float(np.clip((yb - EYE) / YT, 1.0, 3.0))
         return float(np.clip((yb - EYE) / YC, 1.0, 3.0))
-
-    def world(self, sl):
-        return self.X[sl], self.Y[sl], self.Z[sl]
 
 
 # ---------------------------------------------------------------- shadows from cards
@@ -1154,14 +1149,13 @@ def _previews(pack, L, out, gifs=True):
                                                                 optimize=True)
     if not gifs:
         return
-    for r in range(4):
-        sl = slice(r * SW, (r + 1) * SW)
-        ims = []
-        for f in range(FRAMES * 2):
-            t = f / FPS
-            img = pack.compose(t)
-            lit = apply_layers(img, L['shadow'], L['light'][f % FRAMES], L['luts'])
-            ims.append(Image.fromarray(_u8(lit[:, sl])).resize((SW * 2, H * 2), Image.NEAREST))
+    per_room = [[] for _ in range(4)]
+    for f in range(FRAMES * 2):                   # two loops of the light, the props animating under it
+        lit = apply_layers(pack.compose(f / FPS), L['shadow'], L['light'][f % FRAMES], L['luts'])
+        for r in range(4):
+            per_room[r].append(Image.fromarray(_u8(lit[:, r * SW:(r + 1) * SW])).resize((SW * 2, H * 2),
+                                                                                       Image.NEAREST))
+    for r, ims in enumerate(per_room):
         big = Image.new('RGB', (SW * 2, H * 2 * len(ims)))
         for i, im in enumerate(ims):
             big.paste(im, (0, i * H * 2))
@@ -1177,11 +1171,24 @@ def _json(pack, L, files, out):
         lights.append(dict(name=Lt['name'], kind=Lt['kind'], room=Lt['room'], x=round(Lt['screen'][0], 1),
                            y=round(Lt['screen'][1], 1), depth_k=round(Lt['k'], 3),
                            colour='#%02x%02x%02x' % tuple(int(v) for v in Lt['colour']),
-                           flickers=Lt['kind'] in ('fire', 'candle')))
+                           flickers=Lt['kind'] in ('fire', 'candle'), baked=True,
+                           reach_px=dict(fire=260, lantern=120, candle=55)[Lt['kind']]))
+    placed = {Lt['name'] for Lt in L['lights']}
+    for p in pack.all_props:                      # lights that are not placed by default: add them yourself
+        kind = EMITTERS.get(p['name'])
+        if kind in ('lantern', 'candle') and p['name'] not in placed:
+            col = LANTERN.get(p['name'], CANDLE) if kind == 'lantern' else CANDLE
+            lights.append(dict(name=p['name'], kind=kind, room=p.get('room'), x=p['x'] + p['w'] / 2,
+                               y=p['y'] + (p['h'] * 0.45 if kind == 'lantern' else 4), baked=False,
+                               colour='#%02x%02x%02x' % tuple(int(v) for v in col), flickers=kind == 'candle',
+                               reach_px=dict(lantern=120, candle=55)[kind],
+                               note='not placed by default, so not in the layers: draw a soft additive glow '
+                                    'here if you place it'))
     doc = dict(
         name='Teahouse lighting', version=1, native_resolution=[W, H], tile=[SW, H],
         note='Overlay layers that light the four rooms: draw them over the finished room (after 30_foreground), '
-             'in place of layers/room/40_light_overlay. Then grade each room with its LUT.',
+             'in place of layers/room/40_light_overlay. Then grade each room with its LUT. Paths are relative '
+             'to this file. Rebuild with generator/room_light.py (rebuild / build_lighting).',
         draw_order=['... the room as in scene.json draw_order, up to 30_foreground',
                     '50_shadow_multiply', '60_light_add', 'grade (per room LUT, full-screen post pass)'],
         layers=[
@@ -1215,6 +1222,9 @@ def _json(pack, L, files, out):
                         'screen, last. When the camera spans two rooms, blend the two LUTs by screen x'),
         lights=lights,
         sun=dict((str(k + 1), dict(dx=v[0], dy=v[1], dz=-1)) for k, v in SUN.items()),
+        alpha='straight (not premultiplied) PNG alpha in both layers',
+        frame_sync='frame f of 60_light_add goes with frame f of the furnace_fire sprite (both 12 frames at 10 fps): '
+                   'start them together and the firelight breathes with the flames',
         dynamic_props='The layers are baked for the default placements in scene.json. A prop you drag keeps '
                       'its own small contact shadow; the lights list above gives the position, colour and '
                       'reach of each light if you want a dynamic light for a moved lantern or candle.',

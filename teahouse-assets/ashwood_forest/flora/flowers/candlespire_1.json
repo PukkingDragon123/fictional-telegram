@@ -1,0 +1,14 @@
+{
+ "name": "candlespire_1",
+ "species": "Candle-spire",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 28,
+ "h": 59,
+ "sheet_cols": 8,
+ "anchor": [
+  14,
+  56
+ ]
+}

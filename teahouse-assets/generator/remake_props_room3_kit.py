@@ -373,3 +373,90 @@ def bow_line(h, w, cx, hw, y, depth, u0=-0.95, u1=0.95):
     """A ring round a turned form seen from above: bows down by `depth` at the front."""
     return curve(h, w, cx + u0 * hw, cx + u1 * hw,
                  lambda x: y + depth * math.sqrt(max(0.0, 1 - ((x - cx) / hw) ** 2)))
+
+
+# tiny handwriting for small pages: each letter a 2-3 px wide, 2-3 px tall mark
+_SCRAWL = [['##', '.#'], ['#.', '##'], ['.#', '##'], ['#', '#'], ['##', '#.'], ['.#.', '###'], ['#.#', '.#.'],
+           ['##.', '.##'], ['#', '#', '#'], ['.#', '.#', '##'], ['##', '#.', '#.']]
+
+
+def scrawl(cv, x, y, w, c, rng, light=None, words=(2, 5)):
+    """A line of small handwriting: words of tiny marks on a 2 px x-height, some
+    with ascenders, a space between words. y is the baseline row."""
+    cx = x
+    while cx < x + w - 3:
+        n = rng.randint(*words)
+        for _ in range(n):
+            g = rng.choice(_SCRAWL)
+            gw = max(len(r) for r in g)
+            if cx + gw > x + w:
+                break
+            for gy, row in enumerate(g):
+                for gx, v in enumerate(row):
+                    if v == '#':
+                        cv.px(cx + gx, y - (len(g) - 1) + gy, c)
+            cx += gw
+        if light:
+            cv.px(cx, y, light)
+        cx += 2
+    return cx
+
+
+def bumps(h, w, items, light=LIGHT):
+    """A lumpy mass made of round bumps [(cx, cy, r), ...]: each pixel is lit by the
+    bump it belongs to (nearest centre inside), so the mass reads as clustered
+    lumps (moss cushions, cork granules) rather than noise. Returns (mask, v)."""
+    yy, xx = grid(h, w)
+    best = np.full((h, w), 1e9)
+    v = np.zeros((h, w))
+    m = np.zeros((h, w), bool)
+    for (cx, cy, r) in items:
+        dx, dy = (xx + 0.5 - cx) / r, (yy + 0.5 - cy) / r
+        d = dx * dx + dy * dy
+        inside = d <= 1.0
+        nz = np.sqrt(np.clip(1 - d, 0, 1))
+        N = np.stack([dx, dy, nz + 0.25], -1)
+        N /= np.linalg.norm(N, axis=-1, keepdims=True)
+        val = 0.1 + 0.95 * np.clip((N @ light + 0.3) / 1.3, 0, 1)
+        take = inside & (d < best)
+        v[take] = val[take]
+        best[take] = d[take]
+        m |= inside
+    return m, v
+
+
+MOSS = ['leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4']
+
+
+def moss(cv, rng, x, y, w, h, base_only=True, cuts=(0.3, 0.5, 0.72, 0.95), stalks=0):
+    """A moss cushion sitting on y (its base row), x..x+w: lumpy bumps, each lit from
+    the upper left, a darker underside, a few spore stalks with copper capsules."""
+    H, W = cv.a.shape[:2]
+    items = []
+    px_ = x + rng.uniform(0.5, 1.5)
+    while px_ < x + w - 1:
+        r = rng.uniform(1.4, 2.8) * (0.6 + 0.4 * math.sin(math.pi * (px_ - x) / w))
+        items.append((px_, y + 0.5 - r * rng.uniform(0.2, 0.9) * h / 4.0, max(1.2, r)))
+        if rng.random() < 0.5:
+            items.append((px_ + rng.uniform(-1, 1), y + 0.5 - r * 0.2, max(1.0, r * 0.8)))
+        px_ += r * rng.uniform(0.9, 1.4)
+    m, v = bumps(H, W, items)
+    m &= (np.mgrid[0:H, 0:W][0] <= y)
+    if base_only:
+        m &= solid(cv) | sh(solid(cv), 0, -1) | sh(solid(cv), 0, -2)
+    v = v - 0.18 * (np.mgrid[0:H, 0:W][0] >= y)                        # the underside where it meets the ledge
+    under = sh(m, 0, 1) & ~m & solid(cv)
+    shift(cv, under, -1)
+    snap(cv, m, v, MOSS, list(cuts))
+    for _ in range(stalks):
+        ys, xs = np.nonzero(m)
+        if not len(ys):
+            break
+        i = rng.randrange(len(ys))
+        sx = xs[i]
+        top = ys[m[:, sx]].min() if m[:, sx].any() else ys[i]
+        ln = rng.randint(2, 3)
+        for k in range(1, ln + 1):
+            cv.px(sx, top - k, 'gold2')
+        cv.px(sx, top - ln - 1, 'copper3')
+    return m

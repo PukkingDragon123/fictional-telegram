@@ -234,7 +234,7 @@ def line_pts(x0, y0, x1, y1):
 
 
 # ---------------------------------------------------------------- the room ray caster
-def raycast(boxes=(), sag=None):
+def raycast(boxes=(), sag=None, ceil_y=CEIL_Y):
     """Cast a ray through every pixel of one room (room-local, SW x SH).
 
     boxes: list of dicts with 'id' (int >= 10) and 'box' = (x0, x1, y0, y1, z0, z1) in back-wall
@@ -245,7 +245,7 @@ def raycast(boxes=(), sag=None):
     Y = np.broadcast_to(np.arange(SH)[:, None] + 0.5 - EYE_Y, (SH, SW)).astype(float)
     inf = 1e9
     with np.errstate(divide='ignore', invalid='ignore'):
-        sc = np.where(Y < 0, (CEIL_Y - EYE_Y) / np.where(Y == 0, -1, Y), inf)
+        sc = np.where(Y < 0, (ceil_y - EYE_Y) / np.where(Y == 0, -1, Y), inf)
         sl = np.where(X < 0, (BX - SW / 2) / np.where(X == 0, -1, X), inf)
         sr = np.where(X > 0, (SW - BX - SW / 2) / np.where(X == 0, 1, X), inf)
         sf = np.where(Y > 0, (FLOOR - EYE_Y) / np.where(Y == 0, 1, Y), inf)

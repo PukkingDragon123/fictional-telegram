@@ -55,7 +55,7 @@ def cord(a, pts, c1='paper2', c2='paper0', c3=None):
         for i in range(n + (1 if (x1, y1) == pts[-1] else 0)):
             x = x0 + (x1 - x0) * i / n
             y = y0 + (y1 - y0) * i / n
-            put(a, x, y, c1 if (k // 2) % 2 == 0 else (c3 or c2))
+            put(a, x, y, c1 if k % 2 == 0 else (c2 if (k // 2) % 2 else (c3 or c2)))
             k += 1
 
 
@@ -696,7 +696,7 @@ def lantern(seed, torn, f, n=F8, style=None, patch=False):
     halo[hal, 3] = (52 * (1 - d[hal] / 6) ** 1.3 * flick).astype(np.uint8)
     # cord from the beam to the bail
     for j in range(0, y0 - 5):
-        put(a, 24 + off * j / (y0 - 5), j, 'paper2' if (j // 2) % 2 else 'paper0')
+        put(a, 24 + off * j / (y0 - 5), j, ('paper2', 'paper1', 'paper2', 'paper0')[j % 4])
     ramp = S['ramp']
     pal = K.ramp_rgb(ramp)
     motifs = _motifs(S['motif'])
@@ -834,3 +834,430 @@ def paper_lantern_a():
 @rprop('paper_lantern_b', anchor='none', shadow='drop_far')
 def paper_lantern_b():
     return [lantern(2021, True, f, patch=True) for f in range(F8)]
+
+
+# ---------------------------------------------------------------- ceramics
+GLAZE = ['stone1', 'stone2', 'stone3', 'paper3', 'paper4', 'white']
+TEA = {
+    'black': ['red0', 'red1', 'copper1', 'copper2', 'copper3'],
+    'green': ['leaf1', 'leaf2', 'gold1', 'gold2', 'gold3'],
+    'matcha': ['leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5'],
+}
+
+
+def opening(a, cx, cy, rx, ry, lip=('paper4', 'white'), wall=('stone2', 'stone3'), liquid=None, level=0.35,
+            refl=True):
+    """The mouth of a cup or pot seen from a little above: a lit lip, the inner wall (its back half lit,
+    the front in shade), and a liquid surface with the window reflected in it."""
+    H, W = a.shape[:2]
+    X, Y = K.grid(W, H)
+    d = ((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2
+    outer = d <= 1
+    inner = ((X - cx) / (rx - 1.2)) ** 2 + ((Y - cy) / max(0.8, ry - 0.9)) ** 2 <= 1
+    lipm = outer & ~inner
+    fill(a, lipm & (Y < cy), lip[1])
+    fill(a, lipm & (Y >= cy), lip[0])
+    fill(a, inner & (Y < cy - ry * 0.15), wall[1])
+    fill(a, inner & (Y >= cy - ry * 0.15), wall[0])
+    if liquid:
+        lr = rx - 1.6
+        liq = ((X - cx) / lr) ** 2 + ((Y - (cy + ry * level * 0.5)) / max(0.7, ry - 1.2)) ** 2 <= 1
+        liq &= inner
+        v = 0.55 - 0.3 * np.clip((X - cx) / lr, -1, 1) - 0.2 * ((Y - cy) / ry)
+        K.paint_v(a, liq, v, liquid, cuts=[0.3, 0.45, 0.6, 0.75][:len(liquid) - 1], clean=False)
+        # a dark meniscus ring where the tea meets the glaze
+        ring = liq & ~K.erode(liq)
+        fill(a, ring & (Y < cy + ry * 0.3), liquid[0])
+        if refl:                                             # the window, reflected: a small bright pane
+            for (dx, dy) in ((-3, -0.5), (-2, -0.5), (-3, 0.5), (-1, -0.5)):
+                if liq[int(cy + dy), int(cx + dx)]:
+                    put(a, cx + dx, cy + dy, liquid[-1])
+    return outer
+
+
+def teacup(tea='black', seed=1):
+    """Cup on its saucer: the saucer a hand-shaped oval with a blue line round its rim and its well, the cup
+    a thrown bowl with a lip, a hairline crack stained with tea, a chip; a loop handle; the tea with the
+    window reflected in it."""
+    rng = random.Random(seed)
+    W, H = 46, 34
+    a = new(W, H)
+    X, Y = K.grid(W, H)
+    cx = 21.5
+    # saucer
+    sy, srx, sry = H - 7.5, 21.0, 5.6
+    sau = ((X - cx - 1.5) / srx) ** 2 + ((Y - sy) / sry) ** 2 <= 1
+    thick = ((X - cx - 1.5) / srx) ** 2 + ((Y - sy - 1.4) / sry) ** 2 <= 1
+    fill(a, thick & ~sau, 'stone2')
+    v = 0.8 - 0.5 * np.clip((Y - (sy - sry)) / (2 * sry), 0, 1) - 0.12 * ((X - cx) / srx)
+    K.paint_v(a, sau, v, ['stone2', 'stone3', 'paper3', 'paper4', 'white'], cuts=[0.2, 0.35, 0.5, 0.65])
+    well = ((X - cx - 1) / 12.0) ** 2 + ((Y - sy + 0.4) / 3.2) ** 2 <= 1
+    ring = well & ~K.erode(well)
+    fill(a, ring & (Y < sy), 'stone3'); fill(a, ring & (Y >= sy), 'white')
+    rimline = sau & ~(((X - cx - 1.5) / (srx - 1.6)) ** 2 + ((Y - sy) / (sry - 1.0)) ** 2 <= 1)
+    edge = sau & ~K.erode(sau)
+    fill(a, rimline & ~edge, 'indigo2')
+    fill(a, rimline & ~edge & (Y > sy + 1), 'indigo1')
+    for x in (35, 36):                                             # a chip out of the saucer's rim
+        put(a, x, int(sy + sry) - 1, None); put(a, x, int(sy + sry) - 2, 'paper2')
+    # cup body
+    top, bot = 8, H - 10
+    body, bm = K.lathe(30, bot - top + 1, lambda t: 13.6 - 4.4 * t ** 1.6, GLAZE, spec_pow=40, spec_thr=0.88,
+                       spec_cols=['white'], seed=seed, amb=0.36, kd=0.8, cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+    paste(a, body, int(cx - 15), top)
+    for x in range(int(cx - 9), int(cx + 10)):                    # foot ring, its shadow in the well
+        put(a, x, bot + 1, 'stone2')
+    put(a, cx - 9, bot + 1, 'stone3')
+    # handle
+    hx = cx + 13
+    for k in range(36):
+        an = math.radians(-80 + k * 160 / 35)
+        for th in (0, 1, 2):
+            x = hx + math.cos(an) * (5.2 + th * 0.9)
+            y = top + 7 + math.sin(an) * (4.8 + th * 0.6)
+            c = ['white', 'paper3', 'stone2'][th] if an < 0.1 else ['paper3', 'stone3', 'stone1'][th]
+            put(a, x, y, c)
+    # hairline crack with tea stain, glaze pinholes
+    x = cx + 5
+    for y in range(top + 3, top + 12):
+        put(a, x, y, 'stone2' if y % 3 else TEA[tea][1])
+        if y % 3 == 0:
+            x += 1
+    for (px_, py_) in ((cx - 7, top + 9), (cx + 2, top + 13), (cx - 3, top + 6)):
+        put(a, px_, py_, 'paper2')
+    opening(a, cx, top, 13.6, 3.9, liquid=TEA[tea])
+    put(a, cx + 8, top - 3, 'paper2'); put(a, cx + 9, top - 3, None)                  # chip in the lip
+    put(a, cx + 3, top + 1, TEA[tea][0]); put(a, cx + 4, top + 1, TEA[tea][1])         # a floating leaf
+    return K.finish(a)
+
+
+@rprop('teacup_black_tea', anchor='bc')
+def teacup_black_tea():
+    return [teacup('black', 1)]
+
+
+@rprop('teacup_green_tea', anchor='bc')
+def teacup_green_tea():
+    return [teacup('green', 2)]
+
+
+@rprop('yunomi_matcha_seat', anchor='bc')
+def yunomi_matcha_seat():
+    """Tall handleless yunomi: thrown ribs, a cream glaze with the brown iron glaze dipped over its foot
+    (a drip running down), a lit glint, unglazed foot; matcha with a pale foam."""
+    W, H = 22, 30
+    a = new(W, H)
+    top, bot = 5, H - 3
+    body, bm = K.lathe(20, bot - top + 1, lambda t: 8.6 + 0.9 * math.sin(math.pi * t) - 0.6 * t,
+                       ['wood1', 'wood3', 'paper2', 'paper3', 'paper4'], spec_pow=40, spec_cols=['white'],
+                       spec_thr=0.9, seed=3)
+    rows, cols_ = np.nonzero(bm)
+    dip = 13 + (np.arange(20) % 7 == 3) * 3 + (np.arange(20) % 9 == 5) * 2
+    for y, x in zip(rows, cols_):
+        if y >= dip[x]:
+            c = tuple(body[y, x, :3])
+            r = K.LOOKUP.get(c)
+            if r and r[0] == 'paper':
+                body[y, x, :3] = K.rgb(('wood1', 'wood2', 'wood3', 'copper2', 'copper3')[r[1]])
+            elif r and r[0] == 'wood':
+                body[y, x, :3] = K.rgb('wood0' if r[1] < 2 else 'wood1')
+    for y in range(4, bot - top - 2, 4):                           # throwing ribs: soft grooves
+        for x in range(2, 18):
+            if bm[y, x]:
+                body[y, x, :3] = K.step(tuple(body[y, x, :3]), -1)
+    paste(a, body, 1, top)
+    for x in range(4, 18):                                         # bare clay foot
+        put(a, x, bot + 1, 'copper1' if x < 11 else 'wood1')
+    opening(a, 11, top, 8.6, 2.6, lip=('paper3', 'paper4'), wall=('wood3', 'paper2'), liquid=TEA['matcha'], refl=False)
+    for (dx, dy) in ((-3, 0), (1, 1), (3, 0), (-1, -1), (0, 0)):
+        put(a, 11 + dx, top + dy, 'leaf5')                          # foam
+    return [K.finish(a)]
+
+
+@rprop('sugar_pot', anchor='bc')
+def sugar_pot():
+    """Lidded indigo sugar pot: a squat glazed body with a white slip band, a domed lid with a knob, a notch
+    in the lid where a little bamboo spoon pokes out, glaze pooling dark at the foot."""
+    W, H = 24, 22
+    a = new(W, H)
+    IND = ['indigo0', 'indigo1', 'indigo2', 'indigo3', 'indigo4']
+    body, bm = K.lathe(22, 13, lambda t: 10.6 * math.sqrt(max(0.12, 1 - (t * 0.85) ** 2)), IND, spec_pow=40,
+                       spec_cols=['white'], spec_thr=0.88, seed=5)
+    for x in range(22):
+        for y in (5,):
+            if bm[y, x]:
+                body[y, x, :3] = K.rgb('paper4' if x < 9 else ('paper3' if x < 16 else 'stone3'))
+        if bm[12, x]:
+            body[12, x, :3] = K.rgb('indigo0')
+    paste(a, body, 1, 8)
+    lid, lm = K.lathe(18, 4, lambda t: 6 + 3 * t, IND, spec_pow=30, spec_cols=['white'], spec_thr=0.86)
+    paste(a, lid, 3, 5)
+    for x in range(3, 21):
+        put(a, x, 8, 'indigo1')                                     # the lid's shadow line
+    kn = K.ell(W, H, 12, 4, 2.2, 1.8)
+    K.dome(a, kn, IND, R=2, spec_pow=20, spec_cols=['white'], spec_thr=0.9)
+    # the spoon in its notch
+    K.line(a, 17, 6, 21, 1, 'gold2'); K.line(a, 18, 6, 22, 1, 'gold1')
+    put(a, 21, 1, 'gold3')
+    return [K.finish(a)]
+
+
+@rprop('bud_vase', anchor='bc')
+def bud_vase():
+    """Slender celadon bud vase, crackled, with wild grasses: a stem of purple vetch, a white star flower, a
+    yellow buttercup and a seed head of grass bending out."""
+    W, H = 19, 42
+    a = new(W, H)
+    body, bm = K.lathe(15, 21, lambda t: 6.8 * (0.42 + 0.58 * math.sin(math.pi * min(1, 0.12 + t))), O_CEL,
+                       spec_pow=40, spec_cols=['white'], spec_thr=0.88, seed=7)
+    for (x, y) in ((4, 9), (5, 10), (6, 10), (9, 13), (10, 14), (5, 16)):
+        if bm[y, x]:
+            put(body, x, y, 'jade1')
+    paste(a, body, 2, 20)
+    put(a, 8, 20, 'jade4'); put(a, 10, 20, 'jade2')
+    stems = [((9, 20), (5, 9), (3, 4), 'purp'), ((10, 20), (10, 8), (11, 1), 'white'), ((10, 20), (14, 11), (16, 6), 'gold'),
+             ((9, 20), (13, 6), (17, 1), 'grass')]
+    for (p0, p1, p2, kind) in stems:
+        K.line(a, *p0, *p1, 'leaf1'); K.line(a, *p1, *p2, 'leaf2')
+        x, y = p2
+        if kind == 'purp':
+            for (dx, dy, c) in ((0, 0, 'purp3'), (1, 1, 'purp2'), (0, 2, 'purp3'), (1, 3, 'purp1'), (-1, 1, 'purp2')):
+                put(a, x + dx, y + dy, c)
+        elif kind == 'white':
+            for (dx, dy, c) in ((0, -1, 'white'), (-1, 0, 'white'), (1, 0, 'paper3'), (0, 1, 'paper3'), (0, 0, 'gold3')):
+                put(a, x + dx, y + dy, c)
+        elif kind == 'gold':
+            for (dx, dy, c) in ((0, 0, 'gold4'), (1, 0, 'gold3'), (0, 1, 'gold2'), (1, 1, 'gold1')):
+                put(a, x + dx, y + dy, c)
+        else:
+            for k in range(4):
+                put(a, x - k // 2, y + k, 'paper3' if k % 2 else 'gold2')
+    put(a, 6, 14, 'leaf3'); put(a, 5, 13, 'leaf3'); put(a, 12, 13, 'leaf2')
+    return [K.finish(a)]
+
+
+O_CEL = ['jade0', 'jade1', 'jade2', 'jade3', 'jade4', 'jade5']
+
+
+@rprop('dango_plate', anchor='bc')
+def dango_plate():
+    """An oval plate (white glaze, an indigo line round the rim) with two hanami dango skewers: pink, white
+    and green balls, each lit as a soft sphere with a sheen, on split bamboo sticks; a crumb, a sauce smear."""
+    W, H = 47, 19
+    a = new(W, H)
+    X, Y = K.grid(W, H)
+    cx, cy, rx, ry = 23.5, 13.5, 22.0, 4.2
+    th = ((X - cx) / rx) ** 2 + ((Y - cy - 1.2) / ry) ** 2 <= 1
+    pl = ((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2 <= 1
+    fill(a, th & ~pl, 'stone2')
+    v = 0.75 - 0.35 * np.clip((Y - (cy - ry)) / (2 * ry), 0, 1)
+    K.paint_v(a, pl, v, ['stone3', 'paper3', 'paper4', 'white'], cuts=[0.35, 0.5, 0.62])
+    rim = pl & ~(((X - cx) / (rx - 1.5)) ** 2 + ((Y - cy) / (ry - 1)) ** 2 <= 1)
+    fill(a, rim & ~(pl & ~K.erode(pl)), 'indigo2')
+    put(a, 30, 15, 'red1'); put(a, 31, 15, 'copper1'); put(a, 32, 15, 'red1')            # a smear of sauce
+    put(a, 12, 15, 'paper2')
+    for k, y in enumerate((5, 9)):
+        x0, x1 = 5 + k * 2, 42 + k * 2
+        K.line(a, x0, y + 5, x1, y, 'gold2'); K.line(a, x0, y + 6, x1, y + 1, 'gold1')
+        for i, ramp in enumerate((['pink1', 'pink2', 'pink3', 'pink4'], ['paper2', 'paper3', 'paper4', 'white'],
+                                  ['leaf2', 'leaf3', 'leaf4', 'leaf5'])):
+            bx = 12 + i * 9 + k * 3
+            by = y + 5 - (bx - x0) * 5 / (x1 - x0) - 1
+            m = K.ell(W, H, bx, by, 4.4, 3.8)
+            K.dome(a, m, ramp, R=3, spec_pow=30, spec_thr=0.88, spec_cols=['white'])
+            K.darken_mask(a, K.edge_in(m, 1, 0) | K.edge_in(m, 0, 1), -1)
+    return [K.finish(a)]
+
+
+@rprop('service_bell', anchor='bc')
+def service_bell():
+    """Brass call bell on a turned wooden base: the dome lit with a hot glint and the room reflected dark
+    along its belly, tarnish and green verdigris patches, the plunger on top, a worn base."""
+    W, H = 30, 21
+    a = new(W, H)
+    K.board(a, 1, 14, 28, 5, 'h', base=2, seed=3.3, bevel=1)
+    for x in range(2, 28):
+        put(a, x, 14, 'wood5' if x < 18 else 'wood4')
+    X, Y = K.grid(W, H)
+    dm = K.ell(W, H, 15, 14.5, 11.5, 11.5) & (Y < 14)
+    K.dome(a, dm, ['gold0', 'gold1', 'gold2', 'gold3', 'gold4'], R=8, spec_pow=26, spec_thr=0.84,
+           spec_cols=['gold4', 'white'])
+    for x in range(5, 26):
+        put(a, x, 12, 'gold1' if x > 10 else 'gold2')               # the room, reflected along the belly
+    for (px_, py_) in ((21, 8), (22, 9), (8, 11), (23, 11)):        # verdigris
+        put(a, px_, py_, 'teal2'); put(a, px_ + 1, py_, 'teal1')
+    for x in range(5, 26):
+        put(a, x, 13, 'gold0')
+    put(a, 14, 2, 'gold3'); put(a, 15, 2, 'gold2'); put(a, 14, 1, 'gold4'); put(a, 15, 1, 'gold3')
+    put(a, 13, 1, 'gold2'); put(a, 16, 1, 'gold1')
+    return [K.finish(a)]
+
+
+@rprop('teapot_customer', anchor='bc')
+def teapot_customer():
+    """White glazed teapot with a cobalt band: a round thrown body, crazing in the glaze, a lid with a knob
+    and its steam hole, a swan-neck spout (a brown drip down it, a chip at the tip), a loop handle."""
+    W, H = 54, 40
+    a = new(W, H)
+    cx, y0, y1 = 25, 12, H - 3
+    body, bm = K.lathe(36, y1 - y0 + 1, lambda t: 17 * (0.45 + 0.55 * math.sin(math.pi * min(1, 0.06 + t * 0.9)) ** 0.7),
+                       GLAZE, spec_pow=40, spec_thr=0.86, spec_cols=['white'], seed=11, amb=0.36, kd=0.8,
+                       cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+    for y in (13, 14):
+        for x in range(36):
+            if bm[y, x]:
+                body[y, x, :3] = K.rgb('indigo3' if x < 12 else ('indigo2' if x < 26 else 'indigo1'))
+    for (x, y) in ((8, 6), (9, 7), (10, 7), (11, 8), (20, 20), (21, 21), (22, 21), (27, 9), (28, 10)):
+        if bm[y, x]:
+            body[y, x, :3] = K.step(tuple(body[y, x, :3]), -1)       # crazing
+    # spout, behind the body edge
+    for k in range(15):
+        t = k / 14
+        x, y = cx + 15 + k, y0 + 15 - t * 12 - t * t * 2
+        for d in range(-2, 3):
+            r = 2.2 * (1 - t * 0.45)
+            if abs(d) > r:
+                continue
+            put(a, x, y + d, 'white' if d < -0.5 else ('paper3' if d < 1 else 'stone2'))
+    put(a, cx + 29, y0, 'paper2'); put(a, cx + 30, y0 + 1, 'stone2')
+    for k in range(5):
+        put(a, cx + 26 - k // 2, y0 + 2 + k, 'copper2' if k < 3 else 'copper1')  # a tea drip
+    # handle
+    for k in range(28):
+        an = math.radians(100 + k * 160 / 27)
+        for th in (0, 1, 2):
+            x = cx - 16 + math.cos(an) * (6 + th * 0.9)
+            y = y0 + 12 + math.sin(an) * (7 + th * 0.7)
+            put(a, x, y, ['white', 'paper3', 'stone2'][th] if an < math.radians(200) else ['paper3', 'stone3', 'stone1'][th])
+    paste(a, body, cx - 18, y0)
+    # lid
+    lid, lm = K.lathe(24, 5, lambda t: 8 + 3.6 * t, GLAZE, spec_pow=30, spec_cols=['white'], spec_thr=0.86,
+                      amb=0.36, kd=0.8, cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+    paste(a, lid, cx - 12, y0 - 4)
+    for x in range(cx - 12, cx + 12):
+        put(a, x, y0 + 1, 'stone2')
+    kn = K.ell(W, H, cx, y0 - 5, 2.4, 2.2)
+    K.dome(a, kn, GLAZE, R=2, spec_pow=20, spec_cols=['white'], spec_thr=0.9)
+    put(a, cx + 5, y0 - 2, 'stone1')                                  # steam hole
+    return [K.finish(a)]
+
+
+@rprop('menu_tent_card', anchor='bc')
+def menu_tent_card():
+    """A folded paper card standing on the counter: the front face lit, the back face in shade, brushed runes
+    (TEA, MENU), a red seal at the top, a tea ring stain, a dog-eared corner."""
+    W, H = 32, 35
+    a = new(W, H)
+    front = K.poly(W, H, [(2, 33), (16, 1), (24, 33)])
+    back = K.poly(W, H, [(16, 1), (30, 33), (24, 33)])
+    X, Y = K.grid(W, H)
+    K.paint_v(a, back, 0.4 - 0.1 * (Y / H), ['paper1', 'paper2', 'paper3'], cuts=[0.25, 0.5])
+    K.paint_v(a, front, 0.8 - 0.2 * (Y / H) - 0.06 * (X / W), ['paper2', 'paper3', 'paper4'], cuts=[0.5, 0.66])
+    for k in range(33):                                             # the fold, crisp
+        put(a, 16 + k * 8 / 32, 1 + k, 'paper4' if k % 4 else 'white')
+    K.line(a, 2, 33, 16, 1, 'paper4')
+    rng = random.Random(2070)
+    runes_h(a, 10, 14, 'TEA', 'red2', bleed='red1')
+    runes_h(a, 8, 22, 'MEN', 'wood1')
+    lacquer_seal(a, 13, 5, 5, 5, '', rng, chip=False)
+    for an in range(0, 360, 18):                                    # a tea ring
+        if 30 < an < 120:
+            continue
+        put(a, 9 + 3 * math.cos(math.radians(an)), 28 + 1.8 * math.sin(math.radians(an)), 'paper1')
+    put(a, 3, 32, 'paper2'); put(a, 4, 31, 'paper1'); put(a, 3, 31, None)   # dog-ear
+    return [K.finish(a)]
+
+
+@rprop('steam_cup', anchor='none', shadow='none')
+def steam_cup():
+    """Three thin wisps of steam curling up, thickening and breaking into puffs as they rise (8 frames)."""
+    frames = []
+    W, H = 18, 32
+    for f in range(F8):
+        a = new(W, H)
+        for k in range(3):
+            ph = f * 2 * math.pi / F8 + k * 2.1
+            for j in range(4, H - 3):
+                t = (j - 4) / (H - 7)
+                x = 9 + math.sin(j * 0.32 + ph) * (0.8 + t * 3.2) + (k - 1) * 2.6
+                y = H - 1 - j
+                seg = (j + f * 3 + k * 7) % 12
+                if seg < 8 - int(t * 3):
+                    c = 'white' if t < 0.25 else ('cloud2' if t < 0.6 else 'cloud1')
+                    put(a, x, y, c)
+                    if 0.3 < t < 0.8 and seg in (2, 3):
+                        put(a, x + 1, y, 'cloud1' if t > 0.5 else 'cloud2')
+        frames.append(a)
+    return frames
+
+
+@rprop('wind_chime', anchor='none', shadow='drop')
+def wind_chime():
+    """Glass furin: a bell of thin glass painted inside with a red goldfish and green weed, a rim catching
+    the light, a brass clapper, and the paper tanzaku that catches the breeze, twisting (8 frames)."""
+    frames = []
+    W, H = 24, 58
+    for f in range(F8):
+        a = new(W, H)
+        sw = math.sin(2 * math.pi * f / F8)
+        for j in range(1, 5):
+            put(a, 12, j, 'paper1' if j % 2 else 'paper2')
+        X, Y = K.grid(W, H)
+        bell = K.ell(W, H, 12, 14, 8, 10) & (Y < 17)
+        n = K.dome_normals(bell, R=5)
+        v = K.lambert(n, amb=0.3)
+        K.paint_v(a, bell, v, ['sky1', 'sky2', 'sky3', 'sky4'], cuts=[0.4, 0.6, 0.8],
+                  spec=K.specular(n, 30), spec_thr=0.85, spec_cols=['white'])
+        for (x, y, c) in ((8, 10, 'red3'), (9, 10, 'red4'), (9, 11, 'red3'), (10, 11, 'red2'), (7, 11, 'red2'),
+                          (14, 9, 'leaf3'), (15, 10, 'leaf2'), (14, 11, 'leaf2'), (12, 13, 'gold3'), (16, 12, 'leaf2')):
+            put(a, x, y, c)
+        for x in range(4, 21):
+            put(a, x, 16, 'sky3' if x < 14 else 'sky2')               # the rim
+        put(a, 7, 7, 'white'); put(a, 8, 6, 'white')
+        put(a, 12 + round(sw), 17, 'gold3'); put(a, 12 + round(sw), 18, 'gold1')
+        for j in range(19, 27):
+            put(a, 12 + round(sw * (j - 18) / 5), j, 'paper1')
+        sx = 12 + sw * 2.4
+        for j in range(27, 55):
+            t = (j - 27) / 28
+            x = sx + sw * 3 * t * t
+            turn = math.sin(2 * math.pi * f / F8 + t * 2)
+            wdt = 4 if abs(turn) > 0.3 else 2
+            for d in range(wdt):
+                c = ('paper4' if turn > 0 else 'paper3') if d < wdt - 1 else 'paper2'
+                put(a, x - wdt // 2 + d, j, c)
+        if True:
+            rune(a, int(round(sx)) - 1, 32, 'W', 'red2')
+            rune(a, int(round(sx + sw * 0.4)) - 1, 39, 'I', 'red2')
+        frames.append(K.finish(a))
+    return frames
+
+
+@rprop('fern_pot', anchor='bc')
+def fern_pot():
+    """A Boston fern spilling over a chipped clay pot: arching fronds with paired leaflets, lighter at the
+    tips, a brown dead frond, the pot's rim worn and mossy."""
+    rng = random.Random(2050)
+    W, H = 34, 24
+    big = new(48, 40)
+    for k in range(13):
+        an = math.pi + (k + 0.5) * math.pi / 13 + rng.uniform(-0.08, 0.08)
+        ln = rng.randint(13, 19)
+        dead = k == 9
+        for j in range(ln):
+            t = j / ln
+            x = 24 + math.cos(an) * j
+            y = 24 + math.sin(an) * j * 0.8 + j * j * 0.045
+            put(big, x, y, 'wood2' if dead else 'leaf1')
+            if j % 2 == 0 and j > 1:
+                for side in (-1, 1):
+                    la = an + side * 1.25 + 0.3
+                    L = 2.6 * (1 - 0.6 * t)
+                    for s_ in range(1, int(L) + 2):
+                        c = ('wood3' if dead else ('leaf4' if t > 0.55 else 'leaf3')) if side < 0 else \
+                            ('wood2' if dead else ('leaf2' if t < 0.5 else 'leaf3'))
+                        put(big, x + math.cos(la) * s_, y + math.sin(la) * s_, c)
+    pot = clay_pot(20, 15, ramp=('wood0', 'wood1', 'wood2', 'copper1', 'copper2', 'copper3'), seed=7)
+    paste(big, pot, 14, 24)
+    big = K.finish(big)
+    return [big]

@@ -60,16 +60,17 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.62, 0.72
-    fan_t, fan_p = 0.24, 0.2
+    R0, W0 = 0.66, 0.84
+    fan_t, fan_p = 0.33, 0.26
     clearance = 0.075
-    head_pitch = -0.12
+    head_pitch = 0.12
+    fan_scale = (0.1, 0.55, 1.0, 1.15, 1.15, 1.15, 1.1, 1.0, 1.0)
     head_tuck = -2.2
     ant_spread, ant_raise, ant_bend = 0.6, 0.8, 0.5
     ant_len0 = 0.27
     ant_len1 = 0.34
     ant_r = 0.046
-    eye_r = 0.16
+    eye_r = 0.2
     plate_round = 0.035
     pole_taper = 0.45
     ball_taper = 0.02
@@ -81,12 +82,12 @@ class Design:
     MATS = {}
 
     def __init__(self):
-        self.body = Body(self.R0, self.W0, 0.0, fan_t=self.fan_t, fan_p=self.fan_p)
+        self.body = Body(self.R0, self.W0, 0.0, fan_t=self.fan_t, fan_p=self.fan_p, fan_scale=self.fan_scale)
         b = self.body
         self.cuts = belly_cuts(b, self.belly_drop)
         b.cuts = self.cuts
-        self.head_pivot = np.array((b.w[0] / 2 - 0.02, 0.2, 0.0))
-        self.ant_base = np.array((0.3, -0.02, 0.11))
+        self.head_pivot = np.array((b.w[0] / 2 + 0.02, 0.2, 0.0))
+        self.ant_base = np.array((0.36, -0.06, 0.16))
         self.mat_names = list(self.MATS)
 
     # ------------------------------------------------------------ geometry
@@ -149,16 +150,16 @@ class Design:
     def head(self):
         """A round little head under the front of T1: big bead eyes, a soft face."""
         h = Comp('head', 'head', 'head', step=0.006)
-        h.ell((0.06, -0.02, 0), (0.3, 0.25, 0.46), k=0.0)
-        h.ell((0.2, -0.06, 0), (0.18, 0.16, 0.3), k=0.08)            # the face, a little forward
-        h.ell((0.33, -0.14, 0), (0.07, 0.055, 0.14), k=0.05)         # the mouth plate
+        h.ell((0.04, -0.01, 0), (0.34, 0.28, 0.62), k=0.0)
+        h.ell((0.2, -0.06, 0), (0.22, 0.19, 0.46), k=0.08)            # the face, a little forward
+        h.ell((0.37, -0.15, 0), (0.07, 0.055, 0.17), k=0.05)         # the mouth plate
         e = Comp('eyes', 'head', 'eye', step=0.004)
         for s in (-1, 1):
             e.ell(self.eye_pos(s), (self.eye_r,) * 3)
         return [h, e]
 
     def eye_pos(self, s):
-        return np.array((0.24, 0.05, 0.25 * s))
+        return np.array((0.31, 0.05, 0.37 * s))
 
     def antennae(self):
         out = []
@@ -425,12 +426,12 @@ class Mistberry(Design):
     name = 'mistberry'
     title = 'Mistberry'
     blurb = 'Plump as a berry in the morning mist: dusky violet plates under a pale bloom, a leaf crest, a berry crown.'
-    R0, W0 = 0.66, 0.75
-    fan_t, fan_p = 0.26, 0.22
+    R0, W0 = 0.7, 0.86
+    fan_t, fan_p = 0.35, 0.28
     plate_round = 0.05
     lip_h = 0.014
     lip_w = 0.06
-    eye_r = 0.165
+    eye_r = 0.205
     MATS = {
         'shell': dict(ramp=[(26, 22, 46), (40, 36, 70), (58, 54, 98), (80, 78, 128), (104, 104, 156), (132, 134, 182),
                             (164, 168, 204)], base=(0.25, 0.24, 0.44), rough=0.3, metal=0.0),
@@ -654,8 +655,8 @@ class Ironclad(Design):
     name = 'ironclad'
     title = 'Ironclad'
     blurb = 'A toy from the Iron Roads: riveted iron plates with polished edges, a slotted visor and a brass headlamp.'
-    R0, W0 = 0.6, 0.75
-    fan_t, fan_p = 0.21, 0.2
+    R0, W0 = 0.64, 0.84
+    fan_t, fan_p = 0.29, 0.24
     plate_round = 0.02
     lip_h = 0.032
     lip_w = 0.085
@@ -917,7 +918,7 @@ class Amanita(Design):
     flare = 0.075
     plate_round = 0.035
     lip_h = 0.02
-    W0 = 0.74
+    W0 = 0.84
     MATS = {
         'shell': dict(ramp=[(52, 8, 22), (90, 14, 28), (136, 22, 34), (182, 36, 40), (218, 64, 52), (242, 108, 84),
                             (252, 160, 130)], base=(0.72, 0.09, 0.1), rough=0.28, metal=0.0),

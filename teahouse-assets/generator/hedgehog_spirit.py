@@ -93,7 +93,7 @@ LIGHT = LIGHT / np.linalg.norm(LIGHT)
 W, H = 112, 112
 ANCHOR = (56, 108)                # her sitting point inside the frame
 FPS = 10
-SCENE_XY = (84, 236)              # frame's top-left in the scene at her default spot (sits at 140, 344)
+SCENE_XY = (84, 234)              # frame's top-left in the scene at her default spot (sits at 140, 342)
 HEAT_XY = (50, 225)               # the furnace box (same as furnace_fire / furnace_coals)
 HEAT_W, HEAT_H = 180, 125
 
@@ -409,26 +409,30 @@ def quill(P, bx, by, ang, L, w0, cols, s, lit_side=True):
 
 def quill_cols(th, rho, cl, warm_k=1.0, dark=False):
     """Colours of a quill by where it sits on the halo: th = angle (deg, 0 = up, +90 = right),
-    rho = 0 at the face .. 1 at the rim, cl = clumping (-1..1), dark = one of the all-dark quills.
-    Tips are cream on the upper left, muted cool lilac in the shadow on the right, ember-lit just
-    above the coals. Returns (root, band, tip, band_light)."""
-    lit = 0.5 + 0.5 * math.cos(math.radians(th + 40)) + 0.2 * cl - 0.3 * (1 - rho)
-    warm = max(0.0, min(1.0, (abs(th) - 132) / 26)) * warm_k
-    if warm > 0.5 and rho > 0.7:
-        return QUILL[2], QUILL[1], LAMP[1] if not dark else QUILL[3], QUILL[2]
-    if lit > 0.46:
+    rho = 0 at the face .. 1 at the rim, cl = clumping (-1..1), dark = one of the dark quills.
+    Like the photo: mostly cream quills with dark brown bands (salt-and-pepper), white spikes on
+    the crown; muted cool lilac in the shadow on the right; ember-lit just above the coals.
+    Returns (root, band, tip, band_light)."""
+    lit = 0.5 + 0.5 * math.cos(math.radians(th + 40)) + 0.2 * cl - 0.22 * (1 - rho)
+    crown = abs(th) < 55 and rho < 0.62
+    warm = max(0.0, min(1.0, (abs(th) - 140) / 24)) * warm_k
+    if warm > 0.5 and rho > 0.82:
+        return FUR[2], QUILL[1], LAMP[2] if not dark else QUILL[3], QUILL[2]
+    if crown and not dark:
+        return FUR[3], QUILL[2], FUR[5] if lit > 0.45 else FUR[4], QUILL[3]
+    if lit > 0.42:
         if dark:
-            return QUILL[3], QUILL[0], QUILL[3] if lit > 0.7 else QUILL[2], QUILL[1]
-        if lit > 0.88:
-            return FUR[2], QUILL[2], FUR[5], QUILL[3]
-        if lit > 0.7:
-            return FUR[2], QUILL[1], FUR[4], QUILL[2]
-        return QUILL[3], QUILL[1], FUR[3], QUILL[2]
+            return FUR[2], QUILL[0], QUILL[3] if lit > 0.7 else QUILL[2], QUILL[1]
+        if lit > 0.8:
+            return FUR[3], QUILL[1], FUR[5], QUILL[2]
+        if lit > 0.6:
+            return FUR[3], QUILL[1], FUR[4], QUILL[2]
+        return FUR[2], QUILL[1], FUR[3], QUILL[2]
     if dark:
-        return QUILL[2], CHAR[1], ASHL[1], CHAR[2]
-    if lit > 0.28:
-        return QUILL[2], QUILL[0], ASHL[3], ASHL[1]
-    return ASHL[1], CHAR[1], ASHL[2], ASHL[0]
+        return QUILL[3], QUILL[0], QUILL[2], QUILL[1]
+    if lit > 0.2:
+        return QUILL[3], QUILL[0], FUR[2] if cl > -0.2 else ASHL[4], QUILL[1]
+    return ASHL[2], CHAR[2], ASHL[4], ASHL[1]
 
 
 # ---------------------------------------------------------------- pose parameters
@@ -459,7 +463,7 @@ class Hog:
         self._ears, self._halos = {}, {}
         g = self.g = dict(Q=(0.0, -33.0), halo=(0.0, -36.5, 30.0, 31.0), face_c=(0.0, -34.0),
                           eye=9.5, eye_y=-35.5, nose=(0.0, -30.6), mouth_y=-27.6,
-                          ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(0.0, -52.5), chest=(0.0, -13.0, 15.5, 12.0))
+                          ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(2.0, -54.0), chest=(0.0, -13.0, 15.5, 12.0))
         self._build()
 
     def P(self):
@@ -493,10 +497,11 @@ class Hog:
         th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
         lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
         warm = np.clip((np.abs(th) - 118) / 40, 0, 1)
-        base = np.where(warm > 0.45, 0, np.where(lit > 0.5, 1, 2))
-        P.put(m & (base == 0), QUILL[0])
-        P.put(m & (base == 1), QUILL[1])
-        P.put(m & (base == 2), QUILL[0])
+        base = np.where(warm > 0.45, 0, np.where(lit > 0.62, 1, np.where(lit > 0.4, 3, 2)))
+        P.put(m & (base == 0), QUILL[1])
+        P.put(m & (base == 1), QUILL[3])
+        P.put(m & (base == 3), QUILL[2])
+        P.put(m & (base == 2), QUILL[1])
         rng = random.Random(31 + puff)
         cl = clump(P, 9.0, 4)
         qp = self.qp
@@ -563,10 +568,10 @@ class Hog:
         z = np.full(P.X.shape, 4)
         z = feather(z, P.ell(-5.0, -38.4, 8.0, 3.2, 0.1), 5, st, 0.5)             # brow, lit
         z = feather(z, P.ell(-12.6 - c, -33.6, 5.0, 3.2, 0.35), 5, st, 0.5)       # left cheek, lit
-        z = feather(z, P.ell(12.0 + c, -31.0, 7.5 + c, 8.0), 3, st, 0.6)          # right cheek turns away
+        z = feather(z, P.ell(14.5 + c, -30.0, 5.5 + c, 7.5), 3, st, 0.6)          # right cheek turns away
         z = feather(z, P.ell(18.2 + c, -30.6, 3.0, 6.5), 2, st, 0.5)              # its edge
         z = feather(z, P.ell(-9.5, -35.4, 4.1, 3.8), 4, st, 0.25)                 # eye sockets
-        z = feather(z, P.ell(9.5, -35.4, 4.1, 3.8), 3, st, 0.25)
+        z = feather(z, P.ell(9.5, -35.4, 3.9, 3.6), 3, st, 0.2)
         z = feather(z, P.ell(-13.5 - c, -26.6, 6.2, 2.6, 0.45), 3, st, 0.5)       # left jaw
         z = feather(z, P.ell(0, -22.0, 7.2, 1.9), 2, st, 0.4)                     # under the chin
         # the muzzle comes toward us: lit on its bridge, a soft shadow under it and on its right
@@ -579,9 +584,17 @@ class Hog:
         z[band & (P.X > -6)] = np.minimum(z[band & (P.X > -6)], 3)
         z[(P.Y < vy + 1.0) & (P.X > 7)] = 2                                        # quills shade the brow
         paint_tones(P, m, z, FUR)
-        # cheek tufts: little flicks of fur on the outline
-        tufts = [(-19.6, -34.6, -1.0, 0.15), (-20.4, -30.6, -1.0, 0.55), (-18.4, -26.6, -0.8, 1.0),
-                 (-14.0, -23.0, -0.6, 1.0), (-7.0, -20.8, -0.2, 1.0)]
+        # the snout is bare-ish, pinkish-grey skin round the nose, fading into the white fur
+        zs = np.full(P.X.shape, -1)
+        zs = feather(zs, P.ell(0.0, -30.6, 5.6, 5.6), 4, st, 0.45)
+        zs = feather(zs, P.ell(0.8, -27.8, 4.6, 2.4), 3, st, 0.3)
+        zs[(zs >= 3) & P.ell(4.0, -28.2, 1.8, 2.6)] = 2
+        for lv in (2, 3, 4):
+            P.put(m & (zs == lv), SKIN[lv])
+        # cheek tufts: little flicks of fur on the outline, radiating out from the nose
+        tufts = [(-17.6, -38.2, -1.0, -0.3), (-19.6, -34.6, -1.0, 0.1), (-20.6, -31.6, -1.0, 0.4),
+                 (-20.2, -28.4, -1.0, 0.7), (-18.4, -25.8, -0.8, 1.0), (-15.6, -23.6, -0.6, 1.0),
+                 (-11.4, -21.8, -0.4, 1.0), (-6.4, -20.6, -0.2, 1.0)]
         n = max(2, int(round(2.2 * s)))
         for (x, y, dx, dy) in tufts:
             for sgn in (-1, 1):
@@ -598,8 +611,6 @@ class Hog:
         ed = edge_down(m2)
         if self.big:
             ed = ed | (np.roll(ed, -1, axis=0) & m2)
-        P.put(ed & (P.X < -9.5), LAMP[4])
-        P.put(ed & (P.X > 9.5), LAMP[3])
         self.m_face = m2
         return P
 
@@ -689,18 +700,20 @@ class Hog:
         'up': ((20.0, -31.0), (20.0, -23.0), 'fist'), 'fist': ((8.2, -15.6), (16.2, -15.0), 'fist'),
         'pat': ((4.6, -9.0), (13.8, -12.0), 'rest'), 'reach': ((5.6, -4.2), (14.6, -10.0), 'rest'),
         'hip': ((14.8, -10.0), (19.0, -15.5), 'fist'), 'tap': ((9.0, -18.5), (17.2, -16.5), 'point'),
+        'mouth': ((2.8, -23.6), (14.2, -16.4), 'rest'), 'cheek': ((14.2, -27.4), (19.6, -19.0), 'rest'),
+        'cross': ((-4.2, -14.2), (13.8, -14.6), 'rest'), 'wring': ((2.6, -17.4), (14.0, -14.2), 'fist'),
+        'cheer': ((18.5, -33.0), (19.2, -23.5), 'fist'),
     }
 
     def arm_spec(self, a, side):
         if isinstance(a, str):
             (px_, py_), (ex, ey), kind = self.ARM[a]
         elif len(a) == 3 and isinstance(a[0], str):              # (preset_a, preset_b, t): in between
-            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]], a[2]
+            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]]
             t = a[2]
-            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]], None
             px_, py_ = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
             ex, ey = e0[0] + (e1[0] - e0[0]) * t, e0[1] + (e1[1] - e0[1]) * t
-            kind = k0 if t < 0.5 else self.ARM[a[1]][2]
+            kind = k0 if t < 0.5 else k1
         else:
             px_, py_, kind, ex, ey = a
         return (side * px_, py_), (side * ex, ey), kind
@@ -725,14 +738,14 @@ class Hog:
                 m |= P.ell(x, y, r, r)
             # fur tones: lit on the upper left of each limb
             dirs = [(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(12)]
-            z = np.full(P.X.shape, 4 if side < 0 else 3)
+            z = np.full(P.X.shape, 3)
             for (x, y, r), (dx, dy) in zip(pts[:-1], dirs):
                 n = math.hypot(dx, dy) + 1e-6
                 nx, ny = -dy / n, dx / n
                 if nx * LIGHT[0] + ny * LIGHT[1] < 0:
                     nx, ny = -nx, -ny
                 z[P.ell(x + nx * r * 0.55, y + ny * r * 0.55, r * 0.5, r * 0.5) & m] = 5 if side < 0 else 4
-                z[P.ell(x - nx * r * 0.6, y - ny * r * 0.6, r * 0.45, r * 0.45) & m] = 3 if side < 0 else 2
+                z[P.ell(x - nx * r * 0.6, y - ny * r * 0.6, r * 0.45, r * 0.45) & m] = 2
             paint_tones(P, m, z, FUR)
             # paw
             pm = self._paw_shape(P, pxx, pyy, kind, side)
@@ -750,7 +763,7 @@ class Hog:
             ys, xs = np.nonzero(seam)
             for Y, X in zip(ys, xs):
                 c = tuple(int(v) for v in Fr.a[Y, X, :3])
-                Fr.a[Y, X, :3] = pixel.step(c, -2)
+                Fr.a[Y, X, :3] = pixel.step(c, -2) if c not in [tuple(v) for v in FUR[:3]] else FUR[1]
             F.over(Fr)
 
     def _paw_shape(self, P, x, y, kind, side):
@@ -816,7 +829,7 @@ class Hog:
         P = self.P()
         s = self.s
         kx, ky = self.g['knot']
-        loops = [(-1, (kx - 9.2, ky - 1.2), 8.8, 6.4, 0.2), (1, (kx + 9.2, ky - 1.6), 9.0, 6.6, -0.18)]
+        loops = [(-1, (kx - 10.4, ky - 1.8), 10.4, 7.2, 0.24), (1, (kx + 10.4, ky - 2.4), 10.8, 7.6, -0.2)]
         rng = random.Random(3)
         for sgn, (cx, cy), rx, ry, ang in loops:
             m = P.ell(cx, cy, rx, ry, ang) | taper(P, (kx, ky), (cx, cy), 2.6, ry * 0.8)
@@ -860,27 +873,43 @@ class Hog:
                         for i in range(int(1.4 * s)):
                             if m[Y, X + i] and not singe_a[Y, X + i]:
                                 P.pxi(X + i, Y, col)
+        # the band that holds it: red straps down both sides of her head, in front of the ears
+        for sgn, (ex_, ey_) in ((-1, (-15.6, -41.2)), (1, (16.6, -40.0))):
+            for i in range(int(18 * s) + 1):
+                t = i / (18 * s)
+                x0, y0 = kx + sgn * 5.5, ky + 2.0
+                x = x0 + (ex_ - x0) * t
+                y = y0 + (ey_ - y0) * t ** 0.85
+                for j in np.arange(-1.6, 1.61, 0.5 / s):
+                    e = j / 1.6
+                    c = BOW[3] if e < -0.4 else (BOW[2] if e < 0.45 else BOW[1])
+                    if sgn < 0 and e < -0.4:
+                        c = BOW[4]
+                    if t > 0.86:
+                        c = SINGE[2] if (int(j * 2) + i) % 3 else SINGE[0]
+                    X, Y = P.to_px(x + j * 0.8, y - j * 0.45 * sgn)
+                    P.pxi(X, Y, c)
         # the knot, gathered in folds
-        m = P.ell(kx, ky, 3.7, 4.0)
+        m = P.ell(kx, ky, 4.0, 4.3)
         z = np.full(P.X.shape, 2)
-        z[P.ell(kx - 1.0, ky - 1.3, 2.0, 1.7)] = 4
-        z[P.ell(kx - 1.2, ky - 1.6, 0.9, 0.7)] = 5
-        z[P.ell(kx + 1.5, ky + 1.8, 2.0, 1.8)] = 1
+        z[P.ell(kx - 1.1, ky - 1.4, 2.2, 1.8)] = 4
+        z[P.ell(kx - 1.3, ky - 1.8, 1.0, 0.8)] = 5
+        z[P.ell(kx + 1.6, ky + 1.9, 2.2, 1.9)] = 1
         paint_tones(P, m, z, BOW)
         for i in np.arange(-2.6, 2.7, 0.5):
             X, Y = P.to_px(kx + 0.9 + i * 0.15, ky + i)
             if m[Y, X]:
                 P.pxi(X, Y, BOW[1])
         # scorched hole in the right loop (see-through) and a scorch mark on the left
-        hx, hy = kx + 13.4, ky - 4.4                       # burnt through at the loop's upper edge
+        hx, hy = kx + 16.0, ky - 6.6                       # burnt through at the loop's upper edge
         hole = P.ell(hx, hy, 1.5, 0.9, -0.5) | P.ell(hx + 1.2, hy - 0.9, 1.1, 0.8)
         solid = P.a[..., 3] > 0
         P.put(P.ell(hx - 0.6, hy + 0.7, 3.2, 2.2, -0.5) & ~P.ell(hx, hy, 2.2, 1.5, -0.5) & solid, SINGE[2])
         P.put(P.ell(hx, hy, 2.2, 1.5, -0.5) & ~hole & solid, SINGE[0])
         P.a[hole] = 0
-        mk = P.ell(kx - 12.0, ky + 1.6, 1.7, 1.2) & solid
+        mk = P.ell(kx - 14.0, ky + 1.8, 1.8, 1.3) & solid
         P.put(mk, SINGE[2])
-        P.put(P.ell(kx - 12.1, ky + 1.7, 0.8, 0.6) & solid, SINGE[1])
+        P.put(P.ell(kx - 14.1, ky + 1.9, 0.8, 0.6) & solid, SINGE[1])
         return P, dict(loops=loops, hole=(hx, hy))
 
     def _strap(self, cheeks=0):
@@ -892,8 +921,8 @@ class Hog:
         base.over(self.L_face[cheeks])
         c = 0.9 * cheeks
         for sgn in (-1, 1):
-            pts = [(sgn * 3.0, -48.8), (sgn * 10.6, -42.6), (sgn * (15.6 + c), -34.0), (sgn * (15.4 + c), -28.0),
-                   (sgn * (12.4 + c * 0.6), -24.0), (sgn * 9.0, -21.6)]
+            pts = [(sgn * 15.8 + 0.5, -40.6), (sgn * (16.6 + c), -34.0), (sgn * (15.8 + c), -28.0),
+                   (sgn * (12.6 + c * 0.6), -23.8), (sgn * 8.6, -21.4), (sgn * 3.0, -20.6)]
             pen = Pen(Frame(self.w, self.h), self.anchor, self.s)
             cells = pen.line(pts, GLINT, w=1.0 if not self.big else 1.0)
             for i, (X, Y) in enumerate(cells):
@@ -901,7 +930,7 @@ class Hog:
                     continue
                 under = tuple(int(v) for v in base.a[Y, X, :3])
                 col = np.array(pixel.step(under, -1), np.uint8)
-                if i % 5 == 2:
+                if i % 7 == 3:
                     col = np.array(pixel.step(under, 1), np.uint8)
                 P.pxi(X, Y, col, keep=True)
                 if self.big and i % 3 == 0:
@@ -1023,6 +1052,12 @@ class Hog:
         else:
             pen.px(nx - 1.4, ny - 1.4, GLINT)
             pen.px(nx - 0.4, ny - 1.4, ASH[7])
+        if self.big:                                     # fine whiskers from the snout
+            for sgn in (-1, 1):
+                for k, (dy, ln) in enumerate(((-1.4, 9.0), (0.0, 10.5), (1.3, 8.5))):
+                    x0, y0 = nx + sgn * 4.2, ny + 0.4 + dy * 0.6
+                    pts = [(x0 + sgn * ln * t, y0 + dy * t * 1.6 + 1.2 * t * t) for t in np.linspace(0, 1, 6)]
+                    pen.line(pts, FUR[2] if sgn < 0 else FUR[1], 1.0)
         my = self.g['mouth_y']
         m = q['mouth']
         line_c = SKIN[0]
@@ -1116,7 +1151,7 @@ class Hog:
         sw = q['bow']
         s = self.s
         for sgn, ph in ((-1, 0.0), (1, 1.7)):
-            ex, ey = kx + sgn * 9.0, ky + 12.0
+            ex, ey = kx + sgn * 6.0, ky + 10.0
             n = int(16 * s) + 4
             for i in range(n + 1):
                 t = i / n
@@ -1538,7 +1573,7 @@ class Hog:
                     continue
                 px_, py_ = x + dx * a * 6, y + dy * a * 6 - a * 4
                 r = (0.7 + 1.4 * a) * s
-                c = col or (ramp('mist')[6] if a < 0.4 else ramp('mist')[4])
+                c = col if col is not None else (ramp('mist')[6] if a < 0.4 else ramp('mist')[4])
                 X0, Y0 = self.anchor[0] + s * px_, self.anchor[1] + s * py_
                 for yy in range(-int(r) - 1, int(r) + 2):
                     for xx in range(-int(r) - 1, int(r) + 2):
@@ -1583,16 +1618,19 @@ class Hog:
                 a += dth
             rr -= qp['row']
             k += 1
-        # the tucked face: a sliver of muzzle and the nose between her paws
+        # the tucked face: under the quills, closed eyes and the nose resting on her paws
         F = self.P()
-        mz = F.ell(0, -7.6, 6.2, 3.8) & ~(F.Y < -9.6 + 0.04 * F.X ** 2)
+        mz = F.ell(0, -7.0, 8.0, 4.2) & (F.Y > -10.2 + 0.03 * F.X ** 2)
         z = np.full(F.X.shape, 4)
-        z[F.ell(-2.0, -8.6, 3.0, 1.4)] = 5
-        z[F.ell(3.5, -6.5, 3.0, 2.0)] = 3
+        z[F.ell(-3.0, -8.4, 3.4, 1.4)] = 5
+        z[F.ell(5.0, -6.0, 3.2, 2.4)] = 3
+        z[F.ell(0, -5.2, 3.2, 1.6)] = 3
         paint_tones(F, mz, z, FUR)
-        F.put(edge_down(mz), LAMP[4])
+        sk = F.ell(0, -5.9, 3.4, 2.2) & mz
+        F.put(sk, SKIN[3])
+        F.put(sk & F.ell(1.2, -5.2, 2.0, 1.2), SKIN[2])
         for sgn in (-1, 1):
-            self.paw(F, sgn * 5.0, -3.0, sgn)
+            self._paw_shape(F, sgn * 4.8, -2.6, 'rest', sgn)
         self._curl = (P, tips, m, F)
         return self._curl
 
@@ -1616,10 +1654,12 @@ class Hog:
         F.over(out)
         F.over(Fz)
         pen = Pen(F, self.anchor, s)
-        nx, ny = 0.0, -7.4
-        for (X, Y, u, v) in pen.ell(nx, ny, 2.7, 1.9, None):
+        nx, ny = 0.0, -5.6
+        for (X, Y, u, v) in pen.ell(nx, ny, 2.2, 1.5, None):
             F.pxi(X, Y, CHAR[1] if v < -0.4 and u < 0.3 else CHAR[0])
-        pen.px(nx - 1.0, ny - 1.0, GLINT)
+        pen.px(nx - 0.9, ny - 0.9, GLINT)
+        for sgn in (-1, 1):                                   # asleep
+            pen.line([(sgn * 6.4, -8.6), (sgn * 5.2, -7.9), (sgn * 3.6, -8.0)], CHAR[1], 1.0)
         # the bow, now on top of the ball, and its tails
         dyb = int(round(11 * s))
         pen2 = Pen(F, self.anchor, s, 0, dyb - b)
@@ -1660,21 +1700,24 @@ def _idle(f, n=16):
         lid = 0.3
     return pose(breath=1 if 4 <= f <= 11 else 0, eyes=eyes, lid=lid, sniff=1 if f in (2, 3) else 0,
                 ear_r=(-0.28 if f == 6 else (0.08 if f == 7 else 0.0)), ear_l=(-0.18 if f == 9 else 0.0),
-                bow=0.8 * _cyc(f, n), t=f / n)
+                bow=0.8 * _cyc(f, n), t=f / n, arm_r=('rest', 'pat', 0.6) if f in (8, 9) else 'rest')
 
 
 def _talk(f, n=12):
     o = [0.0, 0.55, 1.0, 0.45, 0.1, 0.7, 0.3, 0.9, 0.5, 0.0, 0.6, 0.25][f]
+    g = [0.0, 0.3, 0.7, 1.0, 1.0, 0.8, 0.8, 1.0, 0.7, 0.4, 0.2, 0.0][f]
     return pose(mouth='talk', talk=o, head_dy=-1 if o > 0.5 else 0, ear_l=-0.08 * (o > 0.5),
                 ear_r=0.06 * (o > 0.5), bow=0.7 * _cyc(f, n, 2), t=f / n, embers=0.3,
-                lid=0.55 if f == 9 else 0.0)
+                lid=0.55 if f == 9 else 0.0, arm_r=('rest', 'tap', g))
 
 
 def _happy(f, n=12):
     dy = [0, -1, -2, -2, -1, 0, 0, -1, -2, -2, -1, 0][f]
+    up = [0.2, 0.6, 1.0, 1.0, 0.6, 0.2, 0.2, 0.6, 1.0, 1.0, 0.6, 0.2][f]
     return pose(eyes='squint', mouth='grin', blush=1.0, dy=dy, bow=1.2 * _cyc(f, n, 2),
                 ear_l=-0.15, ear_r=-0.15, burst=(f - 1) / 8 if 1 <= f <= 9 else -1.0, embers=0.6,
-                glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n)
+                glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n, arm_l=('rest', 'cheer', up), arm_r=('rest', 'cheer', up),
+                foot_l=1.0 if dy <= -2 else 0.0, foot_r=1.0 if dy <= -2 else 0.0)
 
 
 def _ignite(f, n=16):
@@ -1686,23 +1729,24 @@ def _ignite(f, n=16):
         eyes, lid, mouth = 'open', 0.0, 'grin'
     else:
         eyes, lid, mouth = 'open', 0.35, 'smile'
+    arm = ('rest', 'cheer', _clip((f - 4) / 3)) if f <= 9 else ('cheer', 'rest', _clip((f - 9) / 4))
     return pose(glow=glow, flame=flame, sparks=_clip((f - 6) / 8), eyes=eyes, lid=lid, mouth=mouth,
                 ear_l=-0.25 if f < 10 else -0.1, ear_r=-0.25 if f < 10 else -0.1, puff=1 if 4 <= f <= 9 else 0,
                 brow='up' if f <= 4 else None, blush=_clip((f - 9) / 4), t=f / n, bow=0.8 * _cyc(f, n),
-                dy=-1 if f in (5, 6) else 0, motes=1.5)
+                dy=-1 if f in (5, 6) else 0, motes=1.5, arm_l=arm, arm_r=arm)
 
 
 def _burn(f, n=16):
     return pose(flame=1.0, glow=1.0, sparks=1.0, eyes='open', lid=0.42, mouth='smile', blush=1.0,
                 breath=1 if 4 <= f <= 11 else 0, bow=1.0 * _cyc(f, n), t=f / n, motes=1.6,
-                ear_l=-0.1, ear_r=-0.1)
+                ear_l=-0.1, ear_r=-0.1, arm_l='pat' if f in (4, 5, 6) else 'rest')
 
 
 def _settle(f, n=12):
     return pose(flame=_clip(1 - f / 8) ** 1.2, glow=_clip(1 - f / 11), sparks=_clip(1 - f / 6),
                 smoke=(f - 1) / 10 if f >= 1 else -1.0, eyes='open', lid=0.42 if f < 6 else (0.2 if f < 9 else 0.0),
                 mouth='smile', blush=_clip(1 - f / 9), t=f / 16, bow=0.8 * _cyc(f, n), motes=1.2,
-                embers=0.25 + 0.5 * _clip(1 - f / 11))
+                embers=0.25 + 0.5 * _clip(1 - f / 11), look=(0.5, -0.4) if 4 <= f <= 9 else (0.0, 0.0))
 
 
 def _curl(f, n=16):
@@ -1713,13 +1757,14 @@ def _curl(f, n=16):
 def _giggle(f, n=12):
     return pose(eyes='squeeze', mouth='grin', blush=1.0, dx=[0, 1, 0, -1][f % 4], head_dy=-(f // 2 % 2),
                 bow=1.4 * _cyc(f, n, 3), ear_l=0.12 * ((f % 2) * 2 - 1), ear_r=-0.12 * ((f % 2) * 2 - 1),
-                burst=(f % 6) / 6 if f >= 6 else -1.0, embers=0.5, t=f / n)
+                burst=(f % 6) / 6 if f >= 6 else -1.0, embers=0.5, t=f / n, arm_l='mouth', arm_r='pat')
 
 
 def _surprised(f, n=12):
+    k = _clip(f / 2)
     return pose(eyes='wide', mouth='o', brow='up', puff=1, ear_l=-0.32 + (0.1 if f == 7 else 0.0),
                 ear_r=-0.32, dy=[0, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0][f], burst=f / 6 if f < 6 else -1.0,
-                embers=0.7, bow=1.0 * _cyc(f, n, 2), t=f / n, talk=0.0)
+                embers=0.7, bow=1.0 * _cyc(f, n, 2), t=f / n, arm_l=('rest', 'cheek', k), arm_r=('rest', 'cheek', k))
 
 
 def _sleepy(f, n=16):
@@ -1732,27 +1777,30 @@ def _sleepy(f, n=16):
         lid = 0.72
     elif 10 <= f <= 14:
         eyes, mouth, o = 'closed', 'yawn', [0.35, 0.8, 1.0, 0.75, 0.3][f - 10]
+    arm = ('rest', 'mouth', [0.4, 0.9, 1.0, 0.9, 0.4][f - 10]) if 10 <= f <= 14 else 'rest'
     return pose(eyes=eyes, lid=lid, mouth=mouth, talk=o, ear_drop=1.0, ear_l=0.22, ear_r=0.22,
                 head_dy=1 if 6 <= f <= 13 else 0, motes=0.5, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n),
-                breath=1 if 10 <= f <= 13 else 0)
+                breath=1 if 10 <= f <= 13 else 0, arm_l=arm)
 
 
 def _grumpy(f, n=12):
     return pose(cheeks=1, ear_l=0.6, ear_r=0.6, ear_drop=1.5, mouth='pout', brow='grumpy', eyes='open',
-                lid=0.38, huff=(f - 5) / 4 if 5 <= f <= 9 else -1.0, head_dx=[0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0][f],
-                embers=0.9, glow=0.18, t=f / n, bow=0.5 * _cyc(f, n))
+                lid=0.38, huff=(f - 5) / 4 if 5 <= f <= 9 else -1.0,
+                head_dx=[0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0][f], embers=0.9, glow=0.18, t=f / n,
+                bow=0.5 * _cyc(f, n), arm_l='cross', arm_r='cross', look=(0.6, 0.0) if f >= 8 else (0.0, 0.0))
 
 
 def _worried(f, n=12):
     lx = [-0.9, -0.9, -0.9, -0.9, 0.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.0, -0.9][f]
     return pose(eyes='open', look=(lx, 0.2), brow='worried', mouth='frown', ear_drop=1.2, ear_l=0.42,
-                ear_r=0.42, sweat=f / n, embers=0.08, motes=0.4, t=f / n, bow=0.4 * _cyc(f, n))
+                ear_r=0.42, sweat=f / n, embers=0.08, motes=0.4, t=f / n, bow=0.4 * _cyc(f, n),
+                arm_l=('wring', 'wring', 0), arm_r=('wring', 'fist', 0.25 * (f % 2)))
 
 
 def _proud(f, n=12):
     return pose(head_dy=-1, eyes='open', lid=0.5, brow='proud', mouth='smug', blush=0.6,
                 flame=0.42 + 0.08 * _cyc(f, n), glow=0.7, sparks=0.4, sparkle=f / n, puff=1, t=f / n,
-                ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3)
+                ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3, arm_l='hip', arm_r='hip')
 
 
 STICK_TOP = (0.0, -26.0)
@@ -1765,18 +1813,23 @@ def _stick_at(ln, ang=0.1, glow=0.0, bob=0.0):
 
 
 def _eat(f, n=24):
+    """She picks up a stick of firewood, nibbles it like a snack, swallows (her back flames puff
+    up happily) and licks her lips."""
     q = dict(t=f / 12, embers=0.35, bow=0.6 * _cyc(f, n, 2))
     if f == 0:
         return pose(**q)
     if f in (1, 2):
-        return pose(look=(0.0, 0.8), lid=0.25, paws=-0.0, **q)
+        return pose(look=(0.0, 0.8), lid=0.25, arm_l=('rest', 'reach', f / 2), arm_r=('rest', 'reach', f / 2),
+                    head_dy=1 if f == 2 else 0, **q)
     if f == 3:
-        return pose(look=(0.0, 0.8), lid=0.25, paws=0.08,
-                    stick=dict(x=-6.0, y=-2.5, len=12.0, ang=math.pi / 2, glow=0.0), **q)
+        return pose(look=(0.0, 0.8), lid=0.25, arm_l='reach', arm_r='reach', head_dy=1,
+                    stick=dict(x=-6.0, y=-3.4, len=12.0, ang=math.pi / 2, glow=0.0), **q)
     if f == 4:
-        return pose(eyes='wide', paws=0.4, stick=dict(x=-4.0, y=-8.0, len=12.0, ang=1.1, glow=0.0), **q)
+        return pose(eyes='wide', arm_l=('reach', 'hold', 0.4), arm_r=('reach', 'hold', 0.4),
+                    stick=dict(x=-4.0, y=-9.0, len=12.0, ang=1.1, glow=0.0), **q)
     if f == 5:
-        return pose(eyes='wide', paws=0.75, stick=dict(x=-2.2, y=-13.0, len=12.0, ang=0.5, glow=0.0), **q)
+        return pose(eyes='wide', arm_l=('reach', 'hold', 0.75), arm_r=('reach', 'hold', 0.75),
+                    stick=dict(x=-2.2, y=-13.0, len=12.0, ang=0.5, glow=0.0), **q)
     lens = {6: 12, 7: 12, 8: 12, 9: 12, 10: 12, 11: 12, 12: 9, 13: 9, 14: 9, 15: 9, 16: 6}
     seq = {6: ('smile', 0, 0), 7: ('bite', 0, 0), 8: ('chew', 0, 1), 9: ('chew', 1, 1), 10: ('chew', 0, 0),
            11: ('bite', 0, 0), 12: ('chew', 0, 1), 13: ('chew', 1, 1), 14: ('chew', 0, 0), 15: ('bite', 0, 0),
@@ -1787,20 +1840,80 @@ def _eat(f, n=24):
     glow = 0.0 if f < 8 else 0.6 + 0.3 * _cyc(f, 4)
     stick = _stick_at(ln, 0.1, glow, bob=-0.6 if mouth == 'bite' else 0.0) if ln else None
     eyes = 'open' if f == 6 else ('squint' if f < 17 else ('happy' if f < 20 else ('squint' if f < 22 else 'open')))
-    paws = 1.0 if f <= 21 else (0.5 if f == 22 else 0.15)
+    arm = 'hold' if f <= 17 else ({18: 'pat', 19: 'pat', 20: 'rest', 21: 'rest'}.get(f, 'rest'))
     flame = {18: 0.5, 19: 0.85, 20: 0.6, 21: 0.35, 22: 0.15}.get(f, 0.0)
-    return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, paws=paws, eyes=eyes, blush=1.0 if 8 <= f <= 21 else 0.0,
+    return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes, blush=1.0 if 8 <= f <= 21 else 0.0,
                 crumbs=(f - 8) / 5 if 8 <= f <= 17 else -1.0, flame=flame, glow=0.6 if 18 <= f <= 21 else 0.0,
                 burst=(f - 18) / 6 if f >= 18 else -1.0, tongue={20: -2.0, 21: 2.0}.get(f, 0.0),
-                sparks=0.5 if 19 <= f <= 21 else 0.0, **q)
+                sparks=0.5 if 19 <= f <= 21 else 0.0, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
+                swell=1 if f in (18, 19) else 0, **q)
 
 
 def _chomp(f, n=10):
     seq = [('bite', 0, 0), ('chew', 0, 1), ('chew', 1, 1), ('chew', 0, 0), ('smile', 0, 0)]
     mouth, tk, ch = seq[f % 5]
     glow = 0.65 + 0.25 * _cyc(f, n, 2)
-    return pose(mouth=mouth, talk=tk, cheeks=ch, paws=1.0, stick=_stick_at(10.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
+    return pose(mouth=mouth, talk=tk, cheeks=ch, arm_l='hold', arm_r='hold',
+                stick=_stick_at(10.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
                 eyes='squint', blush=1.0, crumbs=f / n, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n, 2))
+
+
+def _angry(f, n=24):
+    """She wants your attention: frowns, puffs her cheeks, stomps, waves her fists and taps,
+    quills bristling, steam out of her ears, flames flicking up on her back."""
+    ph = f % 8
+    stomp_l = [0, 1.6, 2.2, 0, 0, 0, 0, 0][ph]
+    stomp_r = [0, 0, 0, 0, 1.6, 2.2, 0, 0][ph]
+    jolt = 1 if ph in (3, 7) else 0
+    if f < 8:
+        al, ar, mouth = 'fist', 'fist', 'pout'
+    elif f < 16:
+        k = [0.2, 0.7, 1.0, 0.7, 0.2, 0.7, 1.0, 0.7][ph]
+        al, ar, mouth = ('fist', 'up', k), ('fist', 'up', 1.0 - k), 'shout'
+    else:
+        al, ar, mouth = 'hip', ('tap', 'tap', 0) if ph % 2 else ('hip', 'tap', 0.6), 'pout' if ph < 4 else 'shout'
+    return pose(eyes='open', lid=0.3, brow='grumpy', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
+                puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, foot_l=stomp_l, foot_r=stomp_r, dy=jolt,
+                arm_l=al, arm_r=ar, steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
+                flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25,
+                head_dx=[0, 0, 0, 1, 0, 0, 0, -1][ph] if f >= 16 else 0, bow=1.0 * _cyc(f, 8))
+
+
+def _spit(f, n=36):
+    """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks and belly
+    swell), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
+    while she pats her belly, satisfied."""
+    tx, ty = 23.5, -4.0
+    if f <= 9:
+        bx = 56.0 - f * 3.4
+        bug = dict(x=max(tx, bx), y=-3.2, dir=-1, state='walk' if bx > tx else 'look', step=f)
+    elif f <= 19:
+        bug = dict(x=tx, y=-3.2, dir=-1, state='look', step=0)
+    elif f <= 24:
+        bug = dict(x=tx, y=-3.2, dir=-1, state='char', step=0)
+    else:
+        bug = dict(x=tx + (f - 24) * 4.2, y=-3.2, dir=1, state='flee', step=f)
+    if bug['x'] > 60:
+        bug = None
+    q = dict(t=f / 12, bow=0.6 * _cyc(f, n, 2), bug=bug, embers=0.3)
+    if f <= 3:
+        return pose(**q)
+    if f <= 9:
+        return pose(look=(0.9, 0.8), lid=0.2 if f < 7 else 0.45, brow='grumpy' if f >= 7 else None, mouth='smile'
+                    if f < 7 else 'pout', **q)
+    if f <= 13:
+        return pose(look=(0.9, 0.8), lid=0.45, brow='grumpy', cheeks=1, swell=1, puff=1, head_dy=-1, mouth='pout',
+                    glow=0.3 * (f - 9), **q)
+    if f <= 19:
+        ext = [0.35, 0.75, 1.0, 1.0, 1.0, 0.7][f - 14]
+        return pose(look=(0.9, 0.8), lid=0.35, brow='grumpy', mouth='spit', jet=ext, jet_t=f / 6, jet_to=(tx, ty - 2.0),
+                    jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, **q)
+    if f <= 24:
+        return pose(look=(0.9, 0.6), lid=0.3, mouth='smug', burnt_puff=(f - 20) / 5, huff=(f - 20) / 4,
+                    embers=0.5, t=f / 12, bow=q['bow'], bug=bug)
+    pat = 1.0 if f % 2 else 0.6
+    return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile', blush=0.8,
+                arm_l=('rest', 'pat', pat), arm_r='rest', burnt_puff=(f - 20) / 5 if f < 26 else -1.0, **q)
 
 
 ANIMS = {           # name: (frames, pose of frame f)
@@ -1808,6 +1921,7 @@ ANIMS = {           # name: (frames, pose of frame f)
     'burn': (16, _burn), 'settle': (12, _settle), 'curl': (16, _curl),
     'giggle': (12, _giggle), 'surprised': (12, _surprised), 'sleepy': (16, _sleepy), 'grumpy': (12, _grumpy),
     'worried': (12, _worried), 'proud': (12, _proud), 'eat_firewood': (24, _eat), 'chomp': (10, _chomp),
+    'angry': (24, _angry), 'spit_fire': (36, _spit),
 }
 
 

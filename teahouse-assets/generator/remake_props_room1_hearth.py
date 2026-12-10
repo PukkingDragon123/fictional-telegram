@@ -33,10 +33,7 @@ def kama_pot():
     S = lathe(cv, cx, 20, 24, belly, IRON, amb=0.25, refl=0.16, spec=0.04, spec_col='stone4',
               cuts=IRON_CUTS, wob=0.35, seed=3, vy=0.45)
     # soot builds up toward the fire, rust runs from the flange
-    for (y, x) in zip(*np.nonzero(S.m)):
-        t = S.t[y, x]
-        if t > 0.55 and K.BAYER4[y % 4, x % 4] + 0.47 < (t - 0.55) * 2.2:
-            sh(cv, x, y, -1)
+    K.soot(cv, S.m, S.t + np.abs(S.u) * 0.12, [0.72, 0.9], amp=0.08, seed=2.0)
     for (x0, ln) in ((14, 6), (19, 3), (27, 8), (31, 4), (40, 5), (47, 3), (52, 6)):
         y0 = 23 + rng.randint(0, 1)
         for j in range(ln):
@@ -316,10 +313,7 @@ def hearth_hood():
             sh(cv, x, y0 + 4, -1)
         for x in (95, 104, 116):
             K.rivet(cv, x, y0 + 1)
-    for y in range(0, 80):                               # soot climbing the pipe
-        for x in range(91, 122):
-            if S.m[y, x] and y > 50 and K.BAYER4[y % 4, x % 4] + 0.47 < (y - 50) / 60:
-                sh(cv, x, y, -1)
+    K.soot(cv, S.m, np.clip((np.mgrid[0:H, 0:W][0] - 40) / 40.0, 0, 1), [0.55], amp=0.12, seed=1.0)
     # drying rod across the flue
     tube(cv, [(3, 23.5), (W - 4, 23.5)], 2.2, ['wood1', 'wood2', 'wood3', 'wood4', 'wood5'], amb=0.2,
          cuts=[0.25, 0.45, 0.62, 0.78])
@@ -338,17 +332,16 @@ def hearth_hood():
     yy, xx = np.mgrid[0:H, 0:W]
     for m, base in ((left, 3), (front, 2), (right, 1)):
         tone = np.full((H, W), base)
-        # hammered: dimples in staggered rows, each a dark dot with a lit lip
-        dim = ((yy % 5 == 2) & (((xx + (yy // 5) * 3) % 6) == 0))
+        # hammered: a few soft dimples, each a dark dab with a lit lip below it
+        hsh = K.WG._hash(np.floor(xx / 3), np.floor(yy / 3), 4.0 + base)
+        dim = (hsh > 0.93) & (xx % 3 == 1) & (yy % 3 == 1)
         tone = np.where(dim, tone - 1, tone)
         lip = np.zeros_like(dim)
-        lip[1:, 1:] = dim[:-1, :-1]
+        lip[1:, :] = dim[:-1, :]
         tone = np.where(lip & (base > 1), tone + 1, tone)
-        # light falls off toward the bottom (soot) - ordered dither on the big gradient
-        t = np.clip((yy - top_y) / (bot_y - top_y), 0, 1)
-        soot = (K.BAYER4[yy % 4, xx % 4] + 0.47) < (t - 0.62) * 2.0
-        tone = np.where(soot, tone - 1, tone)
         K.put_idx(cv, m, np.clip(tone, 0, 4), CU)
+    t_h = np.clip((yy - top_y) / (bot_y - top_y), 0, 1)
+    K.soot(cv, left | front | right, t_h, [0.72, 0.9], amp=0.07, seed=5.0)
     # crisp edges where the faces meet
     stroke(cv, [FTL, FBL], 'copper4')
     stroke(cv, [(FTR[0] + 1, FTR[1]), (FBR[0] + 1, FBR[1])], 'copper0')
@@ -365,10 +358,11 @@ def hearth_hood():
                 sh(cv, x, y + 1, 1)
         for x in range(int(xa) + 4, int(xb) - 3, 7):
             K.rivet(cv, x, y - 2)
-            if rng.random() < 0.45:                       # verdigris weeping from the rivets
-                ln = rng.randint(2, 6)
+            if rng.random() < 0.16 + 0.12 * k:           # verdigris weeping from the rivets
+                ln = rng.randint(3, 9)
                 for j in range(ln):
-                    px(cv, x + 1, y + 1 + j, 'teal2' if j < ln - 2 else 'teal1')
+                    px(cv, x + 1 + (j > ln // 2 and x % 2), y + 1 + j, 'teal2' if j < ln - 3 else 'teal1')
+                px(cv, x + 2, y + 1, 'teal3')
     # a riveted patch over a burnt-through spot, and a dent
     cv.rect(150, 128, 16, 11, 'copper2')
     K.bevel(cv, 150, 128, 16, 11, 'copper', 2, lit=2, dark=-2)
@@ -406,7 +400,7 @@ def drying_pole():
     W, H = 212, 24
     cv = Canvas(W, H)
     rng = random.Random(1015)
-    BAMBOO = ['wood1', 'wood2', 'paper1', 'paper2', 'paper3', 'paper4']
+    BAMBOO = ['wood0', 'wood1', 'wood2', 'wood3', 'wood4', 'paper2']     # smoke-browned susudake
     nodes = [3, 38, 71, 108, 141, 176, 208]
     ropes = (12, W - 14)
 
@@ -415,7 +409,7 @@ def drying_pole():
         d = x - nodes[k]
         if d == 0:
             return i - 2                                  # the node ring
-        if d in (-1, 1):
+        if d == 1 or (d == -1 and u < 0):
             return i + 1                                  # the swelling either side
         if (x * 7 + y * 13) % 29 == 0 and u > -0.4:
             return i - 1                                  # fibre streaks
@@ -438,18 +432,19 @@ def drying_pole():
         px(cv, ex, 19, 'wood0'); px(cv, ex, 18, 'wood1')
     # frayed ropes up to the rafters, lashed round the pole
     for rx in ropes:
-        top = [(rx + 0.2, -1.0), (rx - 0.4, 6.0), (rx + 0.5, 12.0), (rx, 16.0)]
-        rope(cv, K.smooth_path(top, 5), 1.2, ['wood1', 'paper0', 'paper1', 'paper2', 'paper3'], twist=2.2)
-        for k in range(3):                               # lashing turns
-            x0 = rx - 3 + k * 2
-            for j in range(6):
-                px(cv, x0 + j // 2, 16 + j, 'paper2' if j < 3 else 'paper1')
-            px(cv, x0 + 3, 22, 'paper0')
-        # the knot and a frayed tail
-        px(cv, rx + 3, 16, 'paper3'); px(cv, rx + 4, 16, 'paper2'); px(cv, rx + 4, 17, 'paper1')
-        for j, (dx, c) in enumerate(((5, 'paper2'), (5, 'paper1'), (6, 'paper1'), (6, 'paper0'))):
-            px(cv, rx + dx, 17 + j, c)
-        px(cv, rx + 7, 21, 'paper1')
+        for y in range(0, 17):                           # thin two-ply hemp: the ply crosses every 2 px
+            wob = 1 if 6 <= y <= 9 else 0
+            px(cv, rx + wob, y, 'paper2' if (y // 2) % 2 else 'paper1')
+            if y % 2 == 0:
+                px(cv, rx + wob + 1, y, 'paper0')
+        px(cv, rx - 1, 3, 'paper1'); px(cv, rx + 2, 11, 'paper0')          # loose fibres
+        for k in range(3):                               # lashing turns, wound diagonally round the pole
+            for j in range(5):
+                px(cv, rx - 3 + k * 2 + j // 2, 17 + j, 'paper2' if j < 2 else ('paper1' if j < 4 else 'paper0'))
+        px(cv, rx + 4, 16, 'paper2'); px(cv, rx + 4, 17, 'paper1'); px(cv, rx + 5, 17, 'paper0')   # the knot
+        for j, (dx, c) in enumerate(((5, 'paper1'), (6, 'paper1'), (6, 'paper0'), (7, 'paper1'))):
+            px(cv, rx + dx, 18 + j, c)                    # and its frayed tail
+        px(cv, rx + 8, 22, 'paper0')
     # soot gathers at the top of the pole between the ropes
     for x in range(20, W - 20):
         if x % 5 == 0 and 70 < x < 160:
@@ -481,35 +476,37 @@ def _leaf_px(cv, x, y, ang, ln, wd, ramp, lit=True, tr=None):
 
 
 HERB = {
-    # kind: (strands, half spread at the bottom, where the heads start (0..1 down the strand))
-    'sage': (10, 6.5, 0.15),
-    'lavender': (13, 6.0, 0.3),
-    'yarrow': (9, 6.5, 0.28),
-    'chilli': (7, 6.0, 0.22),
+    # kind: (sprigs, half angle of the fan (rad), where the flowers / heads start along a sprig)
+    'sage': (7, 0.27, 0.12),
+    'lavender': (8, 0.3, 0.3),
+    'yarrow': (6, 0.28, 0.5),
+    'chilli': (6, 0.26, 0.3),
 }
 
 
-def _strands(kind, seed, L, tie):
+def _sprigs(kind, seed, L, tie):
     rng = random.Random(seed)
-    n, hw, h0 = HERB[kind]
+    n, spread, h0 = HERB[kind]
     out = []
     for k in range(n):
-        f = (k + rng.uniform(0.2, 0.8)) / n * 2 - 1           # -1 .. 1 across the fan
-        tx = f * 1.1
-        ex = f * hw + rng.uniform(-0.7, 0.7)
-        ey = L - 2 - rng.choice((0, 1, 2, 3, 5, 7))
+        f = (k + 0.5) / n * 2 - 1 + rng.uniform(-0.12, 0.12)        # -1 .. 1 across the fan
+        ln = (L - tie - 4) * rng.uniform(0.78, 1.0)
         if kind == 'chilli':
-            ey -= 11
-        depth = rng.random()
-        out.append(dict(tx=tx, ex=ex, ey=ey, f=f, depth=depth, seed=rng.random() * 100))
+            ln -= 10
+        if kind == 'yarrow':
+            ln -= 3
+        out.append(dict(f=f, a=f * spread, ln=ln, depth=rng.random(), seed=rng.random() * 100))
     out.sort(key=lambda d: d['depth'])
     return out, h0
 
 
 def herb_frames(kind, seed, L, n=8):
+    """A bundle of sprigs hung head down from a twine loop: they fan out from
+    the red tie, the near ones lit on the left, the far ones a tone darker.
+    The bundle swings on its string, the tips lagging behind."""
     W = 24
     tie = 10
-    strands, h0 = _strands(kind, seed, L, tie)
+    sprigs, h0 = _sprigs(kind, seed, L, tie)
     ph = random.Random(seed + 9).uniform(0, 6.28)
     frames = []
     for fi in range(n):
@@ -518,104 +515,117 @@ def herb_frames(kind, seed, L, n=8):
 
         def tr(x, y):
             lag = max(0.0, y - tie)
-            th = math.radians(3.0) * math.sin(a - lag * 0.05) + math.radians(1.2) * math.sin(a * 2 - lag * 0.12) * lag / L
+            th = math.radians(3.0) * math.sin(a - lag * 0.05) + math.radians(1.4) * math.sin(a * 2 - lag * 0.1) * lag / L
             return W / 2 + x * math.cos(th) - y * math.sin(th), x * math.sin(th) + y * math.cos(th)
 
         def P(x, y, c):
             X, Y = tr(x, y)
             px(cv, X, Y, c)
-        # the twine up to the pole
-        for j in range(tie):
+        for j in range(tie):                                  # the twine up to the pole
             P(0.0 if j % 4 < 2 else 0.4, j, 'paper2' if j % 3 else 'paper1')
-        for st in strands:
-            back = st['depth'] < 0.4
-            lit = st['f'] < -0.25
-            shade = st['f'] > 0.35
+        for sp in sprigs:
+            back = sp['depth'] < 0.38
+            lit = sp['f'] < -0.3
+            shade = sp['f'] > 0.4
             dt = (1 if lit else 0) - (1 if shade else 0) - (1 if back else 0)
-            y0, y1 = tie + 2, st['ey']
-            rng = random.Random(st['seed'])
+            ln = sp['ln']
             pts = []
-            for y in range(y0, int(y1) + 1):
-                t = (y - y0) / max(1, y1 - y0)
-                pts.append((st['tx'] + (st['ex'] - st['tx']) * (1 - (1 - t) ** 2.2), y, t))
-            for (x, y, t) in pts:
-                if kind == 'sage':
-                    c = T('leaf', 2 + dt) if t < 0.35 else (T('jade', 3 + dt) if t < 0.62 else
-                                                           (T('paper', 1 + dt) if t < 0.85 else T('paper', 2 + dt)))
-                    P(x, y, c)
-                    if t > 0.3 and not back:
-                        P(x + (-1 if st['f'] < 0 else 1), y, c)
-                elif t < h0 + 0.1 or kind == 'chilli':
-                    P(x, y, T('leaf', 2 + dt) if kind != 'chilli' else (T('leaf', 1 + dt) if t < 0.5 else T('wood', 2 + dt)))
+            for k in range(int(ln) + 1):
+                s_ = k / max(1, ln)
+                ang = sp['a'] * (1 - 0.25 * s_)                   # tips droop toward plumb
+                x = sp['f'] * 1.0 + math.sin(ang) * k
+                y = tie + 2 + math.cos(ang) * k
+                pts.append((x, y, s_))
+            side_out = 1 if sp['f'] > 0 else -1
             if kind == 'sage':
-                ramp = [T('leaf', 1 + dt), T('jade', 2 + dt), T('jade', 3 + dt), 'paper2' if not back else 'jade3']
-                dry = ['leaf1', 'paper0', 'paper1', 'paper2'] if not back else ['leaf0', 'leaf1', 'paper0', 'paper1']
-                for j in range(3, len(pts), 5):
-                    x, y, t = pts[j]
-                    if t < h0 or back:
+                def leafc(s_):
+                    if s_ < 0.3:
+                        return [T('leaf', 1 + dt), T('leaf', 2 + dt), T('jade', 3 + dt), T('jade', 4 + dt)]
+                    if s_ < 0.55:
+                        return [T('leaf', 1 + dt), T('jade', 2 + dt), T('jade', 3 + dt), T('paper', 2 + dt)]
+                    return [T('wood', 2 + dt), T('paper', 0 + dt), T('paper', 1 + dt), T('paper', 2 + dt)]
+                for (x, y, s_) in pts:
+                    P(x, y, T('leaf', 2 + dt) if s_ < 0.4 else T('paper', 0 + dt))
+                for k in range(3, len(pts), 3):
+                    x, y, s_ = pts[k]
+                    if s_ < 0.22:
                         continue
-                    side = -1 if (j // 5 + int(st['seed'])) % 2 else 1
-                    ang = math.pi / 2 + side * (0.8 - t * 0.35) + st['f'] * 0.3
-                    _leaf_px(cv, x, y, ang, 3 + (j % 2), 1.0, dry if t > 0.6 else ramp, lit=side < 0, tr=tr)
+                    sd = -1 if (k // 3) % 2 else 1
+                    ang = math.pi / 2 - sd * (0.95 - 0.3 * s_) + sp['a']
+                    _leaf_px(cv, x, y, ang, 3 if s_ < 0.85 else 2, 1.0, leafc(s_), lit=sd < 0, tr=tr)
+                x, y, s_ = pts[-1]
+                _leaf_px(cv, x, y - 1, math.pi / 2 + sp['a'], 3, 1.0, leafc(1.0), tr=tr)
             elif kind == 'lavender':
-                for (x, y, t) in pts:
-                    if t < h0:
+                for (x, y, s_) in pts:
+                    if s_ < h0:
+                        P(x, y, T('leaf', 2 + dt))
                         continue
-                    k = int(y) % 3
-                    tip = t > 0.94
-                    c_mid = T('purp', 2 + dt)
-                    P(x, y, c_mid if not tip else T('purp', 1 + dt))
+                    k = int(round(y)) % 2
+                    tip = s_ > 0.93
+                    P(x, y, T('purp', 2 + dt) if not tip else T('purp', 1 + dt))
                     if k == 0 and not tip:
                         P(x - 1, y, T('purp', 3 + dt))
                         P(x + 1, y, T('purp', 1 + dt))
-                    elif k == 1:
-                        P(x + 1, y, T('purp', 0 + dt + 1))
             elif kind == 'yarrow':
-                heads = [(pts[int(len(pts) * f_)], o) for f_, o in ((0.4, -1.5), (0.62, 1.5), (0.82, -1), (0.999, 0.5))]
-                for (x, y, t), o in heads:
-                    for (dx, dy) in ((-2, 0), (-1, -1), (0, -1), (1, -1), (2, 0), (-1, 0), (0, 0), (1, 0),
-                                     (-1, 1), (0, 1), (1, 1), (-3, 1), (3, 1), (-2, 1), (2, 1), (0, 2)):
-                        c = 'gold3' if (dx <= 0 and dy <= 0) else ('gold2' if dy < 2 and dx < 2 else 'gold1')
-                        if (dx * 3 + dy * 2 + int(st['seed'])) % 7 == 0:
-                            c = 'paper4' if dy <= 0 else 'paper3'
-                        if lit and dy < 1:
-                            c = step(K.rgb(c), 1)
-                        if back or shade:
-                            c = step(K.rgb(c), -1)
-                        P(x + dx + o, y + dy, c)
-                    P(x + o, y - 2, T('leaf', 2 + dt))
+                for (x, y, s_) in pts:
+                    P(x, y, T('leaf', 2 + dt) if s_ < 0.9 else T('leaf', 1 + dt))
+                for k in range(4, int(len(pts) * 0.7), 4):          # feathery leaflets
+                    x, y, s_ = pts[k]
+                    sd = -1 if (k // 4) % 2 else 1
+                    P(x + sd, y + 1, T('leaf', 3 + dt if sd < 0 else 1 + dt))
+                    P(x + sd * 2, y + 2, T('leaf', 2 + dt))
+                heads = []
+                for q, o, r in ((0.42, -1.5, 2), (0.58, 1.5, 2), (0.74, -1.2, 2), (0.999, 0, 3)):
+                    x, y, s_ = pts[int(len(pts) * q)]
+                    heads.append(((x, y, s_), o * (1 if sp['depth'] > 0.5 else -1), r))
+                for (x, y, s_), o, r in heads:
+                    for dy in range(-1, 3):
+                        hw_ = r - (1 if dy in (-1, 2) else 0)
+                        for dx in range(-hw_, hw_ + 1):
+                            c = 'gold3' if (dx < 0 and dy < 1) else ('gold2' if dy < 2 else 'gold1')
+                            if (dx * 3 + dy * 5 + int(sp['seed'])) % 7 == 0:
+                                c = 'paper4' if dy < 1 else 'paper3'
+                            if dy == -1 and dx <= 0:
+                                c = 'gold4' if not back else 'gold3'
+                            if back or shade:
+                                c = step(K.rgb(c), -1)
+                            P(x + dx + o, y + dy, c)
             else:   # chilli
-              for (x, y, t), ln, curl in ((pts[int(len(pts) * 0.45)], 8, -1 if st['f'] < 0.3 else 1),
-                                          (pts[-1], 9 + int(st['depth'] * 4), 1 if st['f'] > 0 else -1)):
-                P(x, y, 'leaf2'); P(x - 1, y, 'leaf1'); P(x + 1, y, 'leaf1')
-                for j in range(1, ln):
-                    tt = j / ln
-                    X = x + curl * (tt ** 2) * 2.0
-                    Y = y + j
-                    wdt = 1.25 * (1 - tt ** 1.8) + 0.3
-                    for i in (-1, 0, 1):
-                        if i and abs(i) > wdt:
-                            continue
-                        c = ['red4', 'red3', 'red1'][i + 1]
-                        if back:
-                            c = step(K.rgb(c), -1)
-                        P(X + i, Y, c)
-                    if j in (2, 3) and not back:
-                        P(X - 1 if wdt > 1 else X, Y, 'red5')
-                    if tt > 0.85:
-                        P(X, Y, 'red1' if not back else 'red0')
+                for (x, y, s_) in pts:
+                    P(x, y, T('leaf', 1 + dt) if s_ < 0.5 else T('wood', 2 + dt))
+                pods = [(pts[-1], 9 + int(sp['depth'] * 4), side_out)]
+                if sp['depth'] > 0.2:
+                    pods.insert(0, (pts[int(len(pts) * 0.35)], 8, -side_out))
+                for (x, y, s_), pl, curl in pods:
+                    P(x, y, 'leaf2'); P(x - 1, y, 'leaf1'); P(x + 1, y, 'leaf1')
+                    for j in range(1, pl):
+                        tt = j / pl
+                        X = x + curl * (tt ** 2) * 2.0
+                        Y = y + j
+                        wdt = 1.25 * (1 - tt ** 1.8) + 0.3
+                        for i in (-1, 0, 1):
+                            if i and abs(i) > wdt:
+                                continue
+                            c = ['red4', 'red3', 'red1'][i + 1]
+                            if back:
+                                c = step(K.rgb(c), -1)
+                            P(X + i, Y, c)
+                        if j in (2, 3) and not back:
+                            P(X - 1 if wdt > 1 else X, Y, 'red5')
+                        if tt > 0.85:
+                            P(X, Y, 'red1' if not back else 'red0')
         # cut stem ends standing up above the tie
-        for k in range(-3, 4):
-            P(k * 0.75, tie - 1 - (abs(k) % 2), 'leaf1' if k % 2 else ('wood2' if kind == 'chilli' else 'leaf2'))
+        for k in range(-2, 3):
+            P(k * 0.8, tie - 1 - (abs(k) % 2), 'leaf1' if k % 2 else ('wood2' if kind == 'chilli' else 'leaf2'))
         # the tie: red cotton wound round three times, a loose end
         for k in range(3):
-            for i in range(-3, 4):
+            for i in range(-2, 3):
                 c = 'red4' if i < -1 else ('red3' if i < 2 else 'red1')
                 if k == 1:
                     c = step(K.rgb(c), -1) if i > -2 else c
                 P(i, tie + k, c)
-        P(3.6, tie + 3, 'red2'); P(4.2, tie + 4, 'red1')
-        frames.append(K.finish(K.margin(cv), despeckle=False))
+        P(2.8, tie + 3, 'red2'); P(3.3, tie + 4, 'red1')
+        frames.append(K.finish(K.margin(cv)))
     return frames
 
 

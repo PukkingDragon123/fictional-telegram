@@ -933,23 +933,40 @@ def limb_paths():
          (24, 222, 70)]
     R = [s0, (s0[0] + 5, 216, s0[2] - 2), (262, 236, 74), (286, 252, 70), (312, 262, 66)]
     U = [s1, (s1[0] + 1, 220, s1[2] + 3), (226, 246, 96), (220, 276, 102), (214, 306, 108)]
-    return [(L, 10.0, 2.4), (R, 10.0, 2.6), (U, 10.0, 3.2)]
+    return [(L, 8.0, 1.6), (R, 8.0, 1.8), (U, 8.5, 2.2)]
 
 
 BRANCHES = [
-    ([(142, 246, 78), (128, 262, 80), (112, 276, 82), (96, 284, 84)], 3.6, 1.0),
-    ([(104, 250, 76), (98, 240, 74), (94, 230, 73)], 2.4, 0.9),
-    ([(70, 246, 74), (60, 256, 75), (46, 262, 76)], 2.4, 0.8),
-    ([(42, 236, 72), (36, 228, 71), (34, 218, 70)], 1.8, 0.8),
-    ([(180, 232, 80), (172, 250, 78), (168, 266, 76)], 2.8, 0.9),
-    ([(220, 276, 102), (204, 290, 104), (188, 300, 106)], 3.0, 1.0),
-    ([(286, 252, 70), (292, 268, 68), (296, 282, 66)], 2.6, 0.9),
-    ([(312, 262, 66), (322, 258, 64), (330, 250, 62)], 1.8, 0.8),
-    ([(262, 236, 74), (270, 226, 72), (274, 216, 71)], 2.0, 0.8),
+    ([(142, 246, 78), (128, 262, 80), (112, 276, 82), (96, 284, 84)], 3.0, 0.8),
+    ([(104, 250, 76), (98, 240, 74), (94, 230, 73)], 2.0, 0.7),
+    ([(70, 246, 74), (60, 256, 75), (46, 262, 76)], 2.0, 0.7),
+    ([(42, 236, 72), (36, 228, 71), (34, 218, 70)], 1.6, 0.7),
+    ([(180, 232, 80), (172, 250, 78), (168, 266, 76)], 2.4, 0.8),
+    ([(220, 276, 102), (204, 290, 104), (188, 300, 106)], 2.6, 0.8),
+    ([(286, 252, 70), (292, 268, 68), (296, 282, 66)], 2.2, 0.8),
+    ([(312, 262, 66), (322, 258, 64), (330, 250, 62)], 1.6, 0.7),
+    ([(262, 236, 74), (270, 226, 72), (274, 216, 71)], 1.8, 0.7),
+    # twigs
+    ([(128, 262, 80), (120, 268, 82), (112, 266, 84)], 1.2, 0.6),
+    ([(112, 276, 82), (108, 288, 84), (102, 296, 86)], 1.2, 0.6),
+    ([(60, 256, 75), (56, 266, 76), (50, 272, 77)], 1.1, 0.6),
+    ([(150, 244, 78), (146, 236, 77), (140, 230, 77)], 1.2, 0.6),
+    ([(204, 290, 104), (200, 302, 106), (194, 312, 108)], 1.2, 0.6),
+    ([(296, 282, 66), (302, 292, 65), (306, 300, 64)], 1.1, 0.6),
+    ([(240, 240, 76), (232, 252, 78), (226, 262, 80)], 1.6, 0.6),
+    ([(20, 222, 70), (14, 214, 70), (12, 206, 70)], 1.0, 0.6),
 ]
 
 
 def build_tree_limbs(sc):
+    # surface roots creeping out from the stilt roots' feet across the clearing
+    for k, (dx, dz, ln) in enumerate(((1.0, -1.0, 1.0), (1.0, 0.2, 0.8), (-0.4, -1.0, 0.7))):
+        fx, fy, fz = strand_top(k, 1.0)
+        pts = [(fx, 1.0, fz)]
+        for i in range(1, 5):
+            t = i / 4
+            pts.append((fx + dx * 60 * t * ln + 6 * math.sin(i * 1.7 + k), 0.6 + 0.8 * math.sin(i * 2.3), fz + dz * 60 * t * ln))
+        limb(sc, pts, 3.4, 0.9, PT_LIMB, seed=140.0 + k * 3, twist=0.1)
     for i, (pts, r0, r1) in enumerate(limb_paths()):
         limb(sc, pts, r0, r1, PT_LIMB, seed=50.0 + i * 7, twist=0.35, rpow=0.8)
     for i, (pts, r0, r1) in enumerate(BRANCHES):
@@ -977,17 +994,23 @@ def backdrop():
     for (x0, wd, lean) in far:
         trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 2, ['mist3', 'mist4', 'mist4'], seed=x0)
     for (x0, wd, lean) in ((40, 12, 0.03), (190, 10, -0.02), (268, 11, 0.02), (392, 13, -0.03), (604, 12, 0.02)):
-        trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 4, ['mist2', 'mist3', 'mist3'], seed=x0 + 1, grooves=True)
-    # far undergrowth along the clearing's edge: ferns and tufts in the mist's colours
-    for x in range(-6, W, 14):
-        nm = ('fern' if (x // 14) % 3 == 0 else 'tuft_b' if (x // 14) % 3 == 1 else 'fern_small')
-        stamp(cv, nm, x + int(hsh(x, 3) * 6), GROUND_Y + 3, ramp='mist', shift=0)
+        trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 4, ['mist1', 'mist2', 'mist3'], seed=x0 + 1, grooves=True)
     # a bank of mist lying on the far floor
-    for y in range(GROUND_Y - 14, GROUND_Y + 6):
+    for y in range(GROUND_Y - 18, GROUND_Y + 2):
         for x in range(W):
-            t = 1 - abs(y - (GROUND_Y - 4)) / 10.0
-            if t > 0 and BAYER4[y % 4][x % 4] < t * 0.7:
-                cv.px(x, y, 'mist4')
+            t = 1 - abs(y - (GROUND_Y - 8)) / 10.0
+            if t > 0 and BAYER4[y % 4][x % 4] < t * 0.75:
+                cv.px(x, y, 'mist5')
+    # the forest's edge: a dark band of undergrowth along the far side of the clearing (hand placed)
+    edge = [(-4, 'fern'), (12, 'tuft_b'), (26, 'fern'), (44, 'fern_small'), (60, 'tuft_b'), (150, 'fern'),
+            (168, 'tuft_b'), (402, 'fern'), (420, 'fern_small'), (436, 'tuft_b'), (452, 'fern'), (498, 'tuft_b'),
+            (514, 'fern'), (534, 'fern_small'), (612, 'fern'), (628, 'tuft_b'), (340, 'tuft_b'), (356, 'fern_small')]
+    for (x, nm) in edge:
+        stamp(cv, nm, x, GROUND_Y + 5, ramp='mist', shift=-1)
+    for y in range(GROUND_Y + 2, GROUND_Y + 8):
+        for x in range(W):
+            if cv.get(x, y)[3] and BAYER4[y % 4][x % 4] < (y - GROUND_Y - 2) / 6.0:
+                cv.px(x, y, 'mist1')
     return cv
 
 
@@ -1002,13 +1025,6 @@ def trunk2d(cv, x0, wd, lean, y0, y1, ramp3, seed=0, grooves=False):
             if grooves and ((x * 2 + y) // 3) % 5 == 0 and abs(u) < 0.8:
                 c = ramp3[0]
             cv.px(x, y, c)
-    # a bare limb or two up in the mist
-    for k in range(2):
-        yb = y0 + 30 + int(hsh(seed, k) * 80)
-        cx = x0 + lean * (y1 - yb)
-        d = -1 if k == 0 else 1
-        for i in range(int(14 + hsh(seed, k, 2) * 16)):
-            cv.px(int(cx + d * i), int(yb - i * 0.6 - 0.02 * i * i), ramp3[0])
 
 
 def ground():
@@ -1021,13 +1037,11 @@ def ground():
             v = 4.6 - 1.4 * t + 0.35 * math.sin(x / 47.0 + y / 23.0) + 0.25 * math.sin(x / 13.0 - y / 9.0)
             v += (BAYER4[y % 4][x % 4] - 0.5) * 0.5
             cv.px(x, y, tone('ashsoil', int(round(v))))
-    # soil texture: short strokes of clods and twigs, lit on top
-    for y in range(GROUND_Y + 3, H, 3):
-        for x in range(int(hsh(y, 1) * 9), W, 9):
-            xx = x + int(hsh(x, y) * 6)
-            if hsh(xx, y, 5) < 0.5:
-                cv.px(xx, y, name_step(LOOKUP_NAME[tuple(int(c) for c in cv.a[y, xx, :3])], 1))
-                cv.px(xx + 1, y + 1, name_step(LOOKUP_NAME[tuple(int(c) for c in cv.a[y, min(W - 1, xx + 1), :3])], -1))
+    # the near ground darkens toward the bottom edge, under the eye
+    for y in range(H - 30, H):
+        for x in range(W):
+            if BAYER4[y % 4][x % 4] < (y - (H - 30)) / 30.0:
+                cv.shift(x, y, -1)
     # the trodden path: from the foot of the steps down out of the picture, a branch to the fire
     sx, sy = P((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4])
     path = [(sx, sy - 2), (sx + 6, sy + 14), (sx - 4, sy + 34), (sx - 18, 362)]
@@ -1047,7 +1061,23 @@ def ground():
                                 cv.px(x, y, 'ashsoil5' if u < 0.5 and (x + y) % 7 else 'ashsoil4')
     for (x, y) in PATH_STONES:
         stone_sprite(cv, x, y, 7, 3)
+    # moss where the ground stays damp, in cushions (hand placed)
+    for (x, y, nm) in GROUND_MOSS:
+        cv.blit(outlined(stamp_canvas(nm, 'sage', 0), steps=1), x, y - len(K.STAMPS[nm]))
+    # fallen leaves drifted under the Wrung Ash, along the path and against the woodpile
+    for i, (x, y) in enumerate(LITTER):
+        nm = ('litter_a', 'litter_b', 'leaf_one')[i % 3]
+        ramp = 'spirit' if i % 11 == 5 else 'ashleaf'
+        cv.blit(outlined(stamp_canvas(nm, ramp, 1 if ramp == 'ashleaf' else 0), steps=1), x, y)
     return cv
+
+
+GROUND_MOSS = [(400, 296, 'moss_c'), (430, 290, 'moss_a'), (168, 308, 'moss_a'), (20, 300, 'moss_c'), (96, 334, 'moss_b'),
+               (560, 302, 'moss_a'), (612, 320, 'moss_c'), (356, 344, 'moss_b'), (470, 348, 'moss_a'), (6, 350, 'moss_a'),
+               (240, 352, 'moss_b'), (540, 340, 'moss_b'), (148, 268, 'moss_b'), (380, 276, 'moss_a')]
+LITTER = [(392, 300), (408, 304), (424, 298), (444, 306), (456, 296), (386, 312), (414, 316), (434, 320),
+          (300, 322), (318, 346), (250, 336), (236, 324), (286, 354), (226, 346), (30, 290), (60, 284), (12, 316),
+          (110, 288), (470, 316), (500, 330), (548, 352), (588, 340), (626, 336), (160, 352), (70, 352), (350, 296)]
 
 
 PATH_STONES = [(268, 322), (281, 338), (262, 350), (330, 330), (380, 334), (440, 337), (120, 344), (590, 300)]
@@ -1060,7 +1090,7 @@ def stone_sprite(cv, x, y, w, h, ramp=None):
 
 
 KETTLE = (522, 316)          # where the syrup kettle's fire burns (screen, ground)
-SAP_TREES = [(468, 262, 9.0), (586, 272, 8.0)]   # screen x of the trunk's foot, ground y, radius
+SAP_TREES = [(474, 258, 6.0), (590, 266, 5.5)]   # screen x of the trunk's foot, ground y, radius
 
 
 def sap_tree(sc, x, y, r, seed):
@@ -1072,10 +1102,10 @@ def sap_tree(sc, x, y, r, seed):
         for i in range(30):
             yy = i * 11.0
             a = yy / 26.0 + k * 2.094 + seed
-            c = r * 0.55 + 7.0 * max(0.0, 1 - yy / 26.0) ** 2
+            c = r * 0.5 + 6.0 * max(0.0, 1 - yy / 22.0) ** 2
             pts.append((x + c * math.cos(a), -(y + 2) + yy, c * math.sin(a)))
         sp = K.spline(pts, 60)
-        shade = fibre_bark(seed * 10 + k, lam=3.6)
+        shade = fibre_bark(seed * 10 + k, lift=-3, lam=3.2)
         u0 = 0.0
         for i in range(60):
             rr = r * 0.62 * (1.25 - 0.25 * i / 60)
@@ -1101,4 +1131,446 @@ def sap_trees_layer():
     return cv
 
 
-TAPS = [(474, 222), (580, 232)]          # where the spiles go in (screen)
+TAPS = [(479, 226), (594, 236)]          # where the spiles go in (screen)
+
+
+# ---------------------------------------------------------------- dressing: leaves, moss, litter (stamps, by hand)
+# leaf clumps clinging to the Wrung Ash: (world point, clump, ramp, shift)
+TREE_LEAVES = [
+    ((96, 284, 84), 'clump_a', 'ashleaf', 2), ((102, 296, 86), 'clump_b', 'ashleaf', 2),
+    ((112, 266, 84), 'clump_a', 'ashleaf', 1), ((94, 228, 73), 'spray_hang', 'ashleaf', 2),
+    ((46, 262, 76), 'clump_a', 'ashleaf', 2), ((50, 272, 77), 'clump_b', 'ashleaf', 2),
+    ((34, 216, 70), 'spray_hang', 'ashleaf', 1), ((12, 206, 70), 'spray_hang', 'ashleaf', 2),
+    ((24, 222, 70), 'clump_c', 'ashleaf', 2), ((168, 266, 76), 'clump_b', 'spirit', 1),
+    ((188, 300, 106), 'clump_a', 'ashleaf', 2), ((194, 312, 108), 'clump_c', 'ashleaf', 2),
+    ((214, 306, 108), 'clump_a', 'ashleaf', 2), ((226, 262, 80), 'clump_b', 'ashleaf', 1),
+    ((296, 282, 66), 'clump_a', 'ashleaf', 2), ((306, 300, 64), 'clump_b', 'ashleaf', 2),
+    ((330, 250, 62), 'spray_right', 'ashleaf', 2), ((274, 216, 71), 'spray_hang', 'ashleaf', 1),
+    ((312, 262, 66), 'clump_c', 'ashleaf', 1), ((140, 230, 77), 'spray_hang', 'ashleaf', 2),
+    ((56, 266, 76), 'clump_c', 'spirit', 2), ((120, 268, 82), 'clump_c', 'ashleaf', 2),
+]
+ROOF_MOSS = [(4, 'moss_a'), (38, 'moss_c'), (84, 'moss_b'), (118, 'moss_a'), (152, 'moss_b')]
+ROOF_HANG = [(22, 'moss_hang'), (134, 'moss_hang')]
+ROOF_LITTER = [((26, 4), 'litter_a', 'ashleaf', 2), ((70, 16), 'litter_b', 'ashleaf', 2), ((104, -10), 'litter_a', 'ashleaf', 1),
+               ((136, 8), 'litter_b', 'spirit', 1), ((154, -14), 'litter_a', 'ashleaf', 2)]
+
+
+def dress_hut(cv):
+    """Stamps on the built hut canvas: leaves on the tree, moss along the eave, leaves on the roof."""
+    for (pt, nm, ramp, shift) in TREE_LEAVES:
+        sx, sy = P(*pt)
+        s = outlined(clump_canvas(nm, ramp, shift), steps=1)
+        cv.blit(s, int(sx) - s.w // 2, int(sy) - (s.h // 2 if nm != 'spray_hang' else 1))
+    for (x, nm) in ROOF_MOSS:
+        z = EZ0 + 2.0
+        sx, sy = P(x, EAVE + PITCH * 2.0, z)
+        cv.blit(outlined(stamp_canvas(nm, 'sage', 0)), int(sx) - 1, int(sy) - len(K.STAMPS[nm]) + 1)
+    for (x, nm) in ROOF_HANG:
+        sx, sy = P(x, EAVE - EAVE_T, EZ0)
+        cv.blit(outlined(stamp_canvas(nm, 'sage', 0)), int(sx) - 1, int(sy))
+    for ((x, z), nm, ramp, shift) in ROOF_LITTER:
+        y = EAVE + PITCH * (z - EZ0)
+        sx, sy = P(x, y, z)
+        cv.blit(outlined(stamp_canvas(nm, ramp, shift), steps=1), int(sx), int(sy))
+
+
+def foot_plants(cv):
+    """Ferns and tufts at the cabin's foot and round the path, by hand."""
+    for (x, y, nm, flip) in ((206, 304, 'fern', False), (384, 300, 'fern_small', True), (236, 306, 'tuft_a', False),
+                             (300, 312, 'tuft_c', False), (176, 300, 'tuft_b', True), (360, 306, 'tuft_a', True),
+                             (420, 292, 'fern', True), (452, 300, 'tuft_b', False)):
+        cv.blit(outlined(stamp_canvas(nm, 'sage', 1, flip=flip)), x, y - len(K.STAMPS[nm]))
+
+
+# ---------------------------------------------------------------- the props in the clearing
+def props_layer(rng):
+    """The woodcutter's things, y-sorted. Returns (canvas, hotspot rects by id)."""
+    import ash_props as PR
+    items = []          # (foot y, x, y, sprite, hotspot id or None)
+    wp = outlined(PR.woodpile(96, 46, seed=3))
+    items.append((268, 24, 268 - wp.h, wp, 'firewood_bundle'))
+    sh = outlined(PR.sawhorse(62, 30, seed=4))
+    items.append((300, 70, 300 - sh.h, sh, None))
+    pl = outlined(PR.plank_stack(34, 14, seed=5))
+    items.append((306, 128, 306 - pl.h, pl, 'ash_planks'))
+    cb = outlined(PR.chopping_block(40, 40, seed=6))
+    items.append((340, 136, 340 - cb.h, cb, None))
+    # mushroom logs by the step: two logs with lantern caps and violet ears growing on them
+    for i, (x, y, w_) in enumerate(((306, 318, 40), (318, 326, 34))):
+        lg = PR.log_round(w_, 10, 'ash', seed=10 + i)
+        for k, (nm, dx) in enumerate((('shroom_lantern', 4), ('shroom_ear', w_ // 2), ('shroom_lantern', w_ - 14))):
+            if i == 1 and k == 1:
+                nm = 'shroom_ghost'
+            s = stamp_canvas(nm, 'ash', 0)
+            big = Canvas(lg.w, lg.h + s.h - 3)
+            big.blit(lg, 0, s.h - 3)
+            big.blit(s, dx, 0)
+            lg = big
+        o = outlined(lg)
+        items.append((y, x, y - o.h, o, 'lantern_cap'))
+    # bark bundles on the porch, and one leaning on the steps' side
+    for i, (x, y) in enumerate(((200, 291), (214, 289), (206, 284))):
+        b = outlined(PR.bark_bundle(18, 10, 'ash', seed=20 + i))
+        items.append((y + 0.1 * i, x, y - b.h, b, 'ash_bark'))
+    # the kettle's tripod over its fire pit, the kettle hanging
+    tp = outlined(PR.tripod_fire(40, 44, seed=7))
+    kx, ky = KETTLE
+    items.append((ky + 1, kx - tp.w // 2, ky - tp.h + 2, tp, None))
+    kt = outlined(PR.kettle(18, seed=8))
+    items.append((ky + 1.5, kx - kt.w // 2 + 1, ky - 30, kt, 'ash_syrup_jar'))
+    # buckets on the taps, with their spiles
+    for i, (tx, ty) in enumerate(TAPS):
+        sp = Canvas(6, 3)
+        sp.hline(0, 5, 0, 'ash6'); sp.hline(0, 5, 1, 'ash4'); sp.px(5, 2, 'ash3')
+        items.append((SAP_TREES[i][1] - 30, tx, ty, outlined(sp), None))
+        bk = outlined(PR.bucket(11, 11, 'syrup', seed=30 + i))
+        items.append((SAP_TREES[i][1] - 29, tx + 1, ty + 4, bk, 'ash_syrup_bottle'))
+        # the rope bail over the spile
+        bail = Canvas(13, 5)
+        bail.line(1, 4, 6, 0, 'paper2'); bail.line(6, 0, 11, 4, 'paper1')
+        items.append((SAP_TREES[i][1] - 28, tx, ty + 1, bail, None))
+    # the sign's bracket: an arm out from the corner post, braced, a rope at each end
+    br = Canvas(30, 12)
+    for x in range(0, 30):
+        br.px(x, 0, 'ash6'); br.px(x, 1, 'ash4'); br.px(x, 2, 'ash2')
+    br.line(24, 3, 29, 10, 'ash4')
+    br.line(23, 3, 28, 10, 'ash5')
+    br = outlined(br)
+    bx, by = Pi(POSTS[0][0], FLOOR + 62, POSTS[0][1])
+    items.append((302, bx - 28, by, br, None))
+    items.sort(key=lambda it: it[0])
+    cv = Canvas(W, H)
+    hot = {}
+    for (fy, x, y, spr, hid) in items:
+        cv.blit(spr, int(x), int(y))
+        if hid:
+            r = [int(x), int(y), spr.w, spr.h]
+            if hid in hot:
+                a = hot[hid]
+                x0, y0 = min(a[0], r[0]), min(a[1], r[1])
+                x1, y1 = max(a[0] + a[2], r[0] + r[2]), max(a[1] + a[3], r[1] + r[3])
+                hot[hid] = [x0, y0, x1 - x0, y1 - y0]
+            else:
+                hot[hid] = r
+    return cv, hot
+
+
+SIGN_AT = (182, 234)         # the sign hangs from the bracket's arm here (screen: its rope's top left)
+
+
+# ---------------------------------------------------------------- what moves
+def anim_smoke(f):
+    """A curl of wood smoke off the chimney, pushed over by the gust, in three soft levels."""
+    cx0, cx1, cz0, cz1, ctop = CHIM
+    cx, cy = P((cx0 + cx1) / 2, ctop + 1, (cz0 + cz1) / 2)
+    f = f % N
+    Kn, LIFE = 16, 72
+    w, h = 120, 150
+    ox, oy = int(cx) - 20, int(cy) - h + 4
+    yy, xx = np.mgrid[0:h, 0:w]
+    D = np.zeros((h, w))
+    for j in range(-Kn, Kn):
+        b = j * N / Kn
+        age = f - b
+        if not (0 <= age < LIFE):
+            continue
+        a = age / LIFE
+        drift = 0.0
+        for i in range(int(age)):
+            drift += 0.1 + 0.6 * wind(cx + drift, f - i)
+        y = cy - a * 120 - 2
+        ph = 2 * math.pi * 3 * b / N
+        x = cx + drift * (0.3 + 0.7 * a) + math.sin(a * 5.5 - ph) * 4.0 * a
+        r = 2.4 + 6.0 * a
+        amp = 1.5 * min(1.0, 0.35 + a / 0.05) * (1 - a) ** 1.2
+        amp *= 1.0 - 0.45 * a * (0.5 + 0.5 * math.sin(2 * math.pi * 4 * b / N))
+        D += amp * np.exp(-(((xx + 0.5 - (x - ox)) ** 2) / (r * r * 1.6) + ((yy + 0.5 - (y - oy)) ** 2) / (r * r)))
+    out = Canvas(w, h)
+    for th, c, al in ((1.0, 'mist6', 235), (0.55, 'mist5', 190), (0.3, 'mist4', 140)):
+        m = (D > th) & (out.a[..., 3] == 0)
+        out.a[m, :3] = PAL[c]
+        out.a[m, 3] = al
+    return out, ox, oy
+
+
+FIRE_FLAMES = [(-4, 0.9, 0.0), (-1, 1.2, 1.7), (2, 1.0, 3.1), (5, 0.7, 4.4)]
+
+
+def anim_fire(f):
+    """The kettle fire: four tongues of flame licking up out of the coals, each on its own beat, in
+    the lamp ramp; embers in the coals breathing; sparks now and then."""
+    w, h = 26, 22
+    cv = Canvas(w, h)
+    bx, by = w // 2, h - 3
+    t = 2 * math.pi * f / N
+    for (dx, sc, ph) in FIRE_FLAMES:
+        hh = (7 + 4 * math.sin(t * 6 + ph) + 2 * math.sin(t * 11 + ph * 2)) * sc
+        lean = 1.2 * math.sin(t * 4 + ph) + 0.8 * wind(KETTLE[0], f)
+        for k in range(int(hh)):
+            q = k / max(1.0, hh)
+            hw = (2.4 * sc) * (1 - q) ** 0.8
+            cx = bx + dx + lean * q * q * 2
+            for x in range(int(cx - hw), int(math.ceil(cx + hw)) + 1):
+                u = abs(x + 0.5 - cx) / max(0.6, hw)
+                if u > 1:
+                    continue
+                c = 'lamp5' if (q < 0.45 and u < 0.45) else ('lamp4' if q < 0.7 and u < 0.75 else ('lamp3' if q < 0.85 else 'lamp2'))
+                cv.px(x, by - k, c)
+    for k in range(9):                     # coals
+        x = bx - 6 + k * 1.5
+        glow = math.sin(t * 5 + k * 1.3) > 0.2
+        cv.px(int(x), by + 1, 'lamp3' if glow else 'lamp1')
+        cv.px(int(x), by + 2, 'lamp1' if glow else 'lamp0')
+    for s in range(3):                     # sparks rising
+        age = (f + s * 32) % 32
+        if age < 14:
+            cv.px(bx - 3 + s * 3 + int(math.sin(age * 0.7 + s) * 2), by - 10 - age, 'lamp5' if age < 8 else 'lamp3')
+    return cv
+
+
+def anim_steam(f, x0, y0):
+    """Steam off the boiling kettle: small soft puffs rising and leaning with the wind."""
+    w, h = 40, 44
+    yy, xx = np.mgrid[0:h, 0:w]
+    D = np.zeros((h, w))
+    for j in range(8):
+        b = j * 12
+        age = (f - b) % N
+        if age >= 36:
+            continue
+        a = age / 36.0
+        x = 12 + a * 10 * wind(x0, f) + math.sin(a * 4 + j) * 2.5
+        y = h - 4 - a * 36
+        r = 1.6 + 4.0 * a
+        D += 1.3 * (1 - a) * np.exp(-(((xx + 0.5 - x) ** 2) + ((yy + 0.5 - y) ** 2)) / (r * r))
+    out = Canvas(w, h)
+    for th, c, al in ((0.9, 'mist6', 210), (0.45, 'mist5', 150)):
+        m = (D > th) & (out.a[..., 3] == 0)
+        out.a[m, :3] = PAL[c]
+        out.a[m, 3] = al
+    return out
+
+
+def anim_drip(f, period, phase=0):
+    """A drop of syrup gathering on the spile's lip, falling into the bucket, a ring spreading."""
+    cv = Canvas(5, 9)
+    t = (f + phase) % period
+    grow = period - 8
+    if t < grow:
+        if t > grow * 0.4:
+            cv.px(2, 0, 'lamp4')
+        if t > grow * 0.75:
+            cv.px(2, 1, 'lamp3')
+    elif t < grow + 4:
+        k = t - grow
+        y = int(1 + k * k * 0.9)
+        cv.px(2, y, 'lamp4')
+        cv.px(2, y + 1, 'lamp2')
+    else:
+        k = t - grow - 4
+        if k < 3:
+            cv.px(2 - k, 8, 'lamp5')
+            cv.px(2 + k, 8, 'lamp5')
+            if k == 0:
+                cv.px(2, 7, 'lamp5')
+    return cv
+
+
+LEAF_POSES = [["56", "43"], [".5", "54", "3."], ["5.", "45", ".3"], ["654"]]
+
+
+def anim_leaves(f):
+    """A few leaves coming off the Wrung Ash and turning as they fall to the clearing (one of them
+    violet). Each loops over the 96 frames."""
+    cv = Canvas(W, H)
+    falls = [((120, 250, 80), 0, 'ashleaf', 96, 1), ((240, 290, 100), 31, 'ashleaf', 96, 1),
+             ((290, 270, 66), 62, 'spirit', 96, 0), ((60, 250, 75), 17, 'ashleaf', 96, 0),
+             ((180, 300, 106), 77, 'ashleaf', 96, 1)]
+    for (pt, ph, ramp, per, shift) in falls:
+        sx, sy = P(*pt)
+        t = ((f + ph) % per) / per
+        x = sx + 30 * t + 9 * math.sin(t * 9 + ph) + 14 * wind(sx, f) * t
+        y = sy + t * (GROUND_Y + 60 - sy)
+        pose = LEAF_POSES[int(t * 24 + ph) % 4]
+        for j, row in enumerate(pose):
+            for i, ch in enumerate(row):
+                if ch != '.':
+                    n = len(RAMPS[ramp])
+                    cv.px(int(x) + i, int(y) + j, f'{ramp}{min(n - 1, int(ch) - 1 + shift)}')
+    return cv
+
+
+def anim_lantern(f, i):
+    import ash_props as PR
+    flick = 0.85 + 0.15 * math.sin(2 * math.pi * (f * 7 / N + i * 0.37)) * math.sin(2 * math.pi * f * 3 / N)
+    s = outlined(PR.lantern(11, lit=flick))
+    return s
+
+
+def lantern_frames(f, beam_y_screen):
+    """Both porch lanterns, swinging on their cords behind the gust, flickering."""
+    cv = Canvas(W, H)
+    for i, x in enumerate(LANTERN_X):
+        ax, ay = P(x, BEAM_Y - 2.4, POSTS[0][1])
+        s = sway(ax, f, amp=1.1, lag=3.0 + i * 2) 
+        dx = int(round(s))
+        spr = anim_lantern(f, i)
+        top = int(ay) + 7
+        cv.line(int(ax), int(ay), int(ax) + dx, top, 'paper1')
+        cv.blit(spr, int(ax) + dx - spr.w // 2, top)
+    return cv
+
+
+LANTERN_X = (50.0, 125.0)
+BEAM_Y = EAVE + PITCH * (POSTS[0][1] - EZ0) - EAVE_T - 2.5
+
+
+def sign_frame(f):
+    import ash_props as PR
+    board = outlined(PR.sign_board(30, 13, 'WOOD', seed=4))
+    cv = Canvas(40, 34)
+    s = sway(SIGN_AT[0], f, amp=1.0, lag=2.0)
+    dx = int(round(s * 0.8))
+    cv.line(6, 0, 6 + dx, 10, 'paper1')
+    cv.line(27, 0, 27 + dx, 10, 'paper1')
+    cv.blit(board, 2 + dx, 10)
+    return cv
+
+
+# ---------------------------------------------------------------- the outside scene
+def ground_shade(cv):
+    """The cabin's shade on the clearing: ground points the sun cannot reach go a step darker."""
+    ys, xs = np.nonzero(cv.a[..., 3] > 0)
+    sel = ys >= GROUND_Y
+    ys, xs = ys[sel], xs[sel]
+    z = (SY0 - (ys + 0.5)) / B_
+    x = xs + 0.5 - SX0 + A_ * z
+    near = (x > -40) & (x < 230) & (z > -60) & (z < 120)
+    pts = np.stack([x[near], np.full(near.sum(), 0.3), z[near]], 1)
+    sh = shadowed(pts, np.array([-0.55, 1.4, -0.5]) / np.linalg.norm([-0.55, 1.4, -0.5]))
+    for y, x_ in zip(ys[near][sh], xs[near][sh]):
+        cv.shift(x_, y, -1)
+
+
+def build_outside():
+    rng = random.Random(7)
+    bd = backdrop()
+    gr = ground()
+    ground_shade(gr)
+    sap = sap_trees_layer()
+    sc, core = build_hut()
+    hut = K.to_canvas(sc)
+    hut.a = AP.selout(hut.a)
+    hut.a = AP.despeckle(hut.a)
+    dress_hut(hut)
+    props, hot = props_layer(rng)
+    # a small arrow board round the side of the cabin: the way to the yard
+    arrow = Canvas(22, 26)
+    for y in range(6, 26):
+        arrow.px(10, y, 'ash5'); arrow.px(11, y, 'ash3')
+    for y in range(0, 7):
+        for x in range(0, 20 - abs(y - 3)):
+            arrow.px(x, y, 'ash6' if y < 3 else 'ash4')
+    pixel.text(arrow, 3, 1, 'YARD', 'char1') if False else None
+    for x in range(2, 14, 4):
+        arrow.px(x, 3, 'char1')
+    arrow = outlined(arrow)
+    props.blit(arrow, 132, 236)
+    front = Canvas(W, H)
+    foot_plants(front)
+    for (x, y, nm, flip) in ((0, 360, 'fern', False), (14, 362, 'tuft_b', True), (600, 361, 'fern', True),
+                             (626, 362, 'tuft_a', False), (96, 358, 'fern_small', False), (520, 360, 'tuft_c', True)):
+        front.blit(outlined(stamp_canvas(nm, 'sage', 0, flip=flip)), x, y - len(K.STAMPS[nm]) - 1)
+    # moving things
+    frames = {k: [] for k in ('window_glow', 'scar_glow', 'drips', 'sign', 'lanterns', 'fire', 'smoke', 'leaves')}
+    win_rects = [(Pi(WINDOW[0], WINDOW[3], 0), Pi(WINDOW[1], WINDOW[2], 0)), (Pi(HATCH[0], HATCH[3], 0), Pi(HATCH[1], HATCH[2], 0))]
+    cys, cxs = np.nonzero(core)
+    for f in range(N):
+        # the windows breathe
+        a = np.zeros((H, W, 4), np.uint8)
+        k = 0.5 + 0.5 * math.sin(2 * math.pi * f * 3 / N) * math.sin(2 * math.pi * f * 5 / N + 1.0)
+        for (x0, y0), (x1, y1) in win_rects:
+            reg = hut.a[y0:y1, x0:x1].copy()
+            if k < 0.3:
+                for c_hi, c_lo in (('lamp3', 'lamp2'), ('lamp2', 'lamp1')):
+                    mm = np.all(reg[..., :3] == PAL[c_hi], -1)
+                    reg[mm, :3] = PAL[c_lo]
+            a[y0:y1, x0:x1] = reg
+        frames['window_glow'].append(a)
+        # the scar's heartwood glows and fades
+        a = np.zeros((H, W, 4), np.uint8)
+        g = math.sin(2 * math.pi * f * 2 / N)
+        for y, x in zip(cys, cxs):
+            c = tuple(int(v) for v in hut.a[y, x, :3])
+            n = 1 if g > 0.35 else (0 if g > -0.4 else -1)
+            a[y, x, :3] = step(c, n)
+            a[y, x, 3] = 255
+        frames['scar_glow'].append(a)
+        # drips
+        a = Canvas(W, H)
+        for i, (tx, ty) in enumerate(TAPS):
+            a.blit(anim_drip(f, 24 if i == 0 else 32, i * 7), tx + 4, ty + 2)
+        frames['drips'].append(a.a)
+        a = Canvas(W, H)
+        a.blit(sign_frame(f), SIGN_AT[0] - 2, SIGN_AT[1] - 8)
+        frames['sign'].append(a.a)
+        frames['lanterns'].append(lantern_frames(f, 0).a)
+        a = Canvas(W, H)
+        fire = anim_fire(f)
+        a.blit(fire, KETTLE[0] - fire.w // 2, KETTLE[1] - fire.h + 2)
+        st = anim_steam(f, KETTLE[0], KETTLE[1])
+        a.blit(st, KETTLE[0] - 10, KETTLE[1] - 30 - st.h + 6)
+        frames['fire'].append(a.a)
+        sm, ox, oy = anim_smoke(f)
+        a = Canvas(W, H)
+        a.blit(sm, ox, oy)
+        frames['smoke'].append(a.a)
+        frames['leaves'].append(anim_leaves(f).a)
+    layers = [
+        dict(name='00_backdrop', frames=bd.a, note='the misty forest behind the clearing'),
+        dict(name='01_ground', frames=gr.a),
+        dict(name='02_sap_trees', frames=sap.a),
+        dict(name='03_drips', frames=frames['drips'], fps=FPS),
+        dict(name='04_hut', frames=hut.a, note='the cabin and the Wrung Ash, dressed with leaves and moss'),
+        dict(name='05_window_glow', frames=frames['window_glow'], fps=FPS),
+        dict(name='06_scar_glow', frames=frames['scar_glow'], fps=FPS),
+        dict(name='07_props', frames=props.a),
+        dict(name='08_sign', frames=frames['sign'], fps=FPS),
+        dict(name='09_lanterns', frames=frames['lanterns'], fps=FPS),
+        dict(name='10_fire_steam', frames=frames['fire'], fps=FPS),
+        dict(name='11_smoke', frames=frames['smoke'], fps=FPS, note='semi-transparent (alpha 120 / 180 / 230)'),
+        dict(name='12_front', frames=front.a),
+        dict(name='13_leaves', frames=frames['leaves'], fps=FPS),
+    ]
+    # points and hotspots
+    door = Pi((DOOR[0] + DOOR[1]) / 2, FLOOR, 0)
+    porch = [Pi(x, FLOOR, -12) for x in (14.0, 40.0, 110.0, 150.0)]
+    steps = [Pi((s[0] + s[1]) / 2 + dx, s[2], (s[3] + s[4]) / 2) for s in STEPS for dx in (-8.0, 10.0)]
+    gx, gy = Pi((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4] - 1)
+    cw0 = Pi(PANEL[0] + 1, WALL_TOP - 8, 0)
+    cw1 = Pi(PANEL[1] - 1, FLOOR + 3, 0)
+    dx0, dy0 = Pi(DOOR[0], DOOR[2], 0)
+    dx1, dy1 = Pi(DOOR[1], FLOOR, 0)
+    extra = {
+        'tree_species': TREE_SPECIES,
+        'ground_centre': [gx, gy], 'door': list(door), 'porch': [list(p) for p in porch],
+        'steps': [list(p) for p in steps], 'climb_wall': [cw0[0], cw0[1], cw1[0], cw1[1]],
+        'hotspot_rects': hot,
+        'doors': [{'id': 'door', 'to': 'inside', 'rect': [dx0, dy0, dx1 - dx0, dy1 - dy0], 'label': 'Go in'},
+                  {'id': 'yard', 'to': 'backyard', 'rect': [128, 232, 34, 34], 'label': 'Round to the yard'}],
+    }
+    return layers, extra
+
+
+def export_outside(out_dir=None):
+    out_dir = out_dir or os.path.join(HUT_DIR, 'outside')
+    layers, extra = build_outside()
+    rec, comps = K.export_scene(out_dir, 'outside', layers, extra)
+    return rec
+
+
+if __name__ == '__main__':
+    what = sys.argv[1] if len(sys.argv) > 1 else 'all'
+    if what in ('outside', 'all'):
+        r = export_outside()
+        print(json.dumps({k: r[k] for k in ('frames', 'ground_centre', 'door', 'climb_wall')}))
