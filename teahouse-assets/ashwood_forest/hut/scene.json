@@ -110,7 +110,8 @@
     "x": -461,
     "y": -30,
     "note": "offset from ashwood_forest/window_view.json for the hut's windows"
-   }
+   },
+   "window_grade": "sky / far forest: every colour WINDOW_SKY_STEP steps along its own ramp (darker), so the far\nfog band reads grey-violet in the panes, not white"
   },
   {
    "name": "01_mist_far",
@@ -130,7 +131,8 @@
     "x": -442,
     "y": -30,
     "note": "offset from ashwood_forest/window_view.json for the hut's windows"
-   }
+   },
+   "window_grade": "mist: opacity scaled by WINDOW_MIST_ALPHA"
   },
   {
    "name": "02_far_forest",
@@ -146,7 +148,8 @@
     "x": -422,
     "y": -30,
     "note": "offset from ashwood_forest/window_view.json for the hut's windows"
-   }
+   },
+   "window_grade": "sky / far forest: every colour WINDOW_SKY_STEP steps along its own ramp (darker), so the far\nfog band reads grey-violet in the panes, not white"
   },
   {
    "name": "03_mid_trees",
@@ -246,7 +249,8 @@
     "x": -154,
     "y": -30,
     "note": "offset from ashwood_forest/window_view.json for the hut's windows"
-   }
+   },
+   "window_grade": "mist: opacity scaled by WINDOW_MIST_ALPHA"
   },
   {
    "name": "08_wind",
@@ -2766,5 +2770,21 @@
  "shop": {
   "note": "props with an \"item\" are goods for sale; their icon and price are in ashwood_forest/items/items.json",
   "goods_file": "../items/items.json"
+ },
+ "lighting": {
+  "shadow": "lighting/50_shadow_multiply.png",
+  "light": "lighting/60_light_add.png",
+  "light_sheet": "lighting/60_light_add_sheet.png",
+  "light_frames": 12,
+  "light_fps": 10,
+  "luts": [
+   "lighting/grade_room1.png",
+   "lighting/grade_room2.png",
+   "lighting/grade_room3.png"
+  ],
+  "shadow_blend": "multiply: out.rgb = dst.rgb * (1 - a + a * src.rgb)",
+  "light_blend": "add: out.rgb = dst.rgb + src.rgb * a",
+  "sheet_layout": "frames stacked top to bottom",
+  "note": "room_light.py (rebuild / build_lighting) run on the hut: draw after 30_foreground in place of 40_light_overlay, then grade each room with its LUT"
  }
 }

@@ -1073,11 +1073,6 @@
        "prop": "service_bell",
        "play": "ring",
        "then": "idle"
-      },
-      {
-       "prop": "crow_on_perch",
-       "play": "wake",
-       "then": "idle"
       }
      ],
      "rect": [
@@ -1096,18 +1091,348 @@
    "cam": 1444,
    "hotspots": [
     {
-     "id": "mushroom_grow_rack",
+     "id": "mushroom_log_0",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      50,
+      77,
+      68,
+      192
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "mushroom_log_1",
      "item": "ghostgill",
      "name": "Ghostgill",
      "desc": "Pale as mist, gills you can see through. Mild and cool.",
      "price": 6,
      "rect": [
-      53,
+      106,
       69,
-      98,
-      152
+      69,
+      200
      ],
      "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "mushroom_log_2",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      163,
+      83,
+      67,
+      186
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "mushroom_log_short_0",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      247,
+      87,
+      57,
+      66
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_spawn_shelf_e",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      303,
+      133,
+      16,
+      20
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "mushroom_log_short_1",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      318,
+      93,
+      57,
+      60
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_a_0",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      336,
+      127,
+      18,
+      22
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_a_1",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      354,
+      131,
+      14,
+      18
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_a_3",
+     "item": "ashpuff",
+     "name": "Ashpuff",
+     "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
+     "price": 4,
+     "rect": [
+      385,
+      129,
+      16,
+      20
+     ],
+     "icon": "../items/ashpuff_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_0",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      248,
+      177,
+      28,
+      16
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_1",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      276,
+      178,
+      26,
+      15
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_2",
+     "item": "heartbark",
+     "name": "Violet Heartbark",
+     "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+     "price": 18,
+     "rect": [
+      302,
+      176,
+      24,
+      17
+     ],
+     "icon": "../items/heartbark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_3",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      326,
+      177,
+      28,
+      16
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_4",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      354,
+      175,
+      17,
+      18
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_b_5",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      371,
+      179,
+      28,
+      14
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_c_0",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      248,
+      220,
+      30,
+      17
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_c_2",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      295,
+      213,
+      24,
+      24
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_c_3",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      319,
+      217,
+      16,
+      20
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_c_4",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      335,
+      221,
+      28,
+      16
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_c_5",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      363,
+      215,
+      17,
+      22
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_d_0",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      434,
+      223,
+      30,
+      16
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_d_1",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      464,
+      224,
+      28,
+      15
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_d_2",
+     "item": "heartbark",
+     "name": "Violet Heartbark",
+     "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+     "price": 18,
+     "rect": [
+      492,
+      223,
+      26,
+      16
+     ],
+     "icon": "../items/heartbark_32.png",
      "layer": "wall"
     },
     {
@@ -1117,132 +1442,12 @@
      "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
      "price": 4,
      "rect": [
-      169,
+      545,
       63,
       37,
-      72
+      86
      ],
      "icon": "../items/ash_bark_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "bark_strips_peg_1",
-     "item": "heartbark",
-     "name": "Violet Heartbark",
-     "desc": "Cut close to the heart, where the old violet still shows. Rare.",
-     "price": 18,
-     "rect": [
-      205,
-      63,
-      37,
-      84
-     ],
-     "icon": "../items/heartbark_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "store_shelf_0",
-     "item": "violet_ear",
-     "name": "Violet Ear",
-     "desc": "Shelf fungus that only takes on wood the spirits touched.",
-     "price": 8,
-     "rect": [
-      265,
-      125,
-      18,
-      22
-     ],
-     "icon": "../items/violet_ear_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "store_shelf_1",
-     "item": "ghostgill",
-     "name": "Ghostgill",
-     "desc": "Pale as mist, gills you can see through. Mild and cool.",
-     "price": 6,
-     "rect": [
-      284,
-      129,
-      14,
-      18
-     ],
-     "icon": "../items/ghostgill_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "store_shelf_5",
-     "item": "ashpuff",
-     "name": "Ashpuff",
-     "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
-     "price": 4,
-     "rect": [
-      359,
-      127,
-      16,
-      20
-     ],
-     "icon": "../items/ashpuff_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "drying_tray_store",
-     "item": "violet_ear",
-     "name": "Violet Ear",
-     "desc": "Shelf fungus that only takes on wood the spirits touched.",
-     "price": 8,
-     "rect": [
-      171,
-      169,
-      72,
-      31
-     ],
-     "icon": "../items/violet_ear_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "hanging_basket",
-     "item": "ghostgill",
-     "name": "Ghostgill",
-     "desc": "Pale as mist, gills you can see through. Mild and cool.",
-     "price": 6,
-     "rect": [
-      261,
-      175,
-      38,
-      33
-     ],
-     "icon": "../items/ghostgill_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "bark_strips_peg_2",
-     "item": "ash_bark",
-     "name": "Ashwood Bark",
-     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
-     "price": 4,
-     "rect": [
-      313,
-      169,
-      32,
-      66
-     ],
-     "icon": "../items/ash_bark_32.png",
-     "layer": "wall"
-    },
-    {
-     "id": "bark_strips_peg_3",
-     "item": "charred_bark",
-     "name": "Charred Bark",
-     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
-     "price": 6,
-     "rect": [
-      349,
-      169,
-      32,
-      76
-     ],
-     "icon": "../items/charred_bark_32.png",
      "layer": "wall"
     },
     {
@@ -1252,8 +1457,8 @@
      "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
      "price": 5,
      "rect": [
-      393,
-      177,
+      571,
+      149,
       26,
       38
      ],
@@ -1261,18 +1466,153 @@
      "layer": "wall"
     },
     {
-     "id": "silence_bundle_store_0",
+     "id": "hanging_basket",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      549,
+      195,
+      32,
+      30
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "silence_bundle_ladder",
      "item": "silence_root",
      "name": "Silence Root",
      "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
      "price": 5,
      "rect": [
-      59,
-      43,
+      223,
+      125,
       23,
       32
      ],
      "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_0",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      249,
+      57,
+      22,
+      30
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_1",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      269,
+      57,
+      28,
+      35
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_2",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      290,
+      57,
+      22,
+      31
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_3",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      351,
+      57,
+      28,
+      35
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_4",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      372,
+      57,
+      23,
+      32
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_5",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      393,
+      57,
+      28,
+      35
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "rail_bundle_6",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      411,
+      57,
+      23,
+      33
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "violet_ear_garland",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      425,
+      45,
+      120,
+      24
+     ],
+     "icon": "../items/violet_ear_32.png",
      "layer": "ceiling"
     },
     {
@@ -1288,21 +1628,6 @@
       32
      ],
      "icon": "../items/silence_root_32.png",
-     "layer": "ceiling"
-    },
-    {
-     "id": "violet_ear_garland",
-     "item": "violet_ear",
-     "name": "Violet Ear",
-     "desc": "Shelf fungus that only takes on wood the spirits touched.",
-     "price": 8,
-     "rect": [
-      149,
-      45,
-      152,
-      24
-     ],
-     "icon": "../items/violet_ear_32.png",
      "layer": "ceiling"
     },
     {
@@ -1515,25 +1840,7 @@
      "arrow": "left"
     }
    ],
-   "actions": [
-    {
-     "id": "crow_on_perch",
-     "label": "Wake the crow",
-     "on_click": [
-      {
-       "prop": "crow_on_perch",
-       "play": "wake",
-       "then": "idle"
-      }
-     ],
-     "rect": [
-      325,
-      83,
-      42,
-      42
-     ]
-    }
-   ]
+   "actions": []
   },
   "outside": {
    "title": "Outside",

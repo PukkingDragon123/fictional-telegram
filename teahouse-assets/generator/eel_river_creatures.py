@@ -243,9 +243,32 @@ def grid_normals(P, outward=None, two_sided=False):
     return N
 
 
+LENS = [None]     # (centre, distance, y0, y1, strength): a local perspective round the guardian's head
+
+
 def project(P, zoom, ox, oy):
+    """The scene's camera: orthographic, pitched PITCH. When LENS is set, the part of the sculpture
+    above world height y0..y1 is drawn through a perspective lens centred on a world point, the way
+    an illustrator pushes a looming head: what is nearer grows, what is farther shrinks. The pool
+    and everything near the water stay orthographic, so the sprite still sits in the scene."""
+    P = np.asarray(P)
+    lens = LENS[0]
+    if lens is not None:
+        c, dist, y0, y1, s, tilt = lens
+        w = s * smooth01((P[..., 1] - y0) / (y1 - y0))
+        # seen from lower down: the upper body is turned about the lens centre, top away from you
+        a = -tilt * w
+        ca, sa = np.cos(a), np.sin(a)
+        dy, dz = P[..., 1] - c[1], P[..., 2] - c[2]
+        P = np.stack([P[..., 0], c[1] + dy * ca - dz * sa, c[2] + dy * sa + dz * ca], -1)
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    return ox + zoom * x, oy - zoom * (y * CP - z * SP), z * CP + y * SP
+    X, Y, D = ox + zoom * x, oy - zoom * (y * CP - z * SP), z * CP + y * SP
+    if lens is not None:
+        cX, cY, cD = ox + zoom * c[0], oy - zoom * (c[1] * CP - c[2] * SP), c[2] * CP + c[1] * SP
+        k = dist / np.maximum(dist - (D - cD), 0.4 * dist)
+        k = 1 + w * (k - 1)
+        X, Y = cX + (X - cX) * k, cY + (Y - cY) * k
+    return X, Y, D
 
 
 @numba.njit
@@ -439,23 +462,24 @@ def prof(pts):
 GW, GH = 320, 320
 GOX, GOY = 150, 282            # world origin = the water line under the neck (the anchor), in frame pixels
 (P_NECK, P_COIL, P_TAIL, P_HEAD, P_JAW, P_MAW, P_NOSE, P_BARBEL, P_CREST, P_MANE, P_TAILFIN, P_ALGAE,
- P_KELP, P_BEAD, P_CORD, P_TASSEL, P_KNOT) = range(1, 18)
+ P_KELP, P_BEAD, P_CORD, P_TASSEL, P_KNOT, P_BROW) = range(1, 19)
 THIN = (P_BARBEL, P_ALGAE, P_CORD, P_TASSEL)
 BODY = (P_NECK, P_COIL, P_TAIL)
 
 # the head, drawn in its own frame: x forward (snout tip at +42.5), y up, z to the side; the mouth line
 # runs between the upper head and the lower jaw
-H_TOP = prof([(-30, 11), (-22, 16), (-12, 20), (-2, 22.5), (5, 23), (11, 20), (16, 15.5), (23, 12.5), (31, 10.8),
+H_TOP = prof([(-30, 11), (-22, 15), (-12, 18), (-2, 19.5), (5, 19.6), (11, 18.2), (16, 15.2), (23, 12.5), (31, 10.8),
               (39, 9.4), (46, 8), (53, 6)])
 H_MOUTH = prof([(-30, -7.5), (-11, -9), (-2, -8), (10, -6), (22, -4), (34, -2.4), (45, -1.2), (53, -0.6)])
 H_BOT = prof([(-30, -26), (-16, -27.5), (-4, -26), (8, -22), (20, -16.5), (31, -12), (39, -9.6), (46, -7.4),
               (53, -3.8)])
-H_W = prof([(-30, 23), (-20, 27), (-10, 29), (0, 28.5), (7, 26.5), (13, 23), (19, 19.5), (27, 16.8), (35, 15.2),
-            (43, 14.2), (49, 13), (53, 11)])
+H_W = prof([(-30, 23), (-20, 27), (-10, 29), (0, 28.5), (7, 26.5), (13, 23), (19, 18.8), (25, 15.4), (31, 13.4),
+            (37, 12.4), (43, 11.8), (49, 10.9), (53, 9.0)])
 EYE_X = 16.5
-EYE_DIR = (0.7, 0.36, 0.62)            # the eyes look forward and out, from under the brow
+EYE_DIR = (0.74, 0.42, 0.53)           # the eyes look forward and out, from under the brow
 HINGE = (-10.0, -7.0)
 SNOUT = 53.5
+MUZZLE_N = 3.6
 
 
 def _tipf(x):
@@ -473,9 +497,10 @@ def head_section(x, phi, lower):
     ym = H_MOUTH(x)
     c, s = np.cos(phi), np.sin(phi)
     if not lower:
-        n = 2.5
+        n = np.interp(x, [8, 24], [2.5, MUZZLE_N])                   # the muzzle is boxier: a flat bridge, flat sides
+        nar = np.interp(x, [8, 24], [0.2, 0.3])
         w, h = H_W(x) * tf, (H_TOP(x) - ym) * tf
-        z = w * np.sign(c) * np.abs(c) ** (2 / n) * (1 - 0.2 * np.abs(s) ** 2)
+        z = w * np.sign(c) * np.abs(c) ** (2 / n) * (1 - nar * np.abs(s) ** 2)
         y = ym + h * np.abs(s) ** (2 / n)
     else:
         n = 2.3
@@ -494,24 +519,51 @@ def eye_centre(side):
     return np.array([EYE_X, y[k] - 0.6, z[k] - 0.9 * side])
 
 
+_EYE_C = {}
+
+
+def eye_c(side):
+    if side not in _EYE_C:
+        _EYE_C[side] = eye_centre(side)
+    return _EYE_C[side]
+
+
+# the head's bony landmarks (head units): brow shelf, cheekbone, socket
+BROW = dict(dx=-2.0, dy=4.0, dz=-2.0, amp=3.0, fwd=6.0, back=13.0, r2=17.0)
+BROW_PTS = [(8.0, 0.6, 0.74), (2.5, 3.0, 0.9), (-4.0, 3.6, 0.97), (-12.0, 3.0, 0.92), (-21.0, 1.6, 0.78)]
+BROW_R = [1.4, 2.7, 3.0, 2.5, 1.5]
+CHEEK = dict(dx=-9.0, dy=-7.0, dz=3.0, amp=4.2, wx=6.5, r2=20.0)
+
+
 def head_bumps(x, y, z, upper):
-    """Brow ridges with bony knobs, a low crest on the crown, nostril swellings, eye sockets."""
+    """The skull's landmarks: a heavy bony brow shelf over each eye that sweeps back toward the
+    crown, cheekbones below and behind the eyes, a flat forehead between the brows, the stop where
+    the muzzle starts, a low ridge down the muzzle, nostril swellings, deep eye sockets, bony knobs
+    and a low crest on the crown; under the jaw, the jowls and a chin knob."""
     az = np.abs(z)
     amp = np.zeros_like(x)
     if upper:
         top = np.clip((y - H_MOUTH(x) - 6) / 8, 0, 1)
-        amp += top * 5.8 * np.exp(-((x - 8.5) / 7.0) ** 2 - ((az - 14.0) / 5.5) ** 2)            # brow ridges
-        amp -= top * 2.2 * np.exp(-(z / 5.0) ** 2) * np.exp(-((x - 10) / 9.0) ** 2)              # the furrow between
-        for kx, kz, ka in ((2.5, 18.5, 1.7), (-4.5, 19.5, 1.5), (9.5, 19.5, 1.2), (-11, 18, 1.2)):
-            amp += top * ka * np.exp(-((x - kx) ** 2 + (az - kz) ** 2) / 5.5)                    # bony knobs
-        amp += top * 1.8 * np.exp(-(z / 4.5) ** 2) * smooth01((x + 24) / 8) * smooth01((6 - x) / 8)   # crown crest
-        amp += top * 1.8 * np.exp(-((x - 46) ** 2 + (az - 7) ** 2) / 8.0)                        # nostril swellings
+        amp += top * 2.0 * np.exp(-((x - 8.5) / 7.0) ** 2 - ((az - 14.0) / 5.5) ** 2)            # the brow's root
+        amp -= top * 2.6 * np.exp(-(z / 7.0) ** 2) * np.exp(-((x - 6) / 11.0) ** 2)              # flat forehead between
+        amp -= top * 1.6 * np.exp(-((x - 21.5) / 3.5) ** 2) * np.exp(-(z / 8.0) ** 2)            # the stop
+        amp += top * 1.3 * np.exp(-(z / 2.6) ** 2) * smooth01((x - 23) / 4) * smooth01((47 - x) / 4)   # muzzle ridge
         for side in (1, -1):
-            e = eye_centre(side)
+            e = eye_c(side)
+            bx, by, bz = e[0] + BROW['dx'], e[1] + BROW['dy'], e[2] + BROW['dz'] * side
+            along = (x - bx) / np.where(x > bx, BROW['fwd'], BROW['back'])
+            amp += BROW['amp'] * np.exp(-along ** 2 - ((y - by) ** 2 + (z - bz) ** 2) / BROW['r2'])
+            cx_, cy_, cz_ = e[0] + CHEEK['dx'], e[1] + CHEEK['dy'], e[2] + CHEEK['dz'] * side
+            amp += CHEEK['amp'] * np.exp(-((x - cx_) / CHEEK['wx']) ** 2 - ((y - cy_) ** 2 + (z - cz_) ** 2) / CHEEK['r2'])
             d2 = (x - e[0]) ** 2 + (y - e[1]) ** 2 + (z - e[2]) ** 2
-            amp += 1.3 * np.exp(-d2 / 16.0) - 1.4 * np.exp(-d2 / 60.0)                          # the eyeball bulges in its socket
+            amp += 1.4 * np.exp(-d2 / 12.0) - 2.6 * np.exp(-d2 / 48.0)                          # eyeball in a deep socket
+        for kx, kz, ka in ((2.5, 18.5, 1.7), (-4.5, 19.5, 1.5), (-11, 18, 1.2)):
+            amp += top * ka * np.exp(-((x - kx) ** 2 + (az - kz) ** 2) / 5.5)                    # bony knobs
+        amp += top * 1.8 * np.exp(-(z / 4.5) ** 2) * smooth01((x + 24) / 8) * smooth01((0 - x) / 8)   # crown crest
+        amp += top * 1.8 * np.exp(-((x - 46) ** 2 + (az - 7) ** 2) / 8.0)                        # nostril swellings
     else:
         amp += 1.4 * np.exp(-((x - 42) / 5) ** 2) * np.exp(-(z / 6) ** 2)                        # chin knob
+        amp += 2.2 * np.exp(-((x + 4) / 9) ** 2) * np.exp(-((az - 22) / 6) ** 2)                 # jowls
     return amp
 
 
@@ -526,14 +578,29 @@ class Pose(dict):
         self.update(kw)
 
 
+# where the head goes when the guardian turns to you: it bends its neck over and lowers its head
+# toward you, nose down, a little off-centre, tilted, and looks down at you
+FACE = dict(psi=-16.0, beta=30.0, roll=-7.0, top=(-6.0, 160.0, 40.0))
+
+
+FACE_NECK = dict(pts=[(-2, 36, 4), (-8, 76, 2), (-12, 116, -6)], back=18.0, up=12.0)
+
+
+def face_amt(p):
+    return float(smooth01(p['yaw']))
+
+
 def head_frame(p):
     """World placement of the head frame: origin O, forward F, up U, side L (local +z)."""
-    psi = math.radians(-60) * (1 - smooth01(p['yaw']))
-    beta = math.radians(6 - 16 * smooth01(p['yaw']) + p['pitch'])
+    s = face_amt(p)
+    psi = math.radians(-60 + (FACE['psi'] + 60) * s)
+    beta = math.radians(6 + (FACE['beta'] - 6) * s + p['pitch'])
     F = np.array([math.sin(psi) * math.cos(beta), -math.sin(beta), math.cos(psi) * math.cos(beta)])
     U = _norm(np.array([0, 1.0, 0]) - F[1] * F)
     L = np.cross(U, F)
-    neck_top = np.array([-14.0 + 8 * smooth01(p['yaw']), 176.0 + p['breath'], 14.0])
+    rl = math.radians(FACE['roll'] * s)
+    U, L = U * math.cos(rl) + L * math.sin(rl), L * math.cos(rl) - U * math.sin(rl)
+    neck_top = np.array([-14.0, 176.0, 14.0]) * (1 - s) + np.array(FACE['top']) * s + np.array([0, p['breath'], 0])
     O = neck_top + 20 * F + 8 * U
     return O, F, U, L
 
@@ -592,6 +659,15 @@ def build_head(cl, fr, p, zoom, dens=1.6):
             P = to_world(fr, Xq, Y, Z)
             N = np.broadcast_to(fr[2] * (-1 if not lower else 1), P.shape)
             cl.add(P, N, P_MAW, Xm, zs + 0 * Xm, a=1.0 if lower else 0.0)
+    # the brow shelves: heavy bony ridges over the eyes, sweeping back toward the crown
+    for side in (1, -1):
+        e = eye_c(side)
+        pts = np.array([[e[0] + dx, e[1] + dy, e[2] * kz] for dx, dy, kz in BROW_PTS])
+        C = to_world(fr, pts[:, 0], pts[:, 1], pts[:, 2])
+        C = catmull(list(C), 8)
+        t = np.linspace(0, 1, len(C))
+        R_ = np.interp(t, np.linspace(0, 1, len(BROW_R)), BROW_R) * HS
+        tube(cl, C, R_, np.tile(fr[2], (len(C), 1)), P_BROW, zoom, flat=np.full(len(C), 0.8), dens=dens)
     # tubular nostrils, pointing forward and up
     for side in (1, -1):
         base = to_world(fr, np.array([46.5]), np.array([8.4]), np.array([6.6 * side]))[0]
@@ -605,6 +681,13 @@ def neck_curve(p, fr):
     q2 = O - 20 * F - 9 * U
     q1 = q2 - np.array([0, 30.0, 0]) - 12 * Fh
     pts = [(8, -64, -16), (3, -26, -6), (0, 0, 0), (-5, 34, 6), (-15, 72, 10), (-20, 104, 12), q1, q2]
+    s = face_amt(p)
+    if s > 0:
+        # facing: the neck leans back as it rises, arches over and comes down into the back of the
+        # skull (an S: the throat bows toward you low down, the nape rounds over the top)
+        q1f = q2 - FACE_NECK['back'] * F + FACE_NECK['up'] * U
+        face = [(8, -64, -16), (3, -26, -6), (0, 0, 0)] + [tuple(q) for q in FACE_NECK['pts']] + [q1f, q2]
+        pts = [np.asarray(a, float) * (1 - s) + np.asarray(b, float) * s for a, b in zip(pts, face)]
     C = catmull([np.asarray(q, float) for q in pts], 14)
     t = np.linspace(0, 1, len(C))
     R = np.interp(t, np.linspace(0, 1, 8), [27, 28.5, 29, 27.5, 26, 24.5, 23, 22])
@@ -704,23 +787,32 @@ def build_soft(cl, p, fr, neck, zoom):
             sheet(cl, base, out, np.full(n, lnk) * (1 - 0.18 * np.abs(f[:, 0]) ** 2), P_MANE, zoom, wave=wave,
                   edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=3, depth=0.2, notch=0.35), a_tag=k)
     # -- barbels: the long pair from the upper lip, the shorter pair from the mouth corners, a chin pair
+    # they grow from the upper lip beside the nostrils, sweep out and back past the cheeks, sag,
+    # and curl at the tips; heavy and slow, they swing with the head and drift a little downstream
     for side in (1, -1):
         sd = side
-        for kind, root, first, n, seg, r0 in (('long', (44.0, -1.4, 12.6), (5, -2.5, 8.5), 8, 13.5, 2.1),
-                                              ('corner', (-6.0, -9.0, 27.0), (2, -4, 6), 4, 10.0, 1.6),
-                                              ('chin', (42.0, -8.0, 4.4), (1.5, -4, 1.0), 3, 8.0, 1.25)):
+        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-2.0, -1.0, 8.0), 9, 11.5, 1.75),
+                                              ('corner', (-6.0, -9.0, 27.0), (1, -3, 6), 4, 9.0, 1.35),
+                                              ('chin', (42.0, -8.0, 4.4), (1.5, -4, 1.0), 3, 7.0, 1.1)):
             x, y, z = root
             P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z * sd]))[0]
             P1 = to_world(fr, np.array([x + first[0]]), np.array([y + first[1]]), np.array([(z + first[2]) * sd]))[0]
             pts = [P0, P1]
             d = _norm(P1 - P0)
+            out_ = sd * L
             for j in range(n):
                 f = (j + 1) / n
                 ph = T + sd * 1.1 + j * 0.55 + (kind == 'corner') * 2.0
-                swing = np.array([math.sin(ph) * 1.6, 0.0, math.cos(ph * 0.9) * 1.2]) * sw * (0.4 + f)
-                d = _norm(d * (1 - 0.45) + down * 0.45 + cur * 0.08 * p['drift'] + swing * 0.05)
-                pts.append(pts[-1] + d * seg + swing)
-            strand(cl, pts, r0, 0.45, P_BARBEL, zoom, tag={'long': 0, 'corner': 1, 'chin': 2}[kind])
+                swing = np.array([math.sin(ph) * 1.3, 0.0, math.cos(ph * 0.9) * 1.0]) * sw * (0.3 + f)
+                if kind == 'long':
+                    g = 0.16 + 0.2 * f                                     # sags more as it goes
+                    s_curve = out_ * 0.32 * math.cos(math.pi * f * 1.6) - F * 0.12
+                    curl = (-out_ * 0.55 + U * 0.25 + F * 0.3) * float(smooth01((f - 0.62) / 0.38))
+                    d = _norm(d * (1 - g) + down * g + s_curve * 0.35 + curl * 0.5 + cur * 0.06 * p['drift'] + swing * 0.04)
+                else:
+                    d = _norm(d * (1 - 0.4) + down * 0.4 + cur * 0.08 * p['drift'] + swing * 0.05)
+                pts.append(pts[-1] + d * seg * (1 - 0.25 * f * (kind == 'long')) + swing)
+            strand(cl, pts, r0, 0.42, P_BARBEL, zoom, tag={'long': 0, 'corner': 1, 'chin': 2}[kind])
             if kind != 'chin':
                 DRIPS.append(pts[-1])
     # -- weeds hanging off the jaw like an old beard: clumps of strands that curl and drift
@@ -1599,6 +1691,19 @@ def water_fx(a, above, b, info, zoom, ox, oy, t, calm=1.0, splash=0.0, seed=0):
 def draw_guardian(p, zoom=1.0, W=GW, H=GH, ox=GOX, oy=GOY, detail=1.0, water=True, splash=0.0, seed=0, calm=1.0):
     """One frame of the guardian: build, render, paint, split at the surface, outline, water."""
     cl, info = build_guardian(p, zoom)
+    s = face_amt(p)
+    LENS[0] = ((info['fr'][0] + LENS_AT['shift'], LENS_AT['dist'], LENS_AT['y0'], LENS_AT['y1'], s,
+                math.radians(LENS_AT['tilt'])) if s > 0 else None)
+    try:
+        return _draw_guardian(p, cl, info, zoom, W, H, ox, oy, detail, water, splash, seed, calm)
+    finally:
+        LENS[0] = None
+
+
+LENS_AT = dict(shift=np.zeros(3), dist=230.0, y0=60.0, y1=135.0, tilt=20.0)
+
+
+def _draw_guardian(p, cl, info, zoom, W, H, ox, oy, detail, water, splash, seed, calm):
     b = render(cl, W, H, zoom, ox, oy, thin=THIN)
     img = paint_guardian(b, p, info, zoom, detail)
     hx, hy, hz = to_local(info['fr'], b.P)

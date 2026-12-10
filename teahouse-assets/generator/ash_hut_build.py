@@ -66,6 +66,40 @@ def _sheet(frames, max_w=4096):
 
 
 # ---------------------------------------------------------------- the window view
+WINDOW_MIST_ALPHA = float(os.environ.get('ASH_WINDOW_MIST', 0.5))
+WINDOW_SKY_STEP = int(os.environ.get('ASH_WINDOW_SKY_STEP', -1))
+
+
+def _window_grade(name):
+    """Seen from inside the dim hut the forest's open-air haze reads as white snow in the panes, so the
+    copies the hut uses get a window grade: the sky and the far forest one step down their own ramps,
+    the drifting mist layers at half their opacity. Applied to whatever ashwood_forest/window_view holds at build time;
+    the forest's own files are never changed."""
+    from pixel import step
+    n = name.lower()
+    if ('sky' in n or ('far' in n and 'mist' not in n)) and WINDOW_SKY_STEP:
+        def sky(a):
+            """sky / far forest: every colour WINDOW_SKY_STEP steps along its own ramp (darker), so the far
+            fog band reads grey-violet in the panes, not white"""
+            out = a.copy()
+            cols = {}
+            flat = out[..., :3].reshape(-1, 3)
+            keys = [tuple(int(v) for v in c) for c in flat]
+            for k in set(keys):
+                cols[k] = step(k, WINDOW_SKY_STEP)
+            flat[:] = np.array([cols[k] for k in keys], np.uint8)
+            return out
+        return sky
+    if 'mist' in n and WINDOW_MIST_ALPHA != 1.0:
+        def mist(a):
+            """mist: opacity scaled by WINDOW_MIST_ALPHA"""
+            out = a.copy()
+            out[..., 3] = np.round(out[..., 3] * WINDOW_MIST_ALPHA).astype(np.uint8)
+            return out
+        return mist
+    return None
+
+
 def window_view():
     """layers/outside/*: the forest seen through the windows, in the teahouse's outside-layer format."""
     lead = os.path.join(ROOT, 'ashwood_forest', 'window_view.json')
@@ -84,13 +118,20 @@ def window_view():
             r['y'] = int(l.get('y', 0) - WINDOW_DY)
             r['window_offset'] = dict(x=r['x'] - l.get('x', 0), y=r['y'] - l.get('y', 0),
                                       note='offset from ashwood_forest/window_view.json for the hut\'s windows')
+            grade = _window_grade(l['name'])
             for key in ('file', 'sheet'):
                 if key in l:
                     src = os.path.join(base, l[key])
                     dst = os.path.join(OUT, 'layers', 'outside', os.path.basename(l[key]))
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy(src, dst)
+                    if grade:
+                        a = np.array(Image.open(src).convert('RGBA'))
+                        Image.fromarray(grade(a), 'RGBA').save(dst, optimize=True)
+                    else:
+                        shutil.copy(src, dst)
                     r[key] = 'layers/outside/' + os.path.basename(l[key])
+            if grade:
+                r['window_grade'] = grade.__doc__
             recs.append(r)
         return recs
     import ash_forest as AF

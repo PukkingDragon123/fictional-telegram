@@ -60,36 +60,41 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.7, 0.8
-    fan_t, fan_p = 0.42, 0.3
-    clearance = 0.035
-    head_pitch = 0.12
-    fan_scale = (0.55, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
-    bulge = 0.045
-    rim_w = 0.2
-    head_tuck = -2.2
-    ant_spread, ant_raise, ant_bend = 0.75, 0.05, 0.35
-    ant_len0 = 0.15
-    ant_len1 = 0.2
-    ant_r = 0.042
-    eye_r = 0.19
-    plate_round = 0.035
+    R0, W0 = 0.7, 0.52          # roll radius, half width (before the skirt flares)
+    walk_front, walk_back = 50.0, -104.0
+    drop = 0.35                 # the belly line, below the roll axis
+    square = 2.6                # how square the arch of each band is (2: an egg, more: a loaf)
+    clearance = 0.004
+    head_pitch = 0.0
+    bulge = 0.03                # each band swells between its creases
+    rim_w = 0.14
+    head_tuck = -2.3
+    head_at = (0.5, -0.06)      # the head's pivot, forward of and below the roll axis (walking)
+    ant_spread, ant_raise, ant_bend = 0.85, -0.35, 0.35
+    ant_len0 = 0.07
+    ant_len1 = 0.08
+    ant_r = 0.032
+    eye_r = 0.07                # the eyes: big glossy ovals tucked under the visor
+    eye_at = (0.115, -0.16, 0.19)
+    visor = dict(c=(0.05, 0.03), r=(0.075, 0.2, 0.31), tilt=0.5)
+    plate_round = 0.03
     pole_taper = 1.0
     ball_taper = 0.02
-    belly_drop = 0.0
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
-    flare = 0.075              # the thick rounded rim flaring out at the sides
+    flare = 0.13               # the skirt: each band's ends flare out into a rounded lobe at the ground
     curl = 0.0
     MATS = {}
 
     def __init__(self):
-        self.body = Body(self.R0, self.W0, 0.0, fan_t=self.fan_t, fan_p=self.fan_p, fan_scale=self.fan_scale)
+        self.body = Body(self.R0, self.W0, walk_front=self.walk_front, walk_back=self.walk_back)
         b = self.body
-        self.cuts = belly_cuts(b, self.belly_drop)
+        self.cuts = belly_cuts(b, self.drop)
         b.cuts = self.cuts
-        self.head_pivot = np.array((b.w[0] / 2 - 0.12, 0.08, 0.0))
-        self.ant_base = np.array((0.36, -0.11, 0.2))
+        from pillbug_model import walk_plates
+        T1 = walk_plates(b)[0]
+        self.head_pivot = (np.linalg.inv(T1) @ np.array((self.head_at[0], self.head_at[1], 0.0, 1.0)))[:3]
+        self.ant_base = np.array((0.07, -0.12, 0.27))
         self.mat_names = list(self.MATS)
 
     # ------------------------------------------------------------ geometry
@@ -111,29 +116,24 @@ class Design:
         return 'shell'
 
     def plate(self, j, nm):
-        """One body plate: the shell slab (its skirt reaching down to the belly
-        line), a raised lip along its back edge, the belly plate under it."""
+        """One body band: a thick slab of the shell whose arch is nearly square
+        (a loaf), its ends flaring into a rounded lobe at the ground, swelling
+        between soft creases; the belly plate under it."""
         b = self.body
         R, W = b.R[j], b.W[j]
         hw = b.w[j] / 2
         yc, tilt = self.cuts[j]
-        front_ext = 0.05 if j > 0 else 0.0             # tucked under the plate in front
         c = Comp(f'{nm}_shell', nm, self.shell_mat(j), step=0.007)
-        sh = front_ext / 2
         rnd = self.plate_round
         cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
         tp = self.pole_taper + (self.ball_taper - self.pole_taper) * cu
-        c.plate(np.eye(4), R - 0.006 * (front_ext > 0), W, hw + sh, yc, rnd, xoff=sh, taper=tp, tilt=tilt,
-                flare=self.flare * (1 - 0.7 * cu), bulge=self.bulge * (0.5 if j == 0 else 1.0), rim=self.rim_w,
-                tuck=0.1 * cu)
-        if j == 0:                                   # the shield arches up over each eye, like a brow
-            for p_, r_ in self.brow_holes():
-                c.ell(p_, r_, k=0.05, op=SUB)
-        # the lip: a slightly proud band along the back edge, fading out down the sides
+        sq = self.square + (2.0 - self.square) * cu
+        c.plate(np.eye(4), R, W, hw, yc, rnd, taper=tp, tilt=tilt, flare=self.flare * (1 - 0.7 * cu),
+                bulge=self.bulge * (0.6 if j == 0 else 1.0), rim=self.rim_w, tuck=0.1 * cu, square=sq)
         lw = self.lip_w
         if self.lip_h > 0:
             c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=-hw + lw / 2, tilt=tilt,
-                    k=0.03)
+                    k=0.03, square=sq)
         out = [c]
         if nm == 't4':                              # a recessed hub that closes the ball's sides
             hub = Comp('hub', nm, self.shell_mat(j), step=0.009)
@@ -145,83 +145,76 @@ class Design:
             nrm = Rb @ np.array((0, 1.0, 0))
             ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.035
             wz = W * (0.66 if nm.startswith('t') else 0.58)
-            s.box(ctr, (hw * 0.97 + (0.02 if j > 0 else 0), 0.06, wz), R=Rb, rnd=0.05)
+            s.box(ctr, (hw * 0.97, 0.06, wz), R=Rb, rnd=0.05)
             out.append(s)
         return out
-
-    def brow_holes(self):
-        """Where the eyes sit, in T1's frame (walking pose), and the arch over each."""
-        if getattr(self, '_brows', None) is None:
-            from pillbug_model import body_nodes, Pose
-            N = body_nodes(self, Pose(curl=0.0))
-            T1i = np.linalg.inv(N['t1'])
-            out = []
-            for s_ in (-1, 1):
-                pe = N['head'] @ np.array((*self.eye_pos(s_), 1.0))
-                q = (T1i @ pe)[:3]
-                out.append((q + (T1i[:3, :3] @ np.array((0.02, 0.06, 0.0))), (self.eye_r * 1.35,) * 3))
-            self._brows = out
-        return self._brows
 
     def hip_local(self, j, s):
         yc, tilt = self.cuts[j]
         n = np.array((-math.sin(tilt), math.cos(tilt), 0))
-        return n * (yc - 0.02) + np.array((0, 0, s * 0.42 * self.body.W[j]))
+        return n * (yc + 0.03) + np.array((0, 0, s * 0.4 * self.body.W[j]))
+
+    def visor_frame(self):
+        v = self.visor
+        return affine(rot_z(v['tilt']), (v['c'][0], v['c'][1], 0.0))
 
     def head(self):
-        """A round little head under the front of T1: big bead eyes, a soft face."""
-        h = Comp('head', 'head', 'head', step=0.006)
-        h.ell((0.04, 0.0, 0), (0.3, 0.24, 0.6), k=0.0)
-        h.ell((0.2, -0.04, 0), (0.22, 0.17, 0.5), k=0.08)             # the face, a little forward
-        h.ell((0.37, -0.1, 0), (0.06, 0.045, 0.13), k=0.05)          # a tiny mouth
+        """The face, under the hood: a broad smooth visor plate that overhangs
+        it like a helmet brim, and under and behind it the face itself, a
+        recessed darker plate with two big glossy eyes peeking from under the
+        brim's corners, round cheek lobes and tiny mouthparts."""
+        v = self.visor
+        vis = Comp('visor', 'head', self.visor_mat(), step=0.005)
+        vis.ell((v['c'][0], v['c'][1], 0.0), v['r'], R=rot_z(v['tilt']))
+        f = Comp('face', 'head', 'head', step=0.005)
+        f.ell((-0.03, -0.12, 0), (0.15, 0.15, 0.27))                     # the face, recessed under the brim
+        f.ell((0.07, -0.235, 0), (0.07, 0.05, 0.2), k=0.05)             # the lip under the eyes
+        for s in (-1, 1):
+            f.ell((0.06, -0.2, 0.27 * s), (0.075, 0.07, 0.07), k=0.04)  # cheek lobes
+        m = Comp('mouth', 'head', 'mouth', step=0.003)
+        for s in (-1, 1):
+            m.ell((0.135, -0.255, 0.035 * s), (0.026, 0.02, 0.026))
         e = Comp('eyes', 'head', 'eye', step=0.004)
         for s in (-1, 1):
-            e.ell(self.eye_pos(s), (self.eye_r,) * 3)
-        return [h, e]
+            e.ell(self.eye_pos(s), (self.eye_r * 0.86, self.eye_r * 1.08, self.eye_r * 0.9), R=rot_y(-0.35 * s))
+        return [vis, f, m, e]
+
+    def visor_mat(self):
+        return 'visor' if 'visor' in self.MATS else 'shell'
 
     def eye_pos(self, s):
-        return np.array((0.3, 0.01, 0.37 * s))
+        return np.array((self.eye_at[0], self.eye_at[1], self.eye_at[2] * s))
 
     def antennae(self):
+        """Short stubby antennae from under the visor's sides, rounded tips."""
         out = []
         r = self.ant_r
         for s, side in ((1, 'l'), (-1, 'r')):
             a = Comp(f'ant_{side}', f'ant_{side}', 'ant', step=0.004)
             L0 = self.ant_len0
-            a.ell((0.0, 0, 0), (r * 1.3, r * 1.2, r * 1.2))
-            a.cap((0, 0, 0), (L0 * 0.5, 0, 0), r * 1.1, r * 0.92)
-            a.ell((L0 * 0.5, 0, 0), (r * 1.08, r, r), k=0.02)
-            a.cap((L0 * 0.5, 0, 0), (L0, 0, 0), r * 0.92, r * 0.8)
+            a.ell((0.0, 0, 0), (r * 1.3, r * 1.25, r * 1.25))
+            a.cap((0, 0, 0), (L0, 0, 0), r * 1.15, r)
             f = Comp(f'antf_{side}', f'antf_{side}', 'ant', step=0.004)
-            f.ell((0.0, 0, 0), (r * 0.95, r * 0.9, r * 0.9))
             L = self.ant_len1
-            pts = [(0, 0, 0), (L * 0.34, 0.006, 0.0), (L * 0.68, 0.0, 0.0), (L, -0.02, 0.0)]
-            for k in range(3):
-                f.cap(pts[k], pts[k + 1], r * (0.78 - 0.12 * k), r * (0.7 - 0.12 * k), k=0.01)
-                f.ell(pts[k + 1], (r * (0.78 - 0.12 * k),) * 3, k=0.012)
-            f.ell((L + 0.025, -0.024, 0), (r * 0.7, r * 0.62, r * 0.62), k=0.015)
+            f.ell((0.0, 0, 0), (r * 1.05, r, r))
+            f.cap((0, 0, 0), (L, 0, 0), r, r * 0.95)
+            f.ell((L, 0, 0), (r * 1.3, r * 1.2, r * 1.2), k=0.015)          # a soft round tip
             out += [a, f]
-            out += self.ant_tip(side, (L + 0.03, -0.024, 0))
+            out += self.ant_tip(side, (L + 0.02, 0, 0))
         return out
 
     def ant_tip(self, side, p):
         return []
 
     def legs(self):
-        """Seven pairs of short jointed legs: hip, a knee bent up and out, a
-        shin down to a little rounded foot that just peeks out under the skirt."""
+        """Seven pairs of stubby legs; only the front feet peek out under the skirt."""
         out = []
         for j in range(7):
             for s in (1, -1):
                 li = j * 2 + (0 if s > 0 else 1)
                 c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.005)
-                pts = [(0, 0, 0), (0.01, 0.0, 0.08 * s), (0.02, -0.02, 0.15 * s), (0.03, -0.06, 0.19 * s)]
-                rad = [0.052, 0.046, 0.04, 0.034]
-                for k in range(3):
-                    c.cap(pts[k], pts[k + 1], rad[k], rad[k + 1], k=0.02)
-                c.ell(pts[1], (0.048, 0.044, 0.044), k=0.015)
-                c.ell(pts[2], (0.038, 0.036, 0.036), k=0.015)
-                c.ell((0.035, -0.07, 0.195 * s), (0.045, 0.028, 0.04), k=0.02)
+                c.cap((0, 0, 0), (0.01, -0.03, 0.05 * s), 0.034, 0.03, k=0.02)
+                c.ell((0.02, -0.045, 0.06 * s), (0.04, 0.024, 0.034), k=0.02)
                 out.append(c)
         return out
 
