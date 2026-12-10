@@ -2047,3 +2047,241 @@ def rebuild_guardian(out=None, log=print):
                 os.path.join(out, 'eel_guardian_portrait_framed_3x.png'))
         log(f'  guardian {name}: {n} frames')
     return metas
+
+
+# ================================================================ THE PLUM-SEED FISH
+def worley(x, y, seed=0.0):
+    """Distances to the nearest and second-nearest jittered cell point (unit cells), and its id."""
+    ix, iy = np.floor(x), np.floor(y)
+    d1 = np.full(x.shape, 9.0)
+    d2 = np.full(x.shape, 9.0)
+    idn = np.zeros(x.shape)
+    for oy_ in (-1, 0, 1):
+        for ox_ in (-1, 0, 1):
+            cx, cy = ix + ox_, iy + oy_
+            px_ = cx + 0.15 + 0.7 * hash2(cx, cy, seed)
+            py_ = cy + 0.15 + 0.7 * hash2(cx, cy, seed + 7.3)
+            d = np.hypot(x - px_, y - py_)
+            closer = d < d1
+            d2 = np.where(closer, d1, np.minimum(d2, d))
+            idn = np.where(closer, cx * 131 + cy, idn)
+            d1 = np.where(closer, d, d1)
+    return d1, d2, idn
+
+
+(F_BODY, F_EYE, F_TAIL, F_DORSAL, F_PEC, F_PELV, F_ANAL, F_SEED, F_CORD) = range(31, 40)
+
+
+def vec3(a, b, c):
+    return np.stack(np.broadcast_arrays(a, b, c), -1)
+F_THIN = (F_CORD,)
+F_LEN, F_RY, F_RZ = 17.0, 13.5, 11.0
+
+
+def fish_pose(**kw):
+    p = dict(yaw=math.radians(70), pitch=0.0, roll=0.0, t=0.0, tail=1.0, fins=1.0, pec_up=0.0, bob=0.0,
+             happy=0.0, mouth=0.0, gift=False, x=0.0, y=0.0, z=0.0, eye_shut=0.0)
+    p.update(kw)
+    return p
+
+
+def fish_rot(p):
+    """Fish frame -> world rotation: yaw about y (0 = facing you, +90 = facing right), pitch nose up,
+    roll about its own axis."""
+    cy, sy = math.cos(p['yaw']), math.sin(p['yaw'])
+    cp, sp = math.cos(p['pitch']), math.sin(p['pitch'])
+    cr, sr = math.cos(p['roll']), math.sin(p['roll'])
+    Rr = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])           # roll about the fish's x
+    Rp = np.array([[cp, -sp, 0], [sp, cp, 0], [0, 0, 1]])           # pitch about its z
+    # fish x (forward) -> world: yaw 0 means forward = +z (toward you)
+    Ry = np.array([[sy, 0, -cy], [0, 1, 0], [cy, 0, sy]])
+    return Ry @ Rp @ Rr
+
+
+def fish_world(p, P):
+    M = fish_rot(p)
+    return P @ M.T + np.array([p['x'], p['y'] + p['bob'], p['z']])
+
+
+def build_fish(p, zoom=1.0):
+    cl = Cloud()
+    T = 2 * math.pi * p['t']
+    M = fish_rot(p)
+    off = np.array([p['x'], p['y'] + p['bob'], p['z']])
+    W_ = lambda P: P @ M.T + off
+    Wn = lambda N: N @ M.T
+    # the plum stone body: an egg, fuller in front, pointed behind, the stone's seam as a keel ridge
+    ns, nph = int(90 * zoom * 2), int(160 * zoom * 2)
+    s = np.linspace(-1, 1, ns)[:, None]
+    ph = np.linspace(-math.pi, math.pi, nph, endpoint=False)[None, :]
+    prof_ = np.where(s > 0, np.sqrt(np.clip(1 - s * s, 0, 1)), np.clip(1 - s * s, 0, 1) ** 0.62)
+    prof_ = prof_ * (1 + 0.06 * np.sin(math.pi * (s + 1) / 2))
+    cy_, sy_ = np.cos(ph), np.sin(ph)
+    ry = np.where(sy_ < 0, F_RY * 1.1, F_RY)                       # the round, full belly
+    keel = 1.1 * np.exp(-(cy_ / 0.16) ** 2) * prof_
+    x = s * F_LEN + 0 * ph
+    y = (ry * prof_ + keel) * sy_
+    z = (F_RZ * prof_ + 0.2 * keel) * cy_
+    P = np.stack([x, y, z], -1)
+    N = grid_normals(P, outward=np.stack([x, 0 * x, 0 * x], -1))
+    cl.add(W_(P), Wn(N), F_BODY, x, ph + 0 * x, a=sy_ + 0 * x, b=cy_ + 0 * x)
+    # big glossy eyes, bulging a little
+    for side in (1, -1):
+        c = np.array([9.5, 3.5, side * 9.4])
+        sphere(cl, W_(c[None, :])[0], 4.6, F_EYE, zoom, axis=Wn(np.array([0.3, 0.1, side * 1.0])), tag=side)
+    # fins: translucent goldfish veils
+    sw = p['fins']
+    # the double tail, splayed, long and ruffled
+    for side in (1, -1):
+        base = np.array([[-15.5, 5.5, 0.0], [-16.8, 0.0, 0.0], [-15.5, -5.5, 0.0]])
+        out = np.array([[-0.8, 0.5, side * 0.35], [-1.0, 0.0, side * 0.5], [-0.75, -0.55, side * 0.35]])
+        ln = np.array([20.0, 25.0, 22.0])
+        ph0 = T + side * 0.6
+        wave = (lambda ph0, side: lambda u, t, P_: vec3(
+            0 * u * t, np.sin(ph0 * 1 + t * 3.2) * 2.2 * t * sw, (np.sin(ph0 + t * 2.6 + u * 2) * 3.0 * t * p['tail']
+                                                                 + side * 1.5 * t ** 2)))(ph0, side)
+        cl_t = Cloud()
+        sheet(cl_t, base, out, ln, F_TAIL, zoom, wave=wave, edge=ragged(60 + side, teeth=5, depth=0.12, notch=0.1))
+        ch = cl_t.chunks[0]
+        ch['P'] = W_(ch['P']).astype(np.float32)
+        ch['N'] = Wn(ch['N']).astype(np.float32)
+        ch['N'][(ch['N'] @ VIEW) < 0] *= -1
+        cl.chunks.append(ch)
+    def fin(part, base, out, ln, ph0, amp, edge_seed, a_tag=0.0, flip_lat=1.0):
+        cl_f = Cloud()
+        wave = lambda u, t, P_: vec3(0 * u * t, 0 * u * t, np.sin(ph0 + t * 3 + u * 2.5) * amp * t * flip_lat)
+        sheet(cl_f, np.array(base, float), np.array(out, float), np.array(ln, float), part, zoom, wave=wave,
+              edge=ragged(edge_seed, teeth=3, depth=0.14, notch=0.1), a_tag=a_tag)
+        ch = cl_f.chunks[0]
+        ch['P'] = W_(ch['P']).astype(np.float32)
+        ch['N'] = Wn(ch['N']).astype(np.float32)
+        ch['N'][(ch['N'] @ VIEW) < 0] *= -1
+        cl.chunks.append(ch)
+    # dorsal fin: tall and flowing back
+    fin(F_DORSAL, [[5, 13.2, 0], [-2, 14.2, 0], [-9, 11.6, 0], [-13, 7.5, 0]],
+        [[-0.25, 1, 0], [-0.5, 1, 0], [-0.8, 0.8, 0], [-1, 0.45, 0]], [12, 15, 14, 9], T + 1.0, 2.0 * sw, 71)
+    # pectoral fins: little round paddles (raised to hold the gift)
+    up = p['pec_up']
+    for side in (1, -1):
+        paddle = math.sin(T * 2 + side) * 0.35 * sw
+        o = np.array([-0.55 + 1.1 * up, -0.35 + 1.25 * up + paddle * (1 - up), side * (0.75 - 0.35 * up)])
+        fin(F_PEC, [[8.5, -5.5, side * 9.5], [5.5, -8.0, side * 9.0]], [o, o], [8.5, 7.5], T * 2 + side, 1.0 * sw,
+            80 + side, flip_lat=side)
+        fin(F_PELV, [[1.5, -13.0, side * 4.0], [-1.5, -13.5, side * 3.5]], [[-0.4, -1, side * 0.5]] * 2, [8, 7],
+            T * 2 + 1 + side, 1.2 * sw, 84 + side, flip_lat=side)
+        fin(F_ANAL, [[-8.5, -11.5, side * 2.5], [-12.0, -9.0, side * 2.0]], [[-0.7, -0.8, side * 0.4]] * 2, [9, 8],
+            T * 2 + 2 + side, 1.4 * sw, 88 + side, flip_lat=side)
+    return cl
+
+
+def paint_fish(b, p, zoom=1.0):
+    img = Img(b.H, b.W)
+    v = light_of(b, amb=0.16, wrap=0.4)
+    sp = spec_of(b, 30)
+    ao = occlusion(b, 1.6, 5.0)
+    sh = b.shadow
+    body = b.part == F_BODY
+    # the stone: lengthwise wrinkles (stretched Worley cells), ridges catch the light, grooves are dark
+    x, ph = b.u, b.v
+    arc = ph * 10.5
+    d1, d2, idn = worley(x / 4.2 + 0.3, arc / 3.0, 3.0)
+    groove = (d2 - d1) < 0.13
+    ridge = ((d2 - d1) >= 0.13) & ((d2 - d1) < 0.3)
+    pit = d1 < 0.16
+    dors = np.clip(b.a, -1, 1)                 # +1 on the back, -1 on the belly
+    keel = np.abs(b.b) < 0.13
+    tone = v * 6.2 + 2.8 * (1 - dors) * 0.5 + 0.3 * (hash2(idn, 1.0, 2.0) - 0.5)
+    ti = np.clip(np.floor(tone), 0, 8).astype(int)
+    ti = ti - 2 * groove + 1 * (ridge & (v > 0.45)) - 1 * (pit & ~groove) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
+    img.ramp(body, 'plum', ti)
+    img.ramp(body & keel & (v > 0.4) & ~sh, 'plum', np.clip(ti + 1, 0, 8))
+    img.ramp(body & (sp > 0.6) & ~sh & ~groove, 'veil', np.where(sp > 0.85, 6, 5))           # glossy
+    # a soft blush on the cheeks
+    cheek = body & (x > 6) & (x < 13) & (dors < -0.05) & (dors > -0.55) & (np.abs(b.b) > 0.55)
+    img.ramp(cheek & ~groove, 'veil', 3 + (v > 0.6))
+    # gill line
+    gill = body & (np.abs(x - (4.0 - 2.0 * dors ** 2)) < 0.45) & (np.abs(dors) < 0.75) & (np.abs(b.b) > 0.45)
+    img.ramp(gill, 'plum', np.clip(ti - 2, 0, 8))
+    # fins: translucent veils, deep orange at the root, pale cream at the edge, darker rays
+    fin = np.isin(b.part, (F_TAIL, F_DORSAL, F_PEC, F_PELV, F_ANAL))
+    nr = np.where(b.part == F_TAIL, 9.0, np.where(b.part == F_DORSAL, 7.0, 4.0))
+    rp = b.u * nr
+    ray = np.abs(rp - np.round(rp)) < 0.1
+    vf = 0.5 + 0.5 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1)
+    fi = np.clip(np.floor(1.0 + 4.6 * b.v * 0.85 + 1.8 * (vf - 0.5) + 0.35 * np.sin(rp * 6.28 + b.v * 5)), 0, 6).astype(int)
+    fi = fi - 1 * ray * (b.v < 0.85) - 1 * sh
+    img.ramp(fin, 'veil', fi)
+    img.ramp(fin & (b.v > 0.9), 'veil', 6)
+    # eyes: deep glossy black-violet with a gold ring and big catchlights (drawn after, in screen space)
+    eye = b.part == F_EYE
+    img.ramp(eye, 'fisheye', np.clip(np.floor(v * 3.5), 0, 3).astype(int))
+    return img
+
+
+def fish_eye_stamps(img, b, p, zoom, ox, oy):
+    """Cute glossy eyes: the ring, the pupil, two catchlights - or happy closed arcs."""
+    M = fish_rot(p)
+    off = np.array([p['x'], p['y'] + p['bob'], p['z']])
+    eye = b.part == F_EYE
+    gold, dark, glw = RIVER_RAMPS['gold'], RIVER_RAMPS['fisheye'], RIVER_RAMPS['glow']
+    for side in (1, -1):
+        c = np.array([9.5, 3.5, side * 9.4])
+        n = _norm(M @ np.array([0.3, 0.1, side * 1.0]))
+        face = float(n @ VIEW)
+        cw = M @ (c + 4.6 * np.array([0.3, 0.1, side * 1.0]) / np.linalg.norm([0.3, 0.1, 1.0])) + off
+        X, Y, D = project(cw, zoom, ox, oy)
+        Xi, Yi = int(X), int(Y)
+        if face < 0.05 or not (0 <= Xi < b.W and 0 <= Yi < b.H) or not eye[max(0, Yi - 1):Yi + 2, max(0, Xi - 1):Xi + 2].any():
+            continue
+        r = 3.3 * zoom
+        rx = r * max(0.55, face) ** 0.5
+        for py in range(int(Y - r - 1), int(Y + r + 2)):
+            for px in range(int(X - rx - 1), int(X + rx + 2)):
+                if not (0 <= px < b.W and 0 <= py < b.H) or not eye[py, px]:
+                    continue
+                dx, dy = (px + 0.5 - X) / rx, (py + 0.5 - Y) / r
+                d = math.hypot(dx, dy)
+                if p['happy'] > 0.5:
+                    if d < 1.05:
+                        col = RIVER_RAMPS['plum'][3] if dy > 0.05 else None
+                        arc_ = abs(math.hypot(dx, dy + 0.55) - 0.75) < 0.26 and dy < 0.25
+                        img.rgb[py, px] = dark[0] if arc_ else RIVER_RAMPS['plum'][4 if dy < 0.2 else 3]
+                        img.keep[py, px] = True
+                    continue
+                if d < 1.05:
+                    col = gold[3] if d > 0.8 and dy > -0.1 else (gold[1] if d > 0.8 else dark[0] if d < 0.62 else dark[1])
+                    img.rgb[py, px] = col
+                    img.keep[py, px] = True
+        if p['happy'] <= 0.5:
+            for gx, gy, c_, sz in ((-0.38, -0.4, glw[5], 2 if zoom >= 1.5 or r > 3 else 1), (0.4, 0.38, glw[4], 1)):
+                qx, qy = int(X + gx * rx), int(Y + gy * r)
+                for k in range(sz):
+                    for k2 in range(sz):
+                        if 0 <= qx + k < b.W and 0 <= qy + k2 < b.H and eye[qy + k2, qx + k]:
+                            img.rgb[qy + k2, qx + k] = c_
+                            img.keep[qy + k2, qx + k] = True
+
+
+def fish_mouth(img, b, p, zoom, ox, oy):
+    """A tiny pursed 'o' at the front of the stone."""
+    M = fish_rot(p)
+    off = np.array([p['x'], p['y'] + p['bob'], p['z']])
+    tip = M @ np.array([F_LEN + 0.2, -1.5, 0.0]) + off
+    n = M @ np.array([1.0, 0, 0])
+    if n @ VIEW < -0.3:
+        return
+    X, Y, D = project(tip, zoom, ox, oy)
+    Xi, Yi = int(X), int(Y)
+    if not (1 <= Xi < b.W - 2 and 1 <= Yi < b.H - 2):
+        return
+    o = p['mouth']
+    pts = [(0, 0)] + ([(1, 0)] if (o > 0.4 or n @ VIEW > 0.5) else []) + ([(0, 1), (1, 1)] if o > 0.7 else [])
+    if n @ VIEW < 0.5:
+        Xi -= 1 if n[0] > 0 else -1
+    for dx, dy in pts:
+        img.rgb[Yi + dy, Xi + dx] = RIVER_RAMPS['maw'][1]
+        img.al[Yi + dy, Xi + dx] = 255
+        img.keep[Yi + dy, Xi + dx] = True
+    for dx, dy in ((-1, 0), (0, -1), (1, -1)):
+        if img.al[Yi + dy, Xi + dx] and not img.keep[Yi + dy, Xi + dx]:
+            img.rgb[Yi + dy, Xi + dx] = RIVER_RAMPS['veil'][2]

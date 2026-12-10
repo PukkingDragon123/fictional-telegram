@@ -1512,55 +1512,52 @@ def shrub(w, h, seed, ramp='erleaf', texture='leaf', bias=0.0):
 
 # ---------------------------------------------------------------- the near shore
 def near_shore(seed=61):
-    """The shingle of the near bank (rocks plane): rounded river stones packed in, darker and glinting
-    where the water wets them, a few bigger boulders, grass, ferns and flowers in the drier stones."""
+    """The shingle of the near bank (rocks plane): rounded river stones, small and close by the water,
+    bigger toward you, in warm greys with a few slate-blue and rust ones, set in sandy gravel; darker
+    and glinting where the water wets them."""
     rng = random.Random(seed)
     a = blank(H, TW)
     xs = np.arange(TW)
     edge = near_y(xs)
     yy, xx = np.mgrid[0:H, 0:TW]
     ground = yy >= edge[None, :] + 1
-    # the bed between the stones: dark gravel
-    gv = 0.35 + 0.3 * tnoise(xx, yy, 9, 4, seed)
+    gv = 0.4 + 0.35 * tnoise(xx, yy, 14, 5, seed)
     so = R('ersoil')
-    a[ground, :3] = so[np.clip((1 + gv * 3).astype(int), 0, 6)][ground]
+    gi = np.clip((2.2 + gv * 3 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.8).astype(int), 0, 6)
+    a[ground, :3] = so[gi][ground]
     a[ground, 3] = 255
-    # stones, back to front
     stones = []
-    for _ in range(3400):
+    for _ in range(1500):
         x = rng.uniform(0, TW)
         e = edge[int(x) % TW]
-        y = rng.uniform(e - 1.5, H + 2)
-        dd = (y - e) / max(1.0, H - e)
-        r = rng.uniform(1.6, 3.2) + dd * rng.uniform(0.5, 3.5)
+        y = rng.uniform(e - 1.5, H + 3)
+        dd = np.clip((y - e) / max(1.0, H - e), 0, 1)
+        r = rng.uniform(1.8, 3.0) + dd * rng.uniform(1.0, 4.5)
         stones.append((y, x, r, rng.random()))
     stones.sort()
-    st = R('erstone')
-    sl = R('erslate')
+    ramps = [R('erstone'), R('erslate'), R('ersoil')]
     wt = R('erwet')
     for (y, x, r, k) in stones:
         e = edge[int(x) % TW]
-        wet = y - e < 6
-        ramp = wt if wet else (st if k < 0.6 else sl)
+        wet = y - e < 5
+        ramp = wt if wet else ramps[0 if k < 0.7 else (1 if k < 0.88 else 2)]
         nrr = len(ramp)
-        ry = r * 0.62
-        base = (nrr * 0.45) + (k - 0.5) * 2
+        ry = r * 0.6
+        base = nrr * (0.55 if not wet else 0.5) + (k % 0.1) * 10 - 0.5
         for Y in range(int(y - ry - 1), int(y + ry) + 2):
             for X in range(int(x - r - 1), int(x + r) + 2):
                 u, v = (X + 0.5 - x) / r, (Y + 0.5 - y) / ry
                 if u * u + v * v > 1 or Y < 0 or Y >= H:
                     continue
                 d = -(u * 0.6 + v * 0.8)
-                t = base + (1.6 if d > 0.45 else (0.6 if d > 0.0 else (-1.3 if d < -0.55 else -0.3)))
+                t = base + (1.5 if d > 0.5 else (0.5 if d > 0.0 else (-1.4 if d < -0.55 else -0.4)))
                 putw(a, X, Y, ramp[int(np.clip(round(t), 0, nrr - 1))])
-        # a dark seam under each stone
-        for X in range(int(x - r * 0.7), int(x + r * 0.7) + 1):
+        for X in range(int(x - r * 0.6), int(x + r * 0.6) + 1):
             Y = int(y + ry + 1)
-            if Y < H and a[Y, X % TW, 3] and rng.random() < 0.8:
-                putw(a, X, Y, so[0])
-        if wet and r > 2.2 and rng.random() < 0.35:
-            putw(a, x - r * 0.3, y - ry * 0.5, C('erfoam', 3))
-    # the ragged edge where stones stand in the shallows
+            if Y < H and a[Y, X % TW, 3]:
+                putw(a, X, Y, so[1])
+        if wet and r > 2.0 and rng.random() < 0.4:
+            putw(a, x - r * 0.35, y - ry * 0.5, C('erfoam', 4))
     a[~ground & (yy < edge[None, :] - 2)] = 0
     return a
 
@@ -1942,56 +1939,81 @@ def sky():
     return a
 
 
+def fold(wide, pad):
+    """A canvas pad px wider each side than the tile, wrapped back onto the tile."""
+    a = wide[:, pad:pad + TW].copy()
+    paste(a, wide[:, :pad], TW - pad, 0, wrap=False)
+    paste(a, wide[:, pad + TW:], 0, 0, wrap=False)
+    return a
+
+
 def mountains(seed=91):
-    """The far plane: ranges of blue mountains in clear planes, the nearest with the dark mouth of the
-    cave high on its flank, and the young Eel River spilling out of it, a thread of white down the
-    slope. Forest darkens the lower slopes; haze swallows their feet."""
-    a = blank(H, TW)
-    L = []
-    rng = random.Random(seed)
-    peaks = [(80, 74, 90, 60), (250, 60, 110, 70), (392, 30, 120, 100), (560, 66, 100, 64), (700, 50, 120, 80),
-             (860, 72, 90, 56), (990, 46, 120, 84), (1150, 64, 110, 66)]
-    for i, (px, py, wd, hg) in enumerate(peaks):
-        L.append(dict(c=(px, py + hg * 1.05, 0), r=(wd * 0.85, hg * 1.1, wd * 0.5), n=26, seed=seed + i, jit=0.12))
-    Z, NRM, FID = facets(L, TW, H, 0, 0, tilt=0.2)
-    m = np.isfinite(Z)
-    lam = np.clip(NRM @ LIGHT, 0, 1)
+    """The far plane: two ranges of blue mountains in clear planes, the nearer with the tallest peak, the
+    dark mouth of the cave high on its flank in a band of bare cliff, and the young Eel River spilling
+    out of it, a thread of white stepping down the slope. Forest darkens the lower slopes; haze swallows
+    their feet."""
+    pad = 160
+    yy, xx = np.mgrid[0:H, 0:TW + 2 * pad]
+    out = blank(H, TW + 2 * pad)
     mr = R('ermtn')
-    idx = np.zeros((H, TW), int)
-    for f in np.unique(FID[m]):
-        sel = FID == f
-        idx[sel] = int(round(1 + lam[sel].mean() * 4.2))
-    yy, xx = np.mgrid[0:H, 0:TW]
-    # forest on the lower slopes: dark dotted texture rising from the haze
-    forest = m & (yy > 118 + 10 * np.sin(xx * 0.03)) & (hgrid(xx // 2, yy // 2, 3) < 0.55 + (yy - 118) / 80.0)
-    idx = np.where(forest, np.maximum(idx - 2, 0), idx)
-    # the haze at the feet
-    hz = np.clip((yy - 120) / 70.0, 0, 1)
-    idx = np.where(m, np.clip(np.floor(idx + hz * 3.2 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.8), 0, 6), 0).astype(int)
-    a[m, :3] = mr[idx[m]]
-    a[m, 3] = 255
-    # ridge highlights: the sunlit edge of each facet against the sky
-    rim = m & ~np.roll(m, 1, 0) & (lam > 0.4)
-    a[rim, :3] = mr[6]
-    # the cave: a dark arch with a lit lip and a shadowed inside, and the river leaving it
+    ranges = [
+        ([(150, 58, 110, 120), (520, 46, 120, 130), (820, 52, 110, 120), (1120, 40, 120, 140)], 2.4, 0.3),
+        ([(60, 76, 80, 110), (232, 54, 86, 130), (CAVE[0] - 8, 12, 92, 180), (548, 70, 80, 110), (690, 42, 96, 140),
+          (850, 72, 76, 110), (996, 34, 96, 150), (1160, 62, 86, 120)], 0.6, 0.0),
+    ]
+    for ri, (peaks, lo, hz0) in enumerate(ranges):
+        L = []
+        for i, (px, py, wd, hg) in enumerate(peaks):
+            L.append(dict(c=(px + pad, py + hg, 0), r=(wd, hg, wd * 0.32), n=30, seed=seed + 31 * ri + i, jit=0.16))
+        Z, NRM, FID = facets(L, TW + 2 * pad, H, 0, 0, tilt=0.12)
+        m = np.isfinite(Z)
+        lam = np.clip(NRM @ LIGHT, 0, 1)
+        idx = np.zeros(m.shape)
+        for f in np.unique(FID[m]):
+            sel = FID == f
+            idx[sel] = lo + lam[sel].mean() * 4.0
+        forest = m & (yy > 128 + 8 * np.sin(xx * 0.04)) & (hgrid(xx, yy, 3 + ri) < 0.4 + (yy - 128) / 70.0)
+        idx = np.where(forest & (ri == 1), idx - 1.6, idx)
+        hz = np.clip((yy - 110) / 90.0, 0, 1) + hz0
+        idx = np.clip(np.floor(idx + hz * 3.0 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.7), 0, 6).astype(int)
+        lay = blank(H, TW + 2 * pad)
+        lay[m, :3] = mr[idx[m]]
+        lay[m, 3] = 255
+        rim = m & ~np.roll(m, 1, 0) & (lam > 0.35)
+        lay[rim, :3] = mr[np.minimum(idx[rim] + 2, 6)]
+        paste(out, lay, 0, 0, wrap=False)
+    a = fold(out, pad)
+    # the cave: a band of bare grey cliff, the dark arch with a lit lip, the river spilling out
     cx, cy = CAVE
-    for Y in range(cy - 9, cy + 5):
-        for X in range(cx - 9, cx + 10):
-            u, v = (X - cx) / 8.5, (Y - cy) / 9.0
-            if (u * u + v * v <= 1 and Y <= cy + 4) or (abs(u) < 0.95 and cy < Y <= cy + 4):
-                a[Y, X, :3] = (22, 26, 46) if v < 0.2 else (30, 34, 58)
-            elif u * u + v * v <= 1.35 and Y < cy + 2:
-                a[Y, X, :3] = mr[5] if u < 0.2 else mr[2]
-    x, y = float(cx + 1), cy + 5
-    wr = [(214, 228, 240), (176, 200, 224)]
-    while y < 176:
+    sl = R('erslate')
+    for Y in range(cy - 16, cy + 12):
+        for X in range(cx - 22, cx + 22):
+            u, v = (X - cx) / 22.0, (Y - cy + 2) / 14.0
+            if u * u + v * v < 1 and a[Y, X, 3] and hgrid(X // 2, Y // 3, 9) < 1.2 - u * u - v * v:
+                a[Y, X, :3] = haze(np.array([[list(sl[3 if X < cx - 2 else 2]) + [255]]], np.uint8), 0.35)[0, 0, :3]
+    for Y in range(cy - 10, cy + 7):
+        for X in range(cx - 10, cx + 11):
+            u, v = (X - cx) / 9.5, (Y - cy) / 10.0
+            inside = (u * u + v * v <= 1 and Y <= cy) or (abs(u) < 0.98 and cy < Y <= cy + 6)
+            if inside:
+                a[Y, X, :3] = (16, 20, 38) if (v < 0.1 and abs(u) < 0.8) else (26, 30, 52)
+            elif u * u + v * v <= 1.4 and Y < cy + 4:
+                a[Y, X, :3] = mr[6] if u < -0.1 and v < 0.3 else mr[2]
+    for X in range(cx - 6, cx + 7, 3):                                    # teeth of rock in the lip
+        a[cy - 9 + (abs(X - cx) // 3), X, :3] = mr[3]
+    x, y = float(cx + 1), float(cy + 6)
+    wr = [(222, 234, 244), (180, 202, 226), (140, 166, 204)]
+    while y < 184:
+        step = int(y) % 19
         put(a, round(x), round(y), wr[0])
-        put(a, round(x) + 1, round(y), wr[1])
+        put(a, round(x) + 1, round(y), wr[1] if step > 2 else wr[0])
+        if step < 3:
+            put(a, round(x) - 1, round(y), wr[2])
+            put(a, round(x) + 2, round(y), wr[2])
         y += 1
-        x += 0.35 * math.sin(y * 0.11) + 0.15
-        if int(y) % 17 == 0:
-            for k in range(3):
-                put(a, round(x) - 1 + k, round(y), wr[0])
+        x += 0.45 * math.sin(y * 0.09) + 0.12
+    for k in range(6):                                                    # breath of mist at the mouth
+        put(a, cx - 3 + k, cy + 7 + (k % 2), (196, 210, 228))
     return a
 
 
@@ -2035,50 +2057,47 @@ def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged
 
 
 def mid_plane(seed=95):
-    """The gorge's far wall (rate .32): a forest of pines and broadleaf crowns on the slopes, and in
-    front of it walls of jointed rock in clear planes with moss on their ledges and trees growing out
-    of the cracks; two threads of water down the rock. Hazed a little toward the mist."""
+    """The gorge's far wall (rate .32): wooded slopes in soft blue-green, a few pines standing out of
+    them, and walls of jointed rock in clear planes with moss on their ledges, a thread of water down
+    one of them. Hazed toward the mist so it sits back behind the river."""
     rng = random.Random(seed)
-    a = blank(H, TW)
-    t = 2 * np.pi * np.arange(TW) / TW
-    slope = 92 + 22 * np.sin(2 * t + 0.4) + 12 * np.sin(5 * t + 1.7) + 6 * np.sin(11 * t)
-    # the wooded slope behind
+    pad = 80
+    a = blank(H, TW + 2 * pad)
+    t = 2 * np.pi * (np.arange(TW + 2 * pad) - pad) / TW
+    slope = 126 + 16 * np.sin(2 * t + 0.4) + 9 * np.sin(5 * t + 1.7) + 5 * np.sin(11 * t)
     items = []
-    for x in range(0, TW, 5):
-        for k in range(3):
-            y = slope[x] + k * 18 + rng.uniform(-4, 6)
-            items.append((x + rng.uniform(-3, 3), y, rng.uniform(6, 11), rng.uniform(5, 8), rng.uniform(-1.2, 0.4)))
-    clumps(a, items, 'erleaf', seed, texture='leaf', wrap=True, light_bias=-0.6)
-    # pines rising out of it
-    for i in range(16):
-        x = rng.uniform(0, TW)
-        y = slope[int(x)] + rng.uniform(-2, 10)
-        hgt = rng.uniform(34, 60)
-        sw, sh = 60, int(hgt) + 12
+    for x in range(0, TW + 2 * pad, 4):
+        for k in range(4):
+            y = slope[x] + k * 14 + rng.uniform(-3, 5)
+            items.append((x + rng.uniform(-2, 2), y, rng.uniform(5, 9), rng.uniform(4, 6.5), rng.uniform(-1.6, -0.2)))
+    clumps(a, items, 'erleaf', seed, texture='leaf', light_bias=-0.5)
+    for i in range(12):
+        x = rng.uniform(pad, TW + pad)
+        y = slope[int(x)] + rng.uniform(0, 12)
+        hgt = rng.uniform(22, 36)
+        sw, sh = 44, int(hgt) + 10
         pads = []
-        for k in range(rng.randint(3, 5)):
-            u = k / 4.0
-            pads.append((30 + rng.uniform(-14, 14) * (1 - u * 0.5), sh - 8 - hgt * (0.35 + 0.62 * u),
-                         rng.uniform(8, 13) * (1 - u * 0.4), rng.uniform(3, 5)))
-        p = pine(sw, sh, (30, sh - 2), [(30 + rng.uniform(-4, 4), sh - 2 - hgt * 0.5), (30 + rng.uniform(-8, 8), sh - 2 - hgt)],
-                 pads, seed + 100 + i)
-        paste(a, p, x - 30, y - sh + 6)
-    # rock walls in front, in columns and ledges
+        for k in range(rng.randint(3, 4)):
+            u = k / 3.0
+            pads.append((22 + rng.uniform(-9, 9) * (1 - u * 0.5), sh - 6 - hgt * (0.4 + 0.58 * u),
+                         rng.uniform(6, 9) * (1 - u * 0.35), rng.uniform(2.5, 3.5)))
+        pp = pine(sw, sh, (22, sh - 2), [(22 + rng.uniform(-3, 3), sh - 2 - hgt * 0.5), (22 + rng.uniform(-6, 6), sh - 2 - hgt)],
+                  pads, seed + 100 + i, r0=2.2, r1=0.8)
+        paste(a, pp, x - 22, y - sh + 6, wrap=False)
     L = []
-    x = rng.uniform(0, 30)
+    x = pad + rng.uniform(0, 40)
     walls = []
-    while x < TW + 40:
-        wd = rng.uniform(26, 60)
-        top = rng.uniform(70, 150)
+    while x < TW + pad:
+        wd = rng.uniform(26, 54)
+        top = rng.uniform(116, 162)
         walls.append((x, top, wd))
-        x += wd * rng.uniform(1.0, 2.2)
+        x += wd * rng.uniform(1.6, 3.2)
     for i, (x, top, wd) in enumerate(walls):
-        for k in range(int((210 - top) / 26) + 1):
-            L.append(dict(c=(x + rng.uniform(-6, 6), top + 14 + k * 24, rng.uniform(-6, 6)),
-                          r=(wd * rng.uniform(0.45, 0.6), rng.uniform(13, 18), wd * 0.4), n=20, seed=seed + 7 * i + k,
-                          jit=0.1, planes=[((0, -1, 0), 0.75), ((0, 1, 0), 0.8)]))
-    # render on a wider canvas so walls wrap round the tile's seam
-    Z, NRM, FID = facets(L, TW + 120, H, 60, 0, tilt=0.3)
+        for k in range(int((212 - top) / 22) + 1):
+            L.append(dict(c=(x + rng.uniform(-5, 5), top + 12 + k * 20, rng.uniform(-6, 6)),
+                          r=(wd * rng.uniform(0.45, 0.6), rng.uniform(11, 15), wd * 0.4), n=20,
+                          seed=seed + 7 * i + k, jit=0.1, planes=[((0, -1, 0), 0.75), ((0, 1, 0), 0.8)]))
+    Z, NRM, FID = facets(L, TW + 2 * pad, H, 0, 0, tilt=0.3)
     m = np.isfinite(Z)
     lam = np.clip(NRM @ LIGHT, 0, 1)
     up = np.clip(-NRM[..., 1], 0, 1)
@@ -2086,37 +2105,26 @@ def mid_plane(seed=95):
     idx = np.zeros(m.shape, int)
     for f in np.unique(FID[m]):
         sel = FID == f
-        idx[sel] = int(round(1.5 + lam[sel].mean() * 4.5 + up[sel].mean() * 1.2))
+        idx[sel] = int(round(1.0 + lam[sel].mean() * 3.6 + up[sel].mean() * 1.0))
     rim = m & ~np.roll(m, 1, 0)
     idx[rim] += 1
-    wall = blank(H, TW + 120)
+    wall = blank(H, TW + 2 * pad)
     wall[m, :3] = sr[np.clip(idx[m], 0, 9)]
     wall[m, 3] = 255
-    mossify(wall, m, NRM, lam, seed + 3, 0.55, 'ermoss', 0, H, drips=True)
+    mossify(wall, m, NRM, lam, seed + 3, 0.6, 'ermoss', 0, H, drips=True)
     wall = outline(wall)
-    for k in (0, TW):
-        pass
-    w2 = wall[:, 60:60 + TW].copy()
-    left = wall[:, :60]
-    right = wall[:, 60 + TW:]
-    paste(w2, right, 0, 0, wrap=False, under=False)
-    paste(w2, left, TW - 60, 0, wrap=False, under=False)
-    paste(a, w2, 0, 0)
-    # trees on the ledges and the wall tops
+    paste(a, wall, 0, 0, wrap=False)
     for i, (x, top, wd) in enumerate(walls):
-        if rng.random() < 0.7:
-            sh = shrub(int(wd * 0.6), rng.randint(8, 14), seed + 300 + i, bias=-0.4)
-            paste(a, sh, x - sh.shape[1] / 2, top - sh.shape[0] + 8)
-    # two threads of water down the rock
-    for (x0, y0) in ((300, 96), (1010, 110)):
-        for y in range(y0, 200):
-            xx = x0 + int(1.5 * math.sin(y * 0.09))
-            putw(a, xx, y, C('erfoam', 3 if y % 7 else 2))
-            if y % 3:
-                putw(a, xx + 1, y, C('erfoam', 1))
-    a[200:] = 0
-    a = haze(a, 0.22)
-    return a
+        if rng.random() < 0.6:
+            sh = shrub(int(wd * 0.5), rng.randint(7, 11), seed + 300 + i, bias=-0.6)
+            paste(a, sh, x - sh.shape[1] / 2, top - sh.shape[0] + 7, wrap=False)
+    x0, y0 = walls[3][0], walls[3][1] + 6
+    for y in range(int(y0), 204):
+        xx = int(x0) + int(1.5 * math.sin(y * 0.09))
+        put(a, xx, y, C('erfoam', 3 if y % 7 else 2))
+    a = fold(a, pad)
+    a[204:] = 0
+    return haze(a, 0.3)
 
 
 def front_plane(seed=97):
@@ -2143,34 +2151,31 @@ def front_plane(seed=97):
 
 # ---------------------------------------------------------------- what moves on top
 def falls_spray(frames, seed=99):
-    """Mist rolling up off the plunge pool and spray arcing out of it, into the spray plane frames."""
+    """Mist rolling up off the plunge pool and spreading as it rises (a soft, dithered cloud whose
+    texture climbs through it once a loop), and spray arcing out of the plunge, into the spray frames."""
     rng = random.Random(seed)
     mr = R('ermist')
-    puffs = [(rng.uniform(-60, 60), rng.uniform(0, 1), rng.uniform(7, 14), rng.uniform(14, 34)) for _ in range(22)]
+    x0, x1, y0, y1 = FALLS_X - 110, FALLS_X + 110, POOL_BACK - 70, POOL_BACK + 22
+    hh, ww = y1 - y0, x1 - x0
+    P = 64
+    tex = ploop_noise(ww, P, 14, 6, seed, octaves=((1.0, 1), (0.5, 2)))
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    up = (POOL_BACK + 6 - yy) / 70.0                                    # 0 at the plunge .. 1 at the top
+    spread = 34 + 70 * np.clip(up, 0, 1)
+    env = np.exp(-((xx - FALLS_X) / spread) ** 2) * np.clip(1.15 - up, 0, 1) * np.clip((POOL_BACK + 20 - yy) / 12.0, 0, 1)
     drops = [(rng.uniform(-50, 50), rng.uniform(0, 1), rng.uniform(4, 12), rng.uniform(-1.5, 1.5)) for _ in range(40)]
     for f in range(N):
         a = frames[f]
-        for (dx, ph, r, rise) in puffs:
-            t = (f / N + ph) % 1.0
-            cx = FALLS_X + dx * (1 + t * 0.4)
-            cy = POOL_BACK + 4 - rise * t
-            rr_ = r * (0.6 + 0.6 * t)
-            alpha = math.sin(math.pi * t) * 0.55
-            for Y in range(int(cy - rr_ * 0.7), int(cy + rr_ * 0.7) + 1):
-                for X in range(int(cx - rr_), int(cx + rr_) + 1):
-                    u, v = (X - cx) / rr_, (Y - cy) / (rr_ * 0.7)
-                    d = u * u + v * v
-                    if d > 1:
-                        continue
-                    dens = alpha * (1 - d)
-                    if dens * 4 + BAYER[Y % 4, X % 4] < 1:
-                        continue
-                    Xi = X % TW
-                    if 0 <= Y < H:
-                        al = int(min(200, 60 + dens * 200))
-                        if a[Y, Xi, 3] < al:
-                            a[Y, Xi, :3] = mr[4 if v < 0 else 3]
-                            a[Y, Xi, 3] = al
+        n = tex[(xx - x0), ((yy - y0) + f * P // N) % P]
+        dens = np.clip(env * (0.35 + 0.9 * n) - 0.18, 0, 1) * 0.75
+        q = np.floor(dens * 3 + BAYER[yy % 4, xx % 4]) / 3
+        on = q > 0
+        col = np.where((n > 0.55)[..., None], mr[4], mr[3])
+        Y, X = yy[on], xx[on] % TW
+        al = (q[on] * 150 + 40).astype(np.uint8)
+        keep = a[Y, X, 3] < al
+        a[Y[keep], X[keep], :3] = col[on][keep]
+        a[Y[keep], X[keep], 3] = al[keep]
         for (dx, ph, vy, vx) in drops:
             t = (f / N * 2 + ph) % 1.0
             x = FALLS_X + dx + vx * t * 14

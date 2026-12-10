@@ -973,13 +973,15 @@ def render_terrain(M, G):
     cr = VOLCANO['crater']
     inner = on_v & (vr < cr)
     out[inner] = stepi(ci('basalt2'), np.where(lam[inner] > 0.5, 1, -1).astype(np.int16))
-    pool = on_v & (vr < cr * 0.55)
+    pool = on_v & (vr < cr * 0.42 * (1 + 0.25 * nz))
     out[pool] = ci('glow4')
+    crustp = pool & (_sample(noise((H, W), 1.2, 57), D, xs) > 0.35)
+    out[crustp] = ci('glow1')
     pys, pxs = np.nonzero(pool)
     rb = random.Random(5)
     M['crater_bubbles'] = [(int(pxs[i]), int(pys[i]), rb.randrange(8))
                            for i in rb.sample(range(len(pxs)), min(10, len(pxs)))] if len(pxs) else []
-    out[on_v & (vr < cr * 0.32)] = ci('glow5')
+    out[on_v & (vr < cr * 0.22)] = ci('glow5')
     rim = on_v & (vr >= cr) & (vr < cr + 1.6)
     out[rim] = stepi(ci('basalt4'), np.where(lam[rim] > 0.4, 2, 0).astype(np.int16))
     # hills keep their grass / fields and only take a gentle light
@@ -2817,15 +2819,15 @@ def puff(out, cx, cy, r, tones, dis=0.0, glow=0.0):
 def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
     rnd = random.Random(seed)
     if kind == 'volcano':
-        T, L, rise, wind, r0, r1 = 6, 66, 1.0, 0.55, 3.0, 13.0
+        T, L, rise, wind, r0, r1 = 8, 72, 0.85, 0.32, 4.0, 13.0
     elif kind == 'stack':
-        T, L, rise, wind, r0, r1 = 8, 40, 0.7, 0.55, 1.5, 5.0
+        T, L, rise, wind, r0, r1 = 12, 44, 0.6, 0.4, 1.6, 4.2
     elif kind == 'steam':
-        T, L, rise, wind, r0, r1 = 12, 24, 0.45, 0.2, 0.8, 2.6
+        T, L, rise, wind, r0, r1 = 16, 24, 0.4, 0.15, 1.0, 2.4
     elif kind == 'train':
         T, L, rise, wind, r0, r1 = 4, 16, 0.5, 0.3, 1.0, 3.0
     else:
-        T, L, rise, wind, r0, r1 = 12, 36, 0.5, 0.35, 1.0, 3.6
+        T, L, rise, wind, r0, r1 = 16, 32, 0.45, 0.3, 1.0, 2.6
     ph = rnd.randrange(T)
     tones = SMOKE_TONES.get(kind, SMOKE_TONES['chimney'])
     for k in range(n // T):
@@ -2836,8 +2838,10 @@ def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
         wob = math.sin(age * 0.35 + k * 1.7) * (0.6 + a * 1.5)
         px = x + wind * age + wob
         py = y - rise * age * (1 - 0.35 * a)
-        r = r0 + (r1 - r0) * math.sqrt(a)
-        dis = max(0.0, (a - 0.55) / 0.45)
+        r = r0 + (r1 - r0) * math.sqrt(min(a, 0.7) / 0.7)
+        if a > 0.7:
+            r *= 1 - (a - 0.7) / 0.3 * 0.55
+        dis = max(0.0, (a - 0.82) / 0.18)
         glow = 0.5 * max(0.0, 1 - age / 10) if kind == 'volcano' else 0.0
         puff(out, px, py, r, tones, dis * 1.05, glow)
 
@@ -2932,6 +2936,8 @@ def life_frames(M, S):
         out = np.full((H, W), -1, np.int16)
         # smoke from every chimney, the stacks, the tea house, the huts and the volcano
         for i, (x, y, k) in enumerate(smokes):
+            if k == 'chimney' and i % 3:
+                continue
             smoke_column(out, f, x, y, k, 200 + i)
         for i, (x, y) in enumerate(steams):
             smoke_column(out, f, x, y - 1, 'steam', 300 + i)

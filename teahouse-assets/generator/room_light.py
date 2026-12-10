@@ -221,7 +221,7 @@ class Pack:
             rel = p[len('props/'):] if p.startswith('props/') else p
             return os.path.join(_path(props_dir), rel)
 
-        self.outs = [l for l in self.scene['layers'] if l['file'].startswith('layers/outside/')]
+        self.outs = [l for l in self.scene['layers'] if 'layers/outside/' in l['file'].replace('\\', '/')]
         self.out_frames = {l['name']: _frames_of(l, lambda p: _path(p, base)) for l in self.outs}
         self.shell = _layer_frames(room_dir, '10_room_shell')[0]
         self.counter = _layer_frames(room_dir, '20_counter')[0]

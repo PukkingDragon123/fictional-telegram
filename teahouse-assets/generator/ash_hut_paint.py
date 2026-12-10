@@ -750,7 +750,7 @@ def rag_rug(w, h, seed=0):
             c = cols[ring % len(cols)]
             braid = (x + (ring % 2) * 2) % 4 == 0
             if braid:
-                c = PR.step_name(c, -1) if hasattr(PR, 'step_name') else c
+                c = K.name_step(c, -1)
             if d > 0.93:
                 c = 'ashsoil2'
             if (x * 7 + y * 3) % 23 == 0 and d < 0.9:

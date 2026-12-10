@@ -869,3 +869,215 @@ def undergrowth():
                 _stamp_sway(a, t, x, y, tone, MOSS, _sheared(t, f, ph, 1.2, F_PLANT, gust))
         frames.append(R._wrap_selout(a))
     return frames
+
+
+# ---------------------------------------------------------------- 04 life, 07 low mist, 08 wind
+LIFE_Y, LIFE_H = 20, 240
+MOTH = [_t('''
+a.a
+bcb
+''', legend={'a': 'ash6', 'b': 'ash4', 'c': 'ash2'}), _t('''
+.a.
+bcb
+''', legend={'a': 'ash5', 'b': 'ash4', 'c': 'ash2'}), _t('''
+aca
+...
+''', legend={'a': 'ash5', 'c': 'ash2'})]
+TUMBLE = [_t('''
+ab
+bc
+''', legend={'a': 'ashleaf5', 'b': 'ashleaf3', 'c': 'ashleaf1'}), _t('''
+abc
+''', legend={'a': 'ashleaf4', 'b': 'ashleaf3', 'c': 'ashleaf1'}), _t('''
+.a
+bc
+''', legend={'a': 'ashleaf5', 'b': 'ashleaf2', 'c': 'ashleaf1'}), _t('''
+a
+b
+c
+''', legend={'a': 'ashleaf4', 'b': 'ashleaf3', 'c': 'ashleaf1'})]
+
+
+def _put(a, t, x, y, al=255):
+    for yy in range(t.h):
+        Y = int(y) + yy
+        if not 0 <= Y < a.shape[0]:
+            continue
+        for xx in range(t.w):
+            if t.mask[yy, xx]:
+                X = (int(x) + xx) % a.shape[1]
+                a[Y, X, :3] = t.cols[yy, xx]
+                a[Y, X, 3] = al
+
+
+def life():
+    """Glow-mites drifting and pulsing among the trunks, moths fluttering, ash leaves coming down.
+    F_LIFE frames, a band (0, LIFE_Y, W, LIFE_H)."""
+    frames = [np.zeros((LIFE_H, W, 4), np.uint8) for _ in range(F_LIFE)]
+    rng = random.Random(41)
+    for i in range(80):                                               # glow-mites
+        cx, cy = rng.uniform(0, W), rng.uniform(60, LIFE_H - 20)
+        ax, ay = rng.uniform(4, 22), rng.uniform(3, 10)
+        ph, per = rng.uniform(0, 6.3), rng.choice((1, 2, 3))
+        pp = rng.uniform(0, 6.3)
+        for f in range(F_LIFE):
+            t = 2 * math.pi * f / F_LIFE
+            x = cx + ax * math.sin(t * per + ph)
+            y = cy + ay * math.sin(2 * t * per + ph * 1.3)
+            glow = 0.5 + 0.5 * math.sin(t * 4 + pp)
+            a = frames[f]
+            X, Y = int(x) % W, int(y)
+            if glow > 0.35:
+                for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if 0 <= Y + dy < LIFE_H and a[Y + dy, (X + dx) % W, 3] == 0:
+                        a[Y + dy, (X + dx) % W] = (*PAL['spirit3'], 120 if glow > 0.7 else 70)
+            a[Y, X] = (*PAL['spirit5' if glow > 0.5 else 'spirit4'], 255)
+    for i in range(12):                                               # moths
+        cx, cy = rng.uniform(0, W), rng.uniform(80, LIFE_H - 30)
+        ax, ay, ph = rng.uniform(10, 30), rng.uniform(4, 10), rng.uniform(0, 6.3)
+        for f in range(F_LIFE):
+            t = 2 * math.pi * f / F_LIFE
+            x = cx + ax * math.sin(t * 2 + ph) + 3 * math.sin(t * 9 + ph)
+            y = cy + ay * math.sin(t * 3 + ph) - 2 * abs(math.sin(t * 12 + ph))
+            _put(frames[f], MOTH[(f + i) % 3], x, y)
+    for i in range(30):                                               # ash leaves coming down
+        x0, y0 = rng.uniform(0, W), rng.uniform(0, 100)
+        fall, drift, ph = rng.uniform(70, 140), rng.uniform(10, 40), rng.randrange(F_LIFE)
+        for f in range(F_LIFE):
+            u = ((f - ph) % F_LIFE) / F_LIFE
+            x = x0 + drift * u + 5 * math.sin(2 * math.pi * u * 2 + i)
+            y = y0 + fall * u
+            if y < LIFE_H - 4:
+                _put(frames[f], TUMBLE[(f // 3 + i) % 4], x, y, 255 if 0.06 < u < 0.94 else 130)
+    return frames, (0, LIFE_Y)
+
+
+def mist_low():
+    """Ground fog lying where the planes meet, a wavy top, thicker toward the ground, drifting a little."""
+    bands = [(196, 16, 'mist6', 0.9), (220, 14, 'mist5', 0.75), (246, 12, 'mist5', 0.55), (300, 10, 'mist4', 0.35)]
+    yy, xx = np.mgrid[0:H, 0:W]
+    out = []
+    for f in range(F_MIST):
+        a = empty()
+        for i, (yb, th, c, dens) in enumerate(bands):
+            dx = int(round(8 * math.sin(2 * math.pi * f / F_MIST + i * 1.7)))
+            wave = fbm((xx - dx) % W, yy * 0 + i * 7, 14, 131 + i, octaves=3)
+            top = yb - th * (0.4 + wave)
+            d = (yy - top) / th                                           # 0 at the fog's top, 1 deep in it
+            m = (d > 0) & (d < 1.6)
+            al = np.where(d < 0.35, 70, np.where(d < 0.8, 110, 150)) * dens
+            al = np.where(d > 1.2, al * 0.6, al)
+            m &= al > 20
+            sel = m & (al > a[..., 3])
+            a[sel, :3] = PAL[c]
+            a[sel, 3] = al[sel].astype(np.uint8)
+        out.append(a)
+    return out
+
+
+def wind():
+    """Ash leaves and pale spores carried across on the wind, F_MIST frames."""
+    rng = random.Random(151)
+    frames = [empty() for _ in range(F_MIST)]
+    for i in range(40):
+        x0, y0 = rng.uniform(0, W), rng.uniform(20, 300)
+        drift, fall = rng.uniform(80, 180), rng.uniform(20, 60)
+        ph, leaf = rng.randrange(F_MIST), rng.random() < 0.55
+        violet = rng.random() < 0.15
+        for f in range(F_MIST):
+            u = ((f - ph) % F_MIST) / F_MIST
+            x = x0 + drift * u + 4 * math.sin(2 * math.pi * u * 2 + i)
+            y = y0 + fall * u + 5 * math.sin(2 * math.pi * u + i)
+            al = 255 if 0.1 < u < 0.9 else 120
+            if leaf:
+                t = TUMBLE[(f // 2 + i) % 4]
+                if violet:
+                    t = LITTER[2]
+                _put(frames[f], t, x, y, al)
+            else:
+                X, Y = int(x) % W, int(y)
+                if 0 <= Y < H:
+                    frames[f][Y, X] = (*PAL['silroot5'], al)
+                    if (f + i) % 3 == 0 and Y + 1 < H:
+                        frames[f][Y + 1, X] = (*PAL['silroot3'], al // 2)
+    return frames
+
+
+# ---------------------------------------------------------------- all of it, export, previews
+def all_layers():
+    import time
+    t = time.time()
+    out = [('00_sky', [sky()], 0.04, None), ('01_mist_far', mist_far(), 0.08, 8),
+           ('02_far_forest', [far_forest()], 0.12, None)]
+    print('  far %.1fs' % (time.time() - t))
+    out.append(('03_mid_trees', mid_trees(), 0.22, 8))
+    lf, off = life()
+    out.append(('04_life', lf, 0.28, 12, off))
+    out.append(('05_near_trees', near_trees(), 0.34, 8))
+    print('  trees %.1fs' % (time.time() - t))
+    out.append(('06_undergrowth', undergrowth(), 0.62, 6))
+    out.append(('07_mist_low', mist_low(), 0.68, 8))
+    out.append(('08_wind', wind(), 0.75, 8))
+    print('  all %.1fs' % (time.time() - t))
+    return out
+
+
+def export(layers, out=OUT):
+    os.makedirs(out, exist_ok=True)
+    recs = []
+    for name, frames, par, fps, *off in layers:
+        Image.fromarray(frames[0]).save(os.path.join(out, name + '.png'), optimize=True)
+        rec = dict(name=name, file='window_view/%s.png' % name, parallax=par, tile_width=W, frames=len(frames),
+                   w=int(frames[0].shape[1]), h=int(frames[0].shape[0]))
+        if off:
+            rec.update(x=off[0][0], y=off[0][1])
+        if len(frames) > 1:
+            sh, cols = grid_sheet(frames)
+            Image.fromarray(sh).save(os.path.join(out, name + '_sheet.png'), optimize=True)
+            rec.update(sheet='window_view/%s_sheet.png' % name, fps=fps, sheet_cols=cols, sheet_columns=cols)
+        recs.append(rec)
+    note = ('The Ashwood Forest seen from the lumber hut, in the layers/outside format: each layer tiles every 1280 px '
+            'and is 360 tall; draw back to front at screen_x = -camera_x * parallax, repeated every tile_width. '
+            'Cropped layers (x, y, w, h) sit at (x, y) inside each tile. Sheets are grids: frames left to right, '
+            'sheet_cols to a row. Mist layers use stepped partial alpha. For a window: draw these, then the room. '
+            'For the exterior scene: the same layers fill a 640x360 screen; the forest floor runs from y ~178 '
+            '(far, in the mist) to 360 (near). Built by generator/ash_window.py.')
+    with open(os.path.join(os.path.dirname(out), 'window_view.json'), 'w') as fh:
+        json.dump(dict(part='ashwood_window_view', note=note, layers=recs), fh, indent=1)
+    return recs
+
+
+def previews(layers, out=OUT):
+    d = os.path.join(out, 'preview')
+    os.makedirs(d, exist_ok=True)
+    new = R._new_layers([(n, fr, p, (fps if fps != 12 else R.FPS_LIFE), *o) for (n, fr, p, fps, *o) in layers])
+    # the whole tile, no room, in two halves at 3x
+    full = R.view(new, 0, W, shell=False)
+    for i in range(2):
+        full.crop((i * 640, 0, i * 640 + 640, 360)).resize((1920, 1080), Image.NEAREST).save(
+            os.path.join(d, 'full_view_%d_3x.png' % i))
+    # the exterior scene: one 640x360 screen
+    for cam in (0, 900):
+        R.view(new, cam, 640, shell=False).resize((1920, 1080), Image.NEAREST).save(
+            os.path.join(d, 'exterior_cam%d_3x.png' % cam))
+    # through a window (the teahouse's seating-room window, as a stand-in for the hut's)
+    R.view(new, 640).crop((120, 40, 520, 230)).resize((1200, 570), Image.NEAREST).save(
+        os.path.join(d, 'through_window_3x.png'))
+    frs = []
+    for f in range(24):
+        ls = R._new_layers([(n, fr, p, (fps if fps != 12 else R.FPS_LIFE), *o) for (n, fr, p, fps, *o) in layers], f)
+        frs.append(R.view(ls, 640).crop((120, 40, 520, 230)).resize((800, 380), Image.NEAREST).convert('RGB'))
+    frs[0].save(os.path.join(d, 'through_window.gif'), save_all=True, append_images=frs[1:], duration=125, loop=0)
+
+
+def main():
+    layers = all_layers()
+    recs = export(layers)
+    for r in recs:
+        print('  %-16s %dx%d  frames %3d  parallax %.2f%s' % (r['name'], r['w'], r['h'], r['frames'], r['parallax'],
+                                                         '  at (%d, %d)' % (r['x'], r['y']) if 'x' in r else ''))
+    previews(layers)
+
+
+if __name__ == '__main__':
+    main()

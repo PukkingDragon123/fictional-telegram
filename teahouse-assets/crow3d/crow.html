@@ -130,13 +130,13 @@ function sdEllX(x,y,z,cx,cy,cz,rx,ry,rz,a){ // ellipsoid pitched about x by a (p
 function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*0.25;}
 
 // Bird space: perch top at y=0, bird faces +z, +y up. Body width ~2.
-const NECK = new V3(0,1.78,0.42);            // neck pivot (head rotates here)
-const HEAD_OFF = new V3(0,0.18,0.1);        // head centre relative to pivot
+const NECK = new V3(0,1.8,0.44);            // neck pivot (head rotates here)
+const HEAD_OFF = new V3(0,0.22,0.1);        // head centre relative to pivot
 const HEADC = NECK.clone().add(HEAD_OFF);
 
 function bodySDF(x,y,z){
   let d = sdEll(x,y,z, 0,1.05,-0.04, 1.0,0.88,0.98);           // the ball
-  d = smin(d, sdEll(x,y,z, 0,1.36,0.30, 0.86,0.64,0.70), 0.40); // deep round breast / ruff mass
+  d = smin(d, sdEll(x,y,z, 0,1.30,0.32, 0.86,0.60,0.70), 0.40); // deep round breast / ruff mass
   d = smin(d, sdEll(x,y,z, 0,1.64,0.34, 0.46,0.34,0.42), 0.30); // neck column (swallowed by ruff)
   d = smin(d, sdEllX(x,y,z, 0,0.80,-0.78, 0.52,0.34,0.60, 0.55), 0.35); // rump sloping to tail
   d = smin(d, sdEll(x,y,z, 0,0.45,0.05, 0.66,0.36,0.62), 0.35);  // round belly
@@ -391,7 +391,7 @@ function barkPaint(g,w,h){
 }
 function grainPaint(g,w,h){
   const R=mulberry32(17);
-  g.fillStyle='#b4afa8';g.fillRect(0,0,w,h);
+  g.fillStyle='#a9a7a6';g.fillRect(0,0,w,h);
   for(let i=0;i<220;i++){
     let x=R()*w;const l=120+R()*60,a=0.15+R()*0.35;
     g.strokeStyle=`rgba(${l-30},${l-34},${l-38},${a})`;g.lineWidth=0.6+R()*2.2;g.beginPath();
@@ -406,6 +406,13 @@ function ringsPaint(g,w,h){
     for(let a=0;a<=6.3;a+=0.05){const rr=r*(1+0.03*Math.sin(a*3+r*0.1));g.lineTo(w/2+Math.cos(a)*rr,h/2+Math.sin(a)*rr);}g.stroke();}
   for(let i=0;i<14;i++){const a=R()*6.28;g.strokeStyle='rgba(80,62,48,0.4)';g.lineWidth=1.2;g.beginPath();g.moveTo(w/2,h/2);g.lineTo(w/2+Math.cos(a)*w*0.48,h/2+Math.sin(a)*h*0.48);g.stroke();}
   const gr=g.createRadialGradient(w/2,h/2,w*0.38,w/2,h/2,w*0.5);gr.addColorStop(0,'rgba(60,50,45,0)');gr.addColorStop(1,'rgba(60,50,45,0.9)');g.fillStyle=gr;g.fillRect(0,0,w,h);
+}
+function mossPaint(g,w,h){ // clumped tufts, height in the red channel
+  const R=mulberry32(61);g.fillStyle='#000';g.fillRect(0,0,w,h);g.globalCompositeOperation='lighten';
+  for(let i=0;i<1700;i++){const cx=R()*w,cy=R()*h,r=3+R()*8,hh=0.55+0.45*R();
+    for(let k=0;k<26;k++){const a=R()*6.283,d=Math.sqrt(R())*r;const v=Math.floor(255*hh*(1-0.75*d/r)*(0.7+0.3*R()));
+      for(const dx of [0,-w,w])for(const dy of [0,-h,h]){g.fillStyle=`rgb(${v},${v},${v})`;g.beginPath();g.arc(cx+dx+Math.cos(a)*d,cy+dy+Math.sin(a)*d,0.8+R()*0.9,0,6.283);g.fill();}}}
+  g.globalCompositeOperation='source-over';
 }
 function furNoisePaint(g,w,h){
   const R=mulberry32(33);g.clearRect(0,0,w,h);
@@ -518,7 +525,7 @@ function featherMaterial(atlas){
           vec2 dx=dFdx(vMapUv*${ATL}.0),dy=dFdy(vMapUv*${ATL}.0);
           float lod=max(0.0,0.5*log2(max(dot(dx,dx),dot(dy,dy))));
           a*=1.0+lod*0.2;
-          a=(a-alphaTest)/max(fwidth(a),1e-4)+0.5;
+          a=(a-alphaTest)/max(1.6*fwidth(a),1e-4)+0.5;
           diffuseColor.a=clamp(a,0.0,1.0);
           if(diffuseColor.a<0.02) discard; }`)
       .replace('#include <opaque_fragment>',IRI_GLSL('0.05'));
@@ -547,7 +554,7 @@ const COL={
   char:new THREE.Color('#2a282f'),
   charD:new THREE.Color('#1f1d24'),
   black:new THREE.Color('#151419'),
-  ash:new THREE.Color('#7d7983'),
+  ash:new THREE.Color('#5c5962'),
   ashD:new THREE.Color('#4d4a53'),
   ruff:new THREE.Color('#242129'),
 };
@@ -628,7 +635,7 @@ function buildCrow(atlas){
     const root=p.clone().addScaledVector(n,-0.012);
     const dir=flowFrom(p,n);
     const isBelly=p.y<0.75&&p.z>-0.55;
-    const ash=R()<0.035;
+    const ash=R()<0.018;
     if(rw>0.25){
       // dense fluffy collar: hair-like feathers stuck out in a puff, layered with down underneath
       const hd=headBody(p.x,p.y,p.z);
@@ -651,7 +658,7 @@ function buildCrow(atlas){
     }else{
       const len=rr(0.27,0.35);
       const tex=ash?rects.contour[3]:pick(rects.contour);
-      body.add({root,n,dir:dir.applyAxisAngle(n,rr(-0.15,0.15)),len,wid:len*0.78,lift:rr(0.14,0.26),bend:0.28,cup:0.2,rect:tex,color:featherColor(ash?COL.ash:COL.char,0.1),w:0.1,phase:R(),iri:0.6,segs:4,sdf:bodySDF,clear0:0.0,clear1:0.02,nb:0.5});
+      body.add({root,n,dir:dir.applyAxisAngle(n,rr(-0.15,0.15)),len,wid:len*0.78,lift:rr(0.14,0.26),bend:0.28,cup:0.2,rect:tex,color:featherColor(ash?COL.ash:COL.char,0.1),w:0.1,phase:R(),iri:0.6,segs:4,sdf:bodySDF,clear0:0.0,clear1:0.02,nb:0.62});
       stats.contour++;
     }
   }
@@ -683,43 +690,44 @@ function buildCrow(atlas){
       }
     });
     // tertials (top-back) and primaries
-    for(let i=0;i<9;i++){
-      const th=lerp(0.62,1.75,i/8);
-      const {p,n}=cylProj(lerp(-0.18,-0.32,i/8),th,side);
+    for(let i=0;i<10;i++){
+      const f=i/9;
+      const th=lerp(1.05,1.72,f);
+      const {p,n}=cylProj(lerp(-0.22,-0.4,f),th,side);
       const root=p.clone().addScaledVector(n,0.1);
-      const tip=new V3(side*lerp(0.16,0.5,i/8),lerp(0.42,0.6,i/8),lerp(-1.62,-1.38,i/8));
-      const dir=tip.clone().sub(root);const len=dir.length()*1.03;
-      body.add({root,n,dir,len,wid:0.2,lift:0.0,bend:0.0,cup:0.12,rect:pick(rects.primary),color:featherColor(COL.charD,0.06),w:0.02,phase:R(),iri:0.85,segs:8,sdf:bodySDF,clear0:0.09,clear1:0.09+0.012*(8-i)+0.02,nb:0.3,flipU:side<0});
+      const tip=new V3(side*lerp(0.13,0.36,f),lerp(0.2,0.36,f),lerp(-1.34,-1.2,f));
+      const dir=tip.clone().sub(root);const len=dir.length()*1.02;
+      body.add({root,n,dir,len,wid:0.2,lift:0.0,bend:0.0,cup:0.14,roll:side*0.25,rect:pick(rects.primary),color:featherColor(COL.charD,0.06),w:0.02,phase:R(),iri:0.85,segs:9,sdf:bodySDF,clear0:0.1,clear1:0.1+0.01*(9-i)+0.02,nb:0.45,flipU:side<0,rootDark:0.6});
       stats.flight++;
     }
-    for(let i=0;i<5;i++){ // secondaries over the primaries, forming the 2nd bar row edge
-      const th=lerp(0.9,1.85,i/4);
-      const {p,n}=cylProj(-0.12,th,side);
+    for(let i=0;i<8;i++){ // secondaries over the primaries, forming the 2nd bar row edge
+      const th=lerp(0.85,1.9,i/7);
+      const {p,n}=cylProj(-0.1+rr(-0.02,0.02),th,side);
       const root=p.clone().addScaledVector(n,0.13);
-      const dir=new V3(0,-0.3-0.15*i/4,-1);
-      body.add({root,n,dir,len:rr(0.6,0.7),wid:0.24,lift:0.02,bend:0.08,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.black,0.06),w:0.02,phase:R(),iri:1.0,segs:5,sdf:bodySDF,clear0:0.13,clear1:0.16,nb:0.35,flipU:side<0});
+      const dir=new V3(0,-0.35-0.2*i/7,-1);
+      body.add({root,n,dir,len:rr(0.5,0.6),wid:0.19,lift:0.02,bend:0.08,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.black,0.06),w:0.02,phase:R(),iri:1.0,segs:5,sdf:bodySDF,clear0:0.13,clear1:0.16,nb:0.35,flipU:side<0});
       stats.flight++;
     }
-    for(let i=0;i<4;i++){ // tertials, long over the back
-      const th=lerp(0.48,0.95,i/3);
-      const {p,n}=cylProj(-0.05,th,side);
+    for(let i=0;i<6;i++){ // tertials, long over the back
+      const th=lerp(0.45,0.95,i/5);
+      const {p,n}=cylProj(-0.08+rr(-0.03,0.03),th,side);
       const root=p.clone().addScaledVector(n,0.14);
-      body.add({root,n,dir:new V3(-side*0.05,-0.35,-1),len:rr(0.68,0.78),wid:0.26,lift:0.02,bend:0.1,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.14,clear1:0.19,nb:0.35,flipU:side<0});
+      body.add({root,n,dir:new V3(-side*0.05,-0.45,-1),len:rr(0.55,0.65),wid:0.18,lift:0.02,bend:0.1,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.14,clear1:0.19,nb:0.35,flipU:side<0});
       stats.flight++;
     }
   }
 
   // ---------- tail: long rounded fan, about as long as the body is tall
-  const tailPitch=0.74;
+  const tailPitch=0.95;
   for(let i=0;i<12;i++){
     const f=i/11-0.5;
     const a=f*0.46;
     const stack=Math.abs(f);
-    const root=new V3(f*0.36,0.86-stack*0.06,-0.86-stack*0.05);
-    const dir=new V3(Math.sin(a)*0.7,-Math.sin(tailPitch),-Math.cos(tailPitch)).normalize();
-    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*0.5).normalize();
-    const len=1.78-stack*0.5+rr(-0.03,0.03);
-    body.add({root,n,dir,len,wid:0.27,lift:0.04,bend:-0.06,cup:0.1,rect:pick(rects.tail),color:featherColor(COL.charD,0.06),w:0.03,phase:R(),iri:0.9,segs:9,sdf:bodySDF,clear0:0.06+(0.5-stack)*0.04,clear1:0.0,nb:0.25,flipU:f<0});
+    const root=new V3(f*0.34,0.8-stack*0.09,-0.84-stack*0.06);
+    const dir=new V3(Math.sin(a)*0.6,-Math.sin(tailPitch),-Math.cos(tailPitch)).normalize();
+    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*0.9).normalize();
+    const len=1.8-stack*0.45+rr(-0.03,0.03);
+    body.add({root,n,dir,len,wid:0.27,lift:0.04,bend:-0.05,cup:0.12,rect:pick(rects.tail),color:featherColor(COL.charD,0.06),w:0.03,phase:R(),iri:0.9,segs:9,sdf:bodySDF,clear0:0.06+(0.5-stack)*0.04,clear1:0.0,nb:0.25,flipU:f<0});
     stats.tail++;
   }
   // under-tail coverts (fluffy) and upper tail coverts
@@ -897,7 +905,7 @@ function buildCrow(atlas){
   // ---------- pipe (in the right mouth corner, bird's right = -x)
   const pipe=new THREE.Group();pipe.name='AshwoodPipe';headInner.add(pipe);
   const wood=canvasTex(512,512,grainPaint);wood.wrapS=wood.wrapT=THREE.RepeatWrapping;
-  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#9c978f',roughness:0.45,clearcoat:0.3,clearcoatRoughness:0.35,envMapIntensity:0.45});
+  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#c4c3c6',roughness:0.45,clearcoat:0.3,clearcoatRoughness:0.35,envMapIntensity:0.45});
   const bitMat=new THREE.MeshStandardMaterial({color:'#1c1a1f',roughness:0.3});
   const silver=new THREE.MeshStandardMaterial({color:'#cfcfd8',roughness:0.25,metalness:1});
   const bowlC=new V3(-0.33,-0.27,0.78);
@@ -978,7 +986,7 @@ function buildPerch(){
   const bump=canvasTex(1024,512,barkPaint,false);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(2,3);
   const barkMat=new THREE.MeshStandardMaterial({map:bark,bumpMap:bump,bumpScale:3,roughness:0.92,color:'#8f8b86',envMapIntensity:0.5});
   const rings=canvasTex(512,512,ringsPaint);
-  const ringMat=new THREE.MeshStandardMaterial({map:rings,roughness:0.85,color:'#a39c94',envMapIntensity:0.5});
+  const ringMat=new THREE.MeshStandardMaterial({map:rings,roughness:0.85,color:'#7a736c',envMapIntensity:0.4});
   // branch
   const L=4.6,x0=-2.25;
   const geo=new THREE.CylinderGeometry(0.2,0.215,L,48,80,true);geo.rotateZ(Math.PI/2);
@@ -997,8 +1005,8 @@ function buildPerch(){
   }
   // forked supports & log-slice base
   const base=new THREE.Group();g.add(base);
-  const disk=new THREE.Mesh(new THREE.CylinderGeometry(2.05,2.15,0.26,72,1,true),barkMat);disk.position.y=-1.5;disk.receiveShadow=true;disk.castShadow=true;base.add(disk);
-  const top=new THREE.Mesh(new THREE.CircleGeometry(2.05,72),ringMat);top.rotation.x=-Math.PI/2;top.position.y=-1.37;top.receiveShadow=true;base.add(top);
+  const disk=new THREE.Mesh(new THREE.CylinderGeometry(1.8,1.88,0.26,72,1,true),barkMat);disk.position.y=-1.5;disk.receiveShadow=true;disk.castShadow=true;base.add(disk);
+  const top=new THREE.Mesh(new THREE.CircleGeometry(1.8,72),ringMat);top.rotation.x=-Math.PI/2;top.position.y=-1.37;top.receiveShadow=true;base.add(top);
   const tubeMat=barkMat;
   for(const s of [-1,1]){
     const c=new THREE.CatmullRomCurve3([new V3(s*1.55,-1.37,0.15),new V3(s*1.6,-0.9,0.1),new V3(s*1.62,-0.55,0.06),new V3(s*1.62,-0.36,0.05)]);
@@ -1007,12 +1015,12 @@ function buildPerch(){
     const m2=new THREE.Mesh(new THREE.TubeGeometry(c2,16,0.045,10),tubeMat);m2.castShadow=true;base.add(m2);
   }
   // moss (shell layers) on the branch top and the base
-  const mossTex=canvasTex(512,512,furNoisePaint,false);mossTex.wrapS=mossTex.wrapT=THREE.RepeatWrapping;
+  const mossTex=canvasTex(512,512,mossPaint,false);mossTex.wrapS=mossTex.wrapT=THREE.RepeatWrapping;
   const mossMat=new THREE.MeshStandardMaterial({color:'#4f5a3c',map:mossTex,roughness:1,alphaTest:0.5,envMapIntensity:0.4});
   mossMat.onBeforeCompile=s=>{
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShell;varying float vShell;').replace('#include <begin_vertex>','#include <begin_vertex>\nvShell=aShell;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vShell;')
-      .replace('#include <map_fragment>','float mA=texture2D(map,vMapUv).a;diffuseColor.rgb*=mix(vec3(0.45,0.5,0.4),vec3(1.25,1.2,0.85),vShell);')
+      .replace('#include <map_fragment>','float mA=texture2D(map,vMapUv).r;float mv=texture2D(map,vMapUv*0.13).r;diffuseColor.rgb*=mix(vec3(0.4,0.42,0.42),vec3(1.2,1.15,0.9),vShell)*mix(vec3(0.85,0.82,1.0),vec3(1.1,1.08,0.9),mv);')
       .replace('#include <alphatest_fragment>','if(mA<vShell*0.9+0.06) discard;');
   };
   mossMat.customProgramCacheKey=()=>'moss';
@@ -1041,8 +1049,8 @@ function buildPerch(){
   const moss=new THREE.Mesh(shells(brWorld,mossMask,0.07,10,[6,8]),mossMat);moss.name='Moss';moss.receiveShadow=true;moss.userData.noExport=true;g.add(moss);
   const topGeo=new THREE.CircleGeometry(2.05,96,0,Math.PI*2);topGeo.rotateX(-Math.PI/2);topGeo.translate(0,-1.37,0);
   // subdivide-ish: use a ring grid instead for shells
-  const ringGeo=new THREE.RingGeometry(0.02,2.05,96,24);ringGeo.rotateX(-Math.PI/2);ringGeo.translate(0,-1.369,0);
-  const baseMask=(x,y,z)=>{const r=Math.hypot(x,z);return smooth(1.35,1.85,r)*smooth(0.35,0.6,fbm(x*1.2,z*1.2,7.0))*(1-smooth(1.95,2.05,r))+smooth(0.5,0.65,fbm(x*0.9+3,z*0.9,2.0))*0.8*(1-smooth(1.8,2.0,r));};
+  const ringGeo=new THREE.RingGeometry(0.02,1.8,128,40);ringGeo.rotateX(-Math.PI/2);ringGeo.translate(0,-1.369,0);
+  const baseMask=(x,y,z)=>{const r=Math.hypot(x,z);return Math.min(1,smooth(1.1,1.7,r)*smooth(0.4,0.62,fbm(x*1.2,z*1.2,7.0))+smooth(0.52,0.66,fbm(x*0.9+3,z*0.9,2.0))*0.9)*(1-smooth(1.7,1.8,r));};
   const moss2=new THREE.Mesh(shells(ringGeo,baseMask,0.09,10,[10,10]),mossMat);moss2.receiveShadow=true;moss2.userData.noExport=true;g.add(moss2);
   return g;
 }
@@ -1125,8 +1133,8 @@ const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.0,-0.1);controls.enableDamping=true;controls.minDistance=2.2;controls.maxDistance=16;controls.maxPolarAngle=Math.PI*0.62;
 controls.update();
 
-const hemi=new THREE.HemisphereLight('#ffe8d2','#2a2026',0.55);scene.add(hemi);
-const key=new THREE.DirectionalLight('#ffd7a6',3.2);key.position.set(-3.2,5.2,4.6);key.castShadow=true;
+const hemi=new THREE.HemisphereLight('#efe6f2','#241e26',0.5);scene.add(hemi);
+const key=new THREE.DirectionalLight('#ffeedd',3.0);key.position.set(-3.2,5.2,4.6);key.castShadow=true;
 key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-3.2;key.shadow.camera.right=3.2;key.shadow.camera.top=3.2;key.shadow.camera.bottom=-2.4;
 key.shadow.camera.near=1;key.shadow.camera.far=16;key.shadow.bias=-0.0006;key.shadow.normalBias=0.02;key.shadow.radius=3;
 key.target.position.set(0,0.6,0);scene.add(key,key.target);
