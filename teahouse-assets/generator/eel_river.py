@@ -1350,54 +1350,67 @@ def maple(w, h, base, path, crown, seed, limbs=(), ramp='ermaple', near=True):
 
 
 # ------------------------------------------------ willow and bamboo
-def willow(w, h, base, top, seed, ramp='sage', limbs=7, reach=None):
-    """A weeping willow leaning over the water: a gnarled trunk, limbs arching up and out from its head, and
-    curtains of strands hanging from them, a little apart - each a slim stem set alternately with narrow
-    leaves slanting down and out - the back strands in shade, the front and left ones lit, the longest
-    trailing their tips toward the water at `reach`."""
+def willow(w, h, base, top, seed, ramp='sage', spread=34, reach=None):
+    """A weeping willow leaning over the water: a gnarled trunk, limbs fanning up into a rounded crown of slim
+    leaves, and from the crown's rim bundles of strands falling in a fountain - short over the trunk, long
+    at the sides, a few pixels apart so you see between them - each strand a slim stem set alternately with
+    narrow leaves slanting down and out, the back ones in shade, the front and left ones lit, the longest
+    trailing toward the water at `reach`."""
     a = blank(h, w)
     rng = random.Random(seed)
     rr = R(ramp)
     bx, by = base
     tx, ty = top
-    trunk(a, [(bx, by), (bx + (tx - bx) * 0.35 + 2, by + (ty - by) * 0.5), (tx, ty)], 4.2, 2.0, seed)
     reach = reach or by
-    strands = []
-    for i in range(limbs):
-        side = -1 if i % 2 == 0 else 1
-        span = rng.uniform(16, 30) * (1 + 0.2 * (i // 2))
-        rise = rng.uniform(8, 16)
-        P = trunk(a, [(tx, ty), (tx + side * span * 0.3, ty - rise), (tx + side * span * 0.75, ty - rise * 0.7),
-                      (tx + side * span, ty - rise * 0.1 + rng.uniform(0, 4))], 1.5, 0.6, seed + i + 1, plates=False)
-        k = int(len(P) * 0.25)
-        while k < len(P):
-            x0, y0 = P[k]
-            depth = rng.random()
-            if rng.random() < 0.6:
-                ln = (reach - y0) * rng.uniform(0.55, 1.0)
-            else:
-                ln = rng.uniform(8, 18)
-            strands.append((depth, x0, y0 - 1, max(6.0, ln), side * rng.uniform(0.0, 0.08)))
-            if rng.random() < 0.5:
-                strands.append((depth * 0.6, x0 + rng.uniform(-2, 2), y0 - 2, rng.uniform(4, 7), 0.0))   # the crown
-            k += rng.randint(4, 7)
-    strands.sort()
-    for depth, x0, y0, ln, drift in strands:
-        tone = 1.8 + depth * 2.8
+    trunk(a, [(bx, by), (bx + (tx - bx) * 0.35 + 2, by + (ty - by) * 0.5), (tx, ty)], 4.2, 2.0, seed)
+    for i in range(5):
+        u = -1 + 2 * i / 4
+        trunk(a, [(tx, ty), (tx + u * spread * 0.4, ty - 8), (tx + u * spread * 0.8, ty - 12 + abs(u) * 6)], 1.6, 0.6,
+              seed + i + 1, plates=False)
+    cx, cy = tx, ty - 12
+    rx, ry = spread, 13
+
+    def strand(dst, depth, x0, y0, ln, drift):
+        tone = 2.2 + depth * 2.4
         X = x0
         ph = rng.uniform(0, 6)
         for j in range(int(ln)):
             t = j / ln
-            X += drift + 0.15 * math.sin(j * 0.2 + ph)
+            X += drift * (1 - t) + 0.12 * math.sin(j * 0.2 + ph)
             Y = y0 + j
-            lit = 0.9 if X < tx - 2 else 0.0
-            put(a, round(X), round(Y), _tone(rr, tone - 1.0 + lit * 0.4))
-            if j % 3 == 1 and t < 0.96:
-                sd = 1 if (j // 3) % 2 else -1
-                for q in (1, 2):
-                    put(a, round(X + sd * q * 0.7), round(Y + q * 0.7 - 0.2),
-                        _tone(rr, tone + lit + (0.7 if sd < 0 else -0.2) + (0.5 if q == 2 else 0)))
-    return clean(outline(a))
+            lit = 0.8 if X < tx - 3 else 0.0
+            if j % 2 == 0 or t < 0.85:
+                put(dst, round(X), round(Y), _tone(rr, tone - 0.9 + lit * 0.4))
+            if j % 2 == 1 and t < 0.96:
+                sd = 1 if (j // 2) % 2 else -1
+                q_n = 2 if t < 0.8 else 1
+                for q in range(1, q_n + 1):
+                    put(dst, round(X + sd * q * 0.8), round(Y + q * 0.8 - 0.3),
+                        _tone(rr, tone + lit + (0.6 if sd < 0 else -0.4) + (0.4 if q == 2 else 0)))
+    bundles = []
+    x = cx - rx * 0.97
+    while x < cx + rx * 0.97:
+        u = (x - cx) / rx
+        y0 = cy + ry * 0.5 * math.sqrt(max(0.0, 1 - u * u)) + rng.uniform(-2, 1)
+        L = (reach - y0) * (0.42 + 0.58 * abs(u) ** 0.8) * rng.uniform(0.7, 1.05)
+        for k in range(rng.randint(1, 3)):
+            d = rng.random()
+            y1 = y0 - 1 - (rng.uniform(2, ry * 0.7) if d > 0.7 else 0)      # some drape over the crown's face
+            bundles.append((d, x + k * rng.uniform(1.8, 3.2), y1, (L + y0 - y1) * rng.uniform(0.7, 1.0), u * 0.06))
+        x += rng.uniform(4, 8)
+    clus = [(cx + u * rx * 0.62, cy - ry * 0.1 + abs(u) * ry * 0.45 + rng.uniform(-1, 1), rx * 0.48, ry * 0.75)
+            for u in (-1, -0.4, 0.3, 1)] + [(cx - 4, cy - ry * 0.45, rx * 0.5, ry * 0.6)]
+    for (x_, y_, rx_, ry_) in sorted(clus, key=lambda c: -(c[0] * 0.6 + c[1] * 0.8)):
+        leaf_mass(a, x_, y_, rx_, ry_, rr, rng, kind='oval4', rim='willow', base=3.3, gap=3.2, inner=0.5)
+    a = clean(outline(a))
+    back = blank(h, w)
+    for st in sorted(bundles):          # strands are too fine to outline: the back ones hang behind the crown
+        if st[0] < 0.45:
+            strand(back, *st)
+        else:
+            strand(a, *st)
+    paste(a, back, 0, 0, wrap=False, under=True)
+    return a
 
 
 def bamboo(w, h, xs, gy, seed, heights=(50, 80), leaf_ramp='leaf', culm_ramp='jade', thick=2, outline_it=True):
@@ -1899,7 +1912,7 @@ def bank_plane(seed=31):
                        pads, 510 + i, r0=3.2, r1=1.2)
         elif kind == 'willow':
             reach = far_y(x) + 1 - (gy - by)
-            spr = willow(w_, h_, (bx - 6, by), (bx + 4, by - hgt * 0.75), 540 + i, reach=reach)
+            spr = willow(w_, h_, (bx - 6, by), (bx + 4, by - hgt * 0.62), 540 + i, reach=reach)
         elif kind == 'bamboo':
             xs = [bx + trng.uniform(-12, 12) for _ in range(7)]
             spr = bamboo(w_, h_, sorted(xs), by, 550 + i, heights=(hgt * 0.7, hgt))
@@ -2967,7 +2980,7 @@ def front_plane(seed=97):
                           jit=0.08))
         wc, hc = int(rx * 3.2), int(h * 1.7) + 12
         oy = hc - int(h * 0.55)
-        spr = rock_sprite(L, wc, hc, wc * 0.42, oy, ramp='erstone', seed=seed + gi, moss=0.75, dark=2,
+        spr = rock_sprite(L, wc, hc, wc * 0.42, oy, ramp='erstone', seed=seed + gi, moss=0.5, dark=2,
                           cracks=4, strata=1)
         ys_ = np.nonzero(spr[..., 3].any(1))[0]
         top = ys_.min()
@@ -3198,7 +3211,7 @@ def floaters(F, bank, rocks, seed=109):
     frames = [blank(bh, bw) for _ in range(FLOAT_T)]
     psi, tau, wet = F['psi'], F['tau'], F['wet']
     sage = {tuple(c) for c in pixel.RAMPS['sage']}
-    spots = [(x, y) for x in range(392, 430) for y in range(172, 192)
+    spots = [(x, y) for x in range(344, 420) for y in range(168, 190)
              if bank[y, x, 3] and tuple(int(v) for v in bank[y, x, :3]) in sage and not rocks[y, x, 3]]
     rng.shuffle(spots)
     for i in range(5):
@@ -3312,13 +3325,14 @@ def floating_leaves(frames, F, seed=107):
 # ---------------------------------------------------------------- putting the river plane together
 PINE_POOL = dict(x0=420, y0=56, w=210, h=150, base=(478, 192),
                  path=[(471, 170), (478, 142), (498, 120), (528, 106), (564, 97), (600, 92)],
-                 pads=[(468, 150, 12, 5), (490, 124, 16, 6), (526, 101, 20, 7), (570, 91, 19, 6), (606, 86, 13, 5),
-                       (548, 117, 12, 5), (452, 128, 12, 5)],
+                 pads=[(466, 150, 14, 5.5), (490, 123, 18, 6.5), (526, 100, 22, 7.5), (570, 90, 21, 6.5), (607, 85, 15, 5.5),
+                       (548, 117, 14, 5.5), (452, 128, 14, 5.5), (510, 84, 12, 5)],
                  limbs=[[(477, 154), (464, 146), (455, 131)], [(538, 104), (549, 116)]])
 PINE_NEAR = dict(x0=1060, y0=70, w=210, h=276, base=(1240, 344), r0=9.0, r1=3.0,
                  path=[(1228, 316), (1232, 286), (1214, 250), (1190, 226), (1176, 196), (1150, 170), (1118, 156)],
-                 pads=[(1110, 148, 22, 7), (1146, 160, 18, 6), (1184, 186, 20, 7), (1214, 214, 16, 6),
-                       (1132, 132, 16, 6), (1170, 142, 14, 5), (1088, 160, 13, 5), (1224, 192, 11, 4)],
+                 pads=[(1108, 146, 26, 8), (1148, 160, 22, 7), (1186, 184, 24, 8), (1214, 214, 18, 6.5),
+                       (1132, 128, 20, 7), (1172, 140, 17, 6), (1084, 162, 16, 6), (1226, 190, 13, 5), (1102, 122, 13, 5),
+                       (1158, 118, 12, 5), (1196, 160, 12, 5)],
                  limbs=[[(1196, 228), (1210, 214)], [(1180, 202), (1184, 186)], [(1160, 176), (1146, 160)],
                         [(1150, 170), (1134, 134)], [(1166, 182), (1172, 142)]])
 MAPLE_CLIFF = dict(x0=630, y0=0, w=170, h=96, base=(742, 76), path=[(736, 58), (722, 42), (702, 32)],

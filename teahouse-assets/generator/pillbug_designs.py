@@ -88,6 +88,7 @@ class Design:
     R0, W0 = 0.7, 0.57          # roll radius, half width (before the skirt flares)
     drop = 0.36                 # the belly line, below the roll axis
     stretch = 1.06              # walking, the loaf is this much longer than it is round
+    skew = 0.1                  # ... its front half longer, sloping down to the brim, its back shorter
     square = 2.2                # how square the loaf is (2: a ball, more: a loaf with upright sides)
     clearance = 0.004
     head_pitch = 0.0
@@ -96,14 +97,14 @@ class Design:
     rim_w = 0.14
     head_tuck = 0.0
     head_at = (0.47, -0.21)     # the head's pivot, forward of and below the roll axis (walking)
-    scoop = dict(c=(0.72, -0.36), r=(0.22, 0.47, 0.41), rnd=0.15, k=0.04)  # the cave under the hood's brim
-    ant_spread, ant_raise, ant_bend = 0.55, -0.3, 0.3
+    scoop = dict(c=(0.74, -0.36), r=(0.22, 0.44, 0.41), rnd=0.15, k=0.04)  # the cave under the hood's brim
+    ant_spread, ant_raise, ant_bend = 0.7, -0.12, 0.25
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
     eye_r = 0.085               # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.17, -0.005, 0.225)
-    visor = dict(c=(0.18, 0.15), r=(0.07, 0.15, 0.35), tilt=0.28, rnd=0.07)
+    eye_at = (0.24, -0.02, 0.235)
+    visor = dict(c=(0.25, 0.135), r=(0.085, 0.15, 0.36), tilt=0.36, rnd=0.075)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
@@ -158,7 +159,7 @@ class Design:
         bul = self.bulge * (1 + (self.bulge_ball - 1) * cu)
         c.plate(np.eye(4), R, W, b.hw[j] * sx, yc, rnd, xoff=b.xoff[j] * sx, tilt=tilt,
                 flare=self.flare * (1 - 0.7 * cu), bulge=bul, rim=self.rim_w, tuck=0.1 * cu, square=sq,
-                bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx)
+                bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx, skew=self.skew * (1 - cu))
         if j == 0:                                   # the cave under the hood's brim, where the face sits
             sc = self.scoop                          # (given level, walking: into T1's frame)
             Ti = np.linalg.inv(self.T1w)
@@ -287,8 +288,9 @@ class Design:
         b = self.body
         R, W = b.R[j], b.W[j]
         sx = self.sx()
-        Rx = R * sx
         X = b.xc[j] * sx + x
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        Rx = R * sx * (1 + self.skew * (1 - cu) * (1 if X > 0 else -1))
         p_ = self.sq()
         ca, sa = math.cos(ang), math.sin(ang)
         den = abs(ca / R) ** p_ + abs(sa / W) ** p_
@@ -393,801 +395,506 @@ def _noise(P, f, seed=0.0):
     return vnoise(np.asarray(P, float) + seed, f)
 
 
+# ====================================================================== shared ornament helpers
+def _cone(c, F, r0, r1, h, lean=(0.0, 0.0), sink=0.02, k=0.02, tip=1.0):
+    """A smooth rounded cone standing out of the surface frame F (its y axis
+    the surface normal): base radius r0, rounded tip radius r1, height h,
+    leaning back (lean[0], along -x) and sideways (lean[1], along z)."""
+    p = F[:3, 3]
+    nrm, ax, az = F[:3, 1], F[:3, 0], F[:3, 2]
+    base = p - nrm * sink
+    top = p + nrm * h - ax * lean[0] * h + az * lean[1] * h
+    c.cap(base, top, r0, r1, k=k)
+    if tip:
+        c.ell(top, (r1 * 1.08 * tip,) * 3, k=0.01)
+    return top
+
+
+def _dome(c, F, r, h, k=0.02, sink=0.01, R=None):
+    p = F[:3, 3] - F[:3, 1] * sink
+    c.ell(p, (r, h, r * 0.94), R=F[:3, :3] if R is None else R, k=k)
+
+
+class Vinyl(Design):
+    """The shared look of the six: soft matte vinyl, the body running from one
+    hue at the head to another at the tail, the skirt lobes paler, a face
+    plate in its own colour."""
+    skirt_h = 0.13                  # how high the paler skirt colour reaches up each band's end
+
+    def skirt_mask(self, node, L):
+        b = self.body
+        if node not in b.names:
+            return np.zeros(L.shape[:-1])
+        j = b.names.index(node)
+        u, ang, h, rho = self.plate_coords(j, L)
+        return h
+
+    def px_paint(self, S):
+        super().px_paint(S)
+        if 'skirt' not in self.MATS:
+            return
+        mi = self.mat_names.index
+        mat = S['mat']
+        sh = [mi(m) for m in ('shell', 'shell2') if m in self.MATS]
+        sel = S['hit'] & np.isin(mat, sh)
+        if not sel.any():
+            return
+        h_, w_ = mat.shape
+        yy, xx = np.mgrid[0:h_, 0:w_]
+        hh = np.full((h_, w_), 9.0)
+        for nm in self.body.names:
+            m = sel & (S['nodename'] == nm)
+            if m.any():
+                hh[m] = self.skirt_mask(nm, S['L'][m])
+        lo = self.skirt_h
+        mat[sel & (hh < lo * (0.55 + 0.6 * BAYER4[yy % 4, xx % 4]))] = mi('skirt')
+
+    def col3d(self, comp, L, N):
+        base = super().col3d(comp, L, N)
+        if 'skirt' in self.MATS and comp.mat == 'shell' and comp.node in self.body.names:
+            h = self.skirt_mask(comp.node, L)
+            t = (1 - smoothstep(self.skirt_h * 0.35, self.skirt_h * 1.25, h))[:, None]
+            base = base * (1 - t) + np.asarray(self.MATS['skirt']['base'], float) * t
+        return base
+
+
+def _std(shell, shell2, visor, face, limb, belly=None, skirt=None, rough=0.55):
+    """The usual materials of a toy, from its colours."""
+    M = {'shell': vinyl(shell, rough), 'shell2': vinyl(shell2, rough), 'visor': vinyl(visor, rough * 0.9),
+         'head': vinyl(face, 0.6), 'mouth': vinyl(tuple(int(v * 0.7) for v in face), 0.6),
+         'ant': vinyl(limb, 0.55), 'leg': vinyl(limb, 0.6), 'belly': vinyl(belly or limb, 0.65), 'eye': EYE}
+    if skirt:
+        M['skirt'] = vinyl(skirt, rough)
+    return M
+
+
 # ====================================================================== 1. Ashbark
 @design
-class Ashbark(Design):
+class Ashbark(Vinyl):
     name = 'ashbark'
     title = 'Ashbark'
-    blurb = 'An Ashwood Forest bug: silver bark plates split by charcoal fissures, a spirit glowing violet in the seams.'
-    plate_round = 0.03
-    lip_h = 0.0
-    MATS = {
-        'shell': dict(ramp=[(34, 30, 44), (56, 52, 66), (84, 82, 94), (116, 116, 124), (150, 152, 156), (186, 188, 188),
-                            (218, 220, 214)], base=(0.56, 0.56, 0.56), rough=0.82, metal=0.0),
-        'fissure': dict(ramp=[(18, 16, 24), (30, 28, 38), (46, 42, 54), (64, 60, 72)], base=(0.09, 0.085, 0.1),
-                        rough=0.95, metal=0.0),
-        'lichen': dict(ramp=[(58, 74, 66), (88, 110, 92), (124, 146, 116), (164, 180, 142), (198, 208, 170)],
-                       base=(0.52, 0.6, 0.47), rough=0.95, metal=0.0),
-        'glow': dict(ramp=[(84, 44, 140), (134, 82, 208), (182, 132, 246), (224, 196, 255)], base=(0.55, 0.32, 0.95),
-                     rough=0.4, metal=0.0, emit=(0.62, 0.3, 1.0), emit_k=2.2),
-        'head': dict(ramp=[(28, 26, 36), (46, 44, 56), (70, 68, 80), (100, 100, 110), (134, 134, 140), (170, 170, 172)],
-                     base=(0.36, 0.36, 0.38), rough=0.7, metal=0.0),
-        'belly': dict(ramp=[(60, 54, 60), (96, 88, 88), (136, 128, 120), (176, 170, 156), (208, 204, 188)],
-                      base=(0.62, 0.58, 0.52), rough=0.85, metal=0.0),
-        'leg': dict(ramp=[(20, 18, 24), (36, 34, 42), (56, 54, 64), (82, 80, 90), (110, 108, 116)],
-                    base=(0.2, 0.19, 0.22), rough=0.6, metal=0.0),
-        'ant': dict(ramp=[(24, 20, 24), (42, 36, 38), (66, 58, 56), (94, 84, 78), (124, 114, 104)],
-                    base=(0.3, 0.26, 0.24), rough=0.75, metal=0.0),
-        'twig': dict(ramp=[(30, 24, 28), (52, 42, 42), (78, 66, 60), (108, 94, 82), (140, 126, 108)],
-                     base=(0.36, 0.3, 0.26), rough=0.85, metal=0.0),
-        'leaf': dict(ramp=[(40, 52, 50), (60, 82, 66), (88, 114, 84), (124, 146, 104), (164, 178, 132)],
-                     base=(0.4, 0.5, 0.36), rough=0.7, metal=0.0),
-        'eye': EYE,
-    }
+    blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.'
+    MATS = _std((176, 178, 182), (112, 110, 120), (92, 88, 98), (64, 60, 70), (74, 70, 80), skirt=(204, 204, 206))
+    MATS['fissure'] = vinyl((52, 48, 58), 0.7)
+    MATS['glow'] = dict(ramp=[(92, 52, 150), (140, 92, 210), (186, 144, 246), (226, 204, 255)], base=(0.62, 0.42, 0.95),
+                        rough=0.5, metal=0.0, emit=(0.55, 0.3, 0.95), emit_k=1.6)
+    MATS['twig'] = vinyl((104, 86, 76), 0.6)
+    MATS['leaf'] = vinyl((132, 160, 112), 0.5)
+    FISS = ((0, 0.42, 0.0), (0, -0.55, 0.4), (1, 0.95, 0.2), (2, -0.2, 0.0), (3, 0.6, 0.0), (3, -1.05, 0.3),
+            (4, 0.1, 0.0), (5, -0.6, 0.0), (5, 1.1, 0.0), (6, 0.35, 0.0))
 
     def fissure(self, j, L):
-        """The ash-bark weave: two families of wavy fissures crossing in long
-        diamonds, running round the arch. -> (distance to a fissure, 0..0.5)"""
+        """Distance (in arch angle) to the nearest of the band's few bold fissures."""
         u, ang, h, rho = self.plate_coords(j, L)
-        v = ang * self.body.R[j]
-        ph = j * 2.3
-        wn = (_noise(L, 4.0, 1.7 * j) - 0.5) * 0.5
-        w1 = 0.34 * np.sin(v * 3.3 + ph) + 0.1 * np.sin(v * 8.0 + 2 * ph) + wn
-        s1 = u * 0.55 + w1 + 0.5
-        s2 = u * 0.55 - w1 * 0.85 + 0.21 * j
-        d1 = np.abs(np.mod(s1, 1.0) - 0.5)
-        d2 = np.abs(np.mod(s2, 1.0) - 0.5)
-        # the second family breaks off here and there, so the weave is uneven
-        brk = _noise(L, 5.0, 11.0 + j) > 0.62
-        return np.minimum(d1, np.where(brk, 0.5, d2))
-
-    def lichen(self, j, L):
-        n = _noise(L * (1, 1, 1), 7.0, 3.3 + j) * 0.65 + _noise(L, 17.0, 9.1) * 0.35
-        u, ang, h, rho = self.plate_coords(j, L)
-        return (n > 0.66) & (np.abs(ang) > 0.5) & (j % 3 != 1)
+        d = np.full(ang.shape, 9.0)
+        for (jj, a, ph) in self.FISS:
+            if jj != j:
+                continue
+            wob = 0.07 * np.sin(u * 3.0 + ph * 5)
+            d = np.minimum(d, np.abs(ang - a - wob) / (0.6 + 0.4 * (1 - np.abs(u))))
+        return d
 
     def extras(self):
         out = []
         b = self.body
-        # the spirit glowing in each seam, just under the lip of the plate in front
-        for j in range(1, len(b.names)):
+        # the spirit glow: a core under each crease, seen only down in the seams
+        for j in range(len(b.names) - 1):
             nm = b.names[j]
             yc, tilt = self.cuts[j]
-            hw = b.w[j] / 2
-            g = Comp(f'{nm}_glow', nm, 'glow', step=0.005)
-            g.plate(np.eye(4), b.R[j] - 0.012, b.W[j] * 0.97, 0.03, yc + 0.03, 0.01, xoff=hw + 0.0, tilt=tilt)
+            sx = self.sx()
+            cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+            x0 = (b.xc[j] - b.w[j] / 2) * sx
+            g = Comp(f'{nm}_glow', nm, 'glow', step=0.008)
+            g.plate(np.eye(4), b.R[j] * 0.955, b.W[j] * 0.955, 0.07 * sx, yc + 0.03, 0.02, xoff=x0, tilt=tilt,
+                    flare=self.flare * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
+                    skew=self.skew * (1 - cu))
             out.append(g)
-        # a forked twig crest on T1 with one ash leaf
-        t = Comp('twig', 't1', 'twig', step=0.004)
-        F = self.surf_frame(0, 0.04, 0.0, -0.02)
-        base = F[:3, 3]
-        up = F[:3, 1]
-        fw = np.array((1.0, 0, 0))
-        p1 = base + up * 0.16 + fw * 0.02
-        p2 = p1 + up * 0.12 - fw * 0.07 + np.array((0, 0, 0.03))
-        p3 = p1 + up * 0.08 + fw * 0.1 + np.array((0, 0, -0.04))
-        t.cap(base, p1, 0.05, 0.036, k=0.02)
-        t.cap(p1, p2, 0.034, 0.02, k=0.015)
-        t.cap(p1, p3, 0.028, 0.016, k=0.015)
-        t.ell(p1, (0.04, 0.036, 0.038), k=0.02)
-        for q, r in ((p2, 0.02), (p3, 0.017)):
-            t.ell(q, (r, r, r), k=0.01)
-        out.append(t)
+        # a forked twig springing from the back of the hood, one ash leaf on it
+        F = self.surf_frame(0, -0.1, 0.32, -0.02)
+        tw = Comp('twig', 't1', 'twig', step=0.004)
+        p0 = F[:3, 3]
+        up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
+        p1 = p0 + up * 0.17 + back * 0.05
+        p2 = p1 + up * 0.1 + back * 0.08 + side * 0.04
+        p3 = p1 + up * 0.06 - back * 0.07 + side * 0.03
+        tw.cap(p0 - up * 0.03, p1, 0.04, 0.03, k=0.02)
+        tw.cap(p1, p2, 0.03, 0.022, k=0.015)
+        tw.ell(p2, (0.026,) * 3, k=0.01)
+        tw.cap(p1, p3, 0.025, 0.02, k=0.015)
+        tw.ell(p3, (0.022,) * 3, k=0.01)
         lf = Comp('leaf', 't1', 'leaf', step=0.004)
-        lp = p3 + np.array((0.08, 0.03, -0.05))
-        Rl = frame_from(_n(lp - p3), (0, 1, 0.3)) @ rot_x(0.5)
-        lf.ell(lp, (0.09, 0.012, 0.042), R=Rl)
-        lf.cap(p3, lp - _n(lp - p3) * 0.07, 0.01, 0.008)
-        out.append(lf)
+        ld = _n(back * 0.7 + up * 0.25 - side * 0.65)
+        Rl = frame_from(ld, _n(up - ld * (up @ ld)))
+        lf.ell(p1 + ld * 0.13 + up * 0.01, (0.15, 0.022, 0.075), R=Rl, k=0.0)
+        lf.box(p1 + ld * 0.13 + up * 0.035, (0.14, 0.012, 0.006), R=Rl, rnd=0.006, op=SUB, k=0.008)
+        out += [tw, lf]
         return out
 
     def px_paint(self, S):
+        super().px_paint(S)
         mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        gl = S['hit'] & (mat == mi('glow'))
-        idx[gl] = np.clip(idx[gl] - 3, 0, 1)                 # a faint glow, not neon
+        mat = S['mat']
         for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            d = self.fissure(j, L)
-            m = mat[sel]
-            ii = idx[sel]
-            fz = d < 0.07
-            m[fz] = mi('fissure')
-            ii[fz] = np.clip(ii[fz] - 1, 0, 3)
-            # the violet spirit shows in the deepest fissures
-            deep = (d < 0.03) & (_noise(L, 11.0, 5.0 + j) > 0.66)
-            m[deep] = mi('glow')
-            ii[deep] = 0
-            rim = ~fz & (d < 0.11)                  # the bark ridges catch the light
-            ii[rim] = np.minimum(ii[rim] + 1, 6)
-            lc = self.lichen(j, L) & ~fz
-            m[lc] = mi('lichen')
-            mat[sel] = m
-            idx[sel] = ii
+            sel = S['hit'] & (S['nodename'] == nm) & np.isin(mat, [mi('shell'), mi('shell2'), mi('skirt')])
+            if sel.any():
+                d = self.fissure(j, S['L'][sel])
+                m = np.zeros_like(sel)
+                m[sel] = d < 0.075
+                mat[m] = mi('fissure')
 
     def col3d(self, comp, L, N):
         base = super().col3d(comp, L, N)
-        j = plate_index(comp.node)
-        if comp.mat == 'shell' and j >= 0:
+        if comp.mat == 'shell' and comp.node in self.body.names:
+            j = self.body.names.index(comp.node)
             d = self.fissure(j, L)
-            n = _noise(L, 9.0, 1.0 + j)
-            silver = ramp_at(self.MATS['shell']['ramp'], 0.46 + 0.16 * n)[..., :3]
-            char = np.array((0.16, 0.15, 0.18))
-            f = smoothstep(0.015, 0.09, d)[:, None]
-            col = silver * (0.55 + 0.45 * f) * f + char * (1 - f)
-            deep = (1 - smoothstep(0.004, 0.02, d))[:, None] * (_noise(L, 11.0, 5.0 + j)[:, None] > 0.62) * 0.7
-            col = col * (1 - deep) + np.array((0.36, 0.2, 0.62)) * deep
-            lc = self.lichen(j, L)[:, None] & (f > 0.9)
-            col = np.where(lc, np.array((0.5, 0.58, 0.46)) * (0.9 + 0.2 * n[:, None]), col)
-            return col
-        if comp.mat in ('head', 'leg', 'ant', 'twig', 'belly'):
-            n = _noise(L, 14.0, 2.0)[:, None]
-            return base * (0.85 + 0.3 * n)
+            t = (1 - smoothstep(0.03, 0.06, d))[:, None]
+            base = base * (1 - t) + np.asarray(self.MATS['fissure']['base']) * t
         return base
 
     def disp(self, comp, L):
-        """Mesh only: the fissures carved into the bark."""
-        j = plate_index(comp.node)
-        if comp.mat != 'shell' or j < 0 or comp.name == 'hub':
-            return None
-        d = self.fissure(j, L)
-        groove = (1 - smoothstep(0.0, 0.085, d)) * 0.026
-        ridge = _noise(L, 23.0, 7.0) * 0.005
-        return groove - ridge
+        if comp.mat == 'shell' and comp.node in self.body.names:
+            j = self.body.names.index(comp.node)
+            return -0.018 * (1 - smoothstep(0.0, 0.06, self.fissure(j, L)))
+        return None
 
 
 # ====================================================================== 2. Mistberry
 @design
-class Mistberry(Design):
+class Mistberry(Vinyl):
     name = 'mistberry'
     title = 'Mistberry'
-    blurb = 'Plump as a berry in the morning mist: dusky violet plates under a pale bloom, a leaf crest, a berry crown.'
-    R0, W0 = 0.72, 0.84
-    fan_t, fan_p = 0.44, 0.3
-    plate_round = 0.05
-    lip_h = 0.0
-    lip_w = 0.06
-    eye_r = 0.205
-    MATS = {
-        'shell': dict(ramp=[(26, 22, 46), (40, 36, 70), (58, 54, 98), (80, 78, 128), (104, 104, 156), (132, 134, 182),
-                            (164, 168, 204)], base=(0.25, 0.24, 0.44), rough=0.3, metal=0.0),
-        'bloom': dict(ramp=[(50, 50, 92), (74, 78, 124), (104, 110, 156), (140, 148, 188), (178, 186, 216)],
-                      base=(0.6, 0.64, 0.78), rough=0.95, metal=0.0),
-        'head': dict(ramp=[(24, 20, 42), (38, 34, 64), (56, 52, 92), (78, 76, 122), (104, 104, 150), (134, 136, 178)],
-                     base=(0.24, 0.23, 0.42), rough=0.35, metal=0.0),
-        'belly': dict(ramp=[(70, 58, 90), (112, 98, 130), (156, 142, 170), (198, 188, 206), (230, 224, 234)],
-                      base=(0.74, 0.69, 0.78), rough=0.7, metal=0.0),
-        'leg': dict(ramp=[(20, 16, 32), (34, 28, 52), (54, 46, 78), (80, 72, 108), (108, 100, 138)],
-                    base=(0.2, 0.17, 0.32), rough=0.5, metal=0.0),
-        'ant': dict(ramp=[(20, 16, 32), (34, 28, 52), (54, 46, 78), (80, 72, 108), (112, 106, 144)],
-                    base=(0.22, 0.19, 0.34), rough=0.5, metal=0.0),
-        'leaf': dict(ramp=[(22, 44, 40), (34, 72, 52), (56, 104, 62), (90, 140, 76), (136, 176, 98), (180, 206, 130)],
-                     base=(0.27, 0.48, 0.25), rough=0.55, metal=0.0),
-        'stem': dict(ramp=[(40, 30, 30), (66, 50, 44), (96, 76, 60), (128, 106, 80)], base=(0.38, 0.29, 0.22),
-                     rough=0.8, metal=0.0),
-        'crown': dict(ramp=[(20, 16, 34), (34, 28, 56), (54, 48, 84), (78, 72, 112), (104, 100, 140)],
-                      base=(0.2, 0.18, 0.32), rough=0.6, metal=0.0),
-        'eye': EYE,
-    }
+    blurb = 'Plump and dusky blue to plum, a pale waxy bloom over its back like a berry, a leaf crest and a berry calyx tail.'
+    W0 = 0.6
+    bulge = 0.04
+    MATS = _std((104, 112, 182), (124, 70, 136), (70, 62, 120), (48, 42, 84), (62, 52, 96), skirt=(146, 150, 204))
+    MATS['bloom'] = vinyl((196, 196, 228), 0.65)
+    MATS['leaf'] = vinyl((112, 152, 98), 0.5)
+    MATS['calyx'] = vinyl((96, 128, 88), 0.55)
 
-    def bloom(self, L, j):
-        """Where the waxy bloom still sits: most of the back, rubbed off in
-        patches and along the lips. -> 0..1"""
+    def bloom(self, node, L):
+        """The waxy bloom: high on the back, in soft patches."""
+        b = self.body
+        j = b.names.index(node)
         u, ang, h, rho = self.plate_coords(j, L)
-        n = _noise(L, 3.2, 2.0 + j * 0.7) * 0.7 + _noise(L, 9.0, 8.0) * 0.3
-        top = smoothstep(-2.3, -1.2, -np.abs(ang))              # thinner low on the sides
-        lip = smoothstep(-0.97, -0.75, u)                        # rubbed off on the back lip
-        rub = smoothstep(0.72, 0.8, n) * 0.7                     # a few rubbed, glossy patches
-        return np.clip(0.95 - rub, 0, 1) * top * lip
+        return smoothstep(0.85, 0.25, np.abs(ang)) * (0.55 + 0.6 * _noise(L, 3.0, 2.0 + j))
 
     def extras(self):
         out = []
-        # the leaf crest: two leaves and a curled stem on the brow of T1
-        F = self.surf_frame(0, 0.1, 0.0, -0.02)
-        base, up, fw = F[:3, 3], F[:3, 1], np.array((1.0, 0, 0))
-        st = Comp('stem', 't1', 'stem', step=0.004)
-        s1 = base + up * 0.1 + fw * 0.01
-        s2 = s1 + up * 0.07 - fw * 0.05
-        s3 = s2 + up * 0.02 - fw * 0.07
-        st.cap(base, s1, 0.035, 0.028, k=0.02)
-        st.cap(s1, s2, 0.028, 0.02, k=0.01)
-        st.cap(s2, s3, 0.02, 0.014, k=0.01)
-        st.ell(s3, (0.018,) * 3, k=0.008)
-        out.append(st)
-        for k, (side, ang, ln) in enumerate(((1, 0.75, 0.2), (-1, 0.7, 0.18), (1, 0.15, 0.13))):
-            lf = Comp(f'leaf{k}', 't1', 'leaf', step=0.004)
-            d = _n(up * 0.5 + np.array((0.25 if k < 2 else 0.55, 0, side * ang)))
-            ctr = s1 + d * ln * 0.75
-            Rl = frame_from(d, up * 0.6 + np.array((0, 0, -side * 0.4)) + fw * 0.2)
-            lf.ell(ctr, (ln, 0.016, ln * 0.45), R=Rl)
-            lf.ell(ctr + Rl[:, 1] * 0.008, (ln * 0.92, 0.01, 0.012), R=Rl, k=0.006)     # the midrib
-            out.append(lf)
-        # the berry crown on the telson: five pointed lobes round a dimple
-        j = len(self.body.names) - 1
-        yc, tilt = self.cuts[j]
-        F = self.surf_frame(j, -0.02, 0.0, -0.01)
-        cb = F[:3, 3]
-        n0 = F[:3, 1]
-        cr = Comp('crown', 'tel', 'crown', step=0.004)
-        cr.ell(cb + n0 * 0.01, (0.09, 0.03, 0.09), R=F[:3, :3], k=0.02)
+        # a crest of two chunky leaves on the hood
+        lf = Comp('crest', 't1', 'leaf', step=0.004)
+        for (x, a, yaw, s) in ((-0.06, 0.0, 0.5, 1.0), (-0.1, 0.0, -0.6, 0.85)):
+            F = self.surf_frame(0, x, a, -0.01)
+            up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
+            d = _n(up * 0.75 + back * 0.4 + side * math.sin(yaw) * 0.6)
+            Rl = frame_from(d, _n(side * math.copysign(1, yaw) - d * (side @ d)))
+            lf.ell(F[:3, 3] + d * 0.13 * s, (0.15 * s, 0.075 * s, 0.026), R=Rl, k=0.03)
+        lf.cap(self.surf_frame(0, -0.08, 0.0, -0.02)[:3, 3], self.surf_frame(0, -0.08, 0.0, 0.07)[:3, 3], 0.03, 0.022)
+        out.append(lf)
+        # the berry calyx at the tail: five rounded sepals in a star
+        b = self.body
+        j = len(b.names) - 1
+        cx = Comp('calyx', b.names[j], 'calyx', step=0.004)
+        F = self.surf_frame(j, -0.06, 0.0, 0.0)
+        c0 = F[:3, 3]
+        up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
+        cx.ell(c0, (0.05, 0.04, 0.05), k=0.02)
         for k in range(5):
             a = TAU * k / 5 + 0.3
-            dirv = F[:3, :3] @ np.array((math.cos(a), 0.0, math.sin(a)))
-            cr.cap(cb + dirv * 0.05 + n0 * 0.02, cb + dirv * 0.13 + n0 * 0.06, 0.03, 0.008, k=0.02)
-        cr.ell(cb + n0 * 0.04, (0.04, 0.025, 0.04), R=F[:3, :3], op=SUB, k=0.01)
-        out.append(cr)
+            d = _n(back * math.cos(a) + side * math.sin(a) + up * 0.15)
+            cx.cap(c0, c0 + d * 0.11, 0.04, 0.018, k=0.025)
+        cx.cap(c0, c0 + up * 0.08 + back * 0.02, 0.018, 0.014, k=0.01)
+        out.append(cx)
         return out
 
     def px_paint(self, S):
+        super().px_paint(S)
         mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            bl = self.bloom(L, j)
-            m = mat[sel]
-            ii = idx[sel]
-            # bloom: a powdery lighter layer; in shadow it reads as a dusty mid tone
-            on = bl > 0.5
-            m[on] = mi('bloom')
-            ii[on] = np.clip(ii[on] - 2, 0, 4)
-            # frost: tiny pale clusters on the bloom, a glossy dark sheen where rubbed
-            fr = on & (_noise(L, 34.0, 3.0 + j) > 0.7)
-            ii[fr] = np.minimum(ii[fr] + 1, 4)
-            mat[sel] = m
-            idx[sel] = ii
+        mat = S['mat']
+        h_, w_ = mat.shape
+        yy, xx = np.mgrid[0:h_, 0:w_]
+        for nm in self.body.names:
+            sel = S['hit'] & (S['nodename'] == nm) & np.isin(mat, [mi('shell'), mi('shell2')])
+            if sel.any():
+                bl = np.zeros(mat.shape)
+                bl[sel] = self.bloom(nm, S['L'][sel])
+                mat[sel & (bl > 0.62 + 0.3 * BAYER4[yy % 4, xx % 4])] = mi('bloom')
 
     def col3d(self, comp, L, N):
         base = super().col3d(comp, L, N)
-        j = plate_index(comp.node)
-        if comp.mat == 'shell' and j >= 0 and comp.name != 'hub':
-            bl = self.bloom(L, j)[:, None]
-            n = _noise(L, 30.0, 4.0)[:, None]
-            dusk = ramp_at(self.MATS['shell']['ramp'], 0.3)
-            fine = _noise(L, 60.0, 1.0)[:, None]
-            pale = np.array((0.42, 0.45, 0.64)) * (0.94 + 0.1 * n + 0.08 * fine)
-            k = bl * 0.55
-            return dusk * (1 - k) + pale * k
-        if comp.mat == 'leaf':
-            n = _noise(L, 20.0, 1.0)[:, None]
-            return base * (0.85 + 0.3 * n)
+        if comp.mat == 'shell' and comp.node in self.body.names:
+            t = np.clip(self.bloom(comp.node, L) - 0.25, 0, 0.75)[:, None] * 0.8
+            base = base * (1 - t) + np.asarray(self.MATS['bloom']['base']) * t
         return base
 
 
 # ====================================================================== 3. Ember
 @design
-class Ember(Design):
+class Ember(Vinyl):
     name = 'ember'
     title = 'Ember'
-    blurb = 'A hearth bug: red-hot plates fading to orange, rows of blunt flame spikes, a belly full of warm light.'
-    lip_h = 0.0
-    plate_round = 0.032
-    MATS = {
-        'shell': dict(ramp=[(42, 10, 22), (74, 14, 24), (112, 22, 28), (152, 34, 32), (190, 56, 38), (222, 94, 50),
-                            (244, 144, 74)], base=(0.62, 0.12, 0.1), rough=0.32, metal=0.0),
-        'spike': dict(ramp=[(70, 16, 22), (118, 26, 28), (170, 44, 32), (214, 84, 40), (240, 132, 56),
-                            (252, 182, 88)], base=(0.86, 0.36, 0.14), rough=0.35, metal=0.0),
-        'flame': dict(ramp=[(196, 92, 34), (240, 150, 56), (255, 204, 104), (255, 238, 180)], base=(1.0, 0.62, 0.22),
-                      rough=0.4, metal=0.0, emit=(1.0, 0.55, 0.15), emit_k=1.4),
-        'glow': dict(ramp=[(150, 66, 24), (222, 128, 44), (252, 194, 96), (255, 238, 178)], base=(1.0, 0.7, 0.3),
-                     rough=0.4, metal=0.0, emit=(1.0, 0.6, 0.2), emit_k=2.6),
-        'head': dict(ramp=[(30, 10, 16), (54, 16, 20), (84, 26, 26), (118, 40, 32), (152, 60, 40), (186, 88, 52)],
-                     base=(0.36, 0.1, 0.09), rough=0.35, metal=0.0),
-        'belly': dict(ramp=[(26, 14, 18), (44, 22, 24), (68, 34, 32), (96, 50, 40), (124, 68, 50)],
-                      base=(0.2, 0.1, 0.09), rough=0.6, metal=0.0),
-        'leg': dict(ramp=[(20, 12, 16), (36, 20, 22), (58, 32, 30), (84, 48, 40), (112, 66, 50)],
-                    base=(0.16, 0.08, 0.07), rough=0.55, metal=0.0),
-        'ant': dict(ramp=[(20, 12, 16), (36, 20, 22), (58, 32, 30), (84, 48, 40), (112, 66, 50)],
-                    base=(0.16, 0.08, 0.07), rough=0.55, metal=0.0),
-        'eye': EYE,
-    }
-
-    def spikes_on(self, j):
-        nm = self.body.names[j]
-        if nm.startswith('t'):
-            return [(-0.95, 1.15), (0.0, 1.4), (0.95, 1.15)] if j % 2 == 0 else [(-0.48, 1.25), (0.48, 1.25)]
-        if nm in ('p1', 'p2'):
-            return [(-0.4, 0.55), (0.4, 0.55)]
-        return [(0.0, 0.5)]
+    blurb = 'Hearth red into orange, a crest of blunt flame spikes with warm tips, coals glowing along its skirt.'
+    MATS = _std((196, 56, 42), (238, 126, 46), (128, 36, 34), (86, 26, 28), (110, 34, 30), skirt=(246, 172, 96))
+    MATS['spike'] = vinyl((226, 94, 44), 0.5)
+    MATS['flame'] = dict(ramp=[(200, 96, 30), (240, 150, 50), (255, 204, 96), (255, 238, 170)], base=(1.0, 0.72, 0.3),
+                         rough=0.45, metal=0.0, emit=(1.0, 0.55, 0.16), emit_k=1.5)
+    MATS['glow'] = dict(ramp=[(196, 90, 24), (240, 150, 44), (255, 206, 100), (255, 240, 180)], base=(1.0, 0.7, 0.3),
+                        rough=0.4, metal=0.0, emit=(1.0, 0.5, 0.12), emit_k=2.0)
 
     def extras(self):
         out = []
         b = self.body
-        for j, nm in enumerate(b.names):
+        comps = {}
+        tips = {}
+        for j, nm in enumerate(b.names[:8]):
+            c = comps.setdefault(nm, Comp(f'{nm}_spikes', nm, 'spike', step=0.0045))
+            t = tips.setdefault(nm, Comp(f'{nm}_tips', nm, 'flame', step=0.0035))
             hw = b.w[j] / 2
-            sp = Comp(f'{nm}_spikes', nm, 'spike', step=0.004)
-            tips = Comp(f'{nm}_flames', nm, 'flame', step=0.004)
-            for k, (ang, sz) in enumerate(self.spikes_on(j)):
-                if not self.on_shell(j, -hw * 0.25, ang, 0.1):
+            rows = [(0.0, 1.0)] if j in (0, 7) else [(0.0, 1.0), (0.95, 0.62), (-0.95, 0.62)]
+            for (a, s) in rows:
+                x = (-0.25 * hw if j else -0.3)
+                if not self.on_shell(j, x, a):
                     continue
-                F = self.surf_frame(j, -hw * 0.25, ang, -0.03)
-                p0, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
-                Ls = 0.2 * sz
-                # a blunt flame: a fat root, an S-bend leaning back, a round glowing tip
-                m1 = p0 + up * Ls * 0.45 + fw * Ls * 0.06
-                m2 = m1 + up * Ls * 0.34 - fw * Ls * 0.22
-                tp = m2 + up * Ls * 0.16 - fw * Ls * 0.16
-                r0 = 0.095 * sz
-                sp.cap(p0, m1, r0, r0 * 0.74, k=0.03)
-                sp.cap(m1, m2, r0 * 0.74, r0 * 0.5, k=0.03)
-                sp.ell(p0 + up * 0.02, (r0 * 1.2, r0 * 0.55, r0 * 1.2), R=F[:3, :3], k=0.035)
-                tips.cap(m2 - (m2 - m1) * 0.2, tp, r0 * 0.5, r0 * 0.36, k=0.02)
-                tips.ell(tp, (r0 * 0.38,) * 3, k=0.015)
-            out += [sp, tips]
-        # the belly lights: round warm lamps set in each belly plate
-        for j, nm in enumerate(b.names[:9]):
-            yc, tilt = self.cuts[j]
-            Rb = rot_z(tilt)
-            nrm = Rb @ np.array((0, 1.0, 0))
-            g = Comp(f'{nm}_lights', nm, 'glow', step=0.004)
-            for s in ((-1, 1) if nm.startswith('t') else (0,)):
-                c = Rb @ np.array((0.0, yc, s * 0.22 * b.W[j])) + nrm * -0.03
-                g.ell(c, (0.06, 0.035, 0.06), R=Rb)
-            out.append(g)
+                F = self.surf_frame(j, x, a, 0.0)
+                hgt = (0.17 if j in (2, 3, 4) else 0.13) * s * (0.75 if j == 0 else 1.0)
+                top = _cone(c, F, 0.075 * s, 0.03 * s, hgt, lean=(0.45, 0.25 * np.sign(a)), tip=0)
+                t.ell(top, (0.036 * s,) * 3, k=0.0)
+                # a little flick off the back of the flame
+                if s == 1.0:
+                    Fb = F.copy()
+                    Fb[:3, 3] = F[:3, 3] - F[:3, 0] * 0.07 * s
+                    _cone(c, Fb, 0.045, 0.02, hgt * 0.55, lean=(0.6, 0.0), tip=0)
+        out += [c for c in comps.values() if c.prims] + [t for t in tips.values() if t.prims]
+        # coals glowing low on the skirt, a pair to a band
+        gl = {}
+        for j, nm in enumerate(b.names[1:7], start=1):
+            g = gl.setdefault(nm, Comp(f'{nm}_coals', nm, 'glow', step=0.004))
+            for s in (-1, 1):
+                for a in (1.62,):
+                    F = self.surf_frame(j, -0.02, s * a, 0.0)
+                    if self.on_shell(j, -0.02, s * a, 0.02):
+                        _dome(g, F, 0.04, 0.024, sink=0.006)
+        out += [g for g in gl.values() if g.prims]
         return out
 
     def ant_tip(self, side, p):
-        c = Comp(f'antt_{side}', f'antf_{side}', 'flame', step=0.004)
-        c.ell(p, (0.036, 0.032, 0.032))
+        c = Comp(f'antt_{side}', f'antf_{side}', 'flame', step=0.003)
+        c.ell(p, (0.034, 0.03, 0.03))
         return [c]
-
-    def px_paint(self, S):
-        mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        # hearth red low on the skirts, orange on the crown of each plate
-        for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            u, ang, h, rho = self.plate_coords(j, L)
-            warm = np.clip((np.cos(np.clip(ang, -2.5, 2.5)) - 0.1) * 1.6, -1, 1)
-            n = _noise(L, 9.0, j * 1.3)
-            ii = idx[sel]
-            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
-            shift = np.round(warm * 0.9 + (front - 0.5) * 1.2 - 0.9 + (n - 0.5) * 0.8).astype(int)
-            idx[sel] = np.clip(ii + shift, 0, 6)
-
-    def col3d(self, comp, L, N):
-        base = super().col3d(comp, L, N)
-        j = plate_index(comp.node)
-        if comp.mat == 'shell' and j >= 0:
-            u, ang, h, rho = self.plate_coords(j, L)
-            warm = np.clip((np.cos(np.clip(ang, -2.5, 2.5)) + 0.2) / 1.2, 0, 1)
-            n = _noise(L, 9.0, j * 1.3)
-            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
-            t = 0.2 + 0.32 * warm + 0.12 * front + 0.1 * (n - 0.5)
-            return ramp_at(self.MATS['shell']['ramp'], t)
-        if comp.mat == 'spike':
-            # the flame spike warms toward its tip
-            pr = comp.prims[0]
-            rel = L - np.asarray(pr[4])
-            tt = np.clip(np.linalg.norm(rel, axis=1) / 0.17, 0, 1)
-            return ramp_at(self.MATS['spike']['ramp'], 0.22 + 0.58 * tt)
-        return base
 
 
 # ====================================================================== 4. Ironclad
 @design
-class Ironclad(Design):
+class Ironclad(Vinyl):
     name = 'ironclad'
     title = 'Ironclad'
-    blurb = 'A toy from the Iron Roads: riveted iron plates with polished edges, a slotted visor and a brass headlamp.'
-    R0, W0 = 0.7, 0.8
-    fan_t, fan_p = 0.42, 0.3
-    plate_round = 0.02
-    lip_h = 0.032
-    lip_w = 0.085
-    MATS = {
-        'shell': dict(ramp=[(16, 18, 24), (28, 31, 40), (44, 48, 58), (64, 69, 80), (88, 94, 106), (118, 124, 136),
-                            (156, 162, 172)], base=(0.2, 0.21, 0.24), rough=0.42, metal=0.85),
-        'steel': dict(ramp=[(52, 56, 66), (96, 102, 114), (150, 156, 168), (200, 206, 214), (238, 242, 246)],
-                      base=(0.72, 0.74, 0.78), rough=0.18, metal=1.0),
-        'rivet': dict(ramp=[(26, 28, 36), (54, 58, 68), (96, 102, 112), (150, 156, 164), (214, 218, 222)],
-                      base=(0.42, 0.44, 0.48), rough=0.28, metal=1.0),
-        'brass': dict(ramp=[(54, 36, 20), (100, 70, 30), (156, 116, 46), (204, 166, 78), (240, 214, 140)],
-                      base=(0.72, 0.52, 0.22), rough=0.3, metal=1.0),
-        'lens': dict(ramp=[(150, 120, 60), (222, 194, 108), (252, 236, 164), (255, 252, 224)], base=(1.0, 0.9, 0.6),
-                     rough=0.08, metal=0.0, emit=(1.0, 0.85, 0.5), emit_k=2.0),
-        'slot': dict(ramp=[(8, 8, 12), (14, 14, 20), (22, 22, 30)], base=(0.02, 0.02, 0.03), rough=0.9, metal=0.0),
-        'head': dict(ramp=[(16, 18, 24), (28, 31, 40), (44, 48, 58), (64, 69, 80), (90, 96, 108), (122, 128, 140)],
-                     base=(0.22, 0.23, 0.26), rough=0.45, metal=0.8),
-        'belly': dict(ramp=[(24, 24, 30), (40, 40, 48), (60, 60, 70), (84, 84, 94), (110, 110, 120)],
-                      base=(0.25, 0.25, 0.28), rough=0.55, metal=0.6),
-        'leg': dict(ramp=[(18, 20, 26), (34, 36, 44), (56, 58, 68), (84, 88, 98), (116, 120, 130)],
-                    base=(0.24, 0.25, 0.28), rough=0.4, metal=0.85),
-        'ant': dict(ramp=[(40, 42, 50), (76, 80, 90), (120, 126, 136), (170, 176, 184), (214, 218, 224)],
-                    base=(0.6, 0.62, 0.66), rough=0.25, metal=1.0),
-        'eye': EYE,
-    }
+    blurb = 'From the Iron Roads: riveted dark iron bands with polished rims, a slotted iron visor and a brass headlamp.'
+    lip_h = 0.014
+    lip_w = 0.06
+    MATS = _std((112, 118, 130), (62, 64, 74), (84, 88, 98), (34, 34, 40), (60, 60, 68), rough=0.38)
+    for _k in ('shell', 'shell2', 'visor'):
+        MATS[_k]['metal'] = 0.75
+    MATS['shell']['rough'], MATS['shell2']['rough'], MATS['visor']['rough'] = 0.34, 0.38, 0.3
+    MATS['rim'] = dict(vinyl((178, 184, 192), 0.22), metal=0.9)
+    MATS['rivet'] = dict(vinyl((150, 156, 166), 0.25), metal=0.9)
+    MATS['brass'] = dict(vinyl((206, 160, 72), 0.25), metal=1.0)
+    MATS['lens'] = dict(ramp=[(200, 170, 90), (240, 214, 130), (255, 240, 180), (255, 252, 230)], base=(1.0, 0.9, 0.6),
+                        rough=0.1, metal=0.0, emit=(1.0, 0.86, 0.5), emit_k=2.0)
 
-    def rivet_rows(self, j):
-        hw = self.body.w[j] / 2
-        n = 7 if self.body.names[j].startswith('t') else 5
-        rows = []
-        for x in (hw * 0.62, -hw + self.lip_w * 0.5):
-            angs = np.linspace(-1.25, 1.25, n)
-            rows.append((x, angs))
-        return rows
+    def plate(self, j, nm):
+        out = super().plate(j, nm)
+        if j < len(self.body.names) - 1:               # the polished rim along each band's back edge
+            b = self.body
+            yc, tilt = self.cuts[j]
+            sx = self.sx()
+            cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+            rim = Comp(f'{nm}_rim', nm, 'rim', step=0.005)
+            x0 = (b.xc[j] - b.w[j] / 2 + 0.035) * sx
+            rim.plate(np.eye(4), b.R[j] + 0.005, b.W[j] + 0.005, 0.03 * sx, yc, 0.02, xoff=x0, tilt=tilt,
+                      flare=self.flare * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
+                      skew=self.skew * (1 - cu), bulge=self.bulge * (1 + (self.bulge_ball - 1) * cu),
+                      bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx)
+            out.append(rim)
+        return out
+
+    def head(self):
+        out = super().head()
+        vis = out[0]
+        v = self.visor
+        Rv = rot_z(v['tilt'])
+        c0 = np.array((v['c'][0], v['c'][1], 0.0))
+        for k, z in enumerate((-0.17, 0.0, 0.17)):     # three slots across the visor
+            vis.box(c0 + Rv @ np.array((0.07, 0.03, z)), (0.06, 0.022, 0.05), R=Rv, rnd=0.018, op=SUB, k=0.01)
+        return out
 
     def extras(self):
         out = []
         b = self.body
-        for j, nm in enumerate(b.names):
-            rv = Comp(f'{nm}_rivets', nm, 'rivet', step=0.0035)
-            for k, (x, angs) in enumerate(self.rivet_rows(j)):
-                lift = (self.lip_h if k == 1 else 0.0) - 0.01
-                for a in angs:
-                    if not self.on_shell(j, x, a):
-                        continue
-                    F = self.surf_frame(j, x, a, lift)
-                    rv.ell(F[:3, 3], (0.03, 0.022, 0.03), R=F[:3, :3])
-            out.append(rv)
-        # the visor: a thick brim on the front of T1 with three slots
-        hw0 = b.w[0] / 2
-        v = Comp('visor', 't1', 'shell', step=0.005)
-        v.plate(np.eye(4), b.R[0] + 0.035, b.W[0] + 0.03, 0.055, self.cuts[0][0] + 0.05, 0.02, xoff=hw0 - 0.05,
-                tilt=self.cuts[0][1])
-        for k, a in enumerate((-0.55, 0.0, 0.55)):
-            F = self.surf_frame(0, hw0 - 0.05, a, 0.04)
-            v.box(F[:3, 3], (0.018, 0.05, 0.12), R=F[:3, :3], rnd=0.01, op=SUB)
-        out.append(v)
-        # the headlamp on the brow
-        F = self.surf_frame(0, -0.06, 0.0, -0.01)
-        tl = self.cuts[0][1]
-        lp = F[:3, 3]
-        fw = np.array((math.cos(tl), math.sin(tl), 0.0))      # forward and up in the world, in T1's frame
-        up = np.array((-math.sin(tl), math.cos(tl), 0.0))
-        br = Comp('lamp', 't1', 'brass', step=0.0035)
-        c0 = lp + up * 0.09 + fw * 0.02
-        br.cap(lp, c0, 0.05, 0.045, k=0.02)
-        br.cap(c0 - fw * 0.06, c0 + fw * 0.07, 0.07, 0.075, k=0.01)
-        br.ell(c0 + fw * 0.08, (0.02, 0.07, 0.07), R=frame_from(fw, up), op=SUB, k=0.005)
-        out.append(br)
-        ln = Comp('lens', 't1', 'lens', step=0.003)
-        ln.ell(c0 + fw * 0.066, (0.022, 0.058, 0.058), R=frame_from(fw, up))
-        out.append(ln)
-        return out
-
-    def plate(self, j, nm):
-        out = super().plate(j, nm)
-        b = self.body
-        if nm in ('t2', 't3', 't4', 't5', 't6', 't7'):
-            sh = out[0]
+        rv = {}
+        for j, nm in enumerate(b.names[:7]):
+            c = rv.setdefault(nm, Comp(f'{nm}_rivets', nm, 'rivet', step=0.0035))
             hw = b.w[j] / 2
-            for s in (-1, 1):                                    # a vent slot on each flank
-                F = self.surf_frame(j, 0.02, s * 1.45, 0.0)
-                sh.box(F[:3, 3], (hw * 0.5, 0.05, 0.022), R=F[:3, :3] @ rot_y(0.0), rnd=0.012, op=SUB, k=0.006)
+            for a in ((-1.25, 1.25) if j == 0 else (-1.3, -0.55, 0.55, 1.3)):
+                x = hw * 0.35 if j else -0.12
+                if self.on_shell(j, x, a, 0.05):
+                    _dome(c, self.surf_frame(j, x, a, 0.0), 0.032, 0.026, sink=0.004)
+        out += [c for c in rv.values() if c.prims]
+        # the brass headlamp on the brow of the hood
+        F = self.surf_frame(0, 0.12, 0.0, 0.0)
+        p, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
+        d = _n(up * 0.45 + fw)
+        Rl = frame_from(_n(np.cross(d, F[:3, 2])), d)
+        br = Comp('lamp', 't1', 'brass', step=0.0035)
+        br.ell(p - up * 0.01, (0.085, 0.05, 0.085), R=F[:3, :3], k=0.02)
+        br.cap(p, p + d * 0.06, 0.07, 0.068, k=0.02)
+        br.tor(p + d * 0.065, 0.058, 0.016, R=Rl)
+        ln = Comp('lens', 't1', 'lens', step=0.003)
+        ln.ell(p + d * 0.06, (0.056, 0.03, 0.056), R=Rl)
+        out += [br, ln]
         return out
 
     def ant_tip(self, side, p):
-        c = Comp(f'antt_{side}', f'antf_{side}', 'brass', step=0.004)
-        c.ell(p, (0.04, 0.038, 0.038))
+        c = Comp(f'antt_{side}', f'antf_{side}', 'brass', step=0.003)
+        c.ell(p, (0.034, 0.03, 0.03))
         return [c]
-
-    def px_paint(self, S):
-        mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            u, ang, h, rho = self.plate_coords(j, L)
-            hw = self.body.w[j] / 2
-            m = mat[sel]
-            ii = idx[sel]
-            # the polished lip and front edge
-            lip = (u < -1 + (self.lip_w + 0.01) / hw) & (np.abs(ang) < 1.55)
-            m[lip] = mi('steel')
-            ii[lip] = np.clip(ii[lip] - 1, 0, 4)
-            # brushed: faint streaks along the plate
-            st = (np.mod(ang * 9 + _noise(L, 6.0, j) * 1.5, 1.0) < 0.12) & ~lip
-            ii[st] = np.clip(ii[st] - 1, 0, 6)
-            mat[sel] = m
-            idx[sel] = ii
-
-    def col3d(self, comp, L, N):
-        base = super().col3d(comp, L, N)
-        j = plate_index(comp.node)
-        if comp.mat == 'shell' and j >= 0 and comp.name not in ('hub', 'visor'):
-            u, ang, h, rho = self.plate_coords(j, L)
-            hw = self.body.w[j] / 2
-            lip = smoothstep(-1 + (self.lip_w + 0.03) / hw, -1 + (self.lip_w - 0.0) / hw, u)[:, None]
-            n = _noise(L * (1, 1, 1), 18.0, j)[:, None]
-            iron = np.array((0.19, 0.2, 0.23)) * (0.85 + 0.3 * n)
-            steel = np.array((0.74, 0.76, 0.8))
-            return iron * (1 - lip) + steel * lip
-        if comp.name == 'visor':
-            return np.tile(np.array((0.62, 0.64, 0.68)), (len(L), 1))
-        return base
 
 
 # ====================================================================== 5. Silence Root
 @design
-class SilenceRoot(Design):
+class SilenceRoot(Vinyl):
     name = 'silence_root'
     title = 'Silence Root'
-    blurb = 'Bone-white and knobbly, pale roots curling off its sides; it sat so still the roots grew.'
-    plate_round = 0.04
-    lip_h = 0.0
-    MATS = {
-        'shell': dict(ramp=[(46, 52, 72), (76, 84, 104), (112, 120, 138), (152, 158, 170), (192, 194, 196),
-                            (222, 220, 212), (242, 240, 230)], base=(0.84, 0.82, 0.76), rough=0.72, metal=0.0),
-        'root': dict(ramp=[(62, 60, 68), (98, 92, 94), (140, 132, 124), (182, 174, 158), (216, 210, 192),
-                           (236, 232, 216)], base=(0.76, 0.72, 0.62), rough=0.8, metal=0.0),
-        'head': dict(ramp=[(42, 48, 66), (70, 78, 98), (104, 112, 130), (144, 150, 162), (184, 186, 190),
-                           (216, 214, 206)], base=(0.76, 0.75, 0.71), rough=0.7, metal=0.0),
-        'belly': dict(ramp=[(40, 44, 60), (66, 72, 90), (100, 106, 122), (140, 146, 158), (180, 184, 192)],
-                      base=(0.52, 0.55, 0.6), rough=0.75, metal=0.0),
-        'leg': dict(ramp=[(44, 48, 64), (72, 78, 96), (108, 114, 130), (148, 152, 164), (186, 188, 194)],
-                    base=(0.55, 0.57, 0.62), rough=0.65, metal=0.0),
-        'ant': dict(ramp=[(50, 50, 60), (84, 82, 88), (124, 120, 120), (166, 160, 150), (204, 198, 184)],
-                    base=(0.62, 0.6, 0.55), rough=0.75, metal=0.0),
-        'eye': EYE,
-    }
-
-    def knobs(self, j):
-        """Knobs (bone tubercles) on plate j: (x, ang, size)."""
-        b = self.body
-        hw = b.w[j] / 2
-        rng = np.random.RandomState(40 + j)
-        out = []
-        nm = b.names[j]
-        n = 4 if nm.startswith('t') else 2
-        for k, a in enumerate(np.linspace(-1.05, 1.05, n) + (0.2 if j % 2 else 0.0)):
-            out.append((-hw * 0.3 + rng.uniform(-0.03, 0.03), a + rng.uniform(-0.08, 0.08),
-                        rng.uniform(1.25, 1.55) * (1.0 if nm.startswith('t') else 0.75)))
-        for k in range(2 if nm.startswith('t') else 0):
-            out.append((hw * rng.uniform(0.1, 0.5), rng.uniform(-1.3, 1.3), rng.uniform(0.6, 0.8)))
-        return out
-
-    def plate(self, j, nm):
-        out = super().plate(j, nm)
-        sh = out[0]
-        for (x, a, sz) in self.knobs(j):
-            if not self.on_shell(j, x, a, 0.06):
-                continue
-            F = self.surf_frame(j, x, a, -0.012)
-            sh.ell(F[:3, 3], (0.07 * sz, 0.045 * sz, 0.07 * sz), R=F[:3, :3], k=0.035)
-        return out
-
-    def roots(self):
-        """Root tendrils: (plate, side, start x, start ang, shape seed)."""
-        return [(1, 1, 0.0, 1.85, 0), (3, 1, 0.05, 1.7, 1), (5, 1, -0.02, 1.95, 2), (7, 1, 0.0, 1.6, 3),
-                (2, -1, 0.02, 1.8, 4), (4, -1, -0.03, 1.95, 5), (6, -1, 0.04, 1.7, 6)]
+    blurb = 'Bone-white and knobbly, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.'
+    MATS = _std((228, 220, 200), (150, 162, 184), (196, 188, 172), (120, 126, 144), (176, 170, 160), skirt=(206, 210, 216))
+    MATS['knob'] = vinyl((236, 230, 214), 0.6)
+    MATS['root'] = vinyl((214, 204, 184), 0.62)
+    KNOBS = ((0, -0.1, 0.55, 0.075), (0, -0.12, -0.6, 0.065), (1, 0.0, 0.0, 0.07), (2, 0.0, 0.95, 0.06),
+             (2, 0.0, -0.95, 0.06), (3, 0.0, 0.3, 0.08), (3, 0.0, -1.35, 0.055), (4, 0.0, -0.45, 0.07),
+             (4, 0.0, 1.3, 0.055), (5, 0.0, 0.7, 0.065), (6, 0.0, -0.8, 0.055), (7, 0.0, 0.2, 0.05))
 
     def extras(self):
         out = []
         b = self.body
-        for (j, s, x, a, seed) in self.roots():
+        kc = {}
+        for (j, x, a, r) in self.KNOBS:
             nm = b.names[j]
-            rng = np.random.RandomState(70 + seed)
-            F = self.surf_frame(j, x, s * a, -0.02)
+            c = kc.setdefault(nm, Comp(f'{nm}_knobs', nm, 'knob', step=0.004))
+            _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.8, k=0.03, sink=0.012)
+        out += list(kc.values())
+        # three thick roots curling off its sides
+        for (j, s, a, seed, L) in ((2, 1, 1.45, 0, 0.62), (5, 1, 1.35, 1, 0.5), (4, -1, 1.5, 2, 0.58)):
+            nm = b.names[j]
+            F = self.surf_frame(j, 0.0, s * a, -0.03)
             p = F[:3, 3].copy()
-            out_d = F[:3, 1].copy()
-            c = Comp(f'root{seed}', nm, 'root', step=0.0035)
-            n = 26
-            L = rng.uniform(0.55, 0.8)
-            up_curl = seed % 3 == 1                       # most curl down and under, some up and over
-            k0, k1 = rng.uniform(1.0, 2.0), rng.uniform(14.0, 20.0)
-            r0 = 0.036
+            c = Comp(f'root{seed}', nm, 'root', step=0.004)
+            n = 16
+            d = _n(F[:3, 1] + np.array((-0.2, 0.25, 0)))
+            axis = _n(np.array((1.0, 0.1 * (seed - 1), 0.0)))
             pts = [p]
-            d = _n(out_d * 1.0 + np.array((rng.uniform(-0.35, 0.1), -0.15 if not up_curl else 0.25, 0)))
-            axis = _n(np.array((1.0, 0.15 * rng.uniform(-1, 1), 0.0)))
-            sgn = (1.0 if s > 0 else -1.0) * (-1.0 if up_curl else 1.0)
             for k in range(1, n + 1):
                 t = k / n
-                ang = sgn * (k0 + k1 * t ** 2.2) * (L / n)
+                ang = s * (1.5 + 7.5 * t ** 1.6) * (L / n)
                 K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
                 Rk = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
                 d = _n(Rk @ d)
-                axis = _n(axis + np.array((0, 0, 0.04 * s)))   # a slight twist: a loose helix
                 pts.append(pts[-1] + d * L / n)
+            r0 = 0.05
             for k in range(n):
-                ra = r0 * (1 - 0.75 * k / n)
-                rb = r0 * (1 - 0.75 * (k + 1) / n)
-                c.cap(pts[k], pts[k + 1], ra, rb, k=0.012)
-                if k % 4 == 2:                          # little knots along it
-                    c.ell(pts[k + 1], (ra * 1.25,) * 3, k=0.01)
-            # a rootlet branching off half way
-            m = pts[n // 3]
-            side = np.array((0, 0, float(s)))
-            q = m + _n(side + np.array((0.3, -0.5, 0))) * 0.12
-            c.cap(m, q, r0 * 0.45, r0 * 0.15, k=0.01)
+                c.cap(pts[k], pts[k + 1], r0 * (1 - 0.6 * k / n), r0 * (1 - 0.6 * (k + 1) / n), k=0.015)
+            c.ell(pts[-1], (r0 * 0.45,) * 3, k=0.01)
             out.append(c)
         return out
-
-    def px_paint(self, S):
-        mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            n = _noise(L, 12.0, 2.0 + j)
-            ii = idx[sel]
-            ii[(n > 0.7)] -= 1                       # pitted bone
-            idx[sel] = np.clip(ii, 0, 6)
-        sel = S['hit'] & (mat == mi('root'))
-        if sel.any():
-            L = S['L'][sel]
-            ring = np.mod(L[:, 0] * 23 + L[:, 1] * 19 + L[:, 2] * 21, 1.0) < 0.16
-            ii = idx[sel]
-            ii[ring] -= 1
-            idx[sel] = np.clip(ii, 0, 5)
-
-    def col3d(self, comp, L, N):
-        base = super().col3d(comp, L, N)
-        if comp.mat in ('shell', 'head'):
-            n = _noise(L, 10.0, 1.0)[:, None]
-            pit = smoothstep(0.74, 0.8, _noise(L, 30.0, 5.0))[:, None] * 0.1
-            return base * (0.93 + 0.1 * n - pit)
-        if comp.mat == 'root':
-            ring = (np.mod(L[:, 0] * 23 + L[:, 1] * 19 + L[:, 2] * 21, 1.0) < 0.16)[:, None]
-            n = _noise(L, 16.0, 3.0)[:, None]
-            return base * (0.9 + 0.15 * n) * np.where(ring, 0.82, 1.0)
-        return base
 
 
 # ====================================================================== 6. Amanita
 @design
-class Amanita(Design):
+class Amanita(Vinyl):
     name = 'amanita'
     title = 'Amanita'
-    blurb = 'A red amanita cap of a shell with white warts and a pink gilled rim, gold on its antenna and round its middle.'
+    blurb = 'A red amanita cap of a shell with big white warts and a pink gilled skirt, dark red hair for a visor, gold on its antenna and round its middle.'
     flare = 0.13
-    plate_round = 0.035
-    lip_h = 0.0
-    W0 = 0.84
-    MATS = {
-        'shell': dict(ramp=[(44, 6, 22), (78, 10, 30), (118, 16, 36), (158, 24, 42), (194, 38, 50), (224, 70, 68),
-                            (244, 124, 112)], base=(0.62, 0.06, 0.09), rough=0.28, metal=0.0),
-        'wart': dict(ramp=[(132, 118, 126), (180, 170, 172), (220, 214, 208), (244, 242, 234), (255, 255, 250)],
-                     base=(0.93, 0.91, 0.86), rough=0.85, metal=0.0),
-        'gill': dict(ramp=[(112, 50, 66), (160, 82, 96), (206, 128, 136), (236, 178, 176), (250, 214, 206)],
-                     base=(0.9, 0.62, 0.62), rough=0.8, metal=0.0),
-        'gold': dict(ramp=[(78, 48, 22), (128, 88, 34), (184, 138, 50), (226, 188, 84), (250, 230, 156)],
-                     base=(0.95, 0.7, 0.28), rough=0.22, metal=1.0),
-        'head': dict(ramp=[(32, 8, 16), (56, 14, 22), (86, 22, 30), (118, 34, 38), (150, 52, 50), (182, 80, 70)],
-                     base=(0.3, 0.06, 0.08), rough=0.6, metal=0.0),
-        'hair': dict(ramp=[(32, 8, 16), (56, 14, 22), (86, 22, 30), (118, 34, 38), (150, 52, 50), (182, 80, 70)],
-                     base=(0.3, 0.06, 0.08), rough=0.55, metal=0.0),
-        'belly': dict(ramp=[(130, 116, 124), (180, 170, 170), (220, 212, 204), (242, 238, 228), (252, 250, 244)],
-                      base=(0.9, 0.88, 0.82), rough=0.8, metal=0.0),
-        'leg': dict(ramp=[(30, 8, 16), (54, 14, 22), (84, 22, 30), (116, 36, 40), (148, 56, 52)],
-                    base=(0.3, 0.06, 0.08), rough=0.5, metal=0.0),
-        'ant': dict(ramp=[(30, 8, 16), (54, 14, 22), (84, 22, 30), (116, 36, 40), (148, 56, 52)],
-                    base=(0.3, 0.06, 0.08), rough=0.5, metal=0.0),
-        'eye': EYE,
-    }
+    skirt_h = 0.15
+    MATS = _std((214, 44, 38), (168, 26, 40), (112, 30, 42), (74, 22, 32), (238, 214, 200), belly=(240, 228, 214),
+                skirt=(238, 158, 160))
+    MATS['wart'] = vinyl((246, 242, 232), 0.7)
+    MATS['gill'] = vinyl((206, 116, 126), 0.7)
+    MATS['gold'] = dict(vinyl((232, 182, 70), 0.22), metal=1.0)
+    WARTS = ((0, -0.12, 0.3, 0.085), (0, -0.05, -0.75, 0.065), (1, 0.0, 0.85, 0.06), (1, 0.0, -0.2, 0.07),
+             (2, 0.0, 0.25, 0.075), (2, 0.0, -1.2, 0.06), (4, 0.0, 0.6, 0.075), (4, 0.0, -0.55, 0.07),
+             (5, 0.0, 1.25, 0.06), (5, 0.0, -0.1, 0.06), (6, 0.0, 0.55, 0.055), (7, 0.0, -0.4, 0.05),
+             (8, 0.0, 0.3, 0.045))
 
-    def warts(self, j):
-        b = self.body
-        hw = b.w[j] / 2
-        rng = np.random.RandomState(11 + 7 * j)
-        nm = b.names[j]
-        n = {True: 4, False: 2}[nm.startswith('t')]
-        if nm == 't4':
-            n = 2
-        out = []
-        tries = 0
-        while len(out) < n and tries < 60:
-            tries += 1
-            x = rng.uniform(-hw * 0.45, hw * 0.55)
-            a = rng.uniform(-1.5, 1.5)
-            r = rng.uniform(0.06, 0.11) * (1.0 if nm.startswith('t') else 0.7)
-            ok = all(abs(a - a2) * b.R[j] > (r + r2) * 1.1 or abs(x - x2) > (r + r2) * 0.9 for x2, a2, r2 in out)
-            if ok:
-                out.append((x, a, r))
-        return out
+    def visor_mat(self):
+        return 'visor'                                   # her dark red hair, a fringe under the cap
+
+    def gills(self, node, L):
+        """The gill lines on the skirt: thin radial stripes round each band's end."""
+        j = self.body.names.index(node)
+        u, ang, h, rho = self.plate_coords(j, L)
+        return np.abs(np.sin(u * 5.5 + j * 1.3))
 
     def extras(self):
         out = []
         b = self.body
-        for j, nm in enumerate(b.names):
-            w = Comp(f'{nm}_warts', nm, 'wart', step=0.004)
-            for (x, a, r) in self.warts(j):
-                if not self.on_shell(j, x, a, r) or (j == 0 and abs(a) > 0.75 and x > -0.05):
-                    continue                            # none on the brow, over the eyes
-                F = self.surf_frame(j, x, a, -0.004)
-                w.ell(F[:3, 3], (r, 0.034, r * 0.92), R=F[:3, :3] @ rot_y(a * 0.7 + j), k=0.0)
-                w.ell(F[:3, 3] + F[:3, 1] * 0.022, (r * 0.62, 0.02, r * 0.56), R=F[:3, :3] @ rot_y(j * 0.9), k=0.02)
-            if w.prims:
-                out.append(w)
-        # the gold chain over the back of T4, along its lip, flank to flank
+        wc = {}
+        for (j, x, a, r) in self.WARTS:
+            nm = b.names[j]
+            c = wc.setdefault(nm, Comp(f'{nm}_warts', nm, 'wart', step=0.004))
+            _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.55, k=0.02, sink=0.008)
+        out += list(wc.values())
+        # the gold chain round T4, flank to flank over its back
         j = 3
         nm = b.names[j]
-        hw = b.w[j] / 2
-        ch = Comp('chain', nm, 'gold', step=0.0028)
-        n = 21
-        angs = np.linspace(-1.62, 1.62, n)
+        ch = Comp('chain', nm, 'gold', step=0.003)
+        angs = np.linspace(-1.7, 1.7, 19)
         for k, a in enumerate(angs):
-            F = self.surf_frame(j, -hw + self.lip_w + 0.03, a, 0.02)
+            F = self.surf_frame(j, 0.0, a, 0.016)
             p, nrm = F[:3, 3], F[:3, 1]
-            nxt = self.surf_frame(j, -hw + self.lip_w + 0.03, a + 0.01, 0.02)[:3, 3]
-            tg = _n(nxt - p)
-            # links alternate lying flat and standing up
+            tg = _n(self.surf_frame(j, 0.0, a + 0.01, 0.016)[:3, 3] - p)
             if k % 2 == 0:
                 Rl = frame_from(tg, nrm)
-                Rl = np.column_stack([Rl[:, 0], Rl[:, 2], Rl[:, 1]])   # torus axis (y) along the normal
+                Rl = np.column_stack([Rl[:, 0], Rl[:, 2], Rl[:, 1]])
             else:
                 Rl = frame_from(tg, np.cross(tg, nrm))
                 Rl = np.column_stack([Rl[:, 0], Rl[:, 2], -Rl[:, 1]])
-            ch.tor(p, 0.038, 0.0135, R=Rl)
+            ch.tor(p, 0.042, 0.015, R=Rl)
         out.append(ch)
-        # hair: a dark red fringe on the head, peeping out under the cap
-        hr = Comp('hair', 'head', 'hair', step=0.004)
-        for k, (zz, sz) in enumerate(((-0.24, 0.9), (-0.12, 1.0), (0.0, 1.05), (0.12, 1.0), (0.24, 0.9))):
-            hr.ell((0.12 + 0.02 * (1 - abs(zz) * 3), 0.17, zz), (0.1 * sz, 0.07 * sz, 0.085 * sz),
-                   R=rot_z(-0.5), k=0.03)
-        out.append(hr)
+        return out
+
+    def head(self):
+        out = super().head()
+        # the fringe: three soft locks over the visor's front
+        v = self.visor
+        Rv = rot_z(v['tilt'])
+        c0 = np.array((v['c'][0], v['c'][1], 0.0))
+        for z, s in ((-0.2, 0.9), (0.0, 1.0), (0.2, 0.9)):
+            out[0].ell(c0 + Rv @ np.array((0.05, -0.02, z)), (0.06 * s, 0.13 * s, 0.11 * s), R=Rv, k=0.03)
         return out
 
     def antennae(self):
         out = super().antennae()
-        # a gold hoop on the left antenna
         g = Comp('ring', 'ant_l', 'gold', step=0.003)
-        g.tor((self.ant_len0 * 0.72, 0, 0), 0.062, 0.016, R=rot_z(math.pi / 2) @ rot_x(0.25))
+        g.tor((self.ant_len0 * 0.6, 0, 0), 0.05, 0.014, R=rot_z(math.pi / 2) @ rot_x(0.25))
         out.append(g)
         return out
 
-    def gill_band(self, j, L):
-        u, ang, h, rho = self.plate_coords(j, L)
-        return h < 0.09
-
     def px_paint(self, S):
+        super().px_paint(S)
         mi = self.mat_names.index
-        mat, idx = S['mat'], S['idx']
-        for j, nm in enumerate(self.body.names):
-            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
-            if not sel.any():
-                continue
-            L = S['L'][sel]
-            u, ang, h, rho = self.plate_coords(j, L)
-            m = mat[sel]
-            ii = idx[sel]
-            # the flared rim shows its pink gilled underside
-            nrm_down = S['n'][sel][:, 1] < 0.25
-            band = (h < 0.1) & nrm_down | (h < 0.05)
-            m[band] = mi('gill')
-            gl = band & (np.mod(u * 3.2 + 0.25, 1.0) < 0.3)
-            ii[band] = np.clip(ii[band] + 1, 1, 4)
-            ii[gl] = np.clip(ii[gl] - 2, 0, 4)
-            mat[sel] = m
-            idx[sel] = ii
+        mat = S['mat']
+        for nm in self.body.names:
+            sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('skirt'))
+            if sel.any():
+                gl = np.zeros(mat.shape)
+                gl[sel] = self.gills(nm, S['L'][sel])
+                mat[sel & (gl < 0.28)] = mi('gill')
 
     def col3d(self, comp, L, N):
         base = super().col3d(comp, L, N)
-        j = plate_index(comp.node)
-        if comp.mat == 'shell' and j >= 0 and comp.name != 'hub':
-            u, ang, h, rho = self.plate_coords(j, L)
-            n = _noise(L, 7.0, j)[:, None]
-            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
-            red = ramp_at(self.MATS['shell']['ramp'], 0.36 + 0.06 * front + 0.1 * (n[:, 0] - 0.5))
-            # the rim: pink gills, finely ridged
-            g = (1 - smoothstep(0.05, 0.095, h))[:, None]
-            gl = (np.mod(u * 7.0, 1.0) < 0.35)[:, None]
-            pink = np.where(gl, np.array((0.74, 0.42, 0.46)), np.array((0.95, 0.7, 0.68)))
-            return red * (1 - g) + pink * g
-        if comp.mat == 'wart':
-            n = _noise(L, 30.0, 2.0)[:, None]
-            return base * (0.9 + 0.12 * n)
+        if comp.mat == 'shell' and comp.node in self.body.names:
+            h = self.skirt_mask(comp.node, L)
+            t = ((1 - smoothstep(self.skirt_h * 0.35, self.skirt_h * 1.1, h)) * (self.gills(comp.node, L) < 0.3))[:, None]
+            base = base * (1 - t * 0.6) + np.asarray(self.MATS['gill']['base']) * t * 0.6
         return base
-
-    def disp(self, comp, L):
-        j = plate_index(comp.node)
-        if comp.mat != 'shell' or j < 0 or comp.name == 'hub':
-            return None
-        u, ang, h, rho = self.plate_coords(j, L)
-        g = (1 - smoothstep(0.05, 0.1, h))
-        return g * 0.006 * (np.mod(u * 7.0, 1.0) < 0.35)
 
 
 ORDER = ['ashbark', 'mistberry', 'ember', 'ironclad', 'silence_root', 'amanita']

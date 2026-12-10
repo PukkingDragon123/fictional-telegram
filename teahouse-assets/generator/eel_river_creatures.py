@@ -7,15 +7,22 @@ scarred scales, barnacle crusts on the brow and back, green and brown water weed
 jaw and back, and a long string of old prayer beads (worn wood, pale jade, dark river stone, one big
 guru bead with a faded red tassel) wrapped twice round its neck. A row of soft glowing spots runs
 down its sides. A second coil arches out of the pool behind it; the tail tip curls up in front.
+When it turns to you, its neck bends over in an S and it lowers its head toward you and looks down
+at you: the head is drawn three-quarter from a little below through a local perspective lens (the
+snout near and large, the skull falling away behind, the jaw's underside and the throat in view),
+with heavy bony brow shelves over eyes that look straight at you.
 
 THE PLUM-SEED FISH - a bloated, round goldfish whose body is a plum stone: wrinkled and ridged like
 a pit, with the stone's seam running round it, plum-red-brown on the back fading to gold on the
 belly, with goldfish veils, big shiny eyes and a tiny mouth. It leaps out of the river and hands
 you a bundle of plum seeds.
 
-OLD MOSSBACK, THE SHRINE-BEARER - a river turtle so old that moss has grown over its shell, and on
-the moss stands a tiny wooden shrine with a candle the guardian's keepers light for the river. It
-floats in the guardian's pool; when it bows, the candle flares and spirit motes rise.
+OLD MOSSBACK, THE SHRINE-BEARER - a very old river turtle (a big snapping turtle / river cooter):
+a domed carapace of horn scutes with growth rings and a worn, serrated rear edge, algae streaks,
+moss tufts, freshwater limpets and old scars; thick folded neck skin, a hooked beak, a gold-brown
+eye; front limbs paddling slowly under the surface. A small wooden shrine with a candle, the one the
+guardian's keepers light for the river, is lashed to its shell with straw rope. When it bows, the
+candle flares and spirit motes rise.
 
 PLUM SEEDS - the special item: a bundle of glossy plum stones tied with a red cord, faintly golden.
 
@@ -475,6 +482,7 @@ def prof(pts):
 # ================================================================ THE EEL GUARDIAN
 GW, GH = 320, 320
 GOX, GOY = 150, 282            # world origin = the water line under the neck (the anchor), in frame pixels
+G_CROP = (5, 46, 320, 320)     # the published frame: 315 x 274, anchor (145, 236)
 (P_NECK, P_COIL, P_TAIL, P_HEAD, P_JAW, P_MAW, P_NOSE, P_BARBEL, P_CREST, P_MANE, P_TAILFIN, P_ALGAE,
  P_KELP, P_BEAD, P_CORD, P_TASSEL, P_KNOT, P_BROW) = range(1, 19)
 THIN = (P_BARBEL, P_ALGAE, P_CORD, P_TASSEL)
@@ -1627,7 +1635,7 @@ def crossings(tubes):
     return out
 
 
-def split_water(img, b, zoom, depths=(6.0, 15.0, 32.0), alphas=(196, 132, 70)):
+def split_water(img, b, zoom, depths=(6.0, 15.0, 32.0), alphas=(196, 132, 70), lift=0.0):
     """Pixels under the surface become a separate layer, seen through the pool: tinted toward the
     deep water in three alpha steps."""
     wy = b.P[..., 1]
@@ -1637,7 +1645,7 @@ def split_water(img, b, zoom, depths=(6.0, 15.0, 32.0), alphas=(196, 132, 70)):
         fr_ = tone_frac(img.rgb)
         d = -wy
         pool = R('pool')
-        idx = np.clip(np.round(1 + fr_ * 3.6 - (d > depths[0]) - (d > depths[1])).astype(int), 0, 5)
+        idx = np.clip(np.round(1 + lift + fr_ * 3.6 - (d > depths[0]) - (d > depths[1])).astype(int), 0, 5)
         col = pool[idx]
         al = np.where(d < depths[0], alphas[0], np.where(d < depths[1], alphas[1], np.where(d < depths[2], alphas[2], 0)))
         below[uw, :3] = col[uw]
@@ -2033,25 +2041,17 @@ P_ANIMS = {
 }
 
 
-def union_box(frame_sets, margin=2):
-    ys, xs = [], []
-    for frames in frame_sets:
-        al = np.any(np.stack([f[..., 3] > 0 for f in frames]), axis=0)
-        yy, xx = np.nonzero(al)
-        if len(yy):
-            ys += [yy.min(), yy.max()]
-            xs += [xx.min(), xx.max()]
-    H, W = frame_sets[0][0].shape[:2]
-    return (max(0, min(xs) - margin), max(0, min(ys) - margin), min(W, max(xs) + margin + 1), min(H, max(ys) + margin + 1))
-
-
 def rebuild_guardian(out=None, log=print):
     out = out or os.path.join(OUT, 'eel_guardian')
     frames = {}
     for name, (n, fps, fn) in G_ANIMS.items():
         frames[name] = [guardian_frame(name, f) for f in range(n)]
         log(f'  guardian {name}: {n} frames')
-    x0, y0, x1, y1 = union_box(list(frames.values()))
+    x0, y0, x1, y1 = G_CROP                                   # fixed: the scene reads this frame size and anchor
+    for name, fr in frames.items():
+        lost = sum(int((f_[..., 3] > 0).sum() - (f_[y0:y1, x0:x1, 3] > 0).sum()) for f_ in fr)
+        if lost:
+            log(f'  guardian {name}: {lost} px fall outside the frame')
     anchor = (GOX - x0, GOY - y0)
     metas = []
     for name, fr in frames.items():
@@ -2735,13 +2735,13 @@ for _r, _cols in TURTLE_RAMPS.items():
 
 # the scutes, in normalised footprint coordinates (X forward, Z to the side, the rim at X^2 + Z^2 = 1)
 VERT_X = [0.66, 0.30, -0.06, -0.42]       # seams between the five vertebrals
-COST_X = [0.48, 0.10, -0.27]              # seams between the four costals (they alternate with the vertebrals)
+COST_TH = [0.95, 1.5, 2.08]               # seams between the four costals: angles round from the head
 MARG_R = 0.85                             # where the marginals begin
 N_MARG = 12                               # marginals a side (round the rim)
 
 
 def turtle_pose(**kw):
-    p = dict(t=0.0, yaw=math.radians(-34), neck=0.0, head_pitch=0.0, lid=1.0, bob=0.0, flame=0.5, motes=0.0,
+    p = dict(t=0.0, yaw=math.radians(-24), neck=0.0, head_pitch=0.0, lid=1.0, bob=0.0, flame=0.5, motes=0.0,
              flare=0.0, sway=1.0, paddle=0.0, throat=0.0)
     p.update(kw)
     return p
@@ -2774,21 +2774,25 @@ def scute_of(X, Z):
     mid = (lo + hi_) / 2
     vw = 0.24 + 0.07 * (1 - np.abs((X - mid) / ((hi_ - lo) / 2 + 1e-6)))
     is_v = (az < vw) & (r < MARG_R)
-    ci = np.searchsorted(-np.array(COST_X), -X)                           # 0 front .. 3 back
-    cedges = np.r_[1.0, COST_X, -1.0]
-    clo, chi = cedges[ci + 1], cedges[ci]
+    th = np.arctan2(az, X + 0.05 + 0.03 * np.sin(Z * 9.0))                 # costal seams radiate from the spine
+    ci = np.searchsorted(np.array(COST_TH), th)                           # 0 front .. 3 back
+    cth = np.r_[0.0, COST_TH, math.pi]
+    clo, chi = cth[ci], cth[ci + 1]
     is_m = r >= MARG_R
     ang = np.arctan2(az, X)                                               # 0 at the head .. pi at the tail
     mi = np.floor(ang / math.pi * N_MARG).astype(int)
     key = np.where(is_m, 200 + mi * side, np.where(is_v, 100 + vi, (10 + ci) * side))
     # growth centre (areola): toward the back and the top of each plate
+    cm = (clo + chi) / 2                                                  # a costal's growth centre: up by the spine
+    ccx, ccz = 0.42 * np.cos(cm) - 0.05, 0.42 * np.sin(cm) * side
     cx = np.where(is_m, np.cos((mi + 0.5) / N_MARG * math.pi) * (MARG_R + 0.06),
-                  np.where(is_v, mid - 0.08 * (hi_ - lo), (clo + chi) / 2 - 0.15 * (chi - clo)))
+                  np.where(is_v, mid - 0.08 * (hi_ - lo), ccx))
     cz = np.where(is_m, np.sin((mi + 0.5) / N_MARG * math.pi) * (MARG_R + 0.06) * side,
-                  np.where(is_v, 0.0, side * (vw + 0.12)))
-    sx = np.where(is_m, 0.12, np.where(is_v, (hi_ - lo) / 2, (chi - clo) / 2))
+                  np.where(is_v, 0.0, ccz))
+    sx = np.where(is_m, 0.12, np.where(is_v, (hi_ - lo) / 2, 0.3))
     sz = np.where(is_m, 0.08, np.where(is_v, vw, 0.3))
     ring = np.maximum(np.abs(X - cx) / (sx + 1e-6), np.abs(Z - cz) / (sz + 1e-6))
+    ring = np.where(is_m | is_v, ring, np.hypot(X - cx, Z - cz) / 0.36)
     return key, ring, is_m, is_v
 
 
@@ -2840,14 +2844,14 @@ def build_turtle(p, zoom=1.0):
     ext = p['neck']
     hp = p['head_pitch']
     n0 = np.array([SH_L * 0.76, SHELL_Y + 1.0, 0.0])
-    n1 = n0 + np.array([6.0 + 3.5 * ext, 4.6 + 3.0 * ext - 3.0 * max(0.0, -hp), 0.0])
+    n1 = n0 + np.array([11.0 + 3.5 * ext, 5.5 + 2.5 * ext - 3.5 * max(0.0, -hp), 0.0])
     hd = np.array([math.cos(hp), math.sin(hp), 0.0])
     up_h = np.array([-math.sin(hp), math.cos(hp), 0.0])
     n2 = n1 + hd * 3.0
     neck_c = catmull([n0 - [5, 0.5, 0], n0, n1, n2], 10)
     nn = len(neck_c)
     thr = p['throat']
-    nr = np.linspace(7.2, 5.6, nn) + thr * 0.7 * np.exp(-((np.linspace(0, 1, nn) - 0.75) / 0.15) ** 2)
+    nr = np.linspace(6.6, 5.0, nn) + thr * 0.7 * np.exp(-((np.linspace(0, 1, nn) - 0.75) / 0.15) ** 2)
     tube(cl, W_(neck_c), nr, np.tile(Wn(np.array([0, 1.0, 0])), (nn, 1)), T_NECK, zoom, flat=np.full(nn, 1.08))
     # ---- the head: broad behind the eyes, tapering to a hooked horn beak
     hx_ = np.array([-1.5, 2.0, 5.0, 7.5, 9.5, 11.0, 12.2])
@@ -2863,12 +2867,12 @@ def build_turtle(p, zoom=1.0):
     for side in (1, -1):
         ph = 2 * math.pi * (pa + (0.0 if side > 0 else 0.5))
         sw = math.sin(ph)
-        b0 = np.array([SH_L * 0.52, SHELL_Y - 2.2, side * SH_W * 0.84])
-        a0 = 0.75 + 0.45 * sw                                      # swept forward .. back
-        d1 = _norm(np.array([math.cos(a0) * 0.8, -0.24 - 0.1 * math.cos(ph), side * math.sin(a0) + side * 0.3]))
-        elbow = b0 + d1 * 7.0
-        d2 = _norm(d1 + np.array([-0.35 - 0.25 * sw, -0.25, side * 0.15]))
-        wrist = elbow + d2 * 6.5
+        b0 = np.array([SH_L * 0.6, SHELL_Y - 2.0, side * SH_W * 0.78])
+        a0 = 0.42 + 0.5 * sw                                       # reaching forward .. swept back
+        d1 = _norm(np.array([math.cos(a0) * 0.95, -0.13 - 0.08 * math.cos(ph), side * math.sin(a0) + side * 0.1]))
+        elbow = b0 + d1 * 8.0
+        d2 = _norm(d1 + np.array([-0.3 - 0.25 * sw, -0.2, side * 0.25]))
+        wrist = elbow + d2 * 7.0
         legc = catmull([b0 - d1 * 2, b0, elbow, wrist], 8)
         tube(cl, W_(legc), np.interp(np.linspace(0, 1, len(legc)), [0, 0.4, 1], [4.2, 3.4, 2.4]),
              np.tile(np.array([0, 1.0, 0]), (len(legc), 1)), T_LEG, zoom, flat=np.full(len(legc), 0.6))
@@ -2930,10 +2934,10 @@ def paint_turtle(b, p, info):
     X, Z = b.a, b.b
     key, ring, is_m, is_v = scute_of(X, Z)
     vc = cell_mean(key.astype(np.int64) + 1000, v, shell)
-    vmix = 0.55 * vc + 0.45 * v
+    vmix = 0.35 * vc + 0.65 * v
     hk = hash2(key * 1.0, 2.0)
     si = quant(vmix, 8, 1, 6, 0.5 * (hk - 0.5))
-    rings = (np.abs((ring * 3.2) % 1.0 - 0.5) > 0.42) & (ring < 1.05)
+    rings = (np.abs((ring * 3.4) % 1.0 - 0.5) > 0.38) & (ring < 1.05)
     worn = np.clip((v - 0.62) / 0.25, 0, 1) * (np.sqrt(X * X + Z * Z) < 0.55)       # the polished crown
     si = si - 1 * (rings & (hash2(np.floor(ring * 3.2), key * 1.0, 5.0) > 0.25 * (1 + worn)))
     si = si - 2 * sh - aoi
@@ -2944,7 +2948,7 @@ def paint_turtle(b, p, info):
         k2 = shifted(key, dy, dx, -999)
         s2 = shifted(shell, dy, dx, False)
         seam |= shell & s2 & (k2 != key)
-    img.ramp(seam, 'carapace', np.clip(si - 2 + 1 * (~is_m & (v > 0.6)), 0, 4))
+    img.ramp(seam, 'carapace', np.clip(si - 3, 0, 3))
     up_lit = shifted(seam, -1, 0, False) & shell & ~seam & (v > 0.5) & ~sh
     img.ramp(up_lit, 'carapace', np.clip(si + 1, 0, 7))                           # the lip of the plate below
     # the rear marginals: worn edge teeth catch light, the rim's underside is dark
@@ -2953,10 +2957,11 @@ def paint_turtle(b, p, info):
     img.ramp(rim & (b.N[..., 1] < 0.1), 'carapace', np.clip(si - 2, 0, 7))
     # algae: streaks running back over the lower costals and the marginals, a film in the seams
     r_ = np.sqrt(X * X + Z * Z)
-    streak = fbm(X * 1.6, Z * 9.0 + 0.6 * np.sin(X * 4), 33.0) + 0.45 * smooth01((r_ - 0.45) / 0.4) - 0.25 * (X > 0.5)
-    alg = shell & (streak > 0.84)
-    img.ramp(alg, 'algae', np.clip(quant(vmix, 7, 1, 4) - 2 * sh - aoi, 0, 5))
-    img.ramp(shell & seam & (streak > 0.6), 'algae', 1)
+    streak = fbm(X * 1.4, Z * 15.0 + 0.6 * np.sin(X * 4), 33.0) + 0.5 * smooth01((r_ - 0.62) / 0.3) - 0.3 * (X > 0.4)
+    alg = shell & (streak > 0.9) & (r_ > 0.55)
+    img.ramp(alg, 'algae', np.clip(quant(vmix, 7, 1, 3) - 2 * sh - aoi, 0, 4))
+    film = shell & ~alg & (streak > 0.86) & (r_ > 0.55) & (v < 0.75)               # a thin green film, darker
+    img.ramp(film, 'algae', np.clip(quant(vmix, 7, 0, 2) - sh, 0, 3))
     # two old scars: a long pale gouge over a front costal, a nick in a marginal
     for (x0, z0, x1, z1, w) in ((0.32, 0.36, 0.06, 0.68, 0.028), (-0.62, -0.7, -0.72, -0.78, 0.022)):
         dxs, dzs = x1 - x0, z1 - z0
@@ -3011,7 +3016,7 @@ def paint_turtle(b, p, info):
     img.ramp(st & (b.b < 0.4), 'kelp', quant(v, 6, 1, 3) + (b.u > 0.6) - sh)
     rope = part == T_ROPE
     tw = np.sin(b.u * 70.0 + b.v * 1.0) > 0.1
-    img.ramp(rope, 'cord', np.clip(quant(v, 5, 1, 3) + 1 * tw - sh, 0, 4))
+    img.ramp(rope, 'cord', np.clip(quant(v, 5, 2, 3) + 1 * tw - sh, 1, 4))
     return img
 
 
@@ -3042,8 +3047,8 @@ def turtle_eyes(img, b, p, info, ox, oy):
                 continue
             for dx in (-1, 0, 1, 2):
                 put(dx, -1, sk[0] if dx in (0, 1) else sk[1])                 # the upper lid's dark rim
-            put(-1, 0, sk[1]); put(0, 0, E_[3]); put(1, 0, E_[0]); put(2, 0, E_[2])
-            put(0, 1, E_[2]); put(1, 1, E_[1]); put(-1, 1, sk[2]); put(2, 1, sk[1])
+            put(-1, 0, E_[2]); put(0, 0, E_[4]); put(1, 0, E_[0]); put(2, 0, E_[3])
+            put(-1, 1, E_[1]); put(0, 1, E_[3]); put(1, 1, E_[0]); put(2, 1, E_[2])
             put(0, 0, E_[5])                                                   # catchlight
             put(0, 2, tb[2]); put(1, 2, tb[1])                                 # the pale lower lid
             put(-1, -2, sk[4]); put(0, -2, sk[5]); put(1, -2, sk[4])          # the lit fold over the lid
@@ -3221,7 +3226,7 @@ def draw_turtle(p, f):
     img = paint_turtle(b, p, info)
     turtle_eyes(img, b, p, info, TOX, TOY)
     inner_lines(img, b, thr=2.6, skip=T_THIN)
-    below, uw = split_water(img, b, 1.0, depths=(3.5, 8.0, 14.0), alphas=(200, 150, 90))
+    below, uw = split_water(img, b, 1.0, depths=(3.5, 8.0, 14.0), alphas=(210, 160, 100), lift=1.0)
     a = img.rgba()
     keep = img.keep.copy()
     d = AP.despeckle(a)
@@ -3400,10 +3405,21 @@ def rebuild(log=print):
     Mossback (2 anims), the Plum Seeds icons, and an overview sheet."""
     os.makedirs(OUT, exist_ok=True)
     metas = rebuild_guardian(log=log) + rebuild_fish(log=log) + rebuild_turtle(log=log) + rebuild_item(log=log)
-    with open(os.path.join(OUT, 'index.json'), 'w') as fh:
-        json.dump([{k: m[k] for k in ('name', 'anim', 'frames', 'fps', 'w', 'h', 'anchor')} for m in metas], fh, indent=1)
+    write_index()
     overview(os.path.join(OUT, 'eel_river_creatures_overview_2x.png'))
     return metas
+
+
+def write_index():
+    """index.json: every animation JSON in the creature folders (framed portraits included)."""
+    import glob
+    rows = []
+    for path in sorted(glob.glob(os.path.join(OUT, '*', '*.json'))):
+        with open(path) as fh:
+            m = json.load(fh)
+        rows.append({k: m[k] for k in ('name', 'anim', 'frames', 'fps', 'w', 'h', 'anchor')})
+    with open(os.path.join(OUT, 'index.json'), 'w') as fh:
+        fh.write(compact_json(rows))
 
 
 if __name__ == '__main__':
