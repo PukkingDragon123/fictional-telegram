@@ -31,6 +31,7 @@ SCALE = 28.0                # px per model unit: the walking toy fills ~44 x 41 
 YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint
+PX_EYES = 1.4               # the eyes drawn bigger than the sculpt's, so they read at this size
 
 
 def view_matrix(yaw, pitch):
@@ -72,6 +73,7 @@ def render(design, pose, yaw=YAW, pitch=PITCH, size=FRAME, anchor=ANCHOR, scale=
            bg_shadow=False):
     """One RGBA frame of the toy in a pose."""
     lk = look(design)
+    design.px_eyes = PX_EYES
     comps = comps if comps is not None else design.build(pose.curl)
     pose.x = pose.x - lk.cx
     nodes = PM.body_nodes(design, pose)

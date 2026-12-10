@@ -10,8 +10,11 @@ turned into a mesh by marching cubes, then
 
 and the toy is written as a glTF binary with one node per plate, head, leg
 and antenna, so it is articulated: the 'roll_up' animation curls it into a
-ball (plus 'walk' and 'idle' clips). The ball pose is also written as a
-static model of its own, and the walking pose as .obj + .mtl.
+ball (plus 'walk' and 'idle' clips). Walking the loaf is longer and squarer
+than the ball it rolls into, so every band's mesh carries one morph target,
+its rolled-up shape (the walking vertices pulled onto the rolled-up
+sculpt), which the 'roll_up' clip blends in as the bands close. The ball
+pose is also written as a static model of its own.
 
     build_toy(name, out_dir)"""
 import json
@@ -25,7 +28,7 @@ import pillbug_sdf as S
 import pillbug_model as PM
 import pillbug_designs as D
 
-UNIT = 0.02            # metres per model unit: the toy is ~6 cm long
+UNIT = 0.034           # metres per model unit: the toy is ~6 cm long
 
 
 # ---------------------------------------------------------------- meshing one component
@@ -288,7 +291,7 @@ class GLB:
         return len(self.views) - 1
 
     def mesh(self, name, prims):
-        """prims: list of (v, n, c, f, material index). Positions are stored as
+        """prims: list of (v, n, c, f, material index, morph offsets or None). Positions are stored as
         int16 and normals as int8 (KHR_mesh_quantization); returns (mesh index,
         centre, half extent) - the node holding it must apply that scale."""
         allv = np.concatenate([p[0] for p in prims])
@@ -300,7 +303,7 @@ class GLB:
             ext.append('KHR_mesh_quantization')
             self.g.setdefault('extensionsRequired', []).append('KHR_mesh_quantization')
         P = []
-        for v, n, c, f, mi in prims:
+        for v, n, c, f, mi, dv in prims:
             q = np.clip(np.round((v - ctr) / half * 32767), -32767, 32767).astype(np.int16)
             q4 = np.zeros((len(q), 4), np.int16)
             q4[:, :3] = q
@@ -319,8 +322,21 @@ class GLB:
             ca = self.acc(col, 5121, 'VEC4', 34962, normalized=True)
             idx = f.astype(np.uint16 if len(v) < 65536 else np.uint32).reshape(-1)
             ia = self.acc(idx, 5123 if len(v) < 65536 else 5125, 'SCALAR', 34963)
-            P.append(dict(attributes=dict(POSITION=pa, NORMAL=na, COLOR_0=ca), indices=ia, material=mi))
-        self.g['meshes'].append(dict(name=name, primitives=P))
+            pr = dict(attributes=dict(POSITION=pa, NORMAL=na, COLOR_0=ca), indices=ia, material=mi)
+            if dv is not None:                     # the morph target: offsets in the same quantized space
+                qd = np.clip(np.round(dv / half * 32767), -32767, 32767).astype(np.int16)
+                qd4 = np.zeros((len(qd), 4), np.int16)
+                qd4[:, :3] = qd
+                bv = self._view_strided(qd4.tobytes(), 8, 34962)
+                self.accs.append(dict(bufferView=bv, componentType=5122, count=len(qd), type='VEC3', normalized=True,
+                                      min=[int(x) for x in qd.min(0)], max=[int(x) for x in qd.max(0)]))
+                pr['targets'] = [dict(POSITION=len(self.accs) - 1)]
+            P.append(pr)
+        mesh = dict(name=name, primitives=P)
+        if any(p[5] is not None for p in prims):
+            mesh['weights'] = [0.0]
+            mesh['extras'] = dict(targetNames=['ball'])
+        self.g['meshes'].append(mesh)
         return len(self.g['meshes']) - 1, ctr, half
 
     def node(self, name, t=None, q=None, s=None, mesh=None, children=None):
@@ -338,10 +354,13 @@ class GLB:
         self.g['nodes'].append(n)
         return len(self.g['nodes']) - 1
 
-    def animation(self, name, times, tracks):
-        """tracks: {node index: (translations (k,3), rotations (k,4))}"""
+    def animation(self, name, times, tracks, weights=None):
+        """tracks: {node index: (translations (k,3), rotations (k,4))}; weights: {node index: [w per key]}"""
         ta = self.acc(np.asarray(times, np.float32).reshape(-1, 1), 5126, 'SCALAR', minmax=True)
         ch, sm = [], []
+        for ni, w in (weights or {}).items():
+            sm.append(dict(input=ta, output=self.acc(np.asarray(w, np.float32), 5126, 'SCALAR'), interpolation='LINEAR'))
+            ch.append(dict(sampler=len(sm) - 1, target=dict(node=ni, path='weights')))
         for ni, (tr, rq) in tracks.items():
             if tr is not None:
                 sm.append(dict(input=ta, output=self.acc(np.asarray(tr, np.float32), 5126, 'VEC3'), interpolation='LINEAR'))
@@ -390,6 +409,7 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
     par = hierarchy(design)
     order = list(design.body.names) + ['head', 'ant_l', 'antf_l', 'ant_r', 'antf_r'] + [f'leg_{i}' for i in range(14)]
     idx = {}
+    morph_nodes = {}
     # meshes first (nodes reference them)
     mesh_of = {}
     for nm in order:
@@ -401,14 +421,17 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
             prims.setdefault(m['comp'].mat, []).append(m)
         plist = []
         for mat, L in prims.items():
-            vs, ns, cs, fs, off = [], [], [], [], 0
+            vs, ns, cs, fs, dvs, off = [], [], [], [], [], 0
             for m in L:
                 vs.append(m['v'] * UNIT)
                 ns.append(m['n'])
                 cs.append(m['c'])
                 fs.append(m['f'] + off)
+                dvs.append(m.get('dv', np.zeros_like(m['v'])) * UNIT)
                 off += len(m['v'])
-            plist.append((np.concatenate(vs), np.concatenate(ns), np.concatenate(cs), np.concatenate(fs), mats[mat]))
+            morph = nm in design.body.names and any('dv' in m for m in ms)
+            plist.append((np.concatenate(vs), np.concatenate(ns), np.concatenate(cs), np.concatenate(fs), mats[mat],
+                          np.concatenate(dvs) if morph else None))
         mesh_of[nm] = g.mesh(nm, plist)
     for nm in order:
         t, q = trs[nm]
@@ -417,6 +440,8 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
             mi, ctr, half = mesh_of[nm]
             kids = [g.node(nm + '_mesh', ctr, None, (half, half, half), mesh=mi)]
         idx[nm] = g.node(nm, t * UNIT, q, children=kids)
+        if kids and 'weights' in g.g['meshes'][mesh_of[nm][0]]:
+            morph_nodes[nm] = kids[0]
     for nm in order:
         p = par.get(nm)
         if p is not None:
@@ -445,7 +470,11 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
                 for nm in order:
                     tracks[nm][0].append(L[nm][0] * UNIT)
                     tracks[nm][1].append(L[nm][1])
-            g.animation(cname, times, {idx[nm]: (np.array(tr), _canon_q(rq)) for nm, (tr, rq) in tracks.items()})
+            weights = None
+            if cname == 'roll_up':                   # the bands' rolled-up shapes blend in as they close
+                weights = {mn: [min(1.0, max(0.0, (p.curl - 0.45) / 0.45)) for p in poses] for mn in morph_nodes.values()}
+            g.animation(cname, times, {idx[nm]: (np.array(tr), _canon_q(rq)) for nm, (tr, rq) in tracks.items()},
+                        weights)
     return g.write(path)
 
 
@@ -489,17 +518,47 @@ def write_obj(design, meshes, path, curl=0.0):
         fh.write('\n'.join(ml))
 
 
+MORPH_BIG = ('_shell', '_belly', '_glow', 'hub')     # bands whose shape changes: pulled onto the rolled-up sculpt
+
+
+def ball_morphs(name, walk, ball):
+    """Each band mesh's rolled-up shape, as offsets of its walking vertices
+    (node frame): the shells, belly plates and hub are pulled onto the
+    rolled-up sculpt; ornaments riding on a band just follow it."""
+    d1 = D.get(name)
+    comps1 = {c.name: c for c in d1.build(1.0)}
+    cen1 = {m['comp'].name: m['v'].mean(0) for m in ball}
+    plates = set(d1.body.names)
+    for m in walk:
+        c = m['comp']
+        m['dv'] = np.zeros_like(m['v'])
+        if c.node not in plates or c.name not in comps1:
+            continue
+        if c.name.endswith(MORPH_BIG) or c.name == 'hub':
+            c1 = comps1[c.name]
+            T1 = S.compile_model([c1], {}, local=True)
+            v = _project(d1, c1, T1, m['v'].copy(), 4)
+            m['dv'] = v - m['v']
+        elif c.name in cen1:
+            m['dv'][:] = cen1[c.name] - m['v'].mean(0)
+    return walk
+
+
 def build_toy(name, out_dir, verbose=True):
     import time
     t0 = time.time()
     d = D.get(name)
     os.makedirs(out_dir, exist_ok=True)
-    walk = toy_meshes(d, 0.0, hidden=True)
+    walk = toy_meshes(d, 0.0, hidden=False)
+    ball = toy_meshes(D.get(name), 1.0, hidden=True, poses=(1.0,))
+    ball_morphs(name, walk, ball)
     nv = sum(len(m['v']) for m in walk)
     p = os.path.join(out_dir, f'{name}.glb')
     sz = write_glb(d, walk, p, 0.0, animate=True)
-    write_obj(d, walk, os.path.join(out_dir, f'{name}.obj'))
-    ball = toy_meshes(D.get(name), 1.0, hidden=True, poses=(1.0,))
+    for ext in ('obj', 'mtl'):                     # the old heavy .obj exports are retired
+        old = os.path.join(out_dir, f'{name}.{ext}')
+        if os.path.exists(old):
+            os.remove(old)
     pb = os.path.join(out_dir, f'{name}_ball.glb')
     szb = write_glb(D.get(name), ball, pb, 1.0, animate=False)
     if verbose:

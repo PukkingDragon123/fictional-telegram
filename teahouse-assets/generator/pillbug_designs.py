@@ -98,14 +98,15 @@ class Design:
     head_tuck = 0.0
     head_pull = 0.3             # rolled up, the head draws this much of the way in toward the middle
     head_at = (0.47, -0.21)     # the head's pivot, forward of and below the roll axis (walking)
-    scoop = dict(c=(0.74, -0.36), r=(0.22, 0.44, 0.41), rnd=0.15, k=0.04)  # the cave under the hood's brim
+    scoop = dict(c=(0.74, -0.36), r=(0.22, 0.44, 0.41), rnd=0.3, k=0.04)  # the cave under the hood's brim
     ant_spread, ant_raise, ant_bend = 0.7, -0.12, 0.25
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
     eye_r = 0.094               # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.275, -0.025, 0.235)
-    visor = dict(c=(0.25, 0.135), r=(0.085, 0.15, 0.36), tilt=0.36, rnd=0.075)
+    eye_at = (0.285, -0.02, 0.215)
+    px_eyes = 1.0               # eye scale (the sprites set more, so they read at 80 x 56)
+    visor = dict(c=(0.25, 0.115), r=(0.085, 0.16, 0.36), tilt=0.36, rnd=0.08)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
@@ -232,8 +233,10 @@ class Design:
         for s in (-1, 1):
             m.ell((0.135, -0.11, 0.03 * s), (0.022, 0.017, 0.022))
         e = Comp('eyes', 'head', 'eye', step=0.004)
+        k = self.px_eyes                                  # the sprites draw them bigger, a little further out
         for s in (-1, 1):
-            e.ell(self.eye_pos(s), (self.eye_r * 0.86, self.eye_r * 1.08, self.eye_r * 0.9), R=rot_y(-0.35 * s))
+            p = self.eye_pos(s) + np.array((0.1, 0.025, 0.03 * s)) * (k - 1)
+            e.ell(p, (self.eye_r * 0.86 * k, self.eye_r * 1.08 * k, self.eye_r * 0.9 * k), R=rot_y(-0.35 * s))
         return [vis, f, m, e]
 
     def visor_mat(self):
