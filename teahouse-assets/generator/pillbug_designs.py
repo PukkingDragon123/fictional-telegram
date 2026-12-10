@@ -38,6 +38,31 @@ def _n(v):
     return v / np.linalg.norm(v)
 
 
+BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 + 1 / 32
+
+
+def vramp(rgb, k=7, cool=(48, 36, 84), warm=(255, 246, 226), mid=0.6):
+    """A hue-shifted pixel ramp round a mid colour: the darks lean cool and
+    violet, the lights warm, like the shading on soft vinyl."""
+    c = np.array(rgb, float)
+    dark = c * 0.3 + np.array(cool) * 0.24
+    light = np.minimum(255, c * 0.7 + np.array(warm) * 0.38)
+    out = []
+    for i in range(k):
+        t = i / (k - 1)
+        if t <= mid:
+            col = dark + (c - dark) * (t / mid)
+        else:
+            col = c + (light - c) * ((t - mid) / (1 - mid))
+        out.append(tuple(int(round(v)) for v in np.clip(col, 0, 255)))
+    return out
+
+
+def vinyl(rgb, rough=0.55, k=7, **kw):
+    """A material: soft matte vinyl in this colour (pixel ramp, PBR values)."""
+    return dict(ramp=vramp(rgb, k), base=tuple(np.array(rgb, float) / 255), rough=rough, metal=0.0, **kw)
+
+
 def ramp_at(ramp, t):
     """Smoothly sample a ramp (for the 3D colours), t in 0..1 (array)."""
     r = np.asarray(ramp, float) / 255.0
@@ -303,16 +328,51 @@ class Design:
         rho = np.hypot(L[..., 0], L[..., 1])
         return u, ang, h, rho
 
+    def body_t(self, node, L):
+        """0 at the front of the body .. 1 at the back, for points on a band (node frame)."""
+        b = self.body
+        if node not in b.names:
+            return np.zeros(L.shape[:-1])
+        ext = b.R0 * self.stretch
+        return np.clip((ext * 0.8 - L[..., 0]) / (ext * 1.6), 0, 1)
+
     def px_paint(self, S):
         """Sprite paint hook. S: dict with 'mat' (material index per pixel, may
-        be changed), 'idx' (ramp index, may be nudged), 'node' (node name per
-        component), 'L' local coords, 'nodeid', 'nodes', 'hit', 'n'."""
-        pass
+        be changed), 'idx' (ramp index, may be nudged), 'nodename' (node per
+        pixel), 'L' local coords, 'hit', 'n'. The base paints the body's
+        colour running from 'shell' at the head to 'shell2' at the tail, the
+        change dithered across the middle bands."""
+        if 'shell2' not in self.MATS:
+            return
+        mi = self.mat_names.index
+        mat = S['mat']
+        sel = S['hit'] & (mat == mi('shell'))
+        if not sel.any():
+            return
+        h, w = mat.shape
+        yy, xx = np.mgrid[0:h, 0:w]
+        t = np.zeros((h, w))
+        for nm in self.body.names:
+            m = sel & (S['nodename'] == nm)
+            if m.any():
+                t[m] = self.body_t(nm, S['L'][m])
+        a, b_ = self.grad_at
+        back = sel & (t > a + (b_ - a) * BAYER4[yy % 4, xx % 4])
+        mat[back] = mi('shell2')
+
+    grad_at = (0.36, 0.64)           # where the colour change is dithered, front .. back
 
     def col3d(self, comp, L, N):
-        """Vertex colours (n,3) in 0..1 for a component's vertices (node frame)."""
+        """Vertex colours (n,3) in 0..1 for a component's vertices (node frame):
+        the shell runs softly from 'shell' to 'shell2', a little mottled."""
         m = self.MATS[comp.mat]
-        return np.tile(np.asarray(m['base'], float)[None], (len(L), 1))
+        base = np.tile(np.asarray(m['base'], float)[None], (len(L), 1))
+        if comp.mat == 'shell' and 'shell2' in self.MATS and comp.node in self.body.names:
+            a, b_ = self.grad_at
+            t = self.body_t(comp.node, L) + (_noise(L, 2.4, 4.0) - 0.5) * 0.3
+            t = smoothstep(a - 0.16, b_ + 0.16, t)[:, None]
+            base = base * (1 - t) + np.asarray(self.MATS['shell2']['base'], float) * t
+        return base
 
 
 DESIGNS = {}

@@ -2701,18 +2701,95 @@ def fish_frame(anim, f):
 
 
 # ================================================================ OLD MOSSBACK, THE SHRINE-BEARER
-(T_SHELL, T_MOSS, T_RIM, T_HEAD, T_LEG, T_PLAST, T_STRAND, T_TAIL) = range(51, 59)
-T_THIN = (T_STRAND,)
-TW, TH, TOX, TOY = 120, 104, 60, 80        # frame, and where the water line under the shell sits
-SH_L, SH_W, SH_H = 27.0, 22.0, 19.0       # shell half-length, half-width, height above the rim
-SHELL_Y = 3.0                              # the rim rides just above the water
+# A very old river turtle (a big snapping turtle / river cooter, drawn from the real animal): a domed
+# carapace of horn scutes - five vertebrals down the middle, four costals a side, the marginals
+# round the rim, serrated and worn at the back - each scute ringed with growth lines; algae streaks,
+# moss tufts, freshwater limpets and two old scars; thick folded neck skin with tubercles and faint
+# pale stripes, a hooked horn beak, a gold-brown eye with a dark pupil and a catchlight, nostrils at
+# the snout tip; scaly front limbs with claws paddling under the surface, back limbs and a ridged
+# tail. A small wooden shrine is lashed to the top of the shell with straw rope.
+(T_SHELL, T_SKIRT, T_RIM, T_HEAD, T_LEG, T_PLAST, T_STRAND, T_TAIL, T_NECK, T_CLAW, T_ROPE) = range(51, 62)
+T_THIN = (T_STRAND, T_CLAW, T_ROPE)
+TW, TH, TOX, TOY = 120, 104, 60, 80        # render frame, and where the water line under the shell sits
+T_CROP = (12, 0, 109, 96)                  # the published frame: 97 x 96, anchor (48, 80)
+SH_L, SH_W, SH_H = 29.0, 22.5, 14.0        # carapace half-length, half-width, dome height above the rim
+SHELL_Y = 1.6                              # the rim rides just above the water
+TURTLE_RAMPS = {
+    # carapace horn: near-black olive in the seams, warm olive-brown, worn tan where the top is polished
+    'carapace': [(18, 18, 14), (30, 30, 22), (46, 44, 30), (64, 60, 38), (86, 78, 48), (110, 98, 60),
+                 (138, 122, 76), (170, 152, 100)],
+    # skin: dark olive-grey, folds go near black, the lit tops go khaki
+    'tskin':    [(20, 22, 20), (32, 36, 30), (48, 54, 42), (68, 74, 54), (92, 96, 68), (120, 122, 86),
+                 (150, 150, 108)],
+    # throat, chin, plastron and the faint stripes: old cream
+    'tbelly':   [(54, 50, 34), (84, 78, 50), (118, 108, 70), (154, 142, 94), (190, 178, 124), (220, 210, 160)],
+    # the eye: gold-brown iris
+    'teye':     [(14, 10, 8), (50, 32, 14), (96, 64, 22), (150, 104, 36), (204, 154, 60), (240, 214, 140)],
+}
+for _r, _cols in TURTLE_RAMPS.items():
+    RIVER_RAMPS[_r] = _cols
+    pixel.RAMPS['er_' + _r] = _cols
+    for _i, _c in enumerate(_cols):
+        pixel.PAL[f'er_{_r}{_i}'] = _c
+        pixel.LOOKUP.setdefault(tuple(_c), ('er_' + _r, _i))
+
+# the scutes, in normalised footprint coordinates (X forward, Z to the side, the rim at X^2 + Z^2 = 1)
+VERT_X = [0.66, 0.30, -0.06, -0.42]       # seams between the five vertebrals
+COST_X = [0.48, 0.10, -0.27]              # seams between the four costals (they alternate with the vertebrals)
+MARG_R = 0.85                             # where the marginals begin
+N_MARG = 12                               # marginals a side (round the rim)
 
 
 def turtle_pose(**kw):
-    p = dict(t=0.0, yaw=math.radians(-38), neck=0.0, head_pitch=0.0, lid=0.5, bob=0.0, flame=0.5, motes=0.0,
-             flare=0.0, sway=1.0)
+    p = dict(t=0.0, yaw=math.radians(-34), neck=0.0, head_pitch=0.0, lid=1.0, bob=0.0, flame=0.5, motes=0.0,
+             flare=0.0, sway=1.0, paddle=0.0, throat=0.0)
     p.update(kw)
     return p
+
+
+def shell_y(X, Z):
+    """Height of the carapace over the footprint point (X, Z): a dome, highest a little behind the
+    middle, with a low keel along the vertebrals."""
+    r2 = X * X + Z * Z
+    Xs = X + 0.12
+    dome = SH_H * np.clip(1 - (Xs * Xs * 0.92 + Z * Z) ** 1.1, 0, 1) ** 0.6
+    keel = 0.9 * np.exp(-(Z / 0.13) ** 2) * np.clip(1 - r2, 0, 1) ** 0.5
+    return SHELL_Y + 1.0 + dome + keel
+
+
+def shell_xz(X, Z):
+    """Footprint (X, Z) to turtle units: a long oval, a little wider behind the middle."""
+    return SH_L * X, SH_W * Z * (1 - 0.06 * X)
+
+
+def scute_of(X, Z):
+    """Which scute (key) a footprint point belongs to, its growth centre and size (for the rings)."""
+    r = np.sqrt(X * X + Z * Z)
+    az = np.abs(Z)
+    side = np.where(Z >= 0, 1, -1)
+    # vertebrals: a middle strip, wider where the costal seams meet it (hexagonal plates)
+    vi = np.searchsorted(-np.array(VERT_X), -X)                           # 0 front .. 4 back
+    edges = np.r_[1.0, VERT_X, -1.0]
+    lo, hi_ = edges[vi + 1], edges[vi]
+    mid = (lo + hi_) / 2
+    vw = 0.24 + 0.07 * (1 - np.abs((X - mid) / ((hi_ - lo) / 2 + 1e-6)))
+    is_v = (az < vw) & (r < MARG_R)
+    ci = np.searchsorted(-np.array(COST_X), -X)                           # 0 front .. 3 back
+    cedges = np.r_[1.0, COST_X, -1.0]
+    clo, chi = cedges[ci + 1], cedges[ci]
+    is_m = r >= MARG_R
+    ang = np.arctan2(az, X)                                               # 0 at the head .. pi at the tail
+    mi = np.floor(ang / math.pi * N_MARG).astype(int)
+    key = np.where(is_m, 200 + mi * side, np.where(is_v, 100 + vi, (10 + ci) * side))
+    # growth centre (areola): toward the back and the top of each plate
+    cx = np.where(is_m, np.cos((mi + 0.5) / N_MARG * math.pi) * (MARG_R + 0.06),
+                  np.where(is_v, mid - 0.08 * (hi_ - lo), (clo + chi) / 2 - 0.15 * (chi - clo)))
+    cz = np.where(is_m, np.sin((mi + 0.5) / N_MARG * math.pi) * (MARG_R + 0.06) * side,
+                  np.where(is_v, 0.0, side * (vw + 0.12)))
+    sx = np.where(is_m, 0.12, np.where(is_v, (hi_ - lo) / 2, (chi - clo) / 2))
+    sz = np.where(is_m, 0.08, np.where(is_v, vw, 0.3))
+    ring = np.maximum(np.abs(X - cx) / (sx + 1e-6), np.abs(Z - cz) / (sz + 1e-6))
+    return key, ring, is_m, is_v
 
 
 def build_turtle(p, zoom=1.0):
@@ -2723,164 +2800,313 @@ def build_turtle(p, zoom=1.0):
     off = np.array([0.0, p['bob'], 0.0])
     W_ = lambda P: P @ Ry.T + off
     Wn = lambda N: N @ Ry.T
-    # the domed shell (x forward), its rim of marginal scutes, a thick cushion of moss on top
-    nu, nv = int(110 * zoom * 2), int(220 * zoom * 2)
-    th = np.linspace(0, math.pi / 2, nu)[:, None]          # 0 at the rim .. pi/2 at the top
-    ph = np.linspace(-math.pi, math.pi, nv, endpoint=False)[None, :]
-    r = np.cos(th)
-    x = SH_L * r * np.cos(ph) * (1 + 0.06 * np.cos(ph))
-    z = SH_W * r * np.sin(ph)
-    y = SHELL_Y + 2.0 + SH_H * np.sin(th) ** 0.85
-    P = vec3(x, y, z)
-    N = grid_normals(P, outward=vec3(0 * x, 0 * P[..., 1] + SHELL_Y - 6, 0 * x))
-    mossy = (np.sin(th) > 0.32 + 0.12 * np.sin(ph * 5 + 1) + 0.08 * np.sin(ph * 11))
-    # moss: the dome pushed out into lumpy cushions
-    lump = 1.6 + 1.2 * vnoise(np.cos(ph) * 4 + 9, np.sin(ph) * 4 + th * 5, 3) + 0.8 * vnoise(np.cos(ph) * 9, th * 12, 5)
-    Pm = P + N * (lump * smooth01((np.sin(th) - 0.3) / 0.25))[..., None]
-    Nm = grid_normals(Pm, outward=vec3(0 * x, 0 * P[..., 1] + SHELL_Y - 6, 0 * x))
-    cl.add(W_(Pm), Wn(Nm), T_MOSS, th + 0 * ph, ph + 0 * th, a=lump, mask=mossy)
-    cl.add(W_(P), Wn(N), T_SHELL, th + 0 * ph, ph + 0 * th, mask=~mossy)
-    # the rim: a flared band of marginal scutes
-    rr = np.linspace(1.0, 1.08, 8)[:, None]
-    xr = SH_L * rr * np.cos(ph) * (1 + 0.06 * np.cos(ph))
-    zr = SH_W * rr * np.sin(ph)
-    yr = SHELL_Y + 2.0 - 2.6 * (rr - 1.0) / 0.08 + 0 * ph
+    # ---- the carapace dome (u = angle round, v = radius out; a, b = footprint X, Z)
+    nu, nv = int(70 * zoom * 2), int(260 * zoom * 2)
+    rr = np.linspace(0.0, 1.0, nu)[:, None] ** 0.8
+    ang = np.linspace(-math.pi, math.pi, nv, endpoint=False)[None, :]
+    X, Z = rr * np.cos(ang), rr * np.sin(ang)
+    x, z = shell_xz(X, Z)
+    P = vec3(x, shell_y(X, Z), z)
+    N = grid_normals(P, outward=vec3(0 * x, 0 * x + SHELL_Y - 8, 0 * x))
+    cl.add(W_(P), Wn(N), T_SHELL, ang + 0 * rr, rr + 0 * ang, a=X, b=Z)
+    # ---- the marginals: a flared band round the rim, serrated and worn at the back
+    k = np.linspace(0, 1, 10)[:, None]
+    back = smooth01((-np.cos(ang) - 0.25) / 0.5)
+    q = (ang / (2 * math.pi) * 2 * N_MARG) % 1.0
+    saw = 1 - np.abs(2 * q - 1)
+    wear = 0.6 + 0.4 * hash2(np.floor(ang / (2 * math.pi) * 2 * N_MARG), 3.0)
+    edge = 1.075 + 0.07 * back * saw ** 1.6 * wear
+    R_ = 1.0 + (edge - 1.0) * k
+    Xr, Zr = R_ * np.cos(ang), R_ * np.sin(ang)
+    xr, zr = shell_xz(Xr, Zr)
+    yr = SHELL_Y + 1.0 - 1.3 * k + 0.9 * back * k                     # the rear marginals flare up a little
     Pr = vec3(xr, yr, zr)
-    Nr = grid_normals(Pr, two_sided=False)
-    Nr = np.where((Nr[..., 1:2] < 0), -Nr, Nr)
-    Nr = _norm(Nr + 0.6 * _norm(vec3(xr, 0 * xr, zr)))
-    cl.add(W_(Pr), Wn(Nr), T_RIM, rr + 0 * ph, ph + 0 * rr)
-    # plastron / underside (mostly under water)
-    xs = np.linspace(-1, 1, 60)[:, None]
-    zs = np.linspace(-1, 1, 50)[None, :]
-    ok = xs ** 2 + zs ** 2 < 1
-    Pp = vec3(SH_L * 0.95 * xs + 0 * zs, SHELL_Y - 3 + 0 * xs * zs - 2 * (1 - xs ** 2 - zs ** 2).clip(0), SH_W * 0.95 * zs + 0 * xs)
+    Nr = grid_normals(Pr)
+    Nr = np.where(Nr[..., 1:2] < 0, -Nr, Nr)
+    Nr = _norm(Nr + 0.5 * _norm(vec3(xr, 0 * xr, zr)))
+    cl.add(W_(Pr), Wn(Nr), T_RIM, ang + 0 * k, R_, a=Xr, b=Zr)
+    # ---- the bridge under the rim (dark, in shadow) and the plastron (mostly under water)
+    kk = np.linspace(0, 1, 6)[:, None]
+    xs_, zs_ = shell_xz(0.99 * np.cos(ang), 0.99 * np.sin(ang))
+    Ps = vec3(xs_ * (1 - 0.05 * kk), SHELL_Y - 0.3 - 3.2 * kk, zs_ * (1 - 0.05 * kk))
+    Ns = _norm(vec3(xs_ / SH_L ** 2, 0 * kk - 0.2 + 0 * ang, zs_ / SH_W ** 2))
+    cl.add(W_(Ps), Wn(Ns), T_SKIRT, ang + 0 * kk, kk + 0 * ang)
+    xs = np.linspace(-1, 1, 50)[:, None]
+    zs = np.linspace(-1, 1, 40)[None, :]
+    ok = xs ** 2 + zs ** 2 < 0.9
+    Pp = vec3(SH_L * 0.92 * xs + 0 * zs, SHELL_Y - 3.6 + 0 * xs * zs, SH_W * 0.9 * zs + 0 * xs)
     cl.add(W_(Pp), Wn(np.broadcast_to([0, -1.0, 0], Pp.shape)), T_PLAST, xs + 0 * zs, zs + 0 * xs, mask=ok)
-    # neck and head: an old, wrinkled turtle head with a hooked beak
+    # ---- the neck: thick, folded, coming out from under the front of the shell
     ext = p['neck']
     hp = p['head_pitch']
-    n0 = np.array([SH_L * 0.78, SHELL_Y + 1.0, 0.0])
-    n1 = n0 + np.array([6 + 3 * ext, 3 + 6 * ext, 0.0])
+    n0 = np.array([SH_L * 0.78, SHELL_Y + 0.5, 0.0])
+    n1 = n0 + np.array([6.5 + 3.5 * ext, 2.2 + 3.5 * ext - 2.5 * max(0.0, -hp), 0.0])
     hd = np.array([math.cos(hp), math.sin(hp), 0.0])
-    n2 = n1 + hd * 5
-    neck_c = catmull([n0 - [4, 1, 0], n0, n1, n2], 10)
+    up_h = np.array([-math.sin(hp), math.cos(hp), 0.0])
+    n2 = n1 + hd * 3.0
+    neck_c = catmull([n0 - [5, 0.5, 0], n0, n1, n2], 10)
     nn = len(neck_c)
-    tube(cl, W_(neck_c), np.linspace(6.0, 4.6, nn), np.tile(Wn(np.array([0, 1.0, 0])), (nn, 1)), T_HEAD, zoom)
-    hc = catmull([n2 - hd * 2, n2 + hd * 3.5, n2 + hd * 9, n2 + hd * 13.5], 10)
+    thr = p['throat']
+    nr = np.linspace(7.2, 5.6, nn) + thr * 0.7 * np.exp(-((np.linspace(0, 1, nn) - 0.75) / 0.15) ** 2)
+    tube(cl, W_(neck_c), nr, np.tile(Wn(np.array([0, 1.0, 0])), (nn, 1)), T_NECK, zoom, flat=np.full(nn, 1.08))
+    # ---- the head: broad behind the eyes, tapering to a hooked horn beak
+    hx_ = np.array([-2.0, 3.0, 7.0, 10.5, 13.0, 15.0, 16.2])
+    hpts = [n2 + hd * a_ - up_h * (0.0 if a_ < 12 else 0.35 * (a_ - 12) ** 1.4) for a_ in hx_]
+    hc = catmull(hpts, 8)
     nh = len(hc)
-    hr = np.interp(np.linspace(0, 1, nh), [0, 0.3, 0.72, 0.9, 1], [6.0, 6.6, 5.0, 3.4, 1.4])
-    up_h = Wn(np.array([-math.sin(hp), math.cos(hp), 0.0]))
-    tube(cl, W_(hc), hr, np.tile(up_h, (nh, 1)), T_HEAD, zoom, flat=np.full(nh, 0.82))
-    # legs: front flippers and back legs, paddling under the surface
-    for (lx, lz, ang, ln, rr0) in ((15, 19, 0.6, 12, 4.2), (15, -19, -0.6, 12, 4.2), (-18, 17, 2.4, 9, 3.6), (-18, -17, -2.4, 9, 3.6)):
-        sw_ = math.sin(T + lx * 0.1 + lz * 0.05) * 0.25 * p['sway']
-        d = np.array([math.cos(ang + sw_), -0.45, math.sin(ang + sw_)])
-        b0 = np.array([lx, SHELL_Y - 1.5, lz * 0.85])
-        legc = catmull([b0, b0 + d * ln * 0.5, b0 + d * ln], 8)
-        tube(cl, W_(legc), np.linspace(rr0, rr0 * 0.55, len(legc)), np.tile(np.array([0, 1.0, 0]), (len(legc), 1)), T_LEG, zoom,
-             flat=np.full(len(legc), 0.55))
-    tc = catmull([np.array([-SH_L * 0.9, SHELL_Y, 0]), np.array([-SH_L - 5, SHELL_Y - 2, 1.0]), np.array([-SH_L - 9, SHELL_Y - 4, 2.5])], 6)
-    tube(cl, W_(tc), np.linspace(2.6, 0.8, len(tc)), np.tile(np.array([0, 1.0, 0]), (len(tc), 1)), T_TAIL, zoom)
-    # moss strands hanging off the rim, swaying
+    tt = np.linspace(0, 1, nh)
+    hr = np.interp(tt, np.linspace(0, 1, 7), [5.9, 6.1, 5.6, 4.7, 3.6, 2.4, 1.1])
+    tube(cl, W_(hc), hr, np.tile(Wn(up_h), (nh, 1)), T_HEAD, zoom, flat=np.interp(tt, [0, 0.6, 1], [1.12, 1.05, 0.9]))
+    lat = np.array([0, 0, 1.0])
+    # ---- limbs: front limbs paddling slowly under the surface, back limbs, the tail
+    pa = p['paddle']
+    for side in (1, -1):
+        ph = 2 * math.pi * (pa + (0.0 if side > 0 else 0.5))
+        sw = math.sin(ph)
+        b0 = np.array([SH_L * 0.5, SHELL_Y - 2.0, side * SH_W * 0.8])
+        a0 = 0.55 + 0.42 * sw                                      # swept forward .. back
+        d1 = _norm(np.array([math.cos(a0) * 0.8, -0.42 - 0.12 * math.cos(ph), side * math.sin(a0) + side * 0.35]))
+        elbow = b0 + d1 * 7.0
+        d2 = _norm(d1 + np.array([-0.35 - 0.25 * sw, -0.25, side * 0.15]))
+        wrist = elbow + d2 * 6.5
+        legc = catmull([b0 - d1 * 2, b0, elbow, wrist], 8)
+        tube(cl, W_(legc), np.interp(np.linspace(0, 1, len(legc)), [0, 0.4, 1], [4.2, 3.4, 2.4]),
+             np.tile(np.array([0, 1.0, 0]), (len(legc), 1)), T_LEG, zoom, flat=np.full(len(legc), 0.6))
+        for c_ in range(4):                                        # claws
+            sp = (c_ - 1.5) * 0.32
+            cd = _norm(d2 + np.array([0.15 * sp, -0.1, side * sp]))
+            strand(cl, [W_(wrist), W_(wrist + cd * 2.0), W_(wrist + cd * 3.4 + np.array([0, -0.6, 0]))], 0.55, 0.3,
+                   T_CLAW, zoom)
+        # back limbs, tucked, with a slow kick
+        kb = math.sin(ph + 1.3)
+        c0 = np.array([-SH_L * 0.62, SHELL_Y - 2.4, side * SH_W * 0.7])
+        e1 = c0 + _norm(np.array([-0.6 - 0.2 * kb, -0.5, side * 0.6])) * 6.5
+        legb = catmull([c0, e1, e1 + np.array([-3.0 - 1.0 * kb, -1.2, side * 1.2])], 8)
+        tube(cl, W_(legb), np.linspace(3.6, 2.2, len(legb)), np.tile(np.array([0, 1.0, 0]), (len(legb), 1)), T_LEG, zoom,
+             flat=np.full(len(legb), 0.6))
+    tc = catmull([np.array([-SH_L * 0.9, SHELL_Y - 1.0, 0]), np.array([-SH_L - 4, SHELL_Y - 2.4, 0.5]),
+                  np.array([-SH_L - 9, SHELL_Y - 4.5, 1.5 + 0.8 * math.sin(T)])], 6)
+    tube(cl, W_(tc), np.linspace(3.0, 0.7, len(tc)), np.tile(np.array([0, 1.0, 0]), (len(tc), 1)), T_TAIL, zoom)
+    # ---- algae trailing off the rear marginals into the water, drifting with the current
     rng = random.Random(7)
-    for k in range(16):
-        a_ = rng.uniform(-math.pi, math.pi)
-        if abs(math.cos(a_)) > 0.93:
-            continue
-        base = np.array([SH_L * 1.04 * math.cos(a_), SHELL_Y + 1.4, SH_W * 1.04 * math.sin(a_)])
-        ln = rng.uniform(3, 8)
+    for k_ in range(9):
+        a_ = rng.uniform(0.55, 1.0) * math.pi * rng.choice((-1, 1))
+        Xb, Zb = 1.06 * math.cos(a_), 1.06 * math.sin(a_)
+        bx, bz = shell_xz(Xb, Zb)
+        base = np.array([bx, SHELL_Y + 0.2, bz])
+        ln = rng.uniform(4, 9)
         pts = [base]
         for j in range(3):
-            ph_ = T + k * 0.8 + j * 0.6
-            pts.append(pts[-1] + np.array([math.sin(ph_) * 0.6 * p['sway'] + math.cos(a_) * 0.6, -ln / 3, math.sin(a_) * 0.6]))
-        strand(cl, [W_(q) for q in pts], 0.8, 0.45, T_STRAND, zoom, tag=rng.random())
-    eye_l = n2 + hd * 7.5 + np.array([0, 2.2, 0]) + np.array([0, 0, 4.3])
-    eye_r = n2 + hd * 7.5 + np.array([0, 2.2, 0]) + np.array([0, 0, -4.3])
-    top = np.array([-1.5, SHELL_Y + 2 + SH_H + 2.6, 0.0])
-    return cl, dict(eyes=[W_(eye_l), W_(eye_r)], top=W_(top), Ry=Ry, off=off, beak=W_(n2 + hd * 13.5),
-                    head_c=W_(hc), hd=Wn(hd))
+            ph_ = T + k_ * 0.8 + j * 0.6
+            pts.append(pts[-1] + np.array([math.sin(ph_) * 0.5 * p['sway'] - 0.5, -ln / 3, 0.4 * math.sin(a_)]))
+        strand(cl, [W_(q_) for q_ in pts], 0.75, 0.4, T_STRAND, zoom, tag=rng.random())
+    # ---- the straw rope that lashes the shrine on: two lines over the dome, down to the rim
+    sxr = -0.06
+    for dx in (-0.1, 0.1):
+        Zs = np.linspace(-1.02, 1.02, 40)
+        Xs = np.full_like(Zs, sxr + dx) * np.sqrt(np.clip(1 - Zs ** 2 * 0.15, 0, 1))
+        xs2, zs2 = shell_xz(Xs, Zs)
+        ys2 = np.where(np.abs(Zs) <= 1.0, shell_y(Xs, np.clip(Zs, -1, 1)), SHELL_Y + 0.4) + 0.55
+        strand(cl, [W_(np.array([a1, b1, c1])) for a1, b1, c1 in zip(xs2, ys2, zs2)], 0.6, 0.6, T_ROPE, zoom)
+    sx_, sz_ = shell_xz(np.array(sxr), np.array(0.0))
+    top = np.array([float(sx_), float(shell_y(np.array(sxr), np.array(0.0))) + 0.4, float(sz_)])
+    eye_c = n2 + hd * 9.6 + up_h * 2.9
+    eyes = [W_(eye_c + lat * 4.3), W_(eye_c - lat * 4.3)]
+    nost = [W_(n2 + hd * 15.6 + up_h * 0.9 + lat * 0.9), W_(n2 + hd * 15.6 + up_h * 0.9 - lat * 0.9)]
+    return cl, dict(eyes=eyes, eye_n=[Wn(_norm(up_h * 0.5 + lat)), Wn(_norm(up_h * 0.5 - lat))], nost=nost,
+                    top=W_(top), Ry=Ry, off=off, n2=W_(n2), hd=Wn(hd), up_h=Wn(up_h), lat=Wn(lat))
 
 
-def paint_turtle(b, p):
+def paint_turtle(b, p, info):
     img = Img(b.H, b.W)
-    v = light_of(b, amb=0.14, wrap=0.35)
+    v = light_of(b, amb=0.14, wrap=0.3)
     sh = b.shadow
-    ao = occlusion(b, 1.8, 5.0)
-    aoi = np.round(1.3 * ao).astype(int)
-    # moss: lumpy cushions, each lump one tone, a lit rim top-left and a dark rim at the bottom right
-    moss = b.part == T_MOSS
-    d1, d2, idn = worley(b.v * 3.0, b.u * 5.0, 9.0)
-    key = (idn * 4).astype(np.int64)
-    vc = cell_mean(key, v, moss)
-    low_ = np.clip((1.25 - b.u) / 0.6, 0, 1)                    # darker toward the moss's lower edge
-    mi = quant(vc - 0.18 * low_, 7, 1, 5) + 1 * ((d1 < 0.3) & (v > 0.55)) - 1 * ((d2 - d1) < 0.1) - 1 * ((d2 - d1) < 0.1) * (v < 0.5) - 2 * sh - aoi
-    img.ramp(moss, 'moss', mi)
-    img.ramp(moss & (d1 < 0.1) & (v > 0.7) & ~sh, 'moss', 6)                               # lit tips
-    # a few tiny white flowers in the moss
-    fl_ = moss & (hash2(np.floor(b.v * 9), np.floor(b.u * 14), 31.0) > 0.985) & (d1 < 0.2)
-    img.ramp(fl_, 'foam', 4, keep=True)
-    # bare shell between the moss: horn plates with growth rings
-    shell = b.part == T_SHELL
-    sd1, sd2, sid = worley(b.v * 2.4, b.u * 3.0, 2.0)
-    si = quant(v, 6, 1, 4) - 1 * ((sd2 - sd1) < 0.1) + 1 * ((np.sin(sd1 * 22) > 0.6) & (v > 0.5)) - 2 * sh - aoi
-    img.ramp(shell, 'shell', si)
-    rim = b.part == T_RIM
-    seg = np.abs(((b.v / (2 * math.pi) * 22) % 1.0) - 0.5) > 0.44
-    ri = quant(v, 6, 1, 4) - 1 * seg + 1 * ((b.u < 1.02) & (v > 0.45)) - 2 * sh - aoi
-    img.ramp(rim, 'shell', ri)
-    plast = b.part == T_PLAST
-    img.ramp(plast, 'eelbelly', quant(v, 7, 1, 3) - sh)
-    # skin: olive-grey, wrinkled at the neck, small scales on the legs
-    skin = np.isin(b.part, (T_HEAD, T_LEG, T_TAIL))
-    wr = np.sin(b.u * 2.2 + 0.6 * np.sin(b.v * 3)) > 0.82
-    sc_ = worley(b.u * 0.7, b.v * 2.0, 4.0)
-    ki = quant(v, 7, 1, 5) - 1 * (wr & (b.part == T_HEAD)) - 1 * (((sc_[1] - sc_[0]) < 0.12) & (b.part == T_LEG)) - 2 * sh - aoi
-    img.ramp(skin, 'turtle', ki)
-    # the horn beak and its mouth line, at the front of the head
-    head = b.part == T_HEAD
-    if 'head_c' in INFO_T:
-        hc = INFO_T['head_c']
-        tip = hc[-1]
-        d_tip = np.linalg.norm(b.P - tip, axis=-1)
-        beak = head & (d_tip < 5.2)
-        img.ramp(beak, 'shell', quant(v, 6, 1, 4) - sh)
-        rel = (b.P - tip) @ np.array([0, 1.0, 0])
-        mouth = head & (d_tip < 8.5) & (np.abs(rel + 1.1 + 0.12 * (8.5 - d_tip)) < 0.5)
-        img.ramp(mouth, 'turtle', 0)
-    st = b.part == T_STRAND
-    img.ramp(st, 'moss', quant(v, 7, 1, 4) + (b.u > 0.6) - sh)
+    ao = occlusion(b, 1.6, 4.5)
+    aoi = np.round(1.4 * ao).astype(int)
+    sp = spec_of(b, 30)
+    part = b.part
+    # ---- the carapace: one tone per scute plate from the light, seams near black, growth rings
+    shell = (part == T_SHELL) | (part == T_RIM)
+    X, Z = b.a, b.b
+    key, ring, is_m, is_v = scute_of(X, Z)
+    vc = cell_mean(key.astype(np.int64) + 1000, v, shell)
+    vmix = 0.55 * vc + 0.45 * v
+    hk = hash2(key * 1.0, 2.0)
+    si = quant(vmix, 8, 1, 6, 0.5 * (hk - 0.5))
+    rings = (np.abs((ring * 3.2) % 1.0 - 0.5) > 0.42) & (ring < 1.05)
+    worn = np.clip((v - 0.62) / 0.25, 0, 1) * (np.sqrt(X * X + Z * Z) < 0.55)       # the polished crown
+    si = si - 1 * (rings & (hash2(np.floor(ring * 3.2), key * 1.0, 5.0) > 0.25 * (1 + worn)))
+    si = si - 2 * sh - aoi
+    img.ramp(shell, 'carapace', si)
+    # seams: where the plate changes, the edge on the far side of the seam goes dark
+    seam = np.zeros_like(shell)
+    for dy, dx in ((0, 1), (1, 0), (1, 1)):
+        k2 = shifted(key, dy, dx, -999)
+        s2 = shifted(shell, dy, dx, False)
+        seam |= shell & s2 & (k2 != key)
+    img.ramp(seam, 'carapace', np.clip(si - 2, 0, 3))
+    up_lit = shifted(seam, -1, 0, False) & shell & ~seam & (v > 0.5) & ~sh
+    img.ramp(up_lit, 'carapace', np.clip(si + 1, 0, 7))                           # the lip of the plate below
+    # the rear marginals: worn edge teeth catch light, the rim's underside is dark
+    rim = part == T_RIM
+    img.ramp(rim & (b.v > 1.05) & ~sh & (v > 0.45), 'carapace', np.clip(si + 1, 0, 7))
+    img.ramp(rim & (b.N[..., 1] < 0.1), 'carapace', np.clip(si - 2, 0, 7))
+    # algae: streaks running back over the lower costals and the marginals, a film in the seams
+    r_ = np.sqrt(X * X + Z * Z)
+    streak = fbm(X * 1.6, Z * 9.0 + 0.6 * np.sin(X * 4), 33.0) + 0.45 * smooth01((r_ - 0.45) / 0.4) - 0.25 * (X > 0.5)
+    alg = shell & (streak > 0.78)
+    img.ramp(alg, 'algae', np.clip(quant(vmix, 7, 1, 4) - 2 * sh - aoi, 0, 5))
+    img.ramp(shell & seam & (streak > 0.6), 'algae', 1)
+    # two old scars: a long pale gouge over a front costal, a nick in a marginal
+    for (x0, z0, x1, z1, w) in ((0.32, 0.36, 0.06, 0.68, 0.028), (-0.62, -0.7, -0.72, -0.78, 0.022)):
+        dxs, dzs = x1 - x0, z1 - z0
+        L2 = dxs * dxs + dzs * dzs
+        t_ = np.clip(((X - x0) * dxs + (Z - z0) * dzs) / L2, 0, 1)
+        dd = np.hypot(X - x0 - t_ * dxs, Z - z0 - t_ * dzs)
+        sc = shell & (dd < w * (1 - 0.6 * np.abs(2 * t_ - 1)))
+        img.ramp(sc, 'tbelly', np.clip(quant(v, 6, 1, 4) - sh, 0, 5))
+        img.ramp(shell & ~sc & (dd < w * 2.2) & ((Z - z0) * dxs - (X - x0) * dzs > 0) & (t_ > 0.05) & (t_ < 0.95),
+                 'carapace', 1)
+    # a wet glint broken along the top plates
+    img.ramp(shell & (sp > 0.6) & ~sh & ~seam & ~alg, 'carapace', 7)
+    skirt = part == T_SKIRT
+    img.ramp(skirt, 'carapace', np.clip(quant(v, 8, 0, 3) - 1 - sh, 0, 3))
+    plast = part == T_PLAST
+    img.ramp(plast, 'tbelly', np.clip(quant(v, 6, 1, 3) - sh, 0, 5))
+    # ---- skin: neck folds and tubercles, scaly limbs, the head's small scales, the pale throat
+    hd, up_h, lat = info["hd"], info["up_h"], info["lat"]
+    skin = np.isin(part, (T_HEAD, T_NECK, T_LEG, T_TAIL))
+    under = skin & (b.N[..., 1] < -0.25) & np.isin(part, (T_HEAD, T_NECK))
+    ki = quant(v, 7, 1, 5) - 2 * sh - aoi
+    neck = part == T_NECK
+    fold = neck & (np.sin(b.u * 1.25 + 0.9 * np.sin(b.v * 2.0)) > 0.72)                 # loose folds round the neck
+    tub_d1, tub_d2, _ = worley(b.u * 0.55, b.v * 2.2, 8.0)
+    tub = neck & (tub_d1 < 0.28) & (np.abs(b.v) < 1.6)                                  # tubercles on the nape
+    ki = ki - 2 * fold + 1 * (tub & (v > 0.4)) - 1 * (neck & (tub_d2 - tub_d1 < 0.08))
+    leg = (part == T_LEG) | (part == T_TAIL)
+    l1, l2, _ = worley(b.u * 0.75, b.v * 1.8, 4.0)
+    ki = ki - 1 * (leg & (l2 - l1 < 0.1)) + 1 * (leg & (l1 < 0.2) & (v > 0.45))
+    head = part == T_HEAD
+    d_ = b.P - info['n2']
+    lx, ly, lz = d_ @ hd, d_ @ up_h, d_ @ lat
+    h1, h2, _ = worley(lx * 0.9, lz * 0.9 + ly * 0.5, 12.0)
+    ki = ki - 1 * (head & (h2 - h1 < 0.1) & (ly > 0.5) & (lx < 12))
+    img.ramp(skin & ~under, 'tskin', ki)
+    img.ramp(under, 'tbelly', np.clip(quant(v, 6, 1, 4) - 1 * fold - sh - aoi, 0, 5))
+    # faint pale stripes along the neck and the side of the head (an old cooter's markings)
+    stripe = (neck & (np.abs(np.abs(b.v) - 1.25) < 0.09)) | (head & (np.abs(ly + 0.9 - 0.08 * lx) < 0.32) & (lx < 9.5)
+                                                              & (np.abs(lz) > 3.0))
+    img.ramp(stripe & ~sh & ~under, 'tbelly', np.clip(quant(v, 6, 1, 3), 0, 5))
+    # the beak: horn, a pale cutting edge, the mouth line curving down and back
+    mouth_y = -0.9 - 0.05 * np.clip(15.5 - lx, 0, None) ** 1.35
+    mline = head & (np.abs(ly - mouth_y) < 0.42) & (lx > 6.0)
+    beak = head & (lx > 12.6) & ~mline
+    img.ramp(beak, 'carapace', np.clip(quant(v, 8, 1, 5) - 2 * sh, 0, 7))
+    img.ramp(beak & (np.abs(ly - mouth_y) < 0.9) & (ly > mouth_y), 'tbelly', np.clip(quant(v, 6, 2, 4) - sh, 0, 5))
+    img.ramp(mline, 'tskin', 0)
+    claw = part == T_CLAW
+    img.ramp(claw, 'tbelly', np.clip(quant(v, 6, 1, 4) - sh, 0, 5))
+    st = part == T_STRAND
+    img.ramp(st & (b.b >= 0.4), 'algae', quant(v, 7, 1, 4) + (b.u > 0.6) - sh)
+    img.ramp(st & (b.b < 0.4), 'kelp', quant(v, 6, 1, 3) + (b.u > 0.6) - sh)
+    rope = part == T_ROPE
+    tw = np.sin(b.u * 70.0 + b.v * 1.0) > 0.1
+    img.ramp(rope, 'cord', np.clip(quant(v, 5, 1, 3) + 1 * tw - sh, 0, 4))
     return img
 
 
 def turtle_eyes(img, b, p, info, ox, oy):
-    """Small kind eyes under heavy old lids."""
-    dark = R('fisheye')
+    """A realistic old eye: a dark lid rim, a gold-brown iris round a dark pupil, a catchlight on the
+    upper left, the pale lower lid; shut, a dark crease under a heavy lid."""
+    E_ = R('teye')
+    sk, tb = R('tskin'), R('tbelly')
     for k, e in enumerate(info['eyes']):
+        n = info['eye_n'][k]
+        if n @ VIEW < 0.05:
+            continue
         X, Y, D = project(e, 1.0, ox, oy)
-        Xi, Yi = int(X), int(Y)
-        if not (1 <= Xi < b.W - 2 and 1 <= Yi < b.H - 2):
+        Xi, Yi = int(round(X - 0.5)), int(round(Y - 0.5))
+        if not (2 <= Xi < b.W - 3 and 2 <= Yi < b.H - 3):
             continue
-        if b.part[Yi, Xi] != T_HEAD or b.depth[Yi, Xi] > D + 2.5:
+        if b.part[Yi, Xi] != T_HEAD or b.depth[Yi, Xi] > D + 2.0:
             continue
-        lid = p['lid']
-        tu = R('turtle')
-        if lid > 0.2:
-            img.rgb[Yi, Xi:Xi + 2] = dark[0]
-            img.rgb[Yi + 1, Xi:Xi + 2] = (R('eye')[2], R('eye')[3])
-            img.rgb[Yi, Xi] = R('glow')[5]
+        far = n @ VIEW < 0.45
+
+        def put(dx, dy, c):
+            img.rgb[Yi + dy, Xi + dx] = c
+            img.al[Yi + dy, Xi + dx] = 255
+            img.keep[Yi + dy, Xi + dx] = True
+        if p['lid'] > 0.3:
+            if far:
+                put(0, 0, E_[0]); put(1, 0, E_[3]); put(0, -1, sk[0]); put(1, -1, sk[1])
+                continue
+            for dx in (-1, 0, 1, 2):
+                put(dx, -1, sk[0] if dx in (0, 1) else sk[1])                 # the upper lid's dark rim
+            put(-1, 0, sk[1]); put(0, 0, E_[3]); put(1, 0, E_[0]); put(2, 0, E_[2])
+            put(0, 1, E_[2]); put(1, 1, E_[1]); put(-1, 1, sk[2]); put(2, 1, sk[1])
+            put(0, 0, E_[5])                                                   # catchlight
+            put(0, 2, tb[2]); put(1, 2, tb[1])                                 # the pale lower lid
+            put(-1, -2, sk[4]); put(0, -2, sk[5]); put(1, -2, sk[4])          # the lit fold over the lid
         else:
-            img.rgb[Yi, Xi:Xi + 2] = tu[1]
-            img.rgb[Yi + 1, Xi:Xi + 2] = tu[3]
-        img.rgb[Yi - 1, Xi - 1:Xi + 3] = tu[1]                         # the heavy old lid
-        img.rgb[Yi - 2, Xi:Xi + 2] = tu[4]
-        img.rgb[Yi + 2, Xi:Xi + 2] = tu[2]
-        img.keep[Yi - 2:Yi + 3, Xi - 1:Xi + 3] = True
+            for dx in (-1, 0, 1, 2):
+                put(dx, 0, sk[0] if dx in (0, 1) else sk[1])
+                put(dx, -1, sk[4] if dx < 2 else sk[3])
+            put(0, 1, tb[1]); put(1, 1, tb[1])
+    for k, e in enumerate(info['nost']):
+        X, Y, D = project(e, 1.0, ox, oy)
+        Xi, Yi = int(round(X - 0.5)), int(round(Y - 0.5))
+        if 0 <= Xi < b.W and 0 <= Yi < b.H and b.part[Yi, Xi] == T_HEAD and b.depth[Yi, Xi] <= D + 1.0:
+            img.rgb[Yi, Xi] = sk[0]
+            img.keep[Yi, Xi] = True
+
+
+def turtle_tufts(out, b, info, f, ox, oy):
+    """Moss tufts and freshwater limpets, placed on the shell in its own coordinates."""
+    H, W = out.shape[:2]
+    mo, lim = R('moss'), R('barnacle')
+    Ry, off = info['Ry'], info['off']
+    for k, (X, Z, kind, sz) in enumerate(((-0.35, 0.22, 'moss', 3), (0.18, -0.3, 'moss', 2), (-0.62, -0.18, 'moss', 3),
+                                          (-0.05, 0.55, 'moss', 2), (0.45, 0.12, 'moss', 2), (-0.48, 0.62, 'moss', 2),
+                                          (-0.7, 0.4, 'limpet', 2), (-0.25, 0.75, 'limpet', 2), (0.1, 0.8, 'limpet', 1),
+                                          (-0.82, -0.4, 'limpet', 2), (0.62, 0.55, 'limpet', 1), (-0.55, 0.02, 'limpet', 1))):
+        x, z = shell_xz(np.array(X), np.array(Z))
+        P = np.array([float(x), float(shell_y(np.array(X), np.array(Z))), float(z)]) @ Ry.T + off
+        Xs, Ys, D = project(P, 1.0, ox, oy)
+        xi, yi = int(round(Xs - 0.5)), int(round(Ys - 0.5))
+        if not (2 <= xi < W - 3 and 3 <= yi < H - 2):
+            continue
+        if b.part[yi, xi] not in (T_SHELL, T_RIM) or b.depth[yi, xi] > D + 1.5:
+            continue
+        rng = random.Random(k * 13 + 1)
+        if kind == 'moss':
+            # a little cushion: dark base, mid body, lit tips on the upper left, a stray strand
+            for dx in range(-sz, sz + 1):
+                hgt = sz - abs(dx) // 2 + rng.randint(0, 1)
+                for j in range(hgt):
+                    yy = yi - j
+                    c = mo[1] if j == 0 else (mo[3] if dx + j < sz else mo[2])
+                    if j == hgt - 1:
+                        c = mo[5] if dx <= 0 else mo[4]
+                    out[yy, xi + dx] = (*c, 255)
+            out[yi - sz - 1, xi - 1] = (*mo[5], 255)
+        else:
+            # a limpet: a low ribbed cone, lit on the upper left, the apex pale
+            for dy in (-1, 0):
+                for dx in range(-sz, sz + 1):
+                    if dy == -1 and abs(dx) == sz:
+                        continue
+                    c = lim[4] if dx < 0 else lim[2]
+                    if dy == 0:
+                        c = lim[3] if dx < 0 else lim[1]
+                    out[yi + dy, xi + dx] = (*c, 255)
+            out[yi - 1, xi - (sz > 1)] = (*lim[5], 255)
+            out[yi + 1, xi - sz:xi + sz + 1] = (*R('carapace')[1], 255)
 
 
 def draw_shrine(W, H, sx, sy, f, flare=0.0, flicker=0.5):
-    """The tiny hokora on Mossback's shell, drawn pixel by pixel: a stone plinth, a plank body
-    with a dark opening and a little glowing mirror, a mossy tiled gable roof with upturned eaves,
-    a straw rope with two paper streamers, and a candle on a dish. Returns (layer, flame point)."""
+    """The small hokora lashed to the shell, pixel by pixel: a flat stone plinth, a plank body with
+    a dark opening and a glint of the mirror inside, a mossy tiled gable roof with upturned ends,
+    a straw rope with two paper streamers, and a candle on the plinth. Returns (layer, flame point)."""
     a = np.zeros((H, W, 4), np.uint8)
     keep = np.zeros((H, W), bool)
     bas, wood, roof, moss = R('basalt'), R('shrine'), R('roof'), R('moss')
@@ -2892,65 +3118,51 @@ def draw_shrine(W, H, sx, sy, f, flare=0.0, flicker=0.5):
             a[y, x, 3] = 255
             if k:
                 keep[y, x] = True
-    # plinth
-    for y in range(sy - 2, sy + 1):
-        for x in range(sx - 9, sx + 9):
-            px(x, y, bas[4 if y == sy - 2 else (3 if x < sx + 6 else 2)])
-    # body: front face and a narrow side face
-    for y in range(sy - 12, sy - 2):
-        for x in range(sx - 6, sx + 5):
-            c = wood[3]
-            if (x - sx + 6) % 3 == 2:
-                c = wood[2]                                    # plank seams
-            if x in (sx - 6, sx + 4):
-                c = wood[1]                                    # corner posts
-            if y == sy - 3:
+    for y in range(sy - 1, sy + 1):                                # plinth
+        for x in range(sx - 6, sx + 6):
+            px(x, y, bas[4 if y == sy - 1 and x < sx + 3 else (3 if x < sx + 3 else 2)])
+    for y in range(sy - 8, sy - 1):                                # body: front face and a narrow side face
+        for x in range(sx - 4, sx + 3):
+            c = wood[3] if (x - sx) % 2 == 0 else wood[2]
+            if x in (sx - 4, sx + 2):
+                c = wood[1]
+            if y == sy - 2:
                 c = wood[1]
             px(x, y, c)
-        for x in range(sx + 5, sx + 8):
-            px(x, y - (x - sx - 4) // 2, wood[1 if x > sx + 5 else 2])
-    # opening and the mirror inside
-    for y in range(sy - 10, sy - 4):
-        for x in range(sx - 2, sx + 2):
+        for x in range(sx + 3, sx + 5):
+            px(x, y, wood[1 if x > sx + 3 else 2])
+    for y in range(sy - 7, sy - 3):                                # the opening, the mirror's glint
+        for x in range(sx - 2, sx + 1):
             px(x, y, wood[0])
-    for (x, y, c) in ((sx - 1, sy - 8, 4), (sx, sy - 8, 3), (sx - 1, sy - 7, 3), (sx, sy - 7, 2)):
-        px(x, y, R('gold')[c], True)
-    # roof: eaves, tile rows, ridge, upturned ends, moss
-    for y in range(sy - 18, sy - 11):
-        k = y - (sy - 18)                       # 0 at the ridge .. 6 at the eave
-        half = 3 + int(k * 1.15)
+    px(sx - 1, sy - 6, R('gold')[4], True)
+    px(sx - 1, sy - 5, R('gold')[2], True)
+    for y in range(sy - 12, sy - 8):                               # roof
+        k_ = y - (sy - 12)
+        half = 2 + int(k_ * 1.4)
         for x in range(sx - half - 1, sx + half + 1):
-            lit = x < sx + 1
-            c = roof[3 if lit else 1] if k % 2 == 0 else roof[2 if lit else 1]
-            if k == 6:
+            lit = x < sx
+            c = roof[3 if lit else 1] if k_ % 2 == 0 else roof[2 if lit else 1]
+            if k_ == 3:
                 c = roof[1]
             px(x, y, c)
-    for x in range(sx - 3, sx + 3):
-        px(x, sy - 19, roof[4 if x < sx else 2])
-    px(sx - 3, sy - 20, roof[4]); px(sx + 2, sy - 20, roof[2])
-    px(sx - 11, sy - 13, roof[3]); px(sx + 10, sy - 13, roof[1])
-    for x in range(sx - 7, sx + 7):
-        px(x, sy - 11, wood[0])                               # the eave's shadow on the body
-    for (x, y) in ((sx - 5, sy - 17), (sx - 4, sy - 17), (sx - 6, sy - 16), (sx - 3, sy - 18), (sx - 2, sy - 18),
-                   (sx - 7, sy - 15), (sx + 2, sy - 16), (sx + 3, sy - 16), (sx - 9, sy - 13), (sx - 9, sy - 12)):
+    for x in range(sx - 2, sx + 2):
+        px(x, sy - 13, roof[4 if x < sx else 2])
+    px(sx - 7, sy - 10, roof[3]); px(sx + 6, sy - 10, roof[1])
+    for x in range(sx - 5, sx + 5):
+        px(x, sy - 8, wood[0])                                     # the eave's shadow
+    for (x, y) in ((sx - 3, sy - 12), (sx - 4, sy - 11), (sx - 2, sy - 12), (sx - 6, sy - 9), (sx + 1, sy - 11)):
         px(x, y, moss[4 if x < sx else 3])
-    px(sx - 9, sy - 11, moss[2]); px(sx - 9, sy - 10, moss[3])
-    # the straw rope and two paper streamers, fluttering
-    for x in range(sx - 6, sx + 5):
-        px(x, sy - 10, R('cord')[4 if (x + f) % 2 else 3], True)
-    for k_, x0 in enumerate((sx - 4, sx + 2)):
+    for x in range(sx - 4, sx + 3):                                # straw rope and two paper streamers
+        px(x, sy - 7, R('cord')[4 if (x + f) % 2 else 3], True)
+    for k_, x0 in enumerate((sx - 3, sx + 1)):
         fl = (f + k_) % 4 < 2
-        for j, (dx, dy) in enumerate(((0, 1), (1, 2), (0, 3), (1, 4)) if fl else ((0, 1), (-1, 2), (0, 3), (-1, 4))):
-            px(x0 + dx, sy - 10 + dy, paper[1 if j % 2 == 0 else 0], True)
-    # the candle on its dish, at the front left of the plinth
-    cx, cy = sx - 7, sy - 3
-    for x in range(cx - 1, cx + 3):
-        px(x, cy, R('gold')[2 if x < cx + 2 else 1])
-    for y in range(cy - 4, cy):
+        for j, (dx, dy) in enumerate(((0, 1), (1, 2), (0, 3)) if fl else ((0, 1), (-1, 2), (0, 3))):
+            px(x0 + dx, sy - 7 + dy, paper[1 if j % 2 == 0 else 0], True)
+    cx, cy = sx - 6, sy - 2                                        # the candle on its dish
+    px(cx - 1, cy, R('gold')[2]); px(cx, cy, R('gold')[2]); px(cx + 1, cy, R('gold')[1])
+    for y in range(cy - 3, cy):
         px(cx, y, R('eelbelly')[6], True)
-        px(cx + 1, y, R('eelbelly')[5], True)
-    px(cx + 1, cy - 2, R('eelbelly')[6], True)
-    return a, keep, (cx + 0.5, cy - 5)
+    return a, keep, (cx + 0.5, cy - 4)
 
 
 def draw_flame(a, fx, fy, f, flare=0.0, flicker=0.5):
@@ -3003,18 +3215,13 @@ def draw_motes(a, x0, y0, t, n, amount, seed=5):
                         a[yi + dy, xi + dx] = (*R('glow')[3], 110)
 
 
-INFO_T = {}
-
-
 def draw_turtle(p, f):
     cl, info = build_turtle(p)
-    INFO_T.clear()
-    INFO_T.update(info)
-    b = render(cl, TW, TH, 1.0, TOX, TOY, thin=T_THIN, shadow_bias=1.4)
-    img = paint_turtle(b, p)
+    b = render(cl, TW, TH, 1.0, TOX, TOY, thin=T_THIN, shadow_bias=1.2)
+    img = paint_turtle(b, p, info)
     turtle_eyes(img, b, p, info, TOX, TOY)
-    inner_lines(img, b, thr=2.8, skip=T_THIN)
-    below, uw = split_water(img, b, 1.0, depths=(3.0, 7.0, 14.0), alphas=(190, 125, 65))
+    inner_lines(img, b, thr=2.6, skip=T_THIN)
+    below, uw = split_water(img, b, 1.0, depths=(2.5, 6.0, 12.0), alphas=(196, 132, 70))
     a = img.rgba()
     keep = img.keep.copy()
     d = AP.despeckle(a)
@@ -3023,7 +3230,8 @@ def draw_turtle(p, f):
     above = d[..., 3] > 0
     out = below.copy()
     out[above] = d[above]
-    # the shrine rides on the moss
+    turtle_tufts(out, b, info, f, TOX, TOY)
+    # the shrine, lashed on top of the shell
     X, Y, _ = project(info['top'], 1.0, TOX, TOY)
     sx, sy = int(round(X)), int(round(Y))
     sl, sk, (fx, fy) = draw_shrine(TW, TH, sx, sy, f, p['flare'], p['flame'])
@@ -3032,20 +3240,13 @@ def draw_turtle(p, f):
     sd = AP.selout(sd)
     m = sd[..., 3] > 0
     out[m] = sd[m]
-    mo = R('moss')
-    for dx in (-10, -9, -8, 7, 8, 9, -3, 2):                    # moss creeping up round the plinth
-        for dy in range(0, 2 if dx in (-10, 9) else 1):
-            x_, y_ = sx + dx, sy - dy
-            if 0 <= x_ < TW and 0 <= y_ < TH:
-                out[y_, x_] = (*mo[4 if dx < 0 else 3], 255)
-    # candle light warms what is near it
     yy, xx = np.mgrid[0:TH, 0:TW]
-    warm = (np.hypot(xx - fx, (yy - fy) * 1.2) < 5 + 4 * p['flare']) & (out[..., 3] == 255) & ~m
+    warm = (np.hypot(xx - fx, (yy - fy) * 1.2) < 4 + 4 * p['flare']) & (out[..., 3] == 255) & ~m
     out[warm, :3] = step_rgb(out[..., :3], 1)[warm]
     out = draw_flame(out, fx, fy, f, p['flare'], p['flame'])
-    # water: foam along the rim, rings, a slow drift of the surface
+    # water: a foam line where the shell and the neck break the surface, slow rings
     foam = R('foam')
-    wl = b.m & (np.abs(b.P[..., 1]) < 0.7) & above
+    wl = b.m & (np.abs(b.P[..., 1]) < 0.75) & above
     put_px(out, wl & (np.cos(xx * 0.9 + f) > -0.3), foam[3])
     for dx in (-1, 1):
         side = shifted(wl, 0, dx) & (out[..., 3] < 255)
@@ -3053,32 +3254,46 @@ def draw_turtle(p, f):
     t = p['t']
     for j in range(2):
         fr_ = (t + j / 2) % 1.0
-        R_ = SH_L + 4 + 16 * fr_
+        R_ = SH_L + 4 + 14 * fr_
         ring, ang, _ = ellipse_ring(TH, TW, TOX, TOY + 1, R_, R_ * SP * 1.25, 1.0)
         put_px(out, ring & (np.cos(ang * 7 + j) > -0.2 + 0.8 * fr_) & (out[..., 3] < 200), foam[2 if fr_ < 0.5 else 1],
                int(160 * (1 - fr_)) + 40)
-    draw_motes(out, fx + 6, fy - 4, t, 22, p['motes'])
+    # little swirls where the front limbs stroke under the surface
+    for side, ph0 in ((1, 0.0), (-1, 0.5)):
+        ph = (p['paddle'] + ph0) % 1.0
+        if ph < 0.5:
+            P = np.array([SH_L * 0.75, 0.0, side * SH_W * 1.15]) @ info['Ry'].T
+            Xs, Ys, _ = project(P, 1.0, TOX, TOY)
+            r_ = 1.5 + 5 * ph
+            ring, ang, _ = ellipse_ring(TH, TW, Xs, Ys, r_, r_ * SP * 1.4, 1.0)
+            put_px(out, ring & (out[..., 3] < 200) & (np.cos(ang * 3) > -0.5), foam[2], int(170 * (1 - 2 * ph)) + 40)
+    draw_motes(out, fx + 4, fy - 3, t, 18, p['motes'])
     return out
 
 
-T_ANIMS = {}
-
-
 def t_idle(f, n=16):
+    """Breathing (the throat pumps, the shell lifts a pixel), a small head bob, a slow paddle and a blink."""
+    t = f / n
     flick = [0.5, 0.8, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2][f % 8]
-    return turtle_pose(t=f / n, bob=1.0 if 4 <= f < 12 else 0.0, flame=flick, lid=0.05 if f in (10, 11) else 0.5)
+    br = 0.5 - 0.5 * math.cos(2 * math.pi * t)
+    return turtle_pose(t=t, bob=1.0 if 5 <= f < 12 else 0.0, flame=flick, lid=0.05 if f in (10, 11) else 1.0,
+                       paddle=t, throat=br, neck=0.12 * br, head_pitch=0.06 * math.sin(2 * math.pi * t + 0.6))
 
 
 def t_bow(f, n=24):
+    """A slow, deep nod to the guardian: the neck stretches, the head lowers to the water with the
+    eyes closed, holds, and comes back up; the candle flares and spirit motes rise."""
+    t = f / n
     flick = [0.5, 0.8, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2][f % 8]
-    up = float(smooth01(f / 5.0)) * (1 - float(smooth01((f - 6) / 6.0)))
-    bow = float(smooth01((f - 6) / 6.0)) * (1 - float(smooth01((f - 15) / 6.0)))
-    neck = 1.0 * up + 0.5 * bow
-    pitch = 0.35 * up - 0.95 * bow
+    up = float(smooth01(f / 4.0)) * (1 - float(smooth01((f - 4) / 5.0)))
+    bow = float(smooth01((f - 4) / 6.0)) * (1 - float(smooth01((f - 15) / 6.0)))
+    neck = 0.5 * up + 0.85 * bow
+    pitch = 0.12 * up - 0.62 * bow
     flare = float(np.clip(bow * 1.2, 0, 1)) * (1 - float(smooth01((f - 17) / 5.0)) * 0.6)
-    motes = float(np.clip((f - 7) / 6.0, 0, 1)) * (1 - float(np.clip((f - 20) / 4.0, 0, 1)) * 0.0)
-    return turtle_pose(t=f / n, neck=neck, head_pitch=pitch, lid=0.05 if 8 <= f <= 15 else 0.5, flame=flick, flare=flare,
-                       motes=min(1.0, motes))
+    motes = float(np.clip((f - 7) / 6.0, 0, 1))
+    lid = 1.0 if f < 7 or f > 18 else 0.05
+    return turtle_pose(t=t, neck=neck, head_pitch=pitch, lid=lid, flame=flick, flare=flare, motes=min(1.0, motes),
+                       paddle=0.25 + 0.2 * t, bob=1.0 if 9 <= f <= 15 else 0.0)
 
 
 T_ANIMS = {'idle': (16, 8, t_idle), 'bow': (24, 8, t_bow)}
@@ -3112,7 +3327,11 @@ def rebuild_turtle(out=None, log=print):
     out = out or os.path.join(OUT, 'old_mossback')
     metas = []
     frames = {anim: [draw_turtle(fn(f, n), f) for f in range(n)] for anim, (n, fps, fn) in T_ANIMS.items()}
-    x0, y0, x1, y1 = union_box(list(frames.values()))
+    x0, y0, x1, y1 = T_CROP                                   # fixed: the scene reads this frame size and anchor
+    for anim, fr in frames.items():
+        lost = sum(int((f_[..., 3] > 0).sum() - (f_[y0:y1, x0:x1, 3] > 0).sum()) for f_ in fr)
+        if lost:
+            log(f'  mossback {anim}: {lost} px fall outside the frame')
     for anim, fr in frames.items():
         n, fps, fn = T_ANIMS[anim]
         fr = [f_[y0:y1, x0:x1] for f_ in fr]

@@ -1,46 +1,56 @@
 """The hearth's fire spirit, redrawn as a hedgehog (room 1's stone furnace).
 
-She is an African pygmy hedgehog, just her head peeking up out of the furnace's coal bed and
-facing you like the reference photo: a white face with big round hamster cheeks, a pinkish-grey
-snout, black bead eyes with a catchlight, a wet dark nose with a shine, big round pink-grey ears;
-her salt-and-pepper quills (cream with dark bands, white spikes on the crown) fan up and back
-behind her head like a halo; two tiny paws grip the coals under her chin. On her head sits a big
-red plush bow with red straps down to her ears and a clear elastic over her cheeks - old and burnt
-now: faded dusky red, singed brown-black ends, a scorched hole, frayed tails. Her quill tips glow
-like coals even at rest. When she gets angry or fires up, her cheeks puff up in a huff, her face
-and ears flush red-hot (the fur ramp swapped tone for tone into a warm, then a red one), her
-quills heat to glowing amber (tips first), she turns fierce, and flames rise from behind her head
-in licking tongues while the furnace heats up round her; it all cools back in settle.
+She is an African pygmy hedgehog made of coal and fire, sitting IN the furnace's coal bed and
+facing you like the reference photo: the coals heap up round her chin and cheeks (lumps in front
+of her overlapping her face, the bed glowing in the crevices between them), a hint of her round
+charcoal shoulders and chest shows behind them, and her two little front paws rest on the front
+coals, claws hooked over them, toes lit from below. Her fur is charcoal to warm ash-grey with big
+round hamster cheeks, soot smudges on her face, an ashen snout, black bead eyes with a bright
+catchlight and the fire reflected in them, a wet dark nose; her round ears glow inside like coals.
+Her quills are charcoal spines, ash-grey where the light catches them, their tips glowing like
+embers in locks round the rim, with hairline lava cracks across the coat that pulse slowly. On her
+head sits a big red plush bow with red straps down to her ears and a clear elastic over her
+cheeks - old and burnt now: dusky red, singed black ends still glowing where they burnt, a
+scorched hole, frayed tails. When she gets angry or fires up, her cheeks puff up in a huff, her
+face, ears, chest and paws flush red-hot (each ramp swapped tone for tone into a dull red, then a
+red-hot one), her quills go molten amber (tips first), flames flare off them, and the furnace
+heats up round her; it all cools back in settle. Every colour comes from the pack's own ramps
+(ashsoil, char, ash, stone, fire, lamp, blood, red, wood).
 
 How she is painted (2D, by hand-designed shapes - no 3D model)
   * Every part is a drawn shape (face outline under the quill line, snout, cheeks, ears, paws, bow
-    loops, knot and straps) shaded with designed tone clusters: a light shape over the brow and
-    the lit cheek, shadow shapes where the right cheek turns away, round the eyes, under the snout
-    and the chin, a velvet sheen and inner folds on the bow - each cut from ONE ramp, its edges
-    feathered with short strokes that run along the fur, never per-pixel noise or dither.
+    loops, knot and straps, the coal lumps) shaded with designed tone clusters: a light shape over
+    the brow and the lit cheek, shadow shapes where the right cheek turns away, round the eyes,
+    under the snout and the chin, firelight along her lower rims, a velvet sheen and inner folds
+    on the bow - each cut from ONE ramp, its edges feathered with short strokes that run along
+    the fur, never per-pixel noise or dither. The paws are small hand-lettered pixel shapes.
   * Quills are tapered strokes laid in rows fanning out from behind her face (outer rows first,
-    so inner tips lie over the roots behind): root, dark band, pale tip, snapped to clean pixel
-    slopes; foreshortened inside, long spikes on the rim; cream on the lit upper left, a cool lilac
-    in the deep shadow on the right, ember-warm just above the coals.
+    so inner tips lie over the roots behind): root, black band, ash or ember tip, snapped to clean
+    pixel slopes; foreshortened inside, long spikes on the rim, ember-warm just above the coals.
+  * The coal heap is drawn in the furnace's own coal style (dark lumps with an ashen sheen on top,
+    glowing in their cracks and undersides) and is part of her sprite, so it overlaps her right;
+    the furnace's front coals still go over it.
   * Face rig: eyelids (blink, half-lidded, sleepy, a fierce squint), happy/closed/squeezed eyes,
     eyes glancing, brows suggested by fur tufts, mouths (smile, talk, grin, o, pout, frown, yawn,
     chew, smug, shout, spit, lick), hamster cheeks that puff and stuff full, ears that perk,
-    droop and flatten, bristling quills, paws that pat, tap, stomp, make fists and hold a snack.
+    droop and flatten, bristling quills, paws that rest, knead, tap, grip and tremble, hold a
+    snack and come up beside her cheeks.
   * Textures are painted once and moved whole (head bob, the back rising a pixel on the
     in-breath), so nothing boils. Flames are tongues with a swaying, hooking spine and a tapering
     width cut into the fire ramp (dark red rim, orange, yellow, white-yellow core); sparks, some
-    shaped like little stars; ember motes drift round her. Every motion uses whole-number
+    shaped like little stars; ember motes drift up round her. Every motion uses whole-number
     frequencies over its loop, so loops close exactly. At her default spot the flames stay under
     the furnace's arch.
-  * Every frame gets ash_palette.despeckle() (eyes, shines, strap and quill strokes are spared) and
-    then ash_palette.selout(); sparks, motes, smoke and steam go on after the outline.
+  * Every frame gets ash_palette.despeckle() (eyes, shines, strap, paws and quill strokes are
+    spared) and then ash_palette.selout(); sparks, motes, smoke and steam go on after the outline.
 
 Animations (112x112 frames, sitting point ANCHOR; 10 fps): idle 16, talk 12, happy 12, ignite 16,
 burn 16, settle 12, curl 16, giggle 12, surprised 12, sleepy 16, grumpy 12, worried 12, proud 12,
 eat_firewood 24, chomp 10, angry 24 (wants your attention), spit_fire 36 (a beetle walks by and
 gets singed). ``stove_heat`` is the furnace's warm light (calm 16, ignite 16, burn 16, settle 12):
 plain RGBA pixels from the lamp and fire ramps with alpha in the furnace's 180x125 box; HEAT_FOR
-says which state goes with each of her animations.
+says which state goes with each of her animations (a faint heat shimmer rises over her even when
+calm).
 
     python3 teahouse-assets/generator/hedgehog_spirit.py      # rebuild(): everything below
 
@@ -1161,6 +1171,7 @@ class Hog:
         paint_tones(P, m, z, QUILL)
         # her chest under her chin: soft ash-grey fur, in the shadow of her face
         ch = m & P.ell(0.0, -6.0, 15.0, 9.0)
+        self.m_chest = ch
         zc = np.full(P.X.shape, 2)
         zc = feather(zc, P.ell(-5.0, -9.0, 6.0, 3.0), 3, st, 0.5)
         zc = feather(zc, P.ell(9.0, -4.0, 5.0, 5.0), 1, st, 0.5)
@@ -1194,7 +1205,9 @@ class Hog:
         out.a, out.keep = self.L_body.a.copy(), self.L_body.keep
         lava_cracks(out.a, self._cracks['body'], q['t'])
         if q['flush'] > 0.05:
-            amber(out.a, q['flush'])
+            amber(out.a, q['flush'], ~self.m_chest)
+        if q['flush'] > 0.2:
+            recolor(out.a, self.m_chest & (out.a[..., 3] > 0), flush_cmap(q['flush']))
         return out
 
     # ---------------------------------------------------------- the face rig
@@ -1892,13 +1905,15 @@ class Hog:
         return a
 
 
-def amber(a, k):
+def amber(a, k, where=None):
     """Quills heating to molten amber: every coat pixel is re-cut by its brightness into the lamp
     ramp (charcoal bands to deep amber, ember tips to near-white gold); the brightest turn first."""
     op = a[..., 3] > 0
     lum = (0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]) / 255.0
     r = np.clip((lum - 0.04) / 0.6, 0, 1)
     turn = op & (r > 1.0 - k * 1.35)
+    if where is not None:
+        turn &= where
     idx = np.clip(np.round(2 + r * 4.2), 1, 6).astype(int)
     for i in range(1, 7):
         a[turn & (idx == i), :3] = AMBER[i]

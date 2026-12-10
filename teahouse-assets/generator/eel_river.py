@@ -1810,7 +1810,9 @@ def falls_cliff():
     rng = random.Random(233)
     items = [(652 - x0 + rng.uniform(-44, 44), 44 - y0 + rng.uniform(-12, 10), rng.uniform(5, 9), rng.uniform(4, 6),
               rng.uniform(-1.6, -0.6)) for _ in range(34)]
-    clumps(back, items, 'erleaf', 234, texture='leaf')
+    lr = R('erleaf')
+    for (cx, cy, rx, ry, sh) in sorted(items, key=lambda c: c[1]):
+        leaf_mass(back, cx, cy, rx, ry, lr, rng, kind='oval4', rim='oval5', base=2.9 + sh * 0.5, gap=3.0)
     wr = R('erwater')
     for y in range(FALLS_TOP - 7, FALLS_TOP + 1):                    # the stream above the lip, glassy
         k = y - (FALLS_TOP - 7)
@@ -1832,6 +1834,10 @@ def falls_cliff():
         if k is not None:
             a[y, x, :3] = wr[int(np.clip(round(k * 0.6), 0, len(wr) - 1))]
     return a, x0, y0
+
+
+BANK_TREES = ((64, 'pine', 62), (160, 'broad', 40), (262, 'maple_g', 46), (372, 'willow', 58), (842, 'maple_r', 46),
+              (950, 'broad', 36), (1004, 'pine', 70), (1122, 'bamboo', 62), (1262, 'maple_g', 40))
 
 
 def bank_plane(seed=31):
@@ -1868,36 +1874,44 @@ def bank_plane(seed=31):
         paste(a, spr, sx, sy)
         f = fern(rng.randint(9, 13), 480 + i)
         paste(a, f, x - f.shape[1] / 2 + rng.uniform(-rx * 0.4, rx * 0.4), sy + spr.shape[0] - h * 1.3 - f.shape[0] - 4)
-    # small trees standing on the brow, breaking its line
-    for i, (x, kind, hgt) in enumerate(((64, 'pine', 62), (262, 'maple_g', 46), (372, 'pine', 50), (842, 'maple_r', 44),
-                                         (1004, 'pine', 70), (1122, 'maple_g', 52), (1262, 'maple_g', 40))):
+    # reeds where the water meets the bank, between the stones
+    for k in range(22):
+        x = rng.uniform(0, TW)
+        if 540 < x < 770:
+            continue
+        rd = reeds(rng.randint(12, 20), 600 + k, iris=0.15, dark=1)
+        paste(a, rd, x - rd.shape[1] / 2, far_y(x) + 3 - rd.shape[0])
+    # trees standing on the brow, breaking its line: each species in its own leaves
+    for i, (x, kind, hgt) in enumerate(BANK_TREES):
         gy = bank_top(x) + 5
-        w_, h_ = 90, hgt + 26
-        bx, by = w_ // 2, h_ - 3
         trng = random.Random(500 + i)
+        w_, h_ = (120, hgt + 44) if kind == 'willow' else (96, hgt + 26)
+        bx, by = w_ // 2, h_ - 3
         if kind == 'pine':
             pads = []
-            for k in range(4):
-                u = k / 3.0
-                pads.append((bx + trng.uniform(-14, 14) * (1 - u * 0.4), by - hgt * (0.38 + 0.6 * u),
-                             trng.uniform(9, 15) * (1 - u * 0.35), trng.uniform(3.5, 5)))
+            for k in range(5):
+                u = k / 4.0
+                pads.append((bx + trng.uniform(-16, 16) * (1 - u * 0.45), by - hgt * (0.4 + 0.58 * u),
+                             trng.uniform(10, 15) * (1 - u * 0.35), trng.uniform(3.6, 4.8)))
             spr = pine(w_, h_, (bx, by), [(bx + trng.uniform(-4, 4), by - hgt * 0.5), (bx + trng.uniform(-8, 8), by - hgt)],
                        pads, 510 + i, r0=3.2, r1=1.2)
+        elif kind == 'willow':
+            reach = far_y(x) + 1 - (gy - by)
+            spr = willow(w_, h_, (bx - 6, by), (bx + 4, by - hgt * 0.75), 540 + i, reach=reach)
+        elif kind == 'bamboo':
+            xs = [bx + trng.uniform(-12, 12) for _ in range(7)]
+            spr = bamboo(w_, h_, sorted(xs), by, 550 + i, heights=(hgt * 0.7, hgt))
         else:
-            crown = []
-            for _ in range(int(hgt * 0.7)):
-                u, v = trng.uniform(-1, 1), trng.uniform(-1, 1)
-                if u * u + v * v <= 1:
-                    crown.append((bx + u * hgt * 0.42, by - hgt * 0.62 + v * hgt * 0.26, trng.uniform(4, 7),
-                                  trng.uniform(3, 5), trng.uniform(-1.0, 0.5)))
+            clus = crown_of(trng, bx, by - hgt * 0.64, hgt * 0.36, hgt * 0.22, 7, hgt * 0.2, tiers=2 if kind == 'broad' else 3)
+            path = [(bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.62)]
             if kind == 'maple_r':
-                spr = maple(w_, h_, (bx, by), [(bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.6)], crown, 520 + i)
+                spr = maple(w_, h_, (bx, by), path, clus, 520 + i, near=False)
+            elif kind == 'maple_g':
+                spr = leafy_tree(w_, h_, (bx, by), path, clus, 520 + i, ramp='erleaf', kind='maple7', rim='maple7',
+                                 base_t=3.4, gap=4.4, r0=2.6, r1=1.0, mosaic=True)
             else:
-                spr = blank(h_, w_)
-                trunk(spr, [(bx, by), (bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.62)], 2.6, 1.0, 520 + i,
-                      plates=False)
-                clumps(spr, crown, 'erleaf', 530 + i, texture='leaf', light_bias=0.2)
-                spr = clean(outline(spr))
+                spr = leafy_tree(w_, h_, (bx, by), path, clus, 520 + i, ramp=trng.choice(('erleaf', 'jade')),
+                                 kind='oval4', rim='oval5', base_t=3.3, gap=2.8, r0=2.8, r1=1.0)
         paste(a, spr, x - bx, gy - by)
     cl, cx, cy = falls_cliff()
     paste(a, cl, cx, cy)
@@ -2365,12 +2379,15 @@ def brow(a, seed=71):
             x += 10
             continue
         r = rng.random()
-        if r < 0.38:
-            spr = shrub(rng.randint(14, 30), rng.randint(8, 16), rng.randrange(10 ** 6), bias=rng.uniform(-0.6, 0.4))
-        elif r < 0.72:
-            spr = fern(rng.randint(8, 14), rng.randrange(10 ** 6))
+        if r < 0.36:
+            ramp, kind, fl = rng.choice((('erleaf', 'oval4', None), ('jade', 'oval3', 'erpink'), ('erleaf', 'maple5', None),
+                                         ('sage', 'oval4', None), ('jade', 'oval4', 'erwhite')))
+            spr = shrub(rng.randint(14, 28), rng.randint(8, 14), rng.randrange(10 ** 6), ramp=ramp, kind=kind,
+                        bias=rng.uniform(-0.5, 0.3), flowers_=fl)
+        elif r < 0.7:
+            spr = fern(rng.randint(9, 15), rng.randrange(10 ** 6))
         else:
-            spr = tuft(rng.randint(6, 10), rng.randrange(10 ** 6))
+            spr = tuft(rng.randint(7, 11), rng.randrange(10 ** 6))
         items.append((x, spr))
         x += rng.uniform(8, 26)
     for x, spr in items:
@@ -2870,19 +2887,24 @@ def mid_plane(seed=95):
     slope = 126 + 16 * np.sin(2 * t + 0.4) + 9 * np.sin(5 * t + 1.7) + 5 * np.sin(11 * t)
     # the forest in stands - cedar spires, round broadleaves, a few red maples, pines, a bamboo grove - three
     # rows deep down the slope, each tree drawn on its own
-    kinds = ['sugi', 'broad', 'sugi', 'pine', 'broad', 'maple', 'bamboo', 'broad', 'sugi', 'broad']
-    for row in range(3):
+    kinds = ['sugi', 'broad', 'sugi', 'pine', 'broad', 'sugi', 'maple', 'broad', 'bamboo', 'broad', 'sugi', 'broad']
+    yy, xx = np.mgrid[0:H, 0:TW + 2 * pad]
+    deep = yy >= (slope[None, :] + 16)                     # the forest's shaded depths behind the crowns
+    n = tnoise(xx - pad, yy, 9, 6, seed + 7)
+    a[deep, :3] = R('erleaf')[np.where(n > 0.6, 1, 0)][deep]
+    a[deep, 3] = 255
+    for row in range(4):
         x = rng.uniform(0, 8)
         trees = []
         while x < TW + 2 * pad:
             zone = tnoise(np.array([x - pad]), np.array([row * 40.0]), 140, 50, seed + row)[0]
-            kind = kinds[int(zone * 9.99) % len(kinds)] if rng.random() < 0.8 else rng.choice(kinds)
-            hgt = rng.uniform(22, 34) * (1.25 if kind == 'sugi' else 1.0) * (1 + 0.12 * row)
-            gy = slope[int(x)] + 14 + row * 18 + rng.uniform(-3, 4)
+            kind = kinds[int(zone * 11.99) % len(kinds)] if rng.random() < 0.8 else rng.choice(kinds)
+            hgt = rng.uniform(22, 34) * (1.25 if kind == 'sugi' else 1.0) * (1 + 0.1 * row)
+            gy = slope[int(x)] + 14 + row * 19 + rng.uniform(-3, 4)
             trees.append((gy, x, kind, hgt))
             x += rng.uniform(9, 16) * (0.75 if kind in ('sugi', 'bamboo') else 1.0)
         for gy, x, kind, hgt in sorted(trees):
-            far_tree(a, kind, x, gy, hgt, rng, tone=-0.3 * (2 - row))
+            far_tree(a, kind, x, gy, hgt, rng, tone=-0.3 * (3 - row))
     L = []
     x = pad + rng.uniform(0, 40)
     walls = []
