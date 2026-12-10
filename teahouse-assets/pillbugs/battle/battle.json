@@ -5,13 +5,26 @@
  "w": 320,
  "h": 180,
  "sheet_cols": 10,
+ "art": "remake",
  "room": 3,
  "crop_in_room": [
-  310,
-  160,
+  170,
+  164,
   320,
   180
  ],
- "counter_top_y_in_frame": 132,
- "note": "Amanita vs Ironclad on the room-3 counter; frames left to right, top to bottom."
+ "crop_in_panorama": [
+  1450,
+  164,
+  320,
+  180
+ ],
+ "counter_top_y_in_room": 292,
+ "counter_top_y_in_frame": 128,
+ "lighting": [
+  "remake/lighting/50_shadow_multiply.png",
+  "remake/lighting/60_light_add_sheet.png",
+  "remake/lighting/grade_room3.png"
+ ],
+ "note": "Amanita vs Ironclad on the remade room-3 counter, lit with the remake lighting; frames left to right, top to bottom."
 }
