@@ -480,3 +480,239 @@ def look(a, path, k=3, bg=(40, 60, 70)):
     al = a[..., 3:4] / 255.0
     im = (im * (1 - al) + a[..., :3] * al).astype(np.uint8)
     Image.fromarray(im).resize((im.shape[1] * k, im.shape[0] * k), Image.NEAREST).save(path)
+
+
+# ---------------------------------------------------------------- the river's layout (river-plane coordinates)
+FALLS_X = 652             # the waterfall's centre
+FALLS_TOP = 84            # its lip
+FALLS_LEDGE = 128         # the shelf the first drop lands on
+POOL_BACK = 184           # where it meets the pool
+POOL = (440, 872)         # the deep pool's extent along the river
+EEL_POOL = (522, 270, 260)          # clear water for the guardian: x, waterline y, width
+FISH_JUMP = (1112, 252)             # a gap in the right-hand rapids for a leaping fish
+Y0, Y1 = 170, 346                    # rows the flow is solved over
+KY = 2.4                             # one screen row of water is KY px of depth (the view looks down at ~25 deg)
+
+
+def bump(x, a, b, edge):
+    """1 inside [a, b], 0 outside, cosine shoulders `edge` wide (x may be an array; no wrap)."""
+    x = np.asarray(x, float)
+    lo = np.clip((x - (a - edge)) / edge, 0, 1)
+    hi = np.clip(((b + edge) - x) / edge, 0, 1)
+    s = lambda t: 0.5 - 0.5 * np.cos(np.pi * t)
+    return s(lo) * s(hi)
+
+
+def wbump(x, a, b, edge):
+    """bump() on the tile, wrapping."""
+    x = np.asarray(x, float) % TW
+    return np.maximum.reduce([bump(x + k, a, b, edge) for k in (-TW, 0, TW)])
+
+
+def far_y(x):
+    x = np.asarray(x, float)
+    t = 2 * np.pi * x / TW
+    y = 196 + 3.2 * np.sin(2 * t + 0.5) + 2.0 * np.sin(5 * t + 1.3) + 1.2 * np.sin(11 * t + 0.2)
+    p = bump(x, 500, 800, 70)
+    return y * (1 - p) + (POOL_BACK + 3 * np.sin(x * 0.05)) * p
+
+
+def near_y(x):
+    x = np.asarray(x, float)
+    t = 2 * np.pi * x / TW
+    y = 312 + 4.0 * np.sin(3 * t + 2.0) + 2.0 * np.sin(7 * t + 0.4) + 1.0 * np.sin(13 * t)
+    p = bump(x, 470, 850, 60)
+    return y * (1 - p) + (337 + 1.5 * np.sin(x * 0.04)) * p
+
+
+def rapids(x):
+    """How much of a rapid the river is at x (0 calm .. 1 white water)."""
+    return np.maximum(wbump(x, 960, 1290, 60) * 1.0, wbump(x, 150, 340, 50) * 0.75)
+
+
+def pool_k(x):
+    return bump(np.asarray(x, float) % TW, POOL[0] + 30, POOL[1] - 30, 70)
+
+
+# rocks standing in the water: x, waterline y, half-width at the waterline, height above it, seed, kind
+RIVER_ROCKS = [
+    # right-hand rapids (they run on over the tile's seam into the left-hand ones)
+    dict(x=1000, y=262, rx=33, h=44, seed=101, kind='boulder', ramp='erstone', moss=0.65),
+    dict(x=1058, y=226, rx=21, h=27, seed=102, kind='boulder', ramp='erslate', moss=0.45),
+    dict(x=1180, y=284, rx=40, h=54, seed=103, kind='boulder', ramp='erstone', moss=0.75),
+    dict(x=1224, y=232, rx=17, h=22, seed=104, kind='boulder', ramp='erslate', moss=0.4),
+    dict(x=1128, y=208, rx=13, h=14, seed=105, kind='boulder', ramp='erstone', moss=0.3),
+    dict(x=982, y=216, rx=9, h=9, seed=106, kind='pebble', ramp='erslate', moss=0.2),
+    dict(x=1086, y=298, rx=11, h=10, seed=107, kind='pebble', ramp='erstone', moss=0.3),
+    dict(x=1146, y=240, rx=7, h=6, seed=108, kind='pebble', ramp='erslate', moss=0.0),
+    dict(x=40, y=252, rx=29, h=38, seed=109, kind='boulder', ramp='erslate', moss=0.6),
+    dict(x=98, y=214, rx=15, h=17, seed=110, kind='boulder', ramp='erstone', moss=0.5),
+    dict(x=14, y=294, rx=10, h=9, seed=111, kind='pebble', ramp='erstone', moss=0.2),
+    dict(x=82, y=284, rx=8, h=7, seed=112, kind='pebble', ramp='erslate', moss=0.0),
+    dict(x=124, y=246, rx=8, h=7, seed=113, kind='pebble', ramp='erstone', moss=0.0),
+    # the stepping stones, from the near bank to the far one
+    dict(x=330, y=302, rx=14, h=8, seed=121, kind='step', ramp='erstone', moss=0.35),
+    dict(x=302, y=286, rx=13, h=8, seed=122, kind='step', ramp='erslate', moss=0.3),
+    dict(x=275, y=270, rx=12, h=7, seed=123, kind='step', ramp='erstone', moss=0.4),
+    dict(x=247, y=255, rx=12, h=7, seed=124, kind='step', ramp='erstone', moss=0.3),
+    dict(x=221, y=240, rx=11, h=6, seed=125, kind='step', ramp='erslate', moss=0.35),
+    dict(x=196, y=226, rx=10, h=6, seed=126, kind='step', ramp='erstone', moss=0.3),
+    dict(x=172, y=212, rx=10, h=5, seed=127, kind='step', ramp='erstone', moss=0.4),
+    dict(x=362, y=236, rx=18, h=20, seed=128, kind='boulder', ramp='erstone', moss=0.55),
+    dict(x=146, y=284, rx=20, h=22, seed=129, kind='boulder', ramp='erslate', moss=0.5),
+    # the sacred pair at the pool's outflow, joined by the rope
+    dict(x=396, y=244, rx=17, h=62, seed=131, kind='tall', ramp='erstone', moss=0.5),
+    dict(x=452, y=268, rx=14, h=40, seed=132, kind='tall', ramp='erslate', moss=0.45),
+    # round the pool's edges (the middle is left clear for the guardian)
+    dict(x=488, y=318, rx=16, h=16, seed=141, kind='boulder', ramp='erstone', moss=0.5),
+    dict(x=842, y=224, rx=20, h=24, seed=142, kind='boulder', ramp='erslate', moss=0.6),
+    dict(x=820, y=318, rx=12, h=10, seed=143, kind='pebble', ramp='erstone', moss=0.3),
+]
+
+
+def rock_ry(r):
+    return r['rx'] * (0.42 if r['kind'] != 'step' else 0.5)
+
+
+# ---------------------------------------------------------------- the flow: a stream function round the rocks
+def solve_flow():
+    """Depth-averaged potential flow down the river (right to left), solved on the pixel grid with the
+    banks and every rock as walls. Returns dict of fields over rows Y0..Y1: psi (0 far bank .. 1 near
+    bank), u/v (screen px per frame), speed, depth, water mask, tau (travel time, frames, wrapped per
+    lane to a whole number of loops)."""
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spl
+    ny = Y1 - Y0
+    yy, xx = np.mgrid[Y0:Y1, 0:TW].astype(float)
+    fy = far_y(np.arange(TW))[None, :]
+    nyl = near_y(np.arange(TW))[None, :]
+    water = (yy >= np.floor(fy)) & (yy <= np.ceil(nyl))
+    q = np.clip((yy - fy) / (nyl - fy), 0, 1)
+    rk = rapids(np.arange(TW))[None, :]
+    pk = pool_k(np.arange(TW))[None, :]
+    depth = (0.3 + 0.7 * np.sin(np.pi * q) ** 0.7) * (1.0 - 0.45 * rk + 3.2 * pk)
+    depth = np.maximum(depth, 0.12)
+    rockm = np.zeros_like(water)
+    rock_ids = np.full(water.shape, -1)
+    for i, r in enumerate(RIVER_ROCKS):
+        ry = rock_ry(r)
+        for k in (-TW, 0, TW):
+            m = ((xx - r['x'] - k) / (r['rx'] + 0.5)) ** 2 + ((yy - r['y']) / (ry + 0.5)) ** 2 <= 1
+            rockm |= m
+            rock_ids[m] = i
+    rockm &= water
+
+    def solve(fixed_rock_vals):
+        fixed = ~water | (rockm if fixed_rock_vals is not None else np.zeros_like(rockm))
+        val = np.where(yy < fy, 0.0, 1.0)
+        if fixed_rock_vals is not None:
+            for i, v in fixed_rock_vals.items():
+                val[(rock_ids == i) & rockm] = v
+        unk = ~fixed
+        idx = -np.ones(water.shape, np.int64)
+        idx[unk] = np.arange(unk.sum())
+        n = unk.sum()
+        rows, cols, data = [], [], []
+        b = np.zeros(n)
+        diag = np.zeros(n)
+        ys, xs = np.nonzero(unk)
+        me = idx[ys, xs]
+        for dy, dx, wgt in ((0, 1, 1.0), (0, -1, 1.0), (1, 0, 1 / KY ** 2), (-1, 0, 1 / KY ** 2)):
+            y2 = ys + dy
+            x2 = (xs + dx) % TW
+            inb = (y2 >= 0) & (y2 < ny)
+            y2c = np.clip(y2, 0, ny - 1)
+            hf = 0.5 * (depth[ys, xs] + depth[y2c, x2])
+            c = wgt / hf
+            c = np.where(inb, c, 0.0)
+            diag += c
+            nb_unk = inb & unk[y2c, x2]
+            rows.append(me[nb_unk]); cols.append(idx[y2c[nb_unk], x2[nb_unk]]); data.append(-c[nb_unk])
+            nb_fix = inb & ~unk[y2c, x2]
+            np.add.at(b, me[nb_fix], c[nb_fix] * val[y2c[nb_fix], x2[nb_fix]])
+        rows.append(np.arange(n)); cols.append(np.arange(n)); data.append(diag)
+        A = sp.csr_matrix((np.concatenate(data), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+        sol = spl.spsolve(A, b)
+        psi = val.copy()
+        psi[unk] = sol
+        return psi
+
+    psi0 = solve(None)
+    vals = {}
+    for i, r in enumerate(RIVER_ROCKS):
+        yi = int(round(r['y'])) - Y0
+        vals[i] = float(psi0[np.clip(yi, 0, ny - 1), int(r['x']) % TW])
+    psi = solve(vals)
+    # velocities: v = Q/h * rot(grad psi); in screen px per frame
+    Q = 560.0
+    gx = (np.roll(psi, -1, 1) - np.roll(psi, 1, 1)) * 0.5
+    gs = np.gradient(psi, axis=0) / KY
+    u = -Q / depth * gs                     # along x (negative: flowing left)
+    v = Q / depth * gx / KY                 # down the screen
+    wet = water & ~rockm
+    u = np.where(wet, u, 0)
+    v = np.where(wet, v, 0)
+    speed = np.hypot(u, v * KY)
+    return dict(psi=psi, u=u, v=v, speed=speed, depth=depth, water=water, rock=rockm, wet=wet, q=q,
+                rock_ids=rock_ids, rk=np.broadcast_to(rk, psi.shape), pk=np.broadcast_to(pk, psi.shape),
+                yy=yy.astype(int), xx=xx.astype(int))
+
+
+def travel_time(F, lanes=96, loop=N):
+    """Travel time down each streamline, swept column by column from the right edge of the tile, in
+    frames. Each lane's total is stretched to a whole number of loops so the pattern closes over the
+    tile's seam. Also carries foam: shed by rocks and rapids, it rides down its streamline, fading."""
+    psi, u, depth, wet = F['psi'], F['u'], F['depth'], F['wet']
+    ny = psi.shape[0]
+    lv = (np.arange(lanes * 8) + 0.5) / (lanes * 8)          # fine psi levels
+    tau_l = np.zeros((TW, len(lv)))
+    foam_l = np.zeros((TW, len(lv)))
+    acc = np.zeros(len(lv))
+    fo = np.zeros(len(lv))
+    rows = np.arange(ny, dtype=float)
+    src_rock = ndi.binary_dilation(F['rock'], np.ones((3, 5))) & F['wet']
+    rk = F['rk']
+    for x in range(TW - 1, -1, -1):
+        col = psi[:, x]
+        mono = np.maximum.accumulate(col)
+        s_of = np.interp(lv, mono + np.arange(ny) * 1e-9, rows)
+        si = np.clip(np.round(s_of).astype(int), 0, ny - 1)
+        sp_ = np.abs(u[si, x])
+        dt = 1.0 / np.maximum(sp_, 0.25)
+        dt = np.where(wet[si, x], dt, 1.0)
+        acc = acc + dt
+        tau_l[x] = acc
+        # foam: decays as it travels; new foam where the stream brushes a rock or runs white
+        src = src_rock[si, x] * 1.0 + np.clip(rk[si, x] * (sp_ - 2.6) / 2.0, 0, 1) * 0.35
+        fo = np.maximum(fo * np.exp(-dt / 30.0), src)
+        foam_l[x] = fo
+    # a second sweep so foam carried over the seam arrives on the left of the tile too
+    for x in range(TW - 1, -1, -1):
+        col = psi[:, x]
+        mono = np.maximum.accumulate(col)
+        s_of = np.interp(lv, mono + np.arange(ny) * 1e-9, rows)
+        si = np.clip(np.round(s_of).astype(int), 0, ny - 1)
+        sp_ = np.abs(u[si, x])
+        dt = 1.0 / np.maximum(sp_, 0.25)
+        src = src_rock[si, x] * 1.0 + np.clip(rk[si, x] * (sp_ - 2.6) / 2.0, 0, 1) * 0.35
+        fo = np.maximum(fo * np.exp(-dt / 30.0), src)
+        foam_l[x] = np.maximum(foam_l[x], fo)
+        if fo.max() < 0.01:
+            break
+    total = tau_l[0]
+    # stretch each coarse lane to a whole number of loops
+    lane_of = (np.arange(len(lv)) // 8)
+    tot_lane = np.array([total[lane_of == j].mean() for j in range(lanes)])
+    k = np.maximum(1, np.round(tot_lane / loop)) * loop / tot_lane
+    tau_l = tau_l * k[lane_of][None, :]
+    # back to pixels
+    tau = np.zeros_like(psi)
+    foam = np.zeros_like(psi)
+    pi = np.clip((psi * len(lv)).astype(int), 0, len(lv) - 1)
+    xs = np.broadcast_to(np.arange(TW)[None, :], psi.shape)
+    tau = tau_l[xs, pi]
+    foam = foam_l[xs, pi]
+    F['tau'] = np.where(F['wet'], tau, 0)
+    F['foam'] = np.where(F['wet'], foam, 0)
+    F['lanes'] = lanes
+    return F

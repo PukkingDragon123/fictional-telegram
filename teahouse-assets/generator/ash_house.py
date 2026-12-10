@@ -1622,8 +1622,32 @@ def export_outside(out_dir=None):
     return rec
 
 
+def export_all(what='all'):
+    """Everything: the three scenes, the goods' icons, shop.json and shop.html."""
+    import ash_hut_inside as INS
+    import ash_hut_yard as YRD
+    import ash_goods as GOODS
+    import ash_shop_page as PAGE
+    out = {}
+    if what in ('outside', 'all'):
+        out['outside'] = export_outside()
+    if what in ('inside', 'all'):
+        out['inside'] = INS.export_inside(os.path.join(HUT_DIR, 'inside'))[0]
+    if what in ('backyard', 'all'):
+        out['backyard'] = YRD.export_yard(os.path.join(HUT_DIR, 'backyard'))[0]
+    if what in ('items', 'all'):
+        GOODS.export_items(os.path.join(OUT_ROOT, 'items'))
+    if what in ('page', 'all'):
+        shop = PAGE.build_json(HUT_DIR)
+        path, n = PAGE.build_page(HUT_DIR, shop)
+        out['page'] = (path, n)
+    return out
+
+
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'
-    if what in ('outside', 'all'):
-        r = export_outside()
-        print(json.dumps({k: r[k] for k in ('frames', 'ground_centre', 'door', 'climb_wall')}))
+    r = export_all(what)
+    if 'outside' in r:
+        print(json.dumps({k: r['outside'][k] for k in ('frames', 'ground_centre', 'door', 'climb_wall', 'tree_species')}))
+    if 'page' in r:
+        print('shop.html', round(r['page'][1] / 1e6, 2), 'MB')

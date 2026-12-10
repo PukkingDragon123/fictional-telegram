@@ -1534,14 +1534,15 @@ def _crow3_paint(sq=0, fluff=0.0, ruffle=0, wing=True):
     collar in hair-strokes, the wing patterned along its axis, the tail feathers."""
     rows = CROW3_MAP
     H, W = len(rows), max(len(r) for r in rows)
-    a = new(W + 4, H + 4)
-    part = np.full((H + 4, W + 4), '.', dtype='<U1')
+    a = new(W + 16, H + 12)
+    part = np.full((H + 12, W + 16), '.', dtype='<U1')
     for y, r in enumerate(rows):
         for x, c in enumerate(r):
             part[y + 2, x + 2] = c
     ox, oy = 2, 2
     HH, WW = part.shape
     yy, xx = np.mgrid[0:HH, 0:WW]
+    oxr, oyr = ox + 35.0, oy + 8.5
     # global ball shading for the body
     u = (xx + 0.5 - (ox + 24)) / 22.0
     v = (yy + 0.5 - (oy + 20)) / 20.0
@@ -1623,8 +1624,8 @@ def _crow3_paint(sq=0, fluff=0.0, ruffle=0, wing=True):
     for y_, x_ in zip(*np.nonzero(mr)):
         a[y_, x_, :3] = PAL['char2' if sh[y_, x_] < 0.2 else 'ash1']
         a[y_, x_, 3] = 255
-    oxr, oyr = ox + 35.0, oy + 8.5
     for tier, r0 in enumerate((10.5, 8.0, 5.5, 3.2)):
+        r0 += 0.6 * fluff * (tier < 2)
         n = int(2 * math.pi * r0 / 1.7)
         for j in range(n):
             t = 2 * math.pi * (j + 0.5 * (tier % 2)) / n
@@ -1696,14 +1697,57 @@ def _crow3_legs(a, step=0, lift=0):
         px(a, fx - 2, fy, claw)
 
 
+CROW3_PIPE = G("""
+ss....
+.Ss...
+..SseE
+...SWwr
+....wrd
+.....d.
+""")
+CROW3_PIPE_HOT = [r.replace('e', 'E') for r in CROW3_PIPE]
+
+
+def crow3(p):
+    """One far pose of the traced crow. Keys: eye, beak, hdx, hdy, beak_down, fluff, breath (0/1: the collar
+    and belly swell a pixel), step, lift (legs), pipe ('beak'/'none'), ember, smoke (phase or None), ring."""
+    q = dict(eye='open', beak=0, hdx=0, hdy=0, beak_down=False, fluff=0.0, breath=0, step=0, lift=0, pipe='beak',
+             ember=False, smoke=0.0, ring=None, dy=0)
+    q.update(p)
+    a, part = _crow3_paint(fluff=q['fluff'] + 0.5 * q['breath'])
+    if q['breath']:                                        # breathing: the breast swells forward a pixel
+        mb = (part == 'b') | (part == 'r')
+        cols_ = [x_ for x_ in range(part.shape[1]) if mb[:, x_].any()]
+        for y_ in range(part.shape[0]):
+            xs_ = np.nonzero(mb[y_])[0]
+            if len(xs_) and 12 < y_ < 36:
+                x1 = xs_.max()
+                a[y_, x1 + 1] = a[y_, x1]
+    _crow3_legs(a, step=q['step'], lift=q['lift'])
+    _crow3_head(a, part, eye=q['eye'], beak=q['beak'], dx=q['hdx'], dy=q['hdy'], beak_down=q['beak_down'])
+    ember = None
+    if q['pipe'] == 'beak' and not q['beak_down']:
+        x0, y0 = 2 + 43 + q['hdx'], 2 + 9 + q['hdy'] + (1 if q['beak'] else 0)
+        stamp(a, CROW3_PIPE_HOT if q['ember'] else CROW3_PIPE, PIPE_PAL, x0, y0)
+        ember = (x0 + 5, y0 + 1)
+    if q['dy']:
+        a = np.roll(a, q['dy'], 0)
+    a = outline(a)
+    if ember is not None and q['smoke'] is not None:
+        _smoke(a, ember[0], ember[1] + q['dy'], q['smoke'], n=6)
+    if q['ring'] is not None:
+        k = q['ring']
+        _smoke_ring(a, 2 + 47 + k * 0.8, 2 + 8 - k * 2.4 + q['dy'], 1.4 + k * 0.5)
+    return a
+
+
+CROW3_ANCHOR = (26, 42)
+
+
 def crow3_test():
-    frames = []
-    for eye, beak in (('open', 0), ('half', 1), ('wide', 3), ('annoyed', 0)):
-        a, part = _crow3_paint()
-        _crow3_legs(a)
-        _crow3_head(a, part, eye=eye, beak=beak)
-        frames.append(outline(a))
-    record('crow', 'crow', 'test3', frames, 8, (25, 42), 'right')
+    frames = [crow3({}), crow3(dict(eye='half', ember=True, breath=1)), crow3(dict(beak=2, pipe='none')),
+              crow3(dict(eye='annoyed', fluff=1.0))]
+    record('crow', 'crow', 'test3', frames, 8, CROW3_ANCHOR, 'right')
 
 
 def crow_test():

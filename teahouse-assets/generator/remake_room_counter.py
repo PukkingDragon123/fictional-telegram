@@ -150,8 +150,6 @@ def stone_face(P, rng, x0, x1, y0, y1, soot=None, skip=None, warm_near=None, row
             ramp, base = 'stone', rng.choice((1, 2, 2, 2, 3))
             if warm_near is not None and warm_near(x + sw / 2, y + rh / 2) and rng.random() < 0.4:
                 ramp, base = 'copper', 1                                 # reddened by the heat
-            elif rng.random() < 0.1:
-                ramp, base = 'paper', 1                                 # a buff sandstone
             st = stone(P, rng, x + 1, y + 1, sw - 2, rh - 2, ramp, base, clip=clip, soot=soot,
                        lichen=warm_near is not None and not warm_near(x, y) and rng.random() < 0.18,
                        crack=rng.random() < 0.12)
@@ -476,7 +474,7 @@ def counter(P, rng):
             P.fill(bt, 'wood', 1)
             P.fill(bt & (YY < cy), 'wood', 2)
     # grime along the far edge, the edge itself dark
-    P.add(top & (v < 0.12) & (bayer(H, W) < (0.12 - v) / 0.12), -1)
+    P.add(top & (v < 0.06), -1)
     P.fill(top & ~sh(top, 1, 0), 'wood', 1)
     lt = top & (XX < bx0 + 2 + (YY - tb) * (x0 - bx0) / (tf - tb))
     P.fill(lt, 'wood', 5)
