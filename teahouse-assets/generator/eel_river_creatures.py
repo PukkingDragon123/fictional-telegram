@@ -2672,3 +2672,491 @@ def fish_frame(anim, f):
         cx, cy, _ = project(np.array([0, y, 0.0]), 1.0, ox, oy)
         return a, (cx, cy)
     raise KeyError(anim)
+
+
+# ================================================================ OLD MOSSBACK, THE SHRINE-BEARER
+(T_SHELL, T_MOSS, T_RIM, T_HEAD, T_LEG, T_PLAST, T_STRAND, T_TAIL) = range(51, 59)
+T_THIN = (T_STRAND,)
+TW, TH, TOX, TOY = 120, 104, 60, 80        # frame, and where the water line under the shell sits
+SH_L, SH_W, SH_H = 27.0, 22.0, 19.0       # shell half-length, half-width, height above the rim
+SHELL_Y = 3.0                              # the rim rides just above the water
+
+
+def turtle_pose(**kw):
+    p = dict(t=0.0, yaw=math.radians(-38), neck=0.0, head_pitch=0.0, lid=0.5, bob=0.0, flame=0.5, motes=0.0,
+             flare=0.0, sway=1.0)
+    p.update(kw)
+    return p
+
+
+def build_turtle(p, zoom=1.0):
+    cl = Cloud()
+    T = 2 * math.pi * p['t']
+    ya = p['yaw']
+    Ry = np.array([[math.cos(ya), 0, math.sin(ya)], [0, 1, 0], [-math.sin(ya), 0, math.cos(ya)]])
+    off = np.array([0.0, p['bob'], 0.0])
+    W_ = lambda P: P @ Ry.T + off
+    Wn = lambda N: N @ Ry.T
+    # the domed shell (x forward), its rim of marginal scutes, a thick cushion of moss on top
+    nu, nv = int(110 * zoom * 2), int(220 * zoom * 2)
+    th = np.linspace(0, math.pi / 2, nu)[:, None]          # 0 at the rim .. pi/2 at the top
+    ph = np.linspace(-math.pi, math.pi, nv, endpoint=False)[None, :]
+    r = np.cos(th)
+    x = SH_L * r * np.cos(ph) * (1 + 0.06 * np.cos(ph))
+    z = SH_W * r * np.sin(ph)
+    y = SHELL_Y + 2.0 + SH_H * np.sin(th) ** 0.85
+    P = vec3(x, y, z)
+    N = grid_normals(P, outward=vec3(0 * x, 0 * P[..., 1] + SHELL_Y - 6, 0 * x))
+    mossy = (np.sin(th) > 0.32 + 0.12 * np.sin(ph * 5 + 1) + 0.08 * np.sin(ph * 11))
+    # moss: the dome pushed out into lumpy cushions
+    lump = 1.6 + 1.2 * vnoise(np.cos(ph) * 4 + 9, np.sin(ph) * 4 + th * 5, 3) + 0.8 * vnoise(np.cos(ph) * 9, th * 12, 5)
+    Pm = P + N * (lump * smooth01((np.sin(th) - 0.3) / 0.25))[..., None]
+    Nm = grid_normals(Pm, outward=vec3(0 * x, 0 * P[..., 1] + SHELL_Y - 6, 0 * x))
+    cl.add(W_(Pm), Wn(Nm), T_MOSS, th + 0 * ph, ph + 0 * th, a=lump, mask=mossy)
+    cl.add(W_(P), Wn(N), T_SHELL, th + 0 * ph, ph + 0 * th, mask=~mossy)
+    # the rim: a flared band of marginal scutes
+    rr = np.linspace(1.0, 1.08, 8)[:, None]
+    xr = SH_L * rr * np.cos(ph) * (1 + 0.06 * np.cos(ph))
+    zr = SH_W * rr * np.sin(ph)
+    yr = SHELL_Y + 2.0 - 2.6 * (rr - 1.0) / 0.08 + 0 * ph
+    Pr = vec3(xr, yr, zr)
+    Nr = grid_normals(Pr, two_sided=False)
+    Nr = np.where((Nr[..., 1:2] < 0), -Nr, Nr)
+    Nr = _norm(Nr + 0.6 * _norm(vec3(xr, 0 * xr, zr)))
+    cl.add(W_(Pr), Wn(Nr), T_RIM, rr + 0 * ph, ph + 0 * rr)
+    # plastron / underside (mostly under water)
+    xs = np.linspace(-1, 1, 60)[:, None]
+    zs = np.linspace(-1, 1, 50)[None, :]
+    ok = xs ** 2 + zs ** 2 < 1
+    Pp = vec3(SH_L * 0.95 * xs + 0 * zs, SHELL_Y - 3 + 0 * xs * zs - 2 * (1 - xs ** 2 - zs ** 2).clip(0), SH_W * 0.95 * zs + 0 * xs)
+    cl.add(W_(Pp), Wn(np.broadcast_to([0, -1.0, 0], Pp.shape)), T_PLAST, xs + 0 * zs, zs + 0 * xs, mask=ok)
+    # neck and head: an old, wrinkled turtle head with a hooked beak
+    ext = p['neck']
+    hp = p['head_pitch']
+    n0 = np.array([SH_L * 0.78, SHELL_Y + 1.0, 0.0])
+    n1 = n0 + np.array([6 + 3 * ext, 3 + 6 * ext, 0.0])
+    hd = np.array([math.cos(hp), math.sin(hp), 0.0])
+    n2 = n1 + hd * 5
+    neck_c = catmull([n0 - [4, 1, 0], n0, n1, n2], 10)
+    nn = len(neck_c)
+    tube(cl, W_(neck_c), np.linspace(6.0, 4.6, nn), np.tile(Wn(np.array([0, 1.0, 0])), (nn, 1)), T_HEAD, zoom)
+    hc = catmull([n2 - hd * 2, n2 + hd * 3.5, n2 + hd * 9, n2 + hd * 13.5], 10)
+    nh = len(hc)
+    hr = np.interp(np.linspace(0, 1, nh), [0, 0.3, 0.72, 0.9, 1], [6.0, 6.6, 5.0, 3.4, 1.4])
+    up_h = Wn(np.array([-math.sin(hp), math.cos(hp), 0.0]))
+    hinfo = tube(cl, W_(hc), hr, np.tile(up_h, (nh, 1)), T_HEAD, zoom, flat=np.full(nh, 0.82))
+    # legs: front flippers and back legs, paddling under the surface
+    for (lx, lz, ang, ln, rr0) in ((15, 19, 0.6, 12, 4.2), (15, -19, -0.6, 12, 4.2), (-18, 17, 2.4, 9, 3.6), (-18, -17, -2.4, 9, 3.6)):
+        sw_ = math.sin(T + lx * 0.1 + lz * 0.05) * 0.25 * p['sway']
+        d = np.array([math.cos(ang + sw_), -0.45, math.sin(ang + sw_)])
+        b0 = np.array([lx, SHELL_Y - 1.5, lz * 0.85])
+        legc = catmull([b0, b0 + d * ln * 0.5, b0 + d * ln], 8)
+        tube(cl, W_(legc), np.linspace(rr0, rr0 * 0.55, len(legc)), np.tile(np.array([0, 1.0, 0]), (len(legc), 1)), T_LEG, zoom,
+             flat=np.full(len(legc), 0.55))
+    tc = catmull([np.array([-SH_L * 0.9, SHELL_Y, 0]), np.array([-SH_L - 5, SHELL_Y - 2, 1.0]), np.array([-SH_L - 9, SHELL_Y - 4, 2.5])], 6)
+    tube(cl, W_(tc), np.linspace(2.6, 0.8, len(tc)), np.tile(np.array([0, 1.0, 0]), (len(tc), 1)), T_TAIL, zoom)
+    # moss strands hanging off the rim, swaying
+    rng = random.Random(7)
+    for k in range(16):
+        a_ = rng.uniform(-math.pi, math.pi)
+        if abs(math.cos(a_)) > 0.93:
+            continue
+        base = np.array([SH_L * 1.04 * math.cos(a_), SHELL_Y + 1.4, SH_W * 1.04 * math.sin(a_)])
+        ln = rng.uniform(3, 8)
+        pts = [base]
+        for j in range(3):
+            ph_ = T + k * 0.8 + j * 0.6
+            pts.append(pts[-1] + np.array([math.sin(ph_) * 0.6 * p['sway'] + math.cos(a_) * 0.6, -ln / 3, math.sin(a_) * 0.6]))
+        strand(cl, [W_(q) for q in pts], 0.8, 0.45, T_STRAND, zoom, tag=rng.random())
+    eye_l = n2 + hd * 7.5 + np.array([0, 2.2, 0]) + np.array([0, 0, 4.3])
+    eye_r = n2 + hd * 7.5 + np.array([0, 2.2, 0]) + np.array([0, 0, -4.3])
+    top = np.array([-1.5, SHELL_Y + 2 + SH_H + 2.6, 0.0])
+    return cl, dict(eyes=[W_(eye_l), W_(eye_r)], top=W_(top), Ry=Ry, off=off, beak=W_(n2 + hd * 13.5),
+                    head_c=W_(hc), hd=Wn(hd))
+
+
+def paint_turtle(b, p):
+    img = Img(b.H, b.W)
+    v = light_of(b, amb=0.14, wrap=0.35)
+    sh = b.shadow
+    ao = occlusion(b, 1.8, 5.0)
+    aoi = np.round(1.3 * ao).astype(int)
+    # moss: lumpy cushions, each lump one tone, a lit rim top-left and a dark rim at the bottom right
+    moss = b.part == T_MOSS
+    d1, d2, idn = worley(b.v * 4.2, b.u * 7.0, 9.0)
+    key = (idn * 4).astype(np.int64)
+    vc = cell_mean(key, v, moss)
+    mi = quant(vc, 7, 1, 5) + 1 * (d1 < 0.25) * (v > 0.5) - 1 * ((d2 - d1) < 0.12) - 2 * sh - aoi
+    img.ramp(moss, 'moss', mi)
+    img.ramp(moss & (d1 < 0.12) & (v > 0.62) & ~sh, 'moss', 6)                              # tiny lit tips
+    # bare shell between the moss: horn plates with growth rings
+    shell = b.part == T_SHELL
+    sd1, sd2, sid = worley(b.v * 2.4, b.u * 3.0, 2.0)
+    si = quant(v, 6, 1, 4) - 1 * ((sd2 - sd1) < 0.1) + 1 * ((np.sin(sd1 * 22) > 0.6) & (v > 0.5)) - 2 * sh - aoi
+    img.ramp(shell, 'shell', si)
+    rim = b.part == T_RIM
+    seg = np.abs(((b.v / (2 * math.pi) * 22) % 1.0) - 0.5) > 0.44
+    ri = quant(v, 6, 1, 4) - 1 * seg + 1 * ((b.u < 1.02) & (v > 0.45)) - 2 * sh - aoi
+    img.ramp(rim, 'shell', ri)
+    plast = b.part == T_PLAST
+    img.ramp(plast, 'eelbelly', quant(v, 7, 1, 3) - sh)
+    # skin: olive-grey, wrinkled at the neck, small scales on the legs
+    skin = np.isin(b.part, (T_HEAD, T_LEG, T_TAIL))
+    wr = np.sin(b.u * 2.2 + 0.6 * np.sin(b.v * 3)) > 0.82
+    sc_ = worley(b.u * 0.7, b.v * 2.0, 4.0)
+    ki = quant(v, 7, 1, 5) - 1 * (wr & (b.part == T_HEAD)) - 1 * (((sc_[1] - sc_[0]) < 0.12) & (b.part == T_LEG)) - 2 * sh - aoi
+    img.ramp(skin, 'turtle', ki)
+    # the horn beak and its mouth line, at the front of the head
+    head = b.part == T_HEAD
+    if 'head_c' in INFO_T:
+        hc = INFO_T['head_c']
+        tip = hc[-1]
+        d_tip = np.linalg.norm(b.P - tip, axis=-1)
+        beak = head & (d_tip < 5.2)
+        img.ramp(beak, 'shell', quant(v, 6, 1, 4) - sh)
+        hdv = INFO_T['hd']
+        rel = (b.P - tip) @ np.array([0, 1.0, 0])
+        mouth = head & (d_tip < 8.5) & (np.abs(rel + 1.1 + 0.12 * (8.5 - d_tip)) < 0.5)
+        img.ramp(mouth, 'turtle', 0)
+    st = b.part == T_STRAND
+    img.ramp(st, 'moss', quant(v, 7, 1, 4) + (b.u > 0.6) - sh)
+    return img
+
+
+def turtle_eyes(img, b, p, info, ox, oy):
+    """Small kind eyes under heavy old lids."""
+    dark = R('fisheye')
+    for k, e in enumerate(info['eyes']):
+        X, Y, D = project(e, 1.0, ox, oy)
+        Xi, Yi = int(X), int(Y)
+        if not (1 <= Xi < b.W - 2 and 1 <= Yi < b.H - 2):
+            continue
+        if b.part[Yi, Xi] != T_HEAD or b.depth[Yi, Xi] > D + 2.5:
+            continue
+        lid = p['lid']
+        tu = R('turtle')
+        if lid > 0.2:
+            img.rgb[Yi, Xi:Xi + 2] = dark[0]
+            img.rgb[Yi + 1, Xi:Xi + 2] = (R('eye')[2], R('eye')[3])
+            img.rgb[Yi, Xi] = R('glow')[5]
+        else:
+            img.rgb[Yi, Xi:Xi + 2] = tu[1]
+            img.rgb[Yi + 1, Xi:Xi + 2] = tu[3]
+        img.rgb[Yi - 1, Xi - 1:Xi + 3] = tu[1]                         # the heavy old lid
+        img.rgb[Yi - 2, Xi:Xi + 2] = tu[4]
+        img.rgb[Yi + 2, Xi:Xi + 2] = tu[2]
+        img.keep[Yi - 2:Yi + 3, Xi - 1:Xi + 3] = True
+
+
+def draw_shrine(W, H, sx, sy, f, flare=0.0, flicker=0.5):
+    """The tiny hokora on Mossback's shell, drawn pixel by pixel: a stone plinth, a plank body
+    with a dark opening and a little glowing mirror, a mossy tiled gable roof with upturned eaves,
+    a straw rope with two paper streamers, and a candle on a dish. Returns (layer, flame point)."""
+    a = np.zeros((H, W, 4), np.uint8)
+    keep = np.zeros((H, W), bool)
+    bas, wood, roof, moss = R('basalt'), R('shrine'), R('roof'), R('moss')
+    paper = [np.array(pixel.PAL['cloud2'], np.uint8), np.array(pixel.PAL['white'], np.uint8)]
+
+    def px(x, y, c, k=False):
+        if 0 <= x < W and 0 <= y < H:
+            a[y, x, :3] = c
+            a[y, x, 3] = 255
+            if k:
+                keep[y, x] = True
+    # plinth
+    for y in range(sy - 2, sy + 1):
+        for x in range(sx - 9, sx + 9):
+            px(x, y, bas[4 if y == sy - 2 else (3 if x < sx + 6 else 2)])
+    # body: front face and a narrow side face
+    for y in range(sy - 12, sy - 2):
+        for x in range(sx - 6, sx + 5):
+            c = wood[3]
+            if (x - sx + 6) % 3 == 2:
+                c = wood[2]                                    # plank seams
+            if x in (sx - 6, sx + 4):
+                c = wood[1]                                    # corner posts
+            if y == sy - 3:
+                c = wood[1]
+            px(x, y, c)
+        for x in range(sx + 5, sx + 8):
+            px(x, y - (x - sx - 4) // 2, wood[1 if x > sx + 5 else 2])
+    # opening and the mirror inside
+    for y in range(sy - 10, sy - 4):
+        for x in range(sx - 2, sx + 2):
+            px(x, y, wood[0])
+    for (x, y, c) in ((sx - 1, sy - 8, 4), (sx, sy - 8, 3), (sx - 1, sy - 7, 3), (sx, sy - 7, 2)):
+        px(x, y, R('gold')[c], True)
+    # roof: eaves, tile rows, ridge, upturned ends, moss
+    for y in range(sy - 18, sy - 11):
+        k = y - (sy - 18)                       # 0 at the ridge .. 6 at the eave
+        half = 3 + int(k * 1.15)
+        for x in range(sx - half - 1, sx + half + 1):
+            lit = x < sx + 1
+            c = roof[3 if lit else 1] if k % 2 == 0 else roof[2 if lit else 1]
+            if k == 6:
+                c = roof[1]
+            px(x, y, c)
+    for x in range(sx - 3, sx + 3):
+        px(x, sy - 19, roof[4 if x < sx else 2])
+    px(sx - 3, sy - 20, roof[4]); px(sx + 2, sy - 20, roof[2])
+    px(sx - 11, sy - 13, roof[3]); px(sx + 10, sy - 13, roof[1])
+    for x in range(sx - 7, sx + 7):
+        px(x, sy - 11, wood[0])                               # the eave's shadow on the body
+    for (x, y) in ((sx - 5, sy - 17), (sx - 4, sy - 17), (sx - 6, sy - 16), (sx - 3, sy - 18), (sx - 2, sy - 18),
+                   (sx - 7, sy - 15), (sx + 2, sy - 16), (sx + 3, sy - 16), (sx - 9, sy - 13), (sx - 9, sy - 12)):
+        px(x, y, moss[4 if x < sx else 3])
+    px(sx - 9, sy - 11, moss[2]); px(sx - 9, sy - 10, moss[3])
+    # the straw rope and two paper streamers, fluttering
+    for x in range(sx - 6, sx + 5):
+        px(x, sy - 10, R('cord')[4 if (x + f) % 2 else 3], True)
+    for k_, x0 in enumerate((sx - 4, sx + 2)):
+        fl = (f + k_) % 4 < 2
+        for j, (dx, dy) in enumerate(((0, 1), (1, 2), (0, 3), (1, 4)) if fl else ((0, 1), (-1, 2), (0, 3), (-1, 4))):
+            px(x0 + dx, sy - 10 + dy, paper[1 if j % 2 == 0 else 0], True)
+    # the candle on its dish, at the front left of the plinth
+    cx, cy = sx - 7, sy - 3
+    for x in range(cx - 1, cx + 3):
+        px(x, cy, R('gold')[2 if x < cx + 2 else 1])
+    for y in range(cy - 4, cy):
+        px(cx, y, R('eelbelly')[6], True)
+        px(cx + 1, y, R('eelbelly')[5], True)
+    px(cx + 1, cy - 2, R('eelbelly')[6], True)
+    return a, keep, (cx + 0.5, cy - 5)
+
+
+def draw_flame(a, fx, fy, f, flare=0.0, flicker=0.5):
+    """A small candle flame that flickers, with a warm halo in alpha steps; flare makes it bloom."""
+    H, W = a.shape[:2]
+    fl = R('flame')
+    rng = random.Random(f * 7 + 3)
+    h = 4 + int(round(flicker * 1.5)) + int(round(flare * 5))
+    lean = rng.choice((-1, 0, 0, 1)) if flare < 0.5 else 0
+    halo = np.zeros((H, W), bool)
+    for j in range(h):
+        y = int(fy) - j
+        w_ = 1 if j > h * 0.62 else 2 + (flare > 0.5 and h * 0.15 < j < h * 0.5)
+        for dx in range(w_):
+            x = int(fx) + dx - (w_ // 2) + (lean if j > h * 0.5 else 0)
+            if 0 <= x < W and 0 <= y < H:
+                c = fl[4] if (j < h * 0.45 and dx == w_ // 2) else (fl[3] if j < h * 0.75 else fl[2])
+                if j == h - 1:
+                    c = fl[1]
+                a[y, x] = (*c, 255)
+                halo[y, x] = True
+    # halo
+    m = halo
+    for k, al in ((1, 150), (2, 80), (3, 36)) if flare < 0.5 else ((1, 170), (2, 110), (3, 60), (4, 30), (5, 14)):
+        g = ndi.binary_dilation(m, iterations=1) & ~m & (a[..., 3] == 0)
+        a[g] = (*fl[2 if k < 2 else 1], int(al * (0.8 + 0.4 * flicker)))
+        m = m | g
+    return a
+
+
+def draw_motes(a, x0, y0, t, n, amount, seed=5):
+    """Spirit motes rising from the shrine, swaying and fading (glow and flame colours)."""
+    if amount <= 0:
+        return
+    H, W = a.shape[:2]
+    rng = random.Random(seed)
+    for k in range(n):
+        ph = (t * rng.uniform(0.8, 1.3) + rng.random()) % 1.0
+        if ph > amount:
+            continue
+        x = x0 + rng.uniform(-12, 12) + math.sin(ph * 9 + k) * 3
+        y = y0 - ph * rng.uniform(26, 44)
+        c = R('glow')[5 if ph < 0.4 else (4 if ph < 0.7 else 3)] if k % 3 else R('flame')[4 if ph < 0.5 else 3]
+        xi, yi = int(x), int(y)
+        if 0 <= xi < W and 0 <= yi < H and a[yi, xi, 3] < 255:
+            a[yi, xi] = (*c, 255 if ph < 0.75 else 150)
+            if ph < 0.6 and k % 2 == 0:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if 0 <= xi + dx < W and 0 <= yi + dy < H and a[yi + dy, xi + dx, 3] == 0:
+                        a[yi + dy, xi + dx] = (*R('glow')[3], 110)
+
+
+INFO_T = {}
+
+
+def draw_turtle(p, f):
+    cl, info = build_turtle(p)
+    INFO_T.clear()
+    INFO_T.update(info)
+    b = render(cl, TW, TH, 1.0, TOX, TOY, thin=T_THIN, shadow_bias=1.4)
+    img = paint_turtle(b, p)
+    turtle_eyes(img, b, p, info, TOX, TOY)
+    inner_lines(img, b, thr=2.8, skip=T_THIN)
+    below, uw = split_water(img, b, 1.0, depths=(3.0, 7.0, 14.0), alphas=(190, 125, 65))
+    a = img.rgba()
+    keep = img.keep.copy()
+    d = AP.despeckle(a)
+    d[keep] = a[keep]
+    d = AP.selout(d)
+    above = d[..., 3] > 0
+    out = below.copy()
+    out[above] = d[above]
+    # the shrine rides on the moss
+    X, Y, _ = project(info['top'], 1.0, TOX, TOY)
+    sx, sy = int(round(X)), int(round(Y))
+    sl, sk, (fx, fy) = draw_shrine(TW, TH, sx, sy, f, p['flare'], p['flame'])
+    sd = AP.despeckle(sl)
+    sd[sk] = sl[sk]
+    sd = AP.selout(sd)
+    m = sd[..., 3] > 0
+    out[m] = sd[m]
+    mo = R('moss')
+    for dx in (-10, -9, -8, 7, 8, 9, -3, 2):                    # moss creeping up round the plinth
+        for dy in range(0, 2 if dx in (-10, 9) else 1):
+            x_, y_ = sx + dx, sy - dy
+            if 0 <= x_ < TW and 0 <= y_ < TH:
+                out[y_, x_] = (*mo[4 if dx < 0 else 3], 255)
+    # candle light warms what is near it
+    yy, xx = np.mgrid[0:TH, 0:TW]
+    warm = (np.hypot(xx - fx, (yy - fy) * 1.2) < 5 + 4 * p['flare']) & (out[..., 3] == 255) & ~m
+    out[warm, :3] = step_rgb(out[..., :3], 1)[warm]
+    out = draw_flame(out, fx, fy, f, p['flare'], p['flame'])
+    # water: foam along the rim, rings, a slow drift of the surface
+    foam = R('foam')
+    wl = b.m & (np.abs(b.P[..., 1]) < 0.7) & above
+    put_px(out, wl & (np.cos(xx * 0.9 + f) > -0.3), foam[3])
+    for dx in (-1, 1):
+        side = shifted(wl, 0, dx) & (out[..., 3] < 255)
+        put_px(out, side, foam[2], 220)
+    t = p['t']
+    for j in range(2):
+        fr_ = (t + j / 2) % 1.0
+        R_ = SH_L + 4 + 16 * fr_
+        ring, ang, _ = ellipse_ring(TH, TW, TOX, TOY + 1, R_, R_ * SP * 1.25, 1.0)
+        put_px(out, ring & (np.cos(ang * 7 + j) > -0.2 + 0.8 * fr_) & (out[..., 3] < 200), foam[2 if fr_ < 0.5 else 1],
+               int(160 * (1 - fr_)) + 40)
+    draw_motes(out, fx + 6, fy - 4, t, 22, p['motes'])
+    return out
+
+
+T_ANIMS = {}
+
+
+def t_idle(f, n=16):
+    flick = [0.5, 0.8, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2][f % 8]
+    return turtle_pose(t=f / n, bob=1.0 if 4 <= f < 12 else 0.0, flame=flick, lid=0.05 if f in (10, 11) else 0.5)
+
+
+def t_bow(f, n=24):
+    flick = [0.5, 0.8, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2][f % 8]
+    up = float(smooth01(f / 5.0)) * (1 - float(smooth01((f - 6) / 6.0)))
+    bow = float(smooth01((f - 6) / 6.0)) * (1 - float(smooth01((f - 15) / 6.0)))
+    neck = 1.0 * up + 0.5 * bow
+    pitch = 0.35 * up - 0.95 * bow
+    flare = float(np.clip(bow * 1.2, 0, 1)) * (1 - float(smooth01((f - 17) / 5.0)) * 0.6)
+    motes = float(np.clip((f - 7) / 6.0, 0, 1)) * (1 - float(np.clip((f - 20) / 4.0, 0, 1)) * 0.0)
+    return turtle_pose(t=f / n, neck=neck, head_pitch=pitch, lid=0.05 if 8 <= f <= 15 else 0.5, flame=flick, flare=flare,
+                       motes=min(1.0, motes))
+
+
+T_ANIMS = {'idle': (16, 8, t_idle), 'bow': (24, 8, t_bow)}
+
+
+# ================================================================ rebuild
+def rebuild_fish(out=None, log=print):
+    out = out or os.path.join(OUT, 'plum_seed_fish')
+    metas = []
+    for anim, (n, fps, W, H, ox, oy) in FISH.items():
+        frames, path = [], []
+        for f in range(n):
+            a, c = fish_frame(anim, f)
+            frames.append(a)
+            path.append([int(round(c[0])), int(round(c[1]))])
+        extra = dict(anchor_is='the fish centre (frame 0)')
+        if anim != 'swim':
+            extra['water_y'] = oy
+        if anim in ('jump', 'happy', 'splash_down'):
+            extra['path'] = path
+            extra['path_is'] = 'the fish centre in each frame (the arc is drawn inside the wide frame)'
+        if anim == 'present_gift':
+            extra['note'] = 'holds up the Plum Seeds bundle; floats at the surface (water_y)'
+        metas.append(save_anim(out, 'plum_seed_fish', anim, frames, fps, path[0], extra=extra,
+                               water_y=oy if anim != 'swim' else H))
+        log(f'  fish {anim}: {n} frames')
+    return metas
+
+
+def rebuild_turtle(out=None, log=print):
+    out = out or os.path.join(OUT, 'old_mossback')
+    metas = []
+    frames = {anim: [draw_turtle(fn(f, n), f) for f in range(n)] for anim, (n, fps, fn) in T_ANIMS.items()}
+    x0, y0, x1, y1 = union_box(list(frames.values()))
+    for anim, fr in frames.items():
+        n, fps, fn = T_ANIMS[anim]
+        fr = [f_[y0:y1, x0:x1] for f_ in fr]
+        metas.append(save_anim(out, 'old_mossback', anim, fr, fps, (TOX - x0, TOY - y0),
+                               extra=dict(anchor_is='the water line under the shell centre', water_y=TOY - y0),
+                               water_y=TOY - y0 - 14))
+        log(f'  mossback {anim}: {n} frames')
+    return metas
+
+
+def rebuild_item(out=None, log=print):
+    out = out or os.path.join(OUT, 'items')
+    metas = []
+    for size in (32, 64):
+        frames = [seed_bundle(size, f, 8) for f in range(8)]
+        metas.append(save_anim(out, 'plum_seeds', f'icon{size}_shine', frames, 8, (size // 2, size // 2),
+                               extra=dict(anchor_is='icon centre', item='Plum Seeds'), water_y=size))
+        Image.fromarray(frames[0], 'RGBA').save(os.path.join(out, f'plum_seeds_icon{size}.png'))
+        log(f'  plum seeds icon {size}')
+    return metas
+
+
+def overview(path):
+    """One sheet with a frame of everything, at 2x, on the river backdrop."""
+    tiles = []
+    for folder, names in (('eel_guardian', ['eel_guardian_idle', 'eel_guardian_facing_idle', 'eel_guardian_portrait_idle_framed']),
+                          ('plum_seed_fish', ['plum_seed_fish_swim', 'plum_seed_fish_present_gift', 'plum_seed_fish_jump']),
+                          ('old_mossback', ['old_mossback_idle', 'old_mossback_bow']),
+                          ('items', ['plum_seeds_icon64_shine', 'plum_seeds_icon32_shine'])):
+        for nm in names:
+            p_ = os.path.join(OUT, folder, nm)
+            if not os.path.exists(p_ + '.json'):
+                continue
+            m = json.load(open(p_ + '.json'))
+            sh = Image.open(p_ + '_sheet.png')
+            k = {'plum_seed_fish_jump': 9, 'old_mossback_bow': 12, 'plum_seed_fish_present_gift': 9}.get(nm, 0)
+            r_, c_ = divmod(k, m['sheet_cols'])
+            fr = sh.crop((c_ * m['w'], r_ * m['h'], (c_ + 1) * m['w'], (r_ + 1) * m['h']))
+            bg = Image.fromarray(backdrop(m['w'], m['h'], m.get('water_y', m['h']) - (40 if 'guardian' in nm and 'portrait' not in nm else 0)), 'RGBA')
+            bg.alpha_composite(fr)
+            tiles.append(bg.resize((m['w'] * 2, m['h'] * 2), Image.NEAREST))
+    pad = 8
+    rows, row, wsum = [], [], 0
+    for t in tiles:
+        if row and wsum + t.width > 1600:
+            rows.append(row)
+            row, wsum = [], 0
+        row.append(t)
+        wsum += t.width + pad
+    rows.append(row)
+    Wt = max(sum(t.width + pad for t in r) for r in rows) + pad
+    Ht = sum(max(t.height for t in r) + pad for r in rows) + pad
+    im = Image.new('RGBA', (Wt, Ht), (24, 22, 26, 255))
+    y = pad
+    for r in rows:
+        x = pad
+        for t in r:
+            im.paste(t, (x, y))
+            x += t.width + pad
+        y += max(t.height for t in r) + pad
+    im.save(path)
+
+
+def rebuild(log=print):
+    """Everything: the guardian (6 scene anims + portraits), the plum-seed fish (5 anims), Old
+    Mossback (2 anims), the Plum Seeds icons, and an overview sheet."""
+    os.makedirs(OUT, exist_ok=True)
+    metas = rebuild_guardian(log=log) + rebuild_fish(log=log) + rebuild_turtle(log=log) + rebuild_item(log=log)
+    with open(os.path.join(OUT, 'index.json'), 'w') as fh:
+        json.dump([{k: m[k] for k in ('name', 'anim', 'frames', 'fps', 'w', 'h', 'anchor')} for m in metas], fh, indent=1)
+    overview(os.path.join(OUT, 'eel_river_creatures_overview_2x.png'))
+    return metas
+
+
+if __name__ == '__main__':
+    rebuild()

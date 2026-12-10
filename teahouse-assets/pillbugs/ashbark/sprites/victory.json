@@ -1,0 +1,15 @@
+{
+ "name": "ashbark",
+ "anim": "victory",
+ "frames": 10,
+ "fps": 12,
+ "w": 80,
+ "h": 56,
+ "sheet_cols": 10,
+ "anchor": [
+  40,
+  48
+ ],
+ "sheet": "victory_sheet.png",
+ "loop": false
+}

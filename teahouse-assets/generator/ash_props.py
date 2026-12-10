@@ -48,7 +48,7 @@ def _paint(mask, ramp, cv=None, profile='round', amb=0.25, spec=0.0, spec_col=No
 def end_grain(cv, cx, cy, rx, ry, kind='ash', crack=True, bark=True):
     """The sawn end of a log: pale end grain lit on its upper left, rings round a darker pith, a one
     pixel rim of bark (lit on the left, near black on the right), a drying check from the pith."""
-    pale = {'ash': ['ash4', 'ash5', 'ash6', 'ash7'], 'char': ['ash2', 'ash3', 'ash4', 'ash5'],
+    pale = {'ash': ['paper1', 'paper2', 'paper3', 'paper4'], 'char': ['ash2', 'ash3', 'ash4', 'ash5'],
             'heart': ['spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
     R = max(rx, ry)
     for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
@@ -63,9 +63,9 @@ def end_grain(cv, cx, cy, rx, ry, kind='ash', crack=True, bark=True):
                 i = 3
             if R >= 3.5 and 0.3 < d < 0.85 and abs(d * R - round(d * R / 2.0) * 2.0) < 0.5:
                 i -= 1                                      # a ring every two pixels
-            if d < 0.22 and R >= 3:
-                i = 0                                       # the pith
             c = pale[max(0, min(3, i))]
+            if d < 0.22 and R >= 3:
+                c = 'spirit2' if kind == 'ash' else pale[0]          # the pith: the old violet at the heart
             if bark and d > 1.0 - 1.0 / max(1.5, min(rx, ry)):
                 c = 'ash3' if lit > 0.15 else ('char2' if lit > -0.4 else 'char1')
             cv.px(x, y, c)

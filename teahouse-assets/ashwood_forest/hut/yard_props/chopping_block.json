@@ -1,0 +1,17 @@
+{
+ "name": "chopping_block",
+ "frames": 1,
+ "fps": 0,
+ "w": 100,
+ "h": 79,
+ "sheet_cols": 1,
+ "sheet_rows": 1,
+ "sheet": "chopping_block_sheet.png",
+ "frame0": "chopping_block.png",
+ "anchor": [
+  51,
+  77
+ ],
+ "loops": true,
+ "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot"
+}

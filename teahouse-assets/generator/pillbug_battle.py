@@ -117,6 +117,10 @@ def _seg(f, f0, f1):
     return min(1.0, max(0.0, (f - f0) / max(1, f1 - f0)))
 
 
+HALF = 23                       # half a walking toy's length on screen, px
+BALL = 13                       # a rolled toy's radius on screen, px
+HIT_X = 92 + 2 * HALF - 3       # Ironclad's middle when its nose meets Amanita's
+CLASH_X = HIT_X + 12 - HALF - BALL + 1   # the ball's middle when it meets Ironclad again
 A_YAW = 0.55                    # Amanita on the left, facing right
 B_YAW = math.pi - 0.55          # Ironclad on the right, facing left
 
@@ -144,16 +148,17 @@ def plan(f):
             pb.tilt = 0.08
         else:
             uu = _seg(f, 27, 35)
-            bx = 218 - (218 - 150) * uu * uu
+            bx = 218 - (218 - HIT_X) * uu * uu
             pb.tilt = -0.1
             pb.legs = SP._legs_wave(t * 3, 0.5, 0.35)
             if f % 2 == 0:
                 fx.append(('kick', bx + 20, 0))
     hit = 36
     clash = 53
+    rest = HIT_X + 12                               # where Ironclad waits after its ram
     # Amanita curls up as she is hit and is knocked back
     if f >= hit:
-        bx_hit = 150
+        bx_hit = HIT_X
         pa.curl = _ease(_seg(f, hit, hit + 4))
         # her ball path: back to the left, slowing, a pause, then rolling back right
         if f < hit + 10:
@@ -163,15 +168,15 @@ def plan(f):
             ax = 46
         elif f < clash:
             u = _seg(f, hit + 12, clash)
-            ax = 46 + (128 - 46) * u * u
+            ax = 46 + (CLASH_X - 46) * u * u
         else:
             u = _seg(f, clash, clash + 8)
-            ax = 128 - 18 * (1 - (1 - u) ** 2)
+            ax = CLASH_X - 18 * (1 - (1 - u) ** 2)
         if hit <= f < clash + 8:
             pa.roll = -(ax - 92) / (SCALE * D.get('amanita').body.R0) * 0.95
         if f == hit:
-            fx.append(('impact', 121, 0))
-            fx.append(('dust', 118, 2))
+            fx.append(('impact', HIT_X - HALF, 0))
+            fx.append(('dust', HIT_X - HALF, 2))
         # Ironclad, after the ram: a recoil, then waiting, then bowled over
         if f < clash:
             u = _seg(f, hit, hit + 6)
@@ -181,7 +186,7 @@ def plan(f):
                 pb.ant = SP._ant(t * 2, 0.4, 0.3)
         else:
             u = _seg(f, clash, clash + 7)
-            bx = 162 + 26 * (1 - (1 - u) ** 2)
+            bx = rest + 26 * (1 - (1 - u) ** 2)
             pb.flip = _ease(u * 1.1)
             pb.lift = 0.5 * math.sin(math.pi * min(1.0, u * 1.15))
             if f >= clash + 7:
@@ -191,8 +196,8 @@ def plan(f):
                 pb.legs = SP._legs_wave(t * 3.2, 0.5, 0.35, ripple=0.21, base=-0.75)
                 pb.ant = SP._ant(t * 2.2, 0.45, 0.3, bend=-0.2)
             if f == clash:
-                fx.append(('impact', 146, 0))
-                fx.append(('dust', 150, 2))
+                fx.append(('impact', CLASH_X + BALL, 0))
+                fx.append(('dust', CLASH_X + BALL, 2))
             if f == clash + 7:
                 fx.append(('dust', bx, 3))
             if f > clash + 7:

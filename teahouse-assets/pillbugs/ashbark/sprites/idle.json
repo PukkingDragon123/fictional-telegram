@@ -1,0 +1,15 @@
+{
+ "name": "ashbark",
+ "anim": "idle",
+ "frames": 12,
+ "fps": 12,
+ "w": 80,
+ "h": 56,
+ "sheet_cols": 12,
+ "anchor": [
+  40,
+  48
+ ],
+ "sheet": "idle_sheet.png",
+ "loop": true
+}

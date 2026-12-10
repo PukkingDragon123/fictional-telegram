@@ -1,0 +1,17 @@
+{
+ "name": "woodpile",
+ "frames": 1,
+ "fps": 0,
+ "w": 114,
+ "h": 56,
+ "sheet_cols": 1,
+ "sheet_rows": 1,
+ "sheet": "woodpile_sheet.png",
+ "frame0": "woodpile.png",
+ "anchor": [
+  57,
+  53
+ ],
+ "loops": true,
+ "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof"
+}

@@ -1,0 +1,15 @@
+{
+ "name": "ironclad",
+ "anim": "turn",
+ "frames": 24,
+ "fps": 12,
+ "w": 80,
+ "h": 56,
+ "sheet_cols": 24,
+ "anchor": [
+  40,
+  48
+ ],
+ "sheet": "turn_sheet.png",
+ "loop": true
+}

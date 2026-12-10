@@ -353,7 +353,7 @@ function makeAtlas(){
   // Row A: contour x4, covert x2, head x2
   for(let i=0;i<4;i++){vane(i*256,0,256,256,{shape:contour,down:0.2,spacing:2.0,angle:0.62,curl:0.25,gap:0.06,lum:0.82,barbW:1.6,barbA:0.9,fill:0.66,downN:70,rachisW:2.2,fringeW:i===3?0.22:0,fringeLum:1.0,tipDark:0.15});reg('contour',i*256,0,256,256);}
   for(let i=0;i<2;i++){vane(1024+i*256,0,256,256,{shape:covert,down:0.16,spacing:1.9,angle:0.55,curl:0.3,gap:0.03,lum:0.7,barbW:1.7,barbA:0.92,fill:0.72,downN:40,rachisW:2.4,fringeW:0.2,fringeLum:1.0});reg('covert',1024+i*256,0,256,256);}
-  for(let i=0;i<2;i++){vane(1536+i*256,0,256,256,{shape:headf,down:0.22,spacing:2.2,angle:0.6,curl:0.2,gap:0.08,lum:0.85,barbW:2.0,barbA:0.9,fill:0.66,downN:40,rachisW:2.0});reg('head',1536+i*256,0,256,256);}
+  for(let i=0;i<2;i++){vane(1536+i*256,0,256,256,{shape:headf,down:0.2,spacing:2.2,angle:0.6,curl:0.2,gap:0.05,lum:0.8,barbW:2.2,barbA:0.9,fill:0.72,downN:40,rachisW:0.8,rachis:0.5});reg('head',1536+i*256,0,256,256);}
   // Row B: down plumes x4, bristles x1, ash-fringed covert x1, down x2
   for(let i=0;i<4;i++){plume(i*256,256,256,256,{n:150,lum:0.85});reg('down',i*256,256,256,256);}
   strands(1024,256,256,256,{n:26,spread:0.5,tipSpread:0.15,w:2.4,lum:0.9});reg('bristle',1024,256,256,256);
@@ -442,7 +442,10 @@ class FeatherBatch{
       p=p.clone().addScaledVector(dir,o.len/S);
       if(o.sdf){
         const t=i/S,cl=o.clear0+(o.clear1-o.clear0)*t;
-        for(let it=0;it<3;it++){const dd=o.sdf(p.x,p.y,p.z);if(dd>=cl)break;p.addScaledVector(grad(o.sdf,p.x,p.y,p.z),cl-dd);}
+        for(let it=0;it<3;it++){const dd=o.sdf(p.x,p.y,p.z);
+          if(dd<cl)p.addScaledVector(grad(o.sdf,p.x,p.y,p.z),cl-dd);
+          else if(o.maxGap!==undefined&&dd>cl+o.maxGap)p.addScaledVector(grad(o.sdf,p.x,p.y,p.z),cl+o.maxGap-dd);
+          else break;}
       }
       pts.push(p);
     }
@@ -508,7 +511,7 @@ function patchVertex(sh,withNormal){
 }
 const SPEC_TINT=`vec3 outgoingLight = totalDiffuse + totalSpecular*specTint() + totalEmissiveRadiance;`;
 const IRI_PARS=`
-vec3 specTint(){ return mix(vec3(0.55,0.5,1.25),vec3(0.75,0.55,1.15),0.5+0.5*sin(dot(vIriP,vec3(2.3,3.1,1.7))))*1.15; }`;
+vec3 specTint(){ return mix(vec3(0.5,0.52,0.95),vec3(0.66,0.5,0.9),0.5+0.5*sin(dot(vIriP,vec3(2.3,3.1,1.7))))*0.72; }`;
 const IRI_GLSL=(k)=>`
 { float ndv=clamp(dot(normal,geometryViewDir),0.0,1.0);
   float irr=dot(totalDiffuse,vec3(0.3333))/max(dot(diffuseColor.rgb,vec3(0.3333)),0.015);
@@ -517,11 +520,11 @@ const IRI_GLSL=(k)=>`
   iri=mix(iri,vec3(0.16,0.36,1.0),0.3+0.3*sin(h*1.7+1.3));
   float fr=0.22+0.78*pow(1.0-ndv,2.2);
   outgoingLight+=iri*min(irr,2.5)*fr*uIri*vIriF*${k};
-  outgoingLight+=iri*0.012*uIri*pow(1.0-ndv,3.0);
+  outgoingLight+=iri*0.006*uIri*pow(1.0-ndv,3.0);
 }
 #include <opaque_fragment>`;
 function featherMaterial(atlas){
-  const m=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:0.55,metalness:0,side:THREE.DoubleSide,alphaTest:0.42,alphaToCoverage:true,envMapIntensity:0.3});
+  const m=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:0.5,metalness:0,side:THREE.DoubleSide,alphaTest:0.42,alphaToCoverage:true,envMapIntensity:0.22});
   m.onBeforeCompile=sh=>{
     patchVertex(sh,true);
     sh.uniforms.uIri=U.uIri;
@@ -536,7 +539,7 @@ function featherMaterial(atlas){
           a=(a-alphaTest)/max(1.6*fwidth(a),1e-4)+0.5;
           diffuseColor.a=clamp(a,0.0,1.0);
           if(diffuseColor.a<0.02) discard; }`)
-      .replace('#include <opaque_fragment>',IRI_GLSL('0.04'));
+      .replace('#include <opaque_fragment>',IRI_GLSL('0.022'));
   };
   m.customProgramCacheKey=()=>'feather';
   const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:atlas,alphaTest:0.45,side:THREE.DoubleSide});
@@ -691,21 +694,22 @@ function buildCrow(atlas){
         const v=(th-W.tT)/(W.tB-W.tT);
         const lift=0.05+(rows.length-k)*0.005+0.03*Math.sin(Math.PI*v);
         const root=p.clone().addScaledVector(n,lift);
-        const dir=new V3(0,-0.22-0.25*v,-1);
+        const T=new V3(side*0.2,0.5,-1.25);
+        const dir=new V3(0,-0.22-0.25*v,-1).normalize().lerp(T.clone().sub(root).normalize(),0.35+0.5*u).normalize();
         const len=size*rr(0.95,1.08);
         const ashy=!isBar&&R()<0.5;
         body.add({root,n,dir,len,wid:len*0.95,lift:rr(0.03,0.08),bend:0.12,cup:0.22,rect:isBar?rects.covertPlain[0]:(ashy?rects.covertAsh[0]:pick(rects.covert)),
-          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.07),w:0.04,phase:R(),iri:isBar?1.0:0.5,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,nb:0.66,flipU:side<0,rootDark:isBar?0.7:0.6});
+          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.07),w:0.04,phase:R(),iri:isBar?1.0:0.5,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,maxGap:0.05,nb:0.66,flipU:side<0,rootDark:isBar?0.7:0.6});
         stats.coverts++;
       }
     });
     // tertials (top-back) and primaries
     for(let i=0;i<10;i++){
       const f=i/9;
-      const th=lerp(1.15,1.65,f);
+      const th=lerp(1.28,1.58,f);
       const {p,n}=cylProj(lerp(-0.22,-0.4,f),th,side);
       const root=p.clone().addScaledVector(n,0.1);
-      const tip=new V3(side*lerp(0.1,0.26,f),lerp(0.2,0.34,f),lerp(-1.36,-1.24,f));
+      const tip=new V3(side*lerp(0.1,0.22,f),lerp(0.22,0.3,f),lerp(-1.34,-1.27,f));
       const dir=tip.clone().sub(root);const len=dir.length()*1.02;
       body.add({root,n,dir,len,wid:0.2,lift:0.0,bend:0.0,cup:0.14,roll:side*0.25,rect:pick(rects.primary),color:featherColor(COL.charD,0.06),w:0.02,phase:R(),iri:0.85,segs:9,sdf:bodySDF,clear0:0.1,clear1:0.1+0.01*(9-i)+0.02,nb:0.45,flipU:side<0,rootDark:0.6});
       stats.flight++;
@@ -714,15 +718,15 @@ function buildCrow(atlas){
       const th=lerp(0.85,1.9,i/7);
       const {p,n}=cylProj(-0.1+rr(-0.02,0.02),th,side);
       const root=p.clone().addScaledVector(n,0.13);
-      const dir=new V3(0,-0.35-0.2*i/7,-1);
-      body.add({root,n,dir,len:rr(0.5,0.6),wid:0.19,lift:0.02,bend:0.08,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.black,0.06),w:0.02,phase:R(),iri:1.0,segs:5,sdf:bodySDF,clear0:0.13,clear1:0.16,nb:0.35,flipU:side<0});
+      const dir=new V3(side*0.22,0.42-0.1*i/7,-1.22).sub(root);
+      body.add({root,n,dir,len:rr(0.5,0.6),wid:0.19,maxGap:0.06,lift:0.02,bend:0.08,cup:0.15,rect:pick(rects.secondary),color:featherColor(COL.black,0.06),w:0.02,phase:R(),iri:1.0,segs:5,sdf:bodySDF,clear0:0.13,clear1:0.16,nb:0.35,flipU:side<0});
       stats.flight++;
     }
     for(let i=0;i<8;i++){ // tertials over the lower back
       const th=lerp(0.45,1.0,i/7);
       const {p,n}=cylProj(-0.1+rr(-0.04,0.04),th,side);
       const root=p.clone().addScaledVector(n,0.12);
-      body.add({root,n,dir:new V3(-side*0.05,-0.45,-1),len:rr(0.42,0.52),wid:0.17,lift:0.03,bend:0.12,cup:0.18,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.12,clear1:0.16,nb:0.6,flipU:side<0});
+      body.add({root,n,dir:new V3(side*0.12,0.55,-1.2).sub(root),len:rr(0.42,0.52),wid:0.17,maxGap:0.05,lift:0.03,bend:0.12,cup:0.18,rect:pick(rects.secondary),color:featherColor(COL.char,0.08),w:0.02,phase:R(),iri:0.8,segs:5,sdf:bodySDF,clear0:0.12,clear1:0.16,nb:0.6,flipU:side<0});
       stats.flight++;
     }
   }
@@ -733,11 +737,11 @@ function buildCrow(atlas){
     const f=i/11-0.5;
     const a=f*0.6;
     const stack=Math.abs(f);
-    const root=new V3(f*0.34,0.8-stack*0.09,-0.84-stack*0.06);
+    const root=new V3(f*0.3,0.8-stack*0.16,-0.84-stack*0.1);
     const dir=new V3(Math.sin(a)*0.6,-Math.sin(tailPitch),-Math.cos(tailPitch)).normalize();
-    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*1.7).normalize();
-    const len=1.8-stack*0.45+rr(-0.03,0.03);
-    body.add({root,n,dir,len,wid:0.27,lift:0.04,bend:-0.05,cup:0.12,rect:pick(rects.tail),color:featherColor(COL.charD,0.06),w:0.03,phase:R(),iri:0.9,segs:9,sdf:bodySDF,clear0:0.06+(0.5-stack)*0.04,clear1:0.0,nb:0.25,flipU:f<0});
+    const n=new V3(0,Math.cos(tailPitch),-Math.sin(tailPitch)).addScaledVector(new V3(Math.sign(f),0,0),stack*2.6).normalize();
+    const len=1.82-stack*0.62+rr(-0.04,0.04);
+    body.add({root,n,dir,len,wid:0.26,lift:0.04,bend:-0.05,cup:0.14,roll:rr(-0.12,0.12),rect:pick(rects.tail),color:featherColor(COL.charD,0.06),w:0.03,phase:R(),iri:0.9,segs:9,sdf:bodySDF,clear0:0.06+(0.5-stack)*0.04,clear1:0.0,nb:0.25,flipU:f<0});
     stats.tail++;
   }
   // under-tail coverts (fluffy) and upper tail coverts
@@ -878,11 +882,11 @@ function buildCrow(atlas){
   for(const e of hpts){
     const p=e.p,n=e.n;
     const throat=smooth(-0.1,-0.25,p.y)*smooth(-0.15,0.15,p.z);
-    const nape=smooth(0.0,-0.25,p.z)*smooth(0.1,-0.2,p.y);
+    const nape=Math.max(smooth(0.0,-0.25,p.z)*smooth(0.1,-0.2,p.y),smooth(-0.08,-0.24,p.y));
     let dir=p.clone().sub(beakBase);dir.y-=0.08;dir.addScaledVector(n,-dir.dot(n)).normalize();
     // brow: feathers above the eye sweep back and slightly down -> stern brow
     let len=lerp(0.05,0.085,smooth(0.25,-0.2,p.z));
-    len+=throat*0.09+nape*0.05;
+    len+=throat*0.1+nape*0.09;
     let lift=rr(0.06,0.13)+throat*0.35+nape*0.2;
     const brow=Math.abs(p.x)>0.1&&p.y>0.05&&p.y<0.16&&p.z>0.02;
     if(brow){dir.y-=0.25;dir.addScaledVector(n,-dir.dot(n)).normalize();lift=0.22;len*=1.15;}
@@ -894,18 +898,18 @@ function buildCrow(atlas){
     if(tooClose){len*=0.45;if(p.distanceTo(eyes[0].c)<eyeR*1.6||p.distanceTo(eyes[1].c)<eyeR*1.6)continue;}
     const tex=throat>0.4?pick(rects.hackle):pick(rects.head);
     hb.add({root:p.clone().addScaledVector(n,-0.004),n,dir,len,wid:len*(throat>0.4?0.4:0.7),lift,bend:0.18+throat*0.35,cup:0.15,rect:tex,color:featherColor(COL.char,0.05),
-      w:0.1+throat*0.4,phase:R(),iri:0.5+0.3*R(),segs:throat>0.4?4:3,sdf:headDrape,clear0:0.0,clear1:0.006,nb:0.72,rootDark:0.78});
+      w:0.1+throat*0.4,phase:R(),iri:0.5+0.3*R(),segs:throat>0.4?4:3,sdf:headDrape,clear0:0.0,clear1:0.006,nb:0.8,rootDark:0.9});
     stats.head++;
   }
   // nasal bristles over the nostrils
-  for(let i=0;i<70;i++){
-    const x=rr(-0.085,0.085),y=rr(-0.0,0.065);
+  for(let i=0;i<46;i++){
+    const x=rr(-0.075,0.075),y=rr(-0.01,0.05);
     let p=project(headSDF,new V3(x,y,0.36),6);
     if(p.z<0.2)continue;
     const n=new V3(x*1.5,1,0.25).normalize();
     const dir=new V3(x*0.8,-0.16,1);
-    const len=rr(0.12,0.2);
-    hb.add({root:p.clone().addScaledVector(n,0.005),n,dir,len,wid:len*0.42,lift:0.05,bend:0.06,cup:0.1,rect:rects.bristle[0],color:featherColor(R()<0.3?COL.ashD:COL.charD,0.1),w:0.04,phase:R(),iri:0.5,segs:3,sdf:(x,y,z)=>sdEll(x,y,z,0,-0.06,0.42,0.1,0.13,0.32),clear0:0.008,clear1:0.012,nb:0.4});
+    const len=rr(0.09,0.15);
+    hb.add({root:p.clone().addScaledVector(n,0.002),n,dir,len,wid:len*0.45,lift:-0.02,bend:0.05,cup:0.1,rect:rects.bristle[0],color:featherColor(COL.black,0.1).multiplyScalar(0.7),w:0.04,phase:R(),iri:0.5,segs:3,sdf:(x,y,z)=>sdEll(x,y,z,0,-0.06,0.42,0.09,0.12,0.32),clear0:0.004,clear1:0.006,nb:0.7,rootDark:0.8});
     stats.bristle++;
   }
   const headFeathers=new THREE.Mesh(hb.geometry(),fm.m);headFeathers.customDepthMaterial=fm.dm;headFeathers.name='HeadFeathers';
@@ -915,9 +919,9 @@ function buildCrow(atlas){
   // ---------- pipe: held in the right corner of the beak (bird's right = -x), built in beak space
   const pipe=new THREE.Group();pipe.name='AshwoodPipe';beak.add(pipe);
   const wood=canvasTex(512,512,grainPaint);wood.wrapS=wood.wrapT=THREE.RepeatWrapping;
-  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#a9a7a8',roughness:0.5,clearcoat:0.25,clearcoatRoughness:0.4,envMapIntensity:0.35});
+  const woodMat=new THREE.MeshPhysicalMaterial({map:wood,color:'#7c7979',roughness:0.5,clearcoat:0.25,clearcoatRoughness:0.4,envMapIntensity:0.3});
   const bitMat=new THREE.MeshStandardMaterial({color:'#18161b',roughness:0.35,envMapIntensity:0.3});
-  const silver=new THREE.MeshStandardMaterial({color:'#d6d6de',roughness:0.22,metalness:1,envMapIntensity:0.9});
+  const silver=new THREE.MeshStandardMaterial({color:'#b9b8c2',roughness:0.3,metalness:1,envMapIntensity:0.6});
   const varTube=(curve,r0,r1,segs,rad,bump)=>{
     const fr=curve.computeFrenetFrames(segs,false);const pos=[],nr=[],uv=[],idx=[];
     for(let i=0;i<=segs;i++){const t=i/segs;const c=curve.getPointAt(t);let r=lerp(r0,r1,t);if(bump)r*=bump(t);
@@ -932,19 +936,18 @@ function buildCrow(atlas){
   const stemCurve=new THREE.CatmullRomCurve3(stemPts);
   const bit=new THREE.Mesh(varTube(new THREE.CatmullRomCurve3([stemCurve.getPointAt(0),stemCurve.getPointAt(0.12),stemCurve.getPointAt(0.24)]),0.011,0.015,12,14),bitMat);bit.castShadow=true;pipe.add(bit);
   const stem=new THREE.Mesh(varTube(new THREE.CatmullRomCurve3(stemCurve.getPoints(40).slice(9)),0.017,0.022,40,16,t=>1+0.14*Math.pow(Math.max(0,Math.sin(t*Math.PI*5)),10)),woodMat);stem.castShadow=true;pipe.add(stem);
-  const ferrule=new THREE.Mesh(new THREE.CylinderGeometry(0.019,0.019,0.022,20,1),silver);
-  ferrule.position.copy(stemCurve.getPointAt(0.235));ferrule.quaternion.setFromUnitVectors(new V3(0,1,0),stemCurve.getTangentAt(0.235));pipe.add(ferrule);
   // bowl: billiard shape with two carved bands, charred chamber
   const prof=[];
+  const rc=new THREE.SplineCurve([new THREE.Vector2(0,0),new THREE.Vector2(0.04,0.03),new THREE.Vector2(0.15,0.044),new THREE.Vector2(0.42,0.05),new THREE.Vector2(0.7,0.048),new THREE.Vector2(0.92,0.043),new THREE.Vector2(1,0.042)]);
   for(let i=0;i<=48;i++){const t=i/48;
-    let r=t<0.28?0.041*Math.sqrt(Math.sin(Math.min(1,t/0.28)*Math.PI/2)):0.041+0.007*(t-0.28);
-    const gv=(c)=>0.0035*Math.exp(-Math.pow((t-c)/0.012,2));
+    let r=rc.getPoint(t).y;
+    const gv=(c)=>0.005*Math.exp(-Math.pow((t-c)/0.014,2));
     r-=gv(0.74)+gv(0.8);
     prof.push(new THREE.Vector2(Math.max(r,0.001),t*BH));}
-  prof.push(new THREE.Vector2(0.0465,BH+0.003));prof.push(new THREE.Vector2(0.034,BH+0.003));prof.push(new THREE.Vector2(0.031,BH*0.35));prof.push(new THREE.Vector2(0.001,BH*0.33));
+  prof.push(new THREE.Vector2(0.041,BH+0.003));prof.push(new THREE.Vector2(0.03,BH+0.003));prof.push(new THREE.Vector2(0.028,BH*0.35));prof.push(new THREE.Vector2(0.001,BH*0.33));
   const bowlG=new THREE.Group();bowlG.position.copy(bowlBase);bowlG.rotation.x=-0.12;pipe.add(bowlG);
   const bowl=new THREE.Mesh(new THREE.LatheGeometry(prof,48),woodMat);bowl.castShadow=true;bowlG.add(bowl);
-  const rimBand=new THREE.Mesh(new THREE.TorusGeometry(0.0468,0.0032,8,40),silver);rimBand.rotation.x=Math.PI/2;rimBand.position.y=BH*0.53;bowlG.add(rimBand);
+  
   const emberMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uGlow:{value:0.6}},transparent:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader:`varying vec2 vUv;uniform float uT,uGlow;
@@ -1212,7 +1215,7 @@ function update(dt){
   A.blinkTimer-=dt;
   if(A.blinkTimer<=0&&A.blinkT<0){A.blinkT=0;A.blinkTimer=2.5+AR()*4;}
   if(A.blinkT>=0){A.blinkT+=dt;const b=A.blinkT;A.blink=b<0.07?b/0.07:b<0.12?1:b<0.26?1-(b-0.12)/0.14:0;if(b>0.26){A.blinkT=-1;A.blink=0;if(AR()<0.2){A.blinkTimer=0.18;}}}
-  for(const e of crow.eyes){e.lidPivot.rotation.x=lerp(-1.9,-0.15,A.blink)*1;}
+  for(const e of crow.eyes){e.lidPivot.rotation.x=lerp(0.55,Math.PI,A.blink);}
   // turn around on the perch (small hop)
   if(A.turnT>=0){
     A.turnT+=dt/(REDUCED?0.35:0.95);const s=clamp(A.turnT,0,1);const e=s<0.5?2*s*s:1-Math.pow(-2*s+2,2)/2;

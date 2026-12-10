@@ -1,0 +1,17 @@
+{
+ "name": "sap_tree_1",
+ "frames": 48,
+ "fps": 12,
+ "w": 180,
+ "h": 225,
+ "sheet_cols": 22,
+ "sheet_rows": 3,
+ "sheet": "sap_tree_1_sheet.png",
+ "frame0": "sap_tree_1.png",
+ "anchor": [
+  83,
+  222
+ ],
+ "loops": true,
+ "desc": "A lantern ash of the forest, tapped for its sap: a wooden spile, a bucket hung under it on a rope, a drop of syrup gathering and falling; the tree sways (48 frames at 12 fps)"
+}

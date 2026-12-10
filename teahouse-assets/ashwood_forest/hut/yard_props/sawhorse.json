@@ -1,0 +1,17 @@
+{
+ "name": "sawhorse",
+ "frames": 1,
+ "fps": 0,
+ "w": 72,
+ "h": 35,
+ "sheet_cols": 1,
+ "sheet_rows": 1,
+ "sheet": "sawhorse_sheet.png",
+ "frame0": "sawhorse.png",
+ "anchor": [
+  36,
+  32
+ ],
+ "loops": true,
+ "desc": "A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut"
+}

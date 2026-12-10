@@ -1,0 +1,17 @@
+{
+ "name": "syrup_kettle",
+ "frames": 48,
+ "fps": 12,
+ "w": 45,
+ "h": 59,
+ "sheet_cols": 48,
+ "sheet_rows": 1,
+ "sheet": "syrup_kettle_sheet.png",
+ "frame0": "syrup_kettle.png",
+ "anchor": [
+  21,
+  57
+ ],
+ "loops": true,
+ "desc": "The syrup kettle hung from a tripod of poles over a fire in a ring of stones: flames licking, coals breathing, sparks, steam (48 frames)"
+}

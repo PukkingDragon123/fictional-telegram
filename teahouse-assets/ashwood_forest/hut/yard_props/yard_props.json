@@ -1,0 +1,121 @@
+[
+ {
+  "name": "chopping_block",
+  "frames": 1,
+  "fps": 0,
+  "w": 100,
+  "h": 79,
+  "sheet_cols": 1,
+  "sheet_rows": 1,
+  "sheet": "chopping_block_sheet.png",
+  "frame0": "chopping_block.png",
+  "anchor": [
+   51,
+   77
+  ],
+  "loops": true,
+  "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot"
+ },
+ {
+  "name": "sawhorse",
+  "frames": 1,
+  "fps": 0,
+  "w": 72,
+  "h": 35,
+  "sheet_cols": 1,
+  "sheet_rows": 1,
+  "sheet": "sawhorse_sheet.png",
+  "frame0": "sawhorse.png",
+  "anchor": [
+   36,
+   32
+  ],
+  "loops": true,
+  "desc": "A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut"
+ },
+ {
+  "name": "woodpile",
+  "frames": 1,
+  "fps": 0,
+  "w": 114,
+  "h": 56,
+  "sheet_cols": 1,
+  "sheet_rows": 1,
+  "sheet": "woodpile_sheet.png",
+  "frame0": "woodpile.png",
+  "anchor": [
+   57,
+   53
+  ],
+  "loops": true,
+  "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof"
+ },
+ {
+  "name": "plank_stack",
+  "frames": 1,
+  "fps": 0,
+  "w": 48,
+  "h": 22,
+  "sheet_cols": 1,
+  "sheet_rows": 1,
+  "sheet": "plank_stack_sheet.png",
+  "frame0": "plank_stack.png",
+  "anchor": [
+   24,
+   19
+  ],
+  "loops": true,
+  "desc": "Sawn ash planks stacked to dry"
+ },
+ {
+  "name": "sap_tree_0",
+  "frames": 48,
+  "fps": 12,
+  "w": 164,
+  "h": 250,
+  "sheet_cols": 24,
+  "sheet_rows": 2,
+  "sheet": "sap_tree_0_sheet.png",
+  "frame0": "sap_tree_0.png",
+  "anchor": [
+   49,
+   247
+  ],
+  "loops": true,
+  "desc": "A wrungbark ash of the forest, tapped for its sap: a wooden spile, a bucket hung under it on a rope, a drop of syrup gathering and falling; the tree sways (48 frames at 12 fps)"
+ },
+ {
+  "name": "sap_tree_1",
+  "frames": 48,
+  "fps": 12,
+  "w": 180,
+  "h": 225,
+  "sheet_cols": 22,
+  "sheet_rows": 3,
+  "sheet": "sap_tree_1_sheet.png",
+  "frame0": "sap_tree_1.png",
+  "anchor": [
+   83,
+   222
+  ],
+  "loops": true,
+  "desc": "A lantern ash of the forest, tapped for its sap: a wooden spile, a bucket hung under it on a rope, a drop of syrup gathering and falling; the tree sways (48 frames at 12 fps)"
+ },
+ {
+  "name": "syrup_kettle",
+  "frames": 48,
+  "fps": 12,
+  "w": 45,
+  "h": 59,
+  "sheet_cols": 48,
+  "sheet_rows": 1,
+  "sheet": "syrup_kettle_sheet.png",
+  "frame0": "syrup_kettle.png",
+  "anchor": [
+   21,
+   57
+  ],
+  "loops": true,
+  "desc": "The syrup kettle hung from a tripod of poles over a fire in a ring of stones: flames licking, coals breathing, sparks, steam (48 frames)"
+ }
+]

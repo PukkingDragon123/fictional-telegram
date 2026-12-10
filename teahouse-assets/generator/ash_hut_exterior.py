@@ -83,7 +83,7 @@ def write_sprite(d, name, frames, fps, anchor, extra=None, pad=1):
         ims.append(bg.resize((bg.width * 2, bg.height * 2), Image.NEAREST).convert('RGB'))
     pal = ims[0].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     q = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
-    q[0].save(os.path.join(d, f'{name}.gif'), save_all=True, append_images=q[1:], duration=int(round(1000 / fps)), loop=0)
+    q[0].save(os.path.join(d, f'{name}.gif'), save_all=True, append_images=q[1:], duration=int(round(1000 / max(1, fps))), loop=0)
     return rec
 
 
@@ -161,40 +161,59 @@ def yard():
         a[2:2 + o.h, 2:2 + o.w] = o.a
         anc = anchor or (a.shape[1] // 2, 2 + o.h - 2)
         recs[name] = write_sprite(d, name, [a], 0, anc, extra=dict(desc=desc))
-    still('chopping_block', PR.chopping_block(52, 56, 6), 'The chopping block, a big ash stump, the axe sunk in it, '
-          'split wedges and chips round its foot')
+    import ash_scenery as SCN
+    stump = SCN.flora('stump_sawn')
+    a0 = stump['frames'][0]
+    cb = np.zeros((a0.shape[0] + 40, a0.shape[1] + 20, 4), np.uint8)
+    cb[40:, 10:10 + a0.shape[1]] = a0
+    ax = PR.axe(44, 2)
+    ax.a = ax.a[::-1, :].copy()                                   # head down, sunk in the block
+    axo = K.outlined(ax)
+    top_y = 40 + int(np.nonzero(a0[:, a0.shape[1] // 2, 3])[0][0])
+    tmp = Canvas(cb.shape[1], cb.shape[0]); tmp.a = cb
+    tmp.blit(axo, cb.shape[1] // 2 - axo.w // 2 + 4, top_y - axo.h + 10)
+    for (x, y, a0_) in ((8, cb.shape[0] - 6, -2.2), (cb.shape[1] - 12, cb.shape[0] - 5, -0.9)):
+        w_ = Canvas(14, 12)
+        PR.split_end(w_, 7, 7, 5.0, a0_, 1.7)
+        tmp.blit(K.outlined(w_), x - 7, y - 8)
+    anc = (10 + stump['anchor'][0], 40 + stump['anchor'][1])
+    recs['chopping_block'] = write_sprite(d, 'chopping_block', [tmp.a], 0, anc,
+                                          extra=dict(desc='The chopping block: a sawn ash stump, its top a disc of rings, '
+                                                          'the axe sunk in it, split wedges round its foot'))
     still('sawhorse', PR.sawhorse(70, 34, 4), 'A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut')
     still('woodpile', PR.woodpile(110, 52, 3), 'Cut ash rounds stacked between stakes under a little bark-shingle roof')
     still('plank_stack', PR.plank_stack(44, 18, 5), 'Sawn ash planks stacked to dry')
-    # the sap-tapped trees with their buckets, the syrup dripping
-    sc = K.Scene(160, 220)
-    for i in range(2):
-        sc = K.Scene(170, 230)
-        K.set_origin(0, 0)
-        tops = AH.sap_tree(sc, 85, 220, (6.5, 6.0)[i], seed=1.3 + i * 2.1, height=(150.0, 136.0)[i])
-        K.depth_lines(sc, dz=2.0)
-        base = K.to_canvas(sc)
-        base.a = AP.selout(base.a)
-        for j, (tx, ty, tz) in enumerate(tops):
-            if j % 2 == 1:
-                s = K.outlined(K.spray_canvas('spray_mid' if j != 3 else 'spray_big', 'ashleaf', 1), steps=1)
-                base.blit(s, int(tx) - s.w // 2, int(-ty) + 220 - 220 - s.h // 2 + 0)
-        sp_x, sp_y = 90, 150
-        frames = []
+    # the sap-tapped trees (the forest's own wrungbark and lantern ashes) with a spile and a bucket each
+    for i, nm in enumerate(('wrungbark_ash', 'lantern_ash')):
+        tree = SCN.flora(nm)
+        tw_, th_ = tree['w'], tree['h']
+        axx, ayy = tree['anchor']
+        ty = ayy - 58                                               # tap height: a hand's reach up the trunk
+        row = tree['frames'][0][ty, :, 3] > 0
+        xs_ = np.nonzero(row)[0]
+        near = xs_[np.argmin(np.abs(xs_ - axx))]
+        run = [near]
+        while run[-1] + 1 < tw_ and row[run[-1] + 1]:
+            run.append(run[-1] + 1)
+        tx = run[-1]                                                # the trunk's right edge at that height
         bucket = K.outlined(PR.bucket(13, 13, 'syrup', 30 + i))
         spile = Canvas(7, 3)
         spile.hline(0, 6, 0, 'ash6'); spile.hline(0, 6, 1, 'ash4'); spile.px(6, 2, 'ash3')
-        for f in range(24):
-            cv = base.copy()
-            cv.blit(K.outlined(spile), sp_x - 1, sp_y - 1)
-            cv.line(sp_x + 1, sp_y + 6, sp_x + 6, sp_y + 1, 'paper2')
-            cv.line(sp_x + 6, sp_y + 1, sp_x + 12, sp_y + 6, 'paper1')
-            cv.blit(bucket, sp_x, sp_y + 4)
-            cv.blit(AH.anim_drip(f, 24, i * 7), sp_x + 5, sp_y + 2)
+        frames = []
+        for f in range(48):
+            cv = Canvas(tw_ + 24, th_ + 4)
+            fr = tree['frames'][(f * 2 // 3) % tree['n']]
+            cv.a[:th_, :tw_] = fr
+            cv.blit(K.outlined(spile), tx - 1, ty - 1)
+            cv.line(tx + 2, ty + 6, tx + 7, ty + 1, 'paper2')
+            cv.line(tx + 7, ty + 1, tx + 13, ty + 6, 'paper1')
+            cv.blit(bucket, tx + 1, ty + 4)
+            cv.blit(AH.anim_drip(f, 24, i * 7), tx + 6, ty + 2)
             frames.append(cv.a)
-        recs[f'sap_tree_{i}'] = write_sprite(d, f'sap_tree_{i}', frames, 12, (85, 221),
-                                             extra=dict(desc='A smaller wrung ash tapped for its sap: a wooden spile, a bucket '
-                                                             'hung under it, a drop of syrup gathering and falling (24 frames)'))
+        recs[f'sap_tree_{i}'] = write_sprite(d, f'sap_tree_{i}', frames, 12, (axx, ayy),
+                                             extra=dict(desc=f'A {tree["name"].replace("_", " ")} of the forest, tapped for its sap: '
+                                                             'a wooden spile, a bucket hung under it on a rope, a drop of syrup '
+                                                             'gathering and falling; the tree sways (48 frames at 12 fps)'))
     K.set_origin(AH.SX0, AH.SY0)
     # the syrup kettle on its tripod over the fire
     tp = K.outlined(PR.tripod_fire(44, 48, 7))

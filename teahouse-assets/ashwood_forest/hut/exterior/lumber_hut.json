@@ -1,0 +1,67 @@
+{
+ "name": "lumber_hut",
+ "frames": 96,
+ "fps": 12,
+ "w": 245,
+ "h": 269,
+ "sheet_cols": 16,
+ "sheet_rows": 6,
+ "sheet": "lumber_hut_sheet.png",
+ "frame0": "lumber_hut.png",
+ "anchor": [
+  145,
+  264
+ ],
+ "loops": true,
+ "ground_centre": [
+  145,
+  264
+ ],
+ "door": [
+  124,
+  242
+ ],
+ "porch": [
+  [
+   69,
+   245
+  ],
+  [
+   95,
+   245
+  ],
+  [
+   165,
+   245
+  ],
+  [
+   205,
+   245
+  ]
+ ],
+ "steps": [
+  [
+   131,
+   253
+  ],
+  [
+   149,
+   253
+  ],
+  [
+   135,
+   259
+  ],
+  [
+   153,
+   259
+  ]
+ ],
+ "climb_wall": [
+  144,
+  184,
+  168,
+  239
+ ],
+ "note": "The woodcutter's cabin seen from the clearing (oblique 3/4 like the teahouse): smoke, swinging lanterns, the sign and the windows' light move. anchor = ground_centre: the foot of the steps. climb_wall: the planked stretch [x0, y0, x1, y1] where a salamander can climb."
+}

@@ -1,0 +1,15 @@
+{
+ "name": "mistberry",
+ "anim": "roll",
+ "frames": 8,
+ "fps": 12,
+ "w": 80,
+ "h": 56,
+ "sheet_cols": 8,
+ "anchor": [
+  40,
+  48
+ ],
+ "sheet": "roll_sheet.png",
+ "loop": true
+}

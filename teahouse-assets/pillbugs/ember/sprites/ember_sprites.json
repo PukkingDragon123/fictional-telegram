@@ -1,0 +1,163 @@
+{
+ "name": "ember",
+ "title": "Ember",
+ "fps": 12,
+ "frame_w": 80,
+ "frame_h": 56,
+ "anchor": [
+  40,
+  48
+ ],
+ "animations": {
+  "turn": {
+   "name": "ember",
+   "anim": "turn",
+   "frames": 24,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 24,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "turn_sheet.png",
+   "loop": true
+  },
+  "idle": {
+   "name": "ember",
+   "anim": "idle",
+   "frames": 12,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 12,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "idle_sheet.png",
+   "loop": true
+  },
+  "walk": {
+   "name": "ember",
+   "anim": "walk",
+   "frames": 8,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 8,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "walk_sheet.png",
+   "loop": true
+  },
+  "roll_up": {
+   "name": "ember",
+   "anim": "roll_up",
+   "frames": 10,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 10,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "roll_up_sheet.png",
+   "loop": false
+  },
+  "unroll": {
+   "name": "ember",
+   "anim": "unroll",
+   "frames": 10,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 10,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "unroll_sheet.png",
+   "loop": false
+  },
+  "roll": {
+   "name": "ember",
+   "anim": "roll",
+   "frames": 8,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 8,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "roll_sheet.png",
+   "loop": true
+  },
+  "ram": {
+   "name": "ember",
+   "anim": "ram",
+   "frames": 10,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 10,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "ram_sheet.png",
+   "loop": false
+  },
+  "hit": {
+   "name": "ember",
+   "anim": "hit",
+   "frames": 8,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 8,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "hit_sheet.png",
+   "loop": false
+  },
+  "ko": {
+   "name": "ember",
+   "anim": "ko",
+   "frames": 12,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 12,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "ko_sheet.png",
+   "loop": true
+  },
+  "victory": {
+   "name": "ember",
+   "anim": "victory",
+   "frames": 10,
+   "fps": 12,
+   "w": 80,
+   "h": 56,
+   "sheet_cols": 10,
+   "anchor": [
+    40,
+    48
+   ],
+   "sheet": "victory_sheet.png",
+   "loop": false
+  }
+ }
+}

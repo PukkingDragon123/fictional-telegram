@@ -1876,12 +1876,36 @@ DEER2_BODY = [(6, -36.5), (0, -35.2), (-6, -35.0), (-11, -35.6), (-15.5, -35.2),
               (-19.4, -26.8), (-17.6, -24.2), (-14.5, -22.4), (-11, -22.6), (-8, -24.6), (-4, -24.2), (1, -23.4),
               (5, -22.6), (8.5, -22.2), (11.2, -23.6), (13.2, -26.8), (13.6, -30.5), (11.5, -34.6)]
 # legs at rest: joints from the top (inside the body) to the hoof
-DEER2_FORE = [(9.0, -30.0), (7.6, -22.6), (8.0, -12.0), (8.2, -3.2), (8.8, 0.0)]       # shoulder elbow knee fetlock hoof
-DEER2_HIND = [(-14.0, -30.0), (-10.6, -23.4), (-15.4, -13.2), (-14.4, -3.2), (-13.8, 0.0)]  # hip stifle hock fetlock hoof
+DEER2_CURVE = [(8.0, -37.0), (4.5, -35.6), (1.5, -35.1), (-4.0, -35.3), (-9.0, -35.7), (-13.5, -36.5), (-16.8, -35.6),
+               (-19.2, -33.0), (-20.1, -30.0), (-19.4, -26.6), (-16.6, -23.6), (-12.6, -22.7), (-9.0, -24.8),
+               (-5.0, -24.6), (0.0, -23.6), (4.5, -22.6), (8.6, -22.4), (11.6, -23.8), (13.6, -26.8), (14.2, -30.6),
+               (13.2, -34.0), (10.8, -36.4)]
+
+
+def _catmull(pts, n=6):
+    out = []
+    P = pts + pts[:3]
+    for i in range(len(pts)):
+        p0, p1, p2, p3 = P[i - 1] if i else pts[-1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 +
+                                    (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(2)))
+    return out
+
+
+DEER2_BODY = _catmull(DEER2_CURVE)
+DEER2_FORE = [(9.0, -30.0), (7.4, -22.6), (8.5, -12.2), (8.0, -3.2), (8.9, 0.0)]       # shoulder elbow knee fetlock hoof
+DEER2_HIND = [(-14.0, -30.0), (-10.4, -23.4), (-15.8, -13.0), (-14.6, -3.2), (-13.7, 0.0)]  # hip stifle hock fetlock hoof
 DEER2_FORE_R = [2.6, 1.9, 1.15, 0.8, 0.9]
 DEER2_HIND_R = [3.2, 2.2, 1.2, 0.85, 0.95]
-DEER2_DAPPLES = [(-14, -32.5), (-10, -33), (-6, -32.6), (-2, -32.4), (2, -32.6), (-16, -29.5), (-12, -30), (-8, -30.2),
-                 (-4, -29.8), (0, -29.6), (4, -30.0), (-14, -26.8), (-10, -27.4), (-6, -27.2), (-2, -26.8), (2, -27.0)]
+# dapples: irregular in size and spacing, in loose rows that follow the curve of the back (x, y, size)
+DEER2_DAPPLES = [(-15.6, -33.3, 0.8), (-12.4, -33.0, 0.6), (-9.6, -32.6, 0.9), (-6.1, -32.4, 0.6), (-3.4, -32.5, 0.8),
+                 (0.2, -32.6, 0.5), (3.1, -33.0, 0.7), (-17.0, -30.6, 0.6), (-13.6, -30.2, 0.9), (-10.8, -29.8, 0.5),
+                 (-7.6, -29.6, 0.8), (-4.6, -29.4, 0.6), (-1.2, -29.5, 0.9), (2.4, -29.9, 0.5), (5.0, -30.5, 0.6),
+                 (-14.6, -27.4, 0.5), (-11.6, -27.0, 0.7), (-8.4, -27.0, 0.5), (-5.2, -26.7, 0.7), (-1.8, -26.6, 0.5),
+                 (1.6, -26.9, 0.6), (-18.0, -28.0, 0.5)]
 
 
 def _deer2_leg_joints(base, fore, dx, lift, tuck):
@@ -1944,7 +1968,23 @@ def deer2(p, s=1.0, silhouette=False):
     na, ha = math.radians(q['neck']), math.radians(q['head'])
     nb = S(10.8, -32.0)
     ne = (nb[0] + math.cos(na) * q['nlen'] * s, nb[1] - math.sin(na) * q['nlen'] * s)
-    neck = _seg_mask(W, H, nb, ne, 5.0 * s, 2.5 * s)
+    nc = ((nb[0] + ne[0]) / 2 - math.sin(na) * 1.6 * s, (nb[1] + ne[1]) / 2 - math.cos(na) * 1.6 * s)
+    top_pts, bot_pts = [], []
+    for k in range(13):                                     # the crest and the throat, an S along the neck
+        t = k / 12.0
+        cx_ = (1 - t) ** 2 * nb[0] + 2 * (1 - t) * t * nc[0] + t * t * ne[0]
+        cy_ = (1 - t) ** 2 * nb[1] + 2 * (1 - t) * t * nc[1] + t * t * ne[1]
+        tx_ = 2 * (1 - t) * (nc[0] - nb[0]) + 2 * t * (ne[0] - nc[0])
+        ty_ = 2 * (1 - t) * (nc[1] - nb[1]) + 2 * t * (ne[1] - nc[1])
+        ln_ = math.hypot(tx_, ty_) + 1e-6
+        nx_, ny_ = -ty_ / ln_, tx_ / ln_
+        if ny_ > 0:
+            nx_, ny_ = -nx_, -ny_
+        wt = (5.0 * (1 - t) + 2.3 * t) * s
+        wb = (5.2 * (1 - t) + 2.5 * t + 0.9 * math.exp(-((t - 0.8) / 0.12) ** 2)) * s
+        top_pts.append((cx_ + nx_ * wt, cy_ + ny_ * wt))
+        bot_pts.append((cx_ - nx_ * wb, cy_ - ny_ * wb))
+    neck = _poly_mask(W, H, top_pts + bot_pts[::-1]) | _ell(W, H, ne[0], ne[1], 2.6 * s, 2.6 * s)[0]
     hd = (math.cos(ha), -math.sin(ha))
     nrm = (-hd[1], hd[0])
     if nrm[1] > 0:
@@ -1952,6 +1992,7 @@ def deer2(p, s=1.0, silhouette=False):
     poll = (ne[0] + hd[0] * 0.6 * s, ne[1] + hd[1] * 0.6 * s)
     muz = (poll[0] + hd[0] * 8.6 * s, poll[1] + hd[1] * 8.6 * s)
     head = _seg_mask(W, H, poll, muz, 3.1 * s, 1.45 * s)
+    head |= _ell(W, H, muz[0] - hd[0] * 0.2 * s, muz[1] - hd[1] * 0.2 * s, 1.75 * s, 1.6 * s)[0]   # a soft muzzle
     jaw = _seg_mask(W, H, (poll[0] - nrm[0] * 1.2 * s, poll[1] - nrm[1] * 1.2 * s),
                     (poll[0] + hd[0] * 4 * s - nrm[0] * 1.3 * s, poll[1] + hd[1] * 4 * s - nrm[1] * 1.3 * s), 2.4 * s, 1.6 * s)
     head |= jaw
@@ -1989,40 +2030,45 @@ def deer2(p, s=1.0, silhouette=False):
     if q['tail']:
         tw = _seg_mask(W, H, (tb[0] - 0.7 * s, tb[1] + 0.8 * s), (tt[0] - 0.6 * s, tt[1] + 0.8 * s), 1.2 * s, 0.8 * s)
         a[tw, :3] = PAL['silroot5']
-    # the body: a lit back, mid flank, shadowed underside; shoulder and haunch shaded as their own masses
-    def shade_mass(m, cx, cy, rx, ry, cols, cuts):
+    # the body as rounded volumes - ribcage, shoulder, haunch - each lit from the upper left in five tones; the
+    # muscle edges show only as a change of tone where one volume turns away beside the next
+    COAT = np.array([PAL[c] for c in ('ash1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6')], np.uint8)
+
+    def vol(m, cx, cy, rx, ry, lift=0.0):
         u, v = (xx + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry
-        shv = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(np.clip(1 - u * u - v * v, 0, 1))
-        idx = np.digitize(shv, cuts)
-        a[m, :3] = np.array([PAL[c] for c in cols], np.uint8)[idx[m]]
+        d2 = np.clip(u * u + v * v, 0, 1)
+        shv = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(1 - d2) + lift
+        idx = np.digitize(shv, [-0.42, -0.12, 0.18, 0.46, 0.74])
+        idx = np.where((v > 0.62) & (idx < 2), idx + 1, idx)            # reflected light under the form
+        a[m, :3] = COAT[idx[m]]
         a[m, 3] = 255
-    bc = S(-3.0, -29.5)
-    shade_mass(body, bc[0], bc[1], 18 * s, 8 * s, ('ash2', 'ash3', 'ash4', 'ash5'), [-0.3, 0.1, 0.5])
-    shade_mass(sh_m & body, *S(8.6, -29.5), 5.4 * s, 6.8 * s, ('ash3', 'ash3', 'ash4', 'ash5'), [-0.25, 0.15, 0.55])
-    shade_mass(th_m & body, *S(-14.0, -28.5), 6.0 * s, 6.6 * s, ('ash3', 'ash3', 'ash4', 'ash5'), [-0.25, 0.15, 0.55])
-    belly = body & (yy + 0.5 > gy + (q['dy'] - 25.6) * s) & ~th_m
-    a[belly, :3] = PAL['silroot2']                       # the pale belly
-    a[belly & (yy + 0.5 > gy + (q['dy'] - 24.2) * s), :3] = PAL['silroot3']
+        return idx
+    vol(body, *S(-3.0, -30.0), 18.5 * s, 8.5 * s)
+    vol(sh_m & body, *S(8.4, -30.0), 6.2 * s, 7.4 * s, 0.05)
+    vol(th_m & body, *S(-14.2, -29.0), 6.8 * s, 7.4 * s, 0.05)
+    belly = body & (yy + 0.5 > gy + (q['dy'] - 25.2) * s) & ~th_m & ~sh_m
+    a[belly, :3] = PAL['silroot2']                       # the pale belly, with reflected light along its edge
+    a[belly & (yy + 0.5 > gy + (q['dy'] - 24.0) * s), :3] = PAL['silroot3']
     top = body & ~np.roll(body, 1, 0)
-    spine = np.roll(top, 1, 0) & body
-    a[spine & (xx + 0.5 < S(9, 0)[0]) & (xx + 0.5 > S(-17, 0)[0]), :3] = PAL['ash2']   # the dark spine line
+    spine = (np.roll(top, 1, 0) | np.roll(top, 2, 0) | (np.roll(top, 3, 0) if s > 1.2 else False)) & body & ~top
+    a[spine & (xx + 0.5 < S(9, 0)[0]) & (xx + 0.5 > S(-17, 0)[0]), :3] = PAL['ash3']   # darker along the spine
     a[top, :3] = PAL['ash5']
-    # the white rump patch, bordered dark, round the tail
-    rp = _ell(W, H, *S(-18.2, -29.8), 2.6 * s, 4.2 * s)[0] & body
-    a[rp, :3] = PAL['silroot5']
-    rb = _ell(W, H, *S(-17.4, -29.8), 3.4 * s + 0.6, 4.9 * s + 0.6)[0] & body & ~rp & (xx + 0.5 > S(-18, 0)[0])
+    rp = _ell(W, H, *S(-18.4, -29.8), 2.6 * s, 4.2 * s)[0] & body
+    a[rp, :3] = PAL['silroot5']                          # the white rump patch, bordered dark
+    a[rp & (xx + 0.5 > S(-17.2, 0)[0]), :3] = PAL['silroot4']
+    rb = _ell(W, H, *S(-17.6, -29.8), 3.4 * s + 0.6, 4.9 * s + 0.6)[0] & body & ~rp & (xx + 0.5 > S(-18, 0)[0])
     a[rb, :3] = PAL['char2']
-    # hair in clusters following the muscles: back along the barrel, down the shoulder, down the haunch
-    if s > 1.2:
-        _coat(a, body & ~sh_m & ~th_m & ~rp, lambda x, y: (-0.95, 0.25), spacing=2.4 + 0.6 * s, length=(int(2.5 * s), int(4.5 * s)))
-        _coat(a, sh_m & body, lambda x, y: (-0.25, 1.0), spacing=2.4 + 0.5 * s, length=(int(2 * s), int(3.5 * s)), seed0=1)
-        _coat(a, th_m & body & ~rp, lambda x, y: (0.3, 1.0), spacing=2.4 + 0.5 * s, length=(int(2 * s), int(3.5 * s)), seed0=2)
-    for (x, y) in (DEER2_DAPPLES if s > 0.7 else DEER2_DAPPLES[::3]):
+    if s > 1.2:                                          # short hair clusters following each volume
+        _coat(a, body & ~sh_m & ~th_m & ~rp & ~belly, lambda x, y: (-0.95, 0.22 + 0.02 * (y - gy) / s), spacing=2.2 + 0.5 * s,
+              length=(int(1.6 * s), int(3.2 * s)))
+        _coat(a, sh_m & body, lambda x, y: (-0.35, 1.0), spacing=2.2 + 0.45 * s, length=(int(1.5 * s), int(2.8 * s)), seed0=1)
+        _coat(a, th_m & body & ~rp, lambda x, y: (0.35, 1.0), spacing=2.2 + 0.45 * s, length=(int(1.5 * s), int(2.8 * s)), seed0=2)
+    for (x, y, sz) in (DEER2_DAPPLES if s > 0.7 else DEER2_DAPPLES[::3]):
         cx_, cy_ = S(x, y)
         if s > 0.7:
-            dm = _ell(W, H, cx_, cy_, 0.75 * s + 0.2, 0.55 * s + 0.2)[0] & body & ~rp
+            dm = _ell(W, H, cx_, cy_, (sz + 0.25) * s, (sz * 0.75 + 0.2) * s)[0] & body & ~rp
             a[dm, :3] = PAL['silroot3']
-            a[dm & (yy + 0.5 < cy_), :3] = PAL['silroot4']
+            a[dm & (yy + 0.5 < cy_ - 0.2 * s) & (xx + 0.5 < cx_ + 0.3 * s), :3] = PAL['silroot4']
         else:
             px(a, cx_, cy_, 'silroot4')
     # near legs: tapering, lit along the front, a dark hoof
@@ -2030,8 +2076,15 @@ def deer2(p, s=1.0, silhouette=False):
         m, js = legm[key]
         a[m, :3] = PAL['ash4']
         a[m, 3] = 255
-        a[m & ~np.roll(m, 1, 1), :3] = PAL['ash5']
-        a[m & ~np.roll(m, -1, 1), :3] = PAL['ash2']
+        e1 = m & ~np.roll(m, 1, 1)
+        a[e1 | (np.roll(e1, 1, 1) & m & (s > 1.2)), :3] = PAL['ash5']
+        dk = m & ~np.roll(m, -1, 1)
+        a[dk | (np.roll(dk, -1, 1) & m & (s > 1.2)), :3] = PAL['ash3']
+        a[dk, :3] = PAL['ash2']
+        for kj in (2, 3):                                  # the bony knee / hock and the fetlock catch the light
+            kx, ky = T(js[kj])
+            kn = _ell(W, H, kx - 0.4 * s, ky - 0.3 * s, 0.6 * s + 0.2, 0.7 * s + 0.2)[0] & m
+            a[kn, :3] = PAL['ash5']
         if s > 1.2:
             _coat(a, m & (yy + 0.5 > T(js[1])[1]), lambda x, y: (0.0, 1.0), spacing=2.6 + 0.3 * s, length=(2, int(1 + 1.5 * s)), seed0=3)
         hx, hy = T(js[-1])
@@ -2039,12 +2092,11 @@ def deer2(p, s=1.0, silhouette=False):
         a[hm, :3] = PAL['char1']
         a[hm & ~np.roll(hm, 1, 1), :3] = PAL['ash1']
     # the neck: thick and muscular at the base, lit along the crest, a pale throat
-    a[neck, :3] = PAL['ash4']
-    a[neck, 3] = 255
-    crest = neck & ~_seg_mask(W, H, (nb[0] + 1.1 * s, nb[1] + 1.1 * s), (ne[0] + 0.9 * s, ne[1] + 0.9 * s), 4.9 * s, 2.4 * s)
-    under = neck & ~_seg_mask(W, H, (nb[0] - 1.2 * s, nb[1] - 1.2 * s), (ne[0] - 0.9 * s, ne[1] - 0.9 * s), 4.9 * s, 2.4 * s)
-    a[crest, :3] = PAL['ash5']
+    vol(neck, (nb[0] + ne[0]) / 2 - 1.5 * s, (nb[1] + ne[1]) / 2 - 1.0 * s, 6.5 * s, 9.5 * s, 0.05)
+    under = neck & ~_poly_mask(W, H, top_pts + [(p[0] - (p[0] - q_[0]) * 0.25, p[1] - (p[1] - q_[1]) * 0.25)
+                                                for p, q_ in zip(bot_pts[::-1], top_pts[::-1])])
     a[under, :3] = PAL['silroot3']                       # the pale throat
+    a[under & np.roll(under, -1, 0) & ~np.roll(under, -2, 0), :3] = PAL['silroot2']
     if s > 1.2:
         ndx, ndy = nb[0] - ne[0], nb[1] - ne[1]
         nn_ = math.hypot(ndx, ndy) + 1e-6
@@ -2056,6 +2108,9 @@ def deer2(p, s=1.0, silhouette=False):
         if k == 1:
             inner = _seg_mask(W, H, e0, ((e0[0] + e1[0] * 1.3) / 2.3, (e0[1] + e1[1] * 1.3) / 2.3), 0.3, 1.0 * s) & m
             a[inner, :3] = PAL['char2']
+            if s > 1.2:                                  # inner fur: pale tufts combed out of the ear
+                _strokes(a, inner, lambda x, y: ((e1[0] - e0[0]) / 6.2 / s, (e1[1] - e0[1]) / 6.2 / s),
+                         lambda x, y, t, sd: PAL['silroot4'] if t > 0.3 and sd > 0.4 else None, spacing=1.6, length=(2, 3))
             a[inner & ~np.roll(inner, 1, 1), :3] = PAL['silroot4']
     a[head, :3] = PAL['ash4']
     a[head, 3] = 255
@@ -2063,8 +2118,17 @@ def deer2(p, s=1.0, silhouette=False):
                              (muz[0] - nrm[0] * 0.6 * s, muz[1] - nrm[1] * 0.6 * s), 3.1 * s, 1.45 * s)
     a[hlit, :3] = PAL['ash5']
     a[jaw & ~hlit, :3] = PAL['ash3']
-    nose = _ell(W, H, muz[0] + hd[0] * 0.6 * s, muz[1] + hd[1] * 0.6 * s, 1.1 * s + 0.2, 1.0 * s + 0.2)[0] & head
+    nose = _ell(W, H, muz[0] + hd[0] * 0.9 * s + nrm[0] * 0.3 * s, muz[1] + hd[1] * 0.9 * s + nrm[1] * 0.3 * s,
+                1.0 * s + 0.2, 0.85 * s + 0.2)[0] & head
     a[nose, :3] = PAL['char1']
+    if s > 1.2:
+        nos = _ell(W, H, muz[0] + hd[0] * 0.6 * s + nrm[0] * 0.5 * s, muz[1] + hd[1] * 0.6 * s + nrm[1] * 0.5 * s,
+                   0.35 * s, 0.25 * s)[0] & head
+        a[nos, :3] = PAL['char0']                        # the nostril
+        a[nose & ~np.roll(nose, 1, 0), :3] = PAL['ash3']  # a glint on the wet nose
+        mline = _line_mask(W, H, (muz[0] - nrm[0] * 1.0 * s, muz[1] - nrm[1] * 1.0 * s),
+                           (muz[0] - hd[0] * 2.6 * s - nrm[0] * 0.9 * s, muz[1] - hd[1] * 2.6 * s - nrm[1] * 0.9 * s)) & head
+        a[mline, :3] = PAL['ash2']                       # the mouth line
     mzl = _seg_mask(W, H, (poll[0] + hd[0] * 5.5 * s, poll[1] + hd[1] * 5.5 * s), muz, 1.0 * s, 1.3 * s) & head & ~nose
     a[mzl & ~hlit, :3] = PAL['ash3']
     ex, ey = poll[0] + hd[0] * 2.4 * s + nrm[0] * 0.9 * s, poll[1] + hd[1] * 2.4 * s + nrm[1] * 0.9 * s
@@ -2072,6 +2136,9 @@ def deer2(p, s=1.0, silhouette=False):
     a[_ell(W, H, ex, ey, 0.95 * s + 1, 0.8 * s + 1)[0] & head & ~eyem, :3] = PAL['silroot3'] if s > 0.7 else a[0, 0, :3]
     a[eyem, :3] = PAL['ink0']
     a[eyem, 3] = 255
+    if s > 1.2:                                          # a dark lash rim over the eye
+        lash = _ell(W, H, ex, ey - 0.25 * s, 0.95 * s + 0.9, 0.8 * s + 0.7)[0] & ~eyem & (yy + 0.5 < ey) & head
+        a[lash, :3] = PAL['char1']
     if s > 0.7:
         px(a, ex - 0.4 * s, ey - 0.35 * s, 'ash7')
     if s > 1.2:

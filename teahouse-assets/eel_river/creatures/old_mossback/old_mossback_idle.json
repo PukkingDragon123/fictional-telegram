@@ -1,0 +1,15 @@
+{
+ "name": "old_mossback",
+ "anim": "idle",
+ "frames": 16,
+ "fps": 8,
+ "w": 97,
+ "h": 96,
+ "sheet_cols": 16,
+ "anchor": [
+  48,
+  80
+ ],
+ "anchor_is": "the water line under the shell centre",
+ "water_y": 80
+}

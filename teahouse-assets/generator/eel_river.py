@@ -1,4 +1,58 @@
-"""(docstring written at the end)"""
+"""The Eel River: a wide, scrolling scene of the mountain river the guardian eel keeps.
+
+The Eel River comes out of a cave high in the mountains and runs down a rocky gorge to the Great River.
+Here it rushes white between mossy boulders and over a line of stepping stones, then drops in two
+steps over ledges of bedded rock into a deep, calm emerald pool - the guardian's pool - and runs on
+through more rapids. A small stone shrine with offerings stands on a rock by the pool, a sacred rope
+with paper streamers is slung between two standing rocks at its outflow, and prayer beads hang from
+the old pine that leans over the falls. A red maple overhangs the falls, dragonflies hover, leaves
+glide on the breeze, mist rises off the plunge and sunbeams slant through the gorge.
+
+Planes (each tiles every TW = 1280 px and moves at its own rate against the camera; mist and leaves
+also drift on their own). Back to front:
+
+  sky       0     clear blue, a glow where the sun stands off the top left, soft clouds (screen-fixed)
+  far       .05   blue ranges in clear planes; the cave mouth high on the tallest, the young river
+                  spilling out of it in a thread of white
+  ridges    .14   forested ridges, conifer tips on the crests
+  mist_far  .14   a bank of mist at their feet (drifts)
+  mid       .32   the gorge's far wall: wooded slopes, pines, jointed rock walls with moss
+  mist_mid  .32   mist along its foot (drifts)
+  bank      .6    the far bank: earth, boulders at the waterline, the turfed brow with ferns, bushes,
+                  flowers and trailing roots; the waterfall's cliff of stacked ledges
+  river     .6    the water, 32 frames (below)
+  rocks     .6    rocks standing in the river, the sacred pair and their rope, the stepping stones, the
+                  near shingle with its plants, the shrine on its rock with cairns, two old pines, the maple
+  spray     .6    foam collars and pillows at every rock, spray, the falls' mist, glints winking on wet
+                  stone, the streamers and beads stirring (32 frames)
+  life      .6    dragonflies (32 frames)
+  mist_low  .6    wisps of mist over the water (drifts)
+  front     1.0   near rocks and ferns, in shade
+  leaves    .8    maple leaves gliding and tumbling (32 frames, drifts)
+  shafts    0     sunbeams slanting through the gorge (32 frames, screen-fixed)
+
+Then the light pass (ash_forest.shade / wide_shader.glsl with LOOK): rays from the open sky, glow, a cool
+vignette.
+
+How the water is made. The river is solved as depth-averaged potential flow on the pixel grid
+(solve_flow): a stream function between the banks with every rock as a wall, shallow and fast in the
+rapids, deep and slow in the pool. Travel time down each streamline (travel_time) is scaled so every
+streamline crosses the tile in a whole number of loops; everything that rides the current is drawn in
+(streamline, travel time - frame) coordinates, so it moves at the water's own speed, bends round the
+rocks, stretches where the river speeds up, and closes seamlessly over the loop and the tile's seam:
+current lines, foam (shed by the rocks and the white water and carried downstream, thinning out),
+lapping lines and glints. Standing waves sit still in the rapids while the water runs through them;
+eddies turn behind the rocks; the waterfall falls with gathering speed in strands, bursts on its shelf
+and boils in the pool; the pool mirrors the cliff and the falls through ripples and rings. Rocks are
+faceted solids (planes tangent to an ellipsoid, lit top-left, one tone per plane) with ridge lights,
+cracks, lichen, moss cushions, wet dark bands and a selective outline.
+
+scene.json carries the spots the river's creatures need: eel_pool [x, y, w] (clear deep water in the
+river plane, its surface at y), water_line_y, fish_jump [x, y] (a gap in the rapids), and the river's
+bank lines.
+
+    python3 eel_river.py [OUT_DIR] [--no-video]      # planes, scene.json, stills, GIF, video, page
+"""
 import json
 import math
 import os
@@ -848,6 +902,14 @@ def water_frames(F, seed=11):
         moving = speed > 0.5
         idx = np.where(thin & moving & (code == 1), np.minimum(idx + 1, 9), idx)
         idx = np.where(thin & moving & (code == 2), np.minimum(idx + 2, 9), idx)
+        # caustics: a net of light shimmering over the shallow bed by the near shore
+        ph = 2 * np.pi * f / N
+        cz = (dnear < 14) & (dnear > 1.5) & wet
+        kx = 2 * np.pi / TW                                      # whole cycles across the tile, so it tiles
+        cv = np.abs(np.sin(xx * kx * 43 + yy * KY * 0.13 + ph) + np.sin(xx * kx * -35 + yy * KY * 0.19 - 2 * ph) +
+                    np.sin(xx * kx * 14 - yy * KY * 0.23 + ph * 3))
+        caus = cz & (cv < 0.22) & (hgrid(xx // 3, yy, 5) < 0.85 - dnear / 20.0)
+        idx = np.where(caus, np.minimum(idx + 1, 8), idx)
         rgb = WR[idx]
         fv = tex[ai, slot]
         thr = 1.0 - foamk * 0.6 - np.clip(crest, 0, 1) * 0.1
@@ -872,7 +934,8 @@ def water_frames(F, seed=11):
         gx = xx // 2
         life = np.floor((f + hgrid(gx, yy, seed + 7) * N) / 3)
         gl = glint_zone & (hgrid(gx, yy, life + seed) > 0.985) & ~fm
-        rgb = np.where(gl[..., None], FR[4], rgb)
+        sun = R('erlight')
+        rgb = np.where(gl[..., None], np.where((hgrid(gx, yy, life + 3) > 0.5)[..., None], sun[1], FR[4]), rgb)
         a = np.zeros(psi.shape + (4,), np.uint8)
         a[..., :3] = rgb
         a[..., 3] = np.where(F['water'], 255, 0)
@@ -1096,6 +1159,28 @@ def falls_cliff():
     wet_y = np.full(wc, POOL_BACK - y0 + 2.0)
     a = rock_sprite(L, wc, hc, 0, 0, ramp='erslate', seed=220, moss=0.62, cracks=10, wet_y=wet_y, wet_h=8,
                     strata=4, lichen=0.5)
+    # behind the notch: the upper gorge, set back and in shade, wooded, the river coming down it
+    back = blank(hc, wc)
+    BL = [dict(c=(cx - x0, cy - y0, -30), r=(rx, ry, 18), n=22, seed=230 + i, jit=0.1)
+          for i, (cx, cy, rx, ry) in enumerate(((628, 62, 22, 16), (676, 58, 24, 18), (652, 48, 20, 14),
+                                                (700, 104, 22, 34), (606, 100, 18, 30), (694, 72, 22, 20),
+                                                (612, 70, 18, 18), (716, 140, 16, 30)))]
+    bk = rock_sprite(BL, wc, hc, 0, 0, ramp='erslate', seed=231, moss=0.7, cracks=3, dark=2, lichen=0.2)
+    paste(back, bk, 0, 0, wrap=False)
+    rng = random.Random(233)
+    items = [(652 - x0 + rng.uniform(-44, 44), 44 - y0 + rng.uniform(-12, 10), rng.uniform(5, 9), rng.uniform(4, 6),
+              rng.uniform(-1.6, -0.6)) for _ in range(34)]
+    clumps(back, items, 'erleaf', 234, texture='leaf')
+    wr = R('erwater')
+    for y in range(FALLS_TOP - 7, FALLS_TOP + 1):                    # the stream above the lip, glassy
+        k = y - (FALLS_TOP - 7)
+        half = 6 + k * 2.2
+        for x in range(int(FALLS_X - half), int(FALLS_X + half) + 1):
+            c = wr[7] if (x + y) % 9 < 2 else (wr[6] if k > 2 else wr[5])
+            put(back, x - x0, y - y0, c)
+    back = outline(back)
+    paste(back, a, 0, 0, wrap=False)
+    a = back
     # behind the falling water the rock is soaked: darker, glossy
     yy, xx = np.mgrid[0:hc, 0:wc]
     wetz = (np.abs(xx + x0 - FALLS_X) < 40 + (yy + y0 - 84) * 0.25) & (yy + y0 > 80) & (a[..., 3] > 0)
@@ -2106,14 +2191,14 @@ def ridges(seed=93):
     return a
 
 
-def wisps(seed=11, n=26, y0=200, y1=250, alpha=0.36):
+def wisps(seed=11, n=12, y0=196, y1=258, alpha=0.24):
     """Low wisps of mist over the water: long thin streamers, each in two clean steps of density."""
     rng = random.Random(seed)
     a = blank(H, TW)
     mr = R('ermist')
     for _ in range(n):
         cx, cy = rng.uniform(0, TW), rng.uniform(y0, y1)
-        L, th = rng.uniform(50, 140), rng.uniform(2.0, 4.0)
+        L, th = rng.uniform(40, 100), rng.uniform(2.2, 4.0)
         for X in range(int(cx - L), int(cx + L)):
             u = (X - cx) / L
             prof = (1 - u * u) * (0.75 + 0.25 * math.sin(X * 0.09 + cx))
@@ -2345,9 +2430,9 @@ def wet_twinkles(frames, rocks=RIVER_ROCKS, seed=101):
                 d = (f - ph) % N
                 if d == 0:
                     for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-                        putw(frames[f], x + dx, y + dy, C('erfoam', 4 if dx == dy == 0 else 3))
+                        putw(frames[f], x + dx, y + dy, C('erlight', 2) if dx == dy == 0 else C('erfoam', 3))
                 elif d in (1, N - 1):
-                    putw(frames[f], x, y, C('erfoam', 4))
+                    putw(frames[f], x, y, C('erlight', 1))
 
 
 def dragonflies(seed=103):
@@ -2372,18 +2457,23 @@ def dragonflies(seed=103):
             a = frames[f]
             rr = R(ramp)
             X, Y = int(round(x)), int(round(y))
-            for k in range(7):                                     # body: head, thorax, long tail
-                c = rr[3] if k < 2 else (rr[2] if k < 4 else rr[1 + (k % 2)])
-                putw(a, X + d * (3 - k), Y, c)
-            putw(a, X + d * 3, Y - 1, rr[4])                        # eye glint
+            # wings first (behind the body): two pairs, beating every frame, glassy with a dark vein edge
+            wing = [C('erwhite', 3), C('erwhite', 2), C('erwhite', 1)]
             up = f % 2 == 0
-            wc = C('erwhite', 2)
-            for s in (0, 1):
-                bx = X + d * (1 - s)
+            for (wx, sgn) in ((1, 1), (-1, 1)):
+                base_x = X + d * wx
                 if up:
-                    putw(a, bx, Y - 1, wc); putw(a, bx - d, Y - 2, wc); putw(a, bx - d * 2, Y - 2, C('erwhite', 1))
+                    pts = [(0, -1), (-d, -2), (-2 * d, -3), (-3 * d, -3), (-d, -3), (-2 * d, -4)]
                 else:
-                    putw(a, bx, Y + 1, wc); putw(a, bx - d, Y + 1, C('erwhite', 1)); putw(a, bx - d * 2, Y + 2, C('erwhite', 1))
+                    pts = [(0, 1), (-d, 1), (-2 * d, 2), (-3 * d, 2), (-d, 2), (-4 * d, 2)]
+                for k, (dx, dy) in enumerate(pts):
+                    putw(a, base_x + dx, Y + dy, wing[min(2, k // 2)])
+            # body: head with a big eye, a two-row thorax, the long segmented tail
+            putw(a, X + d * 3, Y, rr[4]); putw(a, X + d * 3, Y - 1, rr[3]); putw(a, X + d * 2, Y, rr[3])
+            putw(a, X + d * 1, Y, rr[2]); putw(a, X + d * 1, Y - 1, rr[3]); putw(a, X, Y, rr[2]); putw(a, X, Y - 1, rr[2])
+            for k in range(1, 9):
+                putw(a, X - d * k, Y, rr[1] if k % 2 else rr[3])
+            putw(a, X - d * 9, Y + 1, rr[1])
     return frames
 
 
@@ -2541,7 +2631,7 @@ def rocks_plane(seed=111):
     rope_span(a, (x0, y0), (x1, y1), sag, 5)
     # the near shore, under everything else
     shore = near_shore(seed + 1)
-    shore_plants(shore, seed + 2, avoid=((560, 760), (880, 920)))
+    shore_plants(shore, seed + 2, avoid=((560, 760), (880, 920)), density=1.7)
     paste(a, shore, 0, 0, under=True)
     # the shrine on its rock
     sx, sy = SHRINE_AT

@@ -1,0 +1,17 @@
+{
+ "name": "sap_tree_0",
+ "frames": 48,
+ "fps": 12,
+ "w": 164,
+ "h": 250,
+ "sheet_cols": 24,
+ "sheet_rows": 2,
+ "sheet": "sap_tree_0_sheet.png",
+ "frame0": "sap_tree_0.png",
+ "anchor": [
+  49,
+  247
+ ],
+ "loops": true,
+ "desc": "A wrungbark ash of the forest, tapped for its sap: a wooden spile, a bucket hung under it on a rope, a drop of syrup gathering and falling; the tree sways (48 frames at 12 fps)"
+}

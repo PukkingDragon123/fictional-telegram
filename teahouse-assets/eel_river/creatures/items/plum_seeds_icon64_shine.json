@@ -1,0 +1,15 @@
+{
+ "name": "plum_seeds",
+ "anim": "icon64_shine",
+ "frames": 8,
+ "fps": 8,
+ "w": 64,
+ "h": 64,
+ "sheet_cols": 8,
+ "anchor": [
+  32,
+  32
+ ],
+ "anchor_is": "icon centre",
+ "item": "Plum Seeds"
+}

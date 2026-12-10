@@ -1,0 +1,17 @@
+{
+ "name": "plank_stack",
+ "frames": 1,
+ "fps": 0,
+ "w": 48,
+ "h": 22,
+ "sheet_cols": 1,
+ "sheet_rows": 1,
+ "sheet": "plank_stack_sheet.png",
+ "frame0": "plank_stack.png",
+ "anchor": [
+  24,
+  19
+ ],
+ "loops": true,
+ "desc": "Sawn ash planks stacked to dry"
+}

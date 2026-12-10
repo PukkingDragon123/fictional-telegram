@@ -66,19 +66,21 @@ def _sheet(frames, max_w=4096):
 # ---------------------------------------------------------------- the window view
 def window_view():
     """layers/outside/*: the forest seen through the windows, in the teahouse's outside-layer format."""
-    lead = os.path.join(ROOT, 'ashwood_forest', 'window_view')
+    lead = os.path.join(ROOT, 'ashwood_forest', 'window_view.json')
     recs = []
-    if os.path.isdir(lead) and os.path.exists(os.path.join(lead, 'scene.json')):
-        sc = json.load(open(os.path.join(lead, 'scene.json')))
-        for l in sc.get('layers', []):
-            src = os.path.join(lead, l['file'])
-            dst = os.path.join(OUT, 'layers', 'outside', os.path.basename(l['file']))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy(src, dst)
-            r = dict(l, file='layers/outside/' + os.path.basename(l['file']))
-            if 'sheet' in l:
-                shutil.copy(os.path.join(lead, l['sheet']), os.path.join(OUT, 'layers', 'outside', os.path.basename(l['sheet'])))
-                r['sheet'] = 'layers/outside/' + os.path.basename(l['sheet'])
+    shutil.rmtree(os.path.join(OUT, 'layers', 'outside'), ignore_errors=True)
+    if os.path.exists(lead):                       # the lead's window view (generator/ash_window.py)
+        base = os.path.dirname(lead)
+        sc = json.load(open(lead))
+        for l in sc['layers']:
+            r = dict(l)
+            for key in ('file', 'sheet'):
+                if key in l:
+                    src = os.path.join(base, l[key])
+                    dst = os.path.join(OUT, 'layers', 'outside', os.path.basename(l[key]))
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy(src, dst)
+                    r[key] = 'layers/outside/' + os.path.basename(l[key])
             recs.append(r)
         return recs
     import ash_forest as AF

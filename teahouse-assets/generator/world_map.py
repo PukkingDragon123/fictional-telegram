@@ -2214,7 +2214,7 @@ def plan_city(M, G):
     G[paved] = ci('stone3')
     yards = core & ~paved
     G[yards] = np.where(np.mod(xx[yards] * 7 + yy[yards] * 3, 13) == 0, ci('leaf2'), ci('leaf3'))
-    streets &= (ed + 6 * noise((H, W), 6, 56) > 3)
+    streets &= (ed + 6 * noise((H, W), 6, 56) > 3) & dilate(core, 3)
     G[streets | quay] = ci('stone4')
     G[(streets | quay) & (np.mod(xx + 2 * yy, 7) == 0)] = ci('stone3')
     G[plaza] = np.where(np.mod(xx[plaza] // 3 + yy[plaza] // 3, 2) == 0, ci('paper3'), ci('paper4'))
@@ -2346,9 +2346,10 @@ def build_city(M, P, plan):
                                             rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999),
                                             lit=0.45, windows='rows',
                                             chimney=3 if rnd.random() < 0.3 else 0)
-        P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5, depth=y0 + d,
+        sb = 0 if cx > 948 else rnd.choice((0, 0, 1, 1, 2))      # a little setback: no rigid rows
+        P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5 - sb, depth=y0 + d - sb,
               shadow=None)
-        P.add_shadow(x0 + w + hgt * 0.22, y0 + d - 1 - hgt * 0.05, hgt * 0.24 + 0.5, d * 0.45 + 0.5, 1)
+        P.add_shadow(x0 + w + hgt * 0.22, y0 + d - 1 - sb - hgt * 0.05, hgt * 0.24 + 0.5, d * 0.45 + 0.5, 1)
         if meta.get('chimney'):
             ccx, ccy = meta['chimney']
             smoke.append((x0 - 1 + ccx + 0.5, y0 + d - 1 - (ay - ccy), 'chimney'))
@@ -2758,7 +2759,7 @@ def fog_rgba(idx, shadow_from=None, shadow_alpha=72):
 
 
 REVEAL_N = 16
-VEIL_FRAME = 5
+VEIL_FRAME = 6
 
 
 def reveal_frames(puffs, centre, shape, seed):
@@ -2775,17 +2776,17 @@ def reveal_frames(puffs, centre, shape, seed):
             x, y, r = pf[0], pf[1], pf[2]
             key = pf[4] if len(pf) > 4 else y + r * 0.35
             q = d / dmax
-            p = np.clip((t - 0.30 * q) / 0.70, 0, 1)
+            p = float(np.clip((t - 0.34 * q) / 0.66, 0, 1))
             if d < 1e-3:
                 ux, uy = 1.0, 0.0
             else:
                 ux, uy = (x - cx) / d, (y - cy) / d
-            e = 1 - (1 - p) ** 2
-            push = (30 + 26 * q) * e
-            nx = x + ux * push + 18 * p * p
-            ny = y + uy * push * 0.8 - 5 * p * p
-            nr = r * (1 - 0.40 * p)
-            dis = np.clip((p - 0.45) / 0.55, 0, 1) ** 1.1 * 1.04
+            e = 1 - (1 - p) ** 2.2
+            push = (34 + 44 * q) * e
+            nx = x + ux * push + 22 * p * p
+            ny = y + uy * push * 0.8 - 6 * p * p
+            nr = r * (1 - p) ** 0.75
+            dis = max(0.0, (p - 0.8) / 0.2) * 0.9
             cur.append((nx, ny, nr, float(dis), key + (ny - y)))
         idx = render_puffs(cur, shape, seed=seed)
         frames.append(idx)
@@ -3571,10 +3572,24 @@ def _shift_x(rgba, off):
 
 
 def _gif(frames, path, ms):
-    ims = [Image.fromarray(f).convert('RGB') for f in frames]
-    pal = ims[0].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    qs = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
-    qs[0].save(path, save_all=True, append_images=qs[1:], duration=ms, loop=0, optimize=False, disposal=1)
+    """Write a GIF with ffmpeg: one palette for the whole loop, no dithering, only the changed
+    rectangle stored per frame."""
+    import shutil
+    import subprocess
+    import tempfile
+    tmp = tempfile.mkdtemp()
+    try:
+        for i, f in enumerate(frames):
+            Image.fromarray(f).convert('RGB').save(os.path.join(tmp, f'{i:04d}.png'))
+        fps = f'{1000 / ms:.4f}'
+        pal = os.path.join(tmp, 'pal.png')
+        src = ['-framerate', fps, '-i', os.path.join(tmp, '%04d.png')]
+        subprocess.run(['ffmpeg', '-v', 'error', '-y'] + src + ['-vf', 'palettegen=max_colors=256:stats_mode=full', pal],
+                       check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y'] + src + ['-i', pal, '-lavfi',
+                       'paletteuse=dither=none:diff_mode=rectangle', '-loop', '0', path], check=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def make_previews(out, S, M, wf, lf, clouds, shadows, fog_full, rj, lab_layer):
