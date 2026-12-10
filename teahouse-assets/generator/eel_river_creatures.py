@@ -1167,3 +1167,136 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     knot = part == P_KNOT
     img.ramp(knot, 'gold', quant(v, 6, 1, 4) - shadow)
     return img
+
+
+def eye_axes(side):
+    n = _norm(np.array(EYE_DIR) * [1, 1, side])
+    t1 = _norm(np.array([1.0, 0, 0]) - n[0] * n)
+    up = np.array([0, 1.0, 0])
+    t2 = _norm(up - (up @ n) * n - (up @ t1) * t1)
+    return eye_centre(side), n, t1, t2
+
+
+def paint_eyes(img, b, p, hx, hy, hz, ER=(5.2, 3.9)):
+    """Wise old eyes: a dark limbal ring, a gold iris that glows pale jade round the pupil and
+    brighter toward the bottom, a heavy lid with a lash line and a fold, a pale lower lid, bags
+    underneath, and the wet glints. lid: 0 shut .. 1 wide open."""
+    head = b.part == P_HEAD
+    v = light_of(b)
+    rx, ry = ER
+    for side in (1, -1):
+        ec, n, t1, t2 = eye_axes(side)
+        d = np.stack([hx - ec[0], hy - ec[1], hz - ec[2]], -1)
+        ex, ey, en = d @ t1, d @ t2, d @ n
+        near = head & (np.abs(en) < 3.5) & (hz * side > 0)
+        q = np.clip(1 - (ex / rx) ** 2, 0, 1)
+        top = ry * q ** 0.55 + 0.35 * ex / rx
+        bot = -ry * 0.82 * q ** 0.8
+        eye = near & (ey < top) & (ey > bot) & (np.abs(ex) < rx)
+        ring = near & ~eye & (ey < top + 0.9) & (ey > bot - 0.9) & (np.abs(ex) < rx + 0.9)
+        if not eye.any():
+            continue
+        lx, ly = p['look']
+        r = np.hypot((ex - 0.3 - lx * 1.2) / (ry * 1.0), (ey + 0.1 - ly * 0.8) / (ry * 1.0))
+        ii = np.where(r > 0.86, 1, np.where(ey > 0.6, 3, np.where(ey > -1.2, 4, 5)))
+        img.ramp(eye, 'eye', ii, keep=True)
+        img.ramp(eye & (r < 0.62) & (r > 0.38), 'glow', 3 + (p['glow'] > 0.6), keep=True)
+        pupil = eye & (np.hypot((ex - 0.3 - lx * 1.2) / 1.25, (ey + 0.1 - ly * 0.8) / 1.45) < 1.0)
+        img.ramp(pupil, 'fisheye', 0, keep=True)
+        # the heavy upper lid
+        lid = p['lid']
+        lid_y = top - (top - bot + 0.6) * (1 - lid)
+        lidm = (eye | ring) & (ey >= lid_y) & (ey < top + 0.9)
+        img.ramp(lidm, 'eelhide', quant(v, 9, 2, 6) - 1 * b.shadow, keep=True)
+        lash = eye & (ey < lid_y) & (ey >= lid_y - 0.75)
+        img.ramp(lash, 'eelhide', 0, keep=True)
+        img.ramp(eye & (ey < lid_y - 0.75) & (ey >= lid_y - 1.6) & ~pupil, 'eye', 1, keep=True)    # the lid's shadow
+        fold = near & ~eye & (ey >= top + 0.9) & (ey < top + 1.7) & (np.abs(ex) < rx * 0.9)
+        img.ramp(fold, 'eelhide', quant(v, 9, 1, 6) - 2, keep=True)
+        img.ramp(near & ~eye & (ey >= top + 1.7) & (ey < top + 2.4) & (np.abs(ex) < rx * 0.8), 'eelhide',
+                 quant(v, 9, 2, 7) + 1, keep=True)
+        img.ramp(ring & (ey < 0) & ~lidm, 'eelhide', 1, keep=True)
+        low = near & ~eye & (ey <= bot) & (ey > bot - 0.8) & (np.abs(ex) < rx * 0.85)
+        img.ramp(low, 'eelbelly', quant(v, 7, 2, 4), keep=True)
+        for k, dy in enumerate((2.2, 3.6)):                                   # bags under the eye
+            bag = near & ~eye & (np.abs(ey - bot + dy - 0.15 * ex * side * 0) < 0.4) & (np.abs(ex) < rx * (0.7 - 0.15 * k))
+            img.ramp(bag, 'eelhide', quant(v, 9, 1, 6) - 2, keep=True)
+        # glints: a window on the upper left of the pupil, a small one low right
+        if lid > 0.25:
+            for gx, gy, c in ((-1.3, 1.0, 5), (1.4, -1.1, 4)):
+                g = eye & (np.hypot(ex - 0.3 - lx * 1.2 - gx, ey - gy) < 0.62) & (ey < lid_y - 0.8)
+                img.ramp(g, 'glow', c, keep=True)
+
+
+def stamp_barnacle(img, x, y, r, rng):
+    """A little cone shell: chalky, lit on the upper left, a dark opening."""
+    H, W = img.al.shape
+    R_ = int(math.ceil(r)) + 1
+    for dy in range(-R_, R_ + 1):
+        for dx in range(-R_, R_ + 1):
+            X, Y = x + dx, y + dy
+            if not (0 <= X < W and 0 <= Y < H) or img.al[Y, X] == 0:
+                continue
+            d = math.hypot(dx * 0.95, dy * 1.1)
+            if d > r:
+                continue
+            lit = -(dx + dy) / (r + 1e-6)
+            if d < r * 0.42:
+                k = 0 if r >= 2 or (dx, dy) == (0, 0) else 2
+            elif d > r - 0.75 and dx + dy > 0:
+                k = 1
+            else:
+                k = int(np.clip(3 + round(lit * 1.6), 2, 5))
+            img.rgb[Y, X] = RIVER_RAMPS['barnacle'][k]
+            img.keep[Y, X] = True
+    hx_, hy_ = x - max(1, int(r * 0.6)), y - max(1, int(r * 0.6))
+    if 0 <= hx_ < W and 0 <= hy_ < H and img.al[hy_, hx_]:
+        img.rgb[hy_, hx_] = RIVER_RAMPS['barnacle'][6]
+
+
+HEAD_BARNACLES = [(4, 23.5, 15, 3), (-2, 24, 18, 2), (8, 22.5, 12, 2), (-12, 21, 10, 3), (-16, 20.5, 14, 2),
+                  (-8, 23, -15, 3), (-3, 23.5, -18, 2), (6, 22, -12, 2), (-18, 20, -8, 2), (30, 11, 9, 2),
+                  (2, 4, 28.5, 2), (-4, 1, 29, 3)]
+BODY_BARNACLES = [(P_NECK, 150, 0.2, 3), (P_NECK, 156, -0.3, 2), (P_NECK, 120, 0.5, 3), (P_NECK, 126, 0.9, 2),
+                  (P_NECK, 70, 0.6, 3), (P_NECK, 76, 0.2, 2), (P_NECK, 40, -0.4, 2), (P_COIL, 40, 0.1, 3),
+                  (P_COIL, 48, 0.5, 2), (P_COIL, 70, -0.3, 3), (P_COIL, 76, 0.2, 2), (P_COIL, 100, 0.4, 2),
+                  (P_COIL, 28, -0.5, 2), (P_TAIL, 30, 0.4, 2)]
+
+
+def paint_barnacles(img, b, hx, hy, hz):
+    head = b.part == P_HEAD
+    for k, (x, y, z, r) in enumerate(HEAD_BARNACLES):
+        d = np.where(head, (hx - x) ** 2 + (hy - y) ** 2 + (hz - z) ** 2, 1e9)
+        i = np.argmin(d)
+        if d.flat[i] < 4.0:
+            Y, X = np.unravel_index(i, d.shape)
+            rng = random.Random(k)
+            stamp_barnacle(img, X, Y, r * 0.8 + 0.3, rng)
+            if r >= 3:
+                stamp_barnacle(img, X + 2 + k % 2, Y + 1, 1.2, rng)
+    arc = b.v * b.a
+    for k, (prt, u, v, r) in enumerate(BODY_BARNACLES):
+        m = b.part == prt
+        d = np.where(m, (b.u - u) ** 2 + ((b.v - v) * b.a) ** 2, 1e9)
+        i = np.argmin(d)
+        if d.flat[i] < 3.0:
+            Y, X = np.unravel_index(i, d.shape)
+            rng = random.Random(100 + k)
+            stamp_barnacle(img, X, Y, r * 0.8 + 0.3, rng)
+            stamp_barnacle(img, X - 2, Y + 2, 1.2, rng)
+
+
+def paint_glow(img, b, p):
+    """Soft glowing spots along the lateral line, breathing with p['glow']."""
+    body = np.isin(b.part, BODY)
+    av = np.abs(b.v)
+    step = np.where(b.part == P_TAIL, 7.0, 10.0)
+    du = b.u - np.round(b.u / step) * step
+    dv = (av - 1.62) * b.a
+    d = np.hypot(du, dv * 1.1)
+    rr = np.where(b.part == P_TAIL, 0.7, 1.0)
+    core = body & (d < 1.05 * rr)
+    halo = body & (d >= 1.05 * rr) & (d < 2.1 * rr)
+    g = p['glow']
+    img.ramp(halo, 'glow', 1 + (g > 0.5), keep=True)
+    img.ramp(core, 'glow', 3 + (g > 0.35) + (g > 0.8), keep=True)
