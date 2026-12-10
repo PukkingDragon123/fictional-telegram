@@ -424,3 +424,204 @@ def strand(cloud, pts, r0, r1, part, zoom, tag=0.0, dens=1.6):
     u = np.broadcast_to(np.linspace(0, 1, n)[:, None], (n, nv))
     cloud.add(P, N, part, u, np.broadcast_to(th[None, :], (n, nv)), a=L, b=tag)
     return C
+
+
+def prof(pts):
+    """A smooth profile through hand-placed (x, value) points."""
+    c = catmull(pts, 10)
+    order = np.argsort(c[:, 0])
+    xs, ys = c[order, 0], c[order, 1]
+    return lambda x: np.interp(x, xs, ys)
+
+
+# ================================================================ THE EEL GUARDIAN
+GW, GH = 320, 320
+GOX, GOY = 150, 282            # world origin = the water line under the neck (the anchor), in frame pixels
+(P_NECK, P_COIL, P_TAIL, P_HEAD, P_JAW, P_MAW, P_NOSE, P_BARBEL, P_CREST, P_MANE, P_TAILFIN, P_ALGAE,
+ P_KELP, P_BEAD, P_CORD, P_TASSEL, P_KNOT) = range(1, 18)
+THIN = (P_BARBEL, P_ALGAE, P_CORD, P_TASSEL)
+BODY = (P_NECK, P_COIL, P_TAIL)
+
+# the head, drawn in its own frame: x forward (snout tip at +42.5), y up, z to the side; the mouth line
+# runs between the upper head and the lower jaw
+H_TOP = prof([(-30, 11), (-24, 15.5), (-14, 19.5), (-3, 21), (6, 20.5), (12, 18), (18, 14.5), (25, 12), (31, 10),
+              (36, 8.5), (42.5, 6)])
+H_MOUTH = prof([(-30, -6.5), (-8, -7), (0, -6.6), (10, -5.6), (20, -4), (30, -2), (36, -1), (42.5, -0.5)])
+H_BOT = prof([(-30, -23), (-16, -23), (-4, -21), (6, -17.5), (16, -13.5), (26, -9.5), (33, -6.5), (42.5, -3)])
+H_W = prof([(-30, 23), (-20, 27), (-8, 29.5), (2, 28.5), (10, 25.5), (17, 21.5), (24, 18), (30, 16.5), (35, 15.5),
+            (42.5, 13)])
+EYE_X = 12.0
+EYE_DIR = (0.5, 0.42, 0.76)            # the eyes look forward and out, from under the brow
+HINGE = (-8.0, -5.0)
+
+
+def _tipf(x):
+    """Round the blunt snout and the back of the skull."""
+    f = np.ones_like(x)
+    f = np.where(x > 33, np.sqrt(np.clip(1 - ((x - 33) / 9.6) ** 2, 0, 1)), f)
+    f = np.where(x < -22, np.sqrt(np.clip(1 - ((x + 22) / 8.2) ** 2, 0, 1)), f)
+    return f
+
+
+def head_section(x, phi, lower):
+    """Local (y, z) of the head surface at x and section angle phi (upper head 0..pi over the top,
+    lower jaw pi..2pi under the chin)."""
+    tf = _tipf(x)
+    ym = H_MOUTH(x)
+    c, s = np.cos(phi), np.sin(phi)
+    if not lower:
+        n = 2.7
+        w, h = H_W(x) * tf, (H_TOP(x) - ym) * tf
+        z = w * np.sign(c) * np.abs(c) ** (2 / n)
+        y = ym + h * np.abs(s) ** (2 / n)
+    else:
+        n = 2.3
+        jowl = 3.2 * np.exp(-((x + 4) / 10.0) ** 2)
+        w, h = (H_W(x) * 0.93 + jowl) * tf, (ym - H_BOT(x)) * tf
+        z = w * np.sign(c) * np.abs(c) ** (2 / n)
+        y = ym - h * np.abs(s) ** (2 / n)
+    return y, z
+
+
+def eye_centre(side):
+    phi = np.linspace(0.05, math.pi - 0.05, 400)
+    y, z = head_section(np.full_like(phi, EYE_X), phi, False)
+    d = np.array(EYE_DIR) * [1, 1, side]
+    k = np.argmax(y * d[1] + z * d[2])
+    return np.array([EYE_X, y[k] - 0.6, z[k] - 0.9 * side])
+
+
+def head_bumps(x, y, z, upper):
+    """Brow ridges with bony knobs, a low crest on the crown, nostril swellings, eye sockets."""
+    az = np.abs(z)
+    amp = np.zeros_like(x)
+    if upper:
+        top = np.clip((y - H_MOUTH(x) - 6) / 8, 0, 1)
+        amp += top * 4.6 * np.exp(-((x - 7.5) / 7.5) ** 2 - ((az - 14.5) / 6.0) ** 2)            # brow ridges
+        for kx, kz, ka in ((2.5, 18.5, 1.7), (-4.5, 19.5, 1.5), (9.5, 19.5, 1.2), (-11, 18, 1.2)):
+            amp += top * ka * np.exp(-((x - kx) ** 2 + (az - kz) ** 2) / 5.5)                    # bony knobs
+        amp += top * 1.8 * np.exp(-(z / 4.5) ** 2) * smooth01((x + 24) / 8) * smooth01((6 - x) / 8)   # crown crest
+        amp += top * 1.6 * np.exp(-((x - 34.5) ** 2 + (az - 7) ** 2) / 7.0)                      # nostril swellings
+        for side in (1, -1):
+            e = eye_centre(side)
+            d2 = (x - e[0]) ** 2 + (y - e[1]) ** 2 + (z - e[2]) ** 2
+            amp -= 1.9 * np.exp(-d2 / 22.0)                                                      # eye socket
+    else:
+        amp += 1.2 * np.exp(-((x - 30) / 5) ** 2) * np.exp(-(z / 6) ** 2)                        # chin knob
+    return amp
+
+
+class Pose(dict):
+    """yaw 0 = three-quarter (looking left), 1 = facing you; lid 0 shut .. 0.5 half .. 1 open;
+    jaw 0..1; t = animation phase (0..1, loops); rise = how far the body is lifted out (px, 0 = up);
+    look = (dx, dy) of the pupils; sway = how much things drift."""
+
+    def __init__(self, **kw):
+        super().__init__(yaw=0.0, lid=0.45, jaw=0.0, t=0.0, rise=0.0, look=(0.0, 0.0), sway=1.0, pitch=0.0,
+                         drift=1.0, glow=0.5, tail=0.0, wet=0.0)
+        self.update(kw)
+
+
+def head_frame(p):
+    """World placement of the head frame: origin O, forward F, up U, side L (local +z)."""
+    psi = math.radians(-60) * (1 - smooth01(p['yaw']))
+    beta = math.radians(17 + 6 * smooth01(p['yaw']) + p['pitch'])
+    F = np.array([math.sin(psi) * math.cos(beta), -math.sin(beta), math.cos(psi) * math.cos(beta)])
+    U = _norm(np.array([0, 1.0, 0]) - F[1] * F)
+    L = np.cross(U, F)
+    neck_top = np.array([-12.0 + 6 * smooth01(p['yaw']), 186.0, 16.0])
+    O = neck_top + 16 * F + 2 * U
+    return O, F, U, L
+
+
+def to_world(fr, x, y, z):
+    O, F, U, L = fr
+    return O + x[..., None] * F + y[..., None] * U + z[..., None] * L
+
+
+def to_local(fr, P):
+    O, F, U, L = fr
+    d = P - O
+    return d @ F, d @ U, d @ L
+
+
+def build_head(cl, fr, p, zoom, dens=1.6):
+    nx = int(73 * zoom * dens * 2)
+    nphi = int(150 * zoom * dens * 2 / 2)
+    x = np.linspace(-30, 42.5, nx)[:, None]
+    ja = math.radians(16) * p['jaw']
+    hx, hy = HINGE
+    for lower in (False, True):
+        phi = np.linspace(0, math.pi, nphi)[None, :] + (math.pi if lower else 0)
+        X = np.broadcast_to(x, (nx, nphi)).copy()
+        y, z = head_section(X, phi, lower)
+        yc = H_MOUTH(X)
+        amp = head_bumps(X, y, z, not lower)
+        dy, dz = y - yc, z
+        ln = np.sqrt(dy * dy + dz * dz) + 1e-6
+        y = y + amp * dy / ln
+        z = z + amp * dz / ln
+        if lower and ja:                                       # the lower jaw swings down round the hinge
+            ca, sa = math.cos(-ja), math.sin(-ja)
+            X, y = hx + (X - hx) * ca - (y - hy) * sa, hy + (X - hx) * sa + (y - hy) * ca
+        P = to_world(fr, X, y, z)
+        ctr = to_world(fr, X, yc, np.zeros_like(X))
+        N = grid_normals(P, outward=ctr)
+        cl.add(P, N, P_JAW if lower else P_HEAD, X, phi, a=z)
+    # inside of the mouth: the palate and the floor of the jaw (only seen when it opens)
+    if p['jaw'] > 0.02:
+        xs = np.linspace(-6, 41, int(47 * zoom * 3))[:, None]
+        zs = np.linspace(-1, 1, int(50 * zoom * 3))[None, :]
+        Xm = np.broadcast_to(xs, (xs.shape[0], zs.shape[1]))
+        for lower in (False, True):
+            ym = H_MOUTH(Xm) + (0.4 if not lower else -0.4)
+            w = H_W(Xm) * _tipf(Xm) * (0.9 if not lower else 0.86)
+            Z = zs * w
+            Y = ym + (1.5 if not lower else -1.2) * (1 - zs ** 2)
+            Xq = Xm
+            if lower:
+                ca, sa = math.cos(-ja), math.sin(-ja)
+                Xq, Y = hx + (Xm - hx) * ca - (Y - hy) * sa, hy + (Xm - hx) * sa + (Y - hy) * ca
+            P = to_world(fr, Xq, Y, Z)
+            N = np.broadcast_to(fr[2] * (-1 if not lower else 1), P.shape)
+            cl.add(P, N, P_MAW, Xm, zs + 0 * Xm, a=1.0 if lower else 0.0)
+    # tubular nostrils, pointing forward and up
+    for side in (1, -1):
+        base = to_world(fr, np.array([35.0]), np.array([8.6]), np.array([6.8 * side]))[0]
+        tip = base + 3.4 * fr[1] + 2.2 * fr[2] + 0.8 * side * fr[3]
+        strand(cl, [base - 1.0 * fr[2], base, tip], 2.3, 1.9, P_NOSE, zoom)
+
+
+def neck_curve(p, fr):
+    O, F, U, L = fr
+    Fh = _norm(F * [1, 0, 1])
+    q2 = O - 15 * F - 8 * U
+    q1 = q2 - np.array([0, 28.0, 0]) - 6 * Fh
+    pts = [(8, -64, -16), (3, -26, -6), (0, 0, 0), (-4, 34, 6), (-14, 76, 12), (-21, 110, 14), q1, q2]
+    C = catmull([np.asarray(q, float) for q in pts], 14)
+    t = np.linspace(0, 1, len(C))
+    R = np.interp(t, np.linspace(0, 1, 8), [24, 27, 29, 28, 27, 26, 24.5, 23])
+    D0 = _norm([0.55, 0.0, -0.85])
+    D1 = _norm(-Fh + 0.25 * np.array([0, 1.0, 0]))
+    w = smooth01((t - 0.35) / 0.65)[:, None]
+    dors = _norm(D0 * (1 - w) + D1 * w)
+    return C, R, dors
+
+
+COIL_PTS = [(54, -44, -46), (60, -8, -56), (70, 28, -64), (92, 56, -68), (117, 46, -66), (132, 12, -60), (139, -30, -52)]
+TAIL_PTS = [(-56, -34, 30), (-62, -4, 36), (-70, 20, 40), (-82, 38, 40), (-89, 51, 36), (-84, 61, 32), (-75, 62, 30)]
+
+
+def tail_curve(p):
+    """The tail tip curls out of the pool in front; p['tail'] (0..1 loop) uncurls it a little."""
+    k = 0.5 - 0.5 * math.cos(2 * math.pi * p['tail'])
+    pts = []
+    for i, (x, y, z) in enumerate(TAIL_PTS):
+        f = max(0, i - 2) / 4.0
+        pts.append((x - 4 * k * f, y + 3 * k * f * f, z + 2 * k * f))
+    C = catmull(pts, 12)
+    t = np.linspace(0, 1, len(C))
+    R = 10.5 * (1 - t) ** 0.9 + 1.4
+    ctr = np.array([-76, 44, 36.0])
+    dors = _norm(C - ctr)
+    return C, R, dors

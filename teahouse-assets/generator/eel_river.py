@@ -237,7 +237,7 @@ def facets(lumps, w, h, ox, oy, tilt=0.55):
             ns.append(v / np.linalg.norm(v))
         for extra in L.get('planes', []):           # extra world-space planes: (normal, d as a fraction of the radius)
             v = np.array(extra[0], float)
-            ns.append(-(v / np.linalg.norm(v)) * extra[1] if False else v / np.linalg.norm(v))
+            ns.append(v / np.linalg.norm(v))
         planes = []
         nx_ = len(ns) - len(L.get('planes', []))
         for i, n in enumerate(ns):
@@ -294,6 +294,7 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
     Lv = LIGHT if light is None else light
     lam = np.clip(NRM @ Lv, 0, 1)
     up = np.clip(-NRM[..., 1], 0, 1)
+    fill = np.clip(NRM @ np.array([0.62, 0.35, 0.7]), 0, 1)       # cool bounce from the water, lower right
     ys, xs = np.nonzero(m)
     top, bot = ys.min(), ys.max()
     hgt = max(1, bot - top)
@@ -302,7 +303,7 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
     lo, hi = 1, nr - 2
     for f in np.unique(FID[m]):
         sel = FID == f
-        I = 0.1 + 0.72 * lam[sel].mean() + 0.2 * up[sel].mean()
+        I = 0.08 + 0.7 * lam[sel].mean() + 0.18 * up[sel].mean() + 0.16 * fill[sel].mean()
         cyf = (np.nonzero(sel)[0].mean() - top) / hgt
         I -= 0.16 * max(0.0, cyf - 0.55) / 0.45
         idx[sel] = int(round(lo + np.clip(I, 0, 1) * (hi - lo))) - dark
@@ -390,66 +391,83 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
     return a
 
 
-def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True):
-    """Moss cushions where the rock looks up: blobs with a lit rim at the top left, a bumpy body, a dark
-    rim at the bottom right, tufts standing off the silhouette and a few strands hanging down."""
+def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None):
+    """Moss on the faces that look up, as a pixel artist paints it: overlapping round cushions laid
+    back to front, each lit at its top left, dark at its bottom right, standing a little proud of the
+    rock's silhouette; a contact shadow under them and a few strands hanging down the steep faces."""
     h, w = m.shape
     rng = random.Random(seed)
     yy, xx = np.mgrid[0:h, 0:w]
     up = -NRM[..., 1]
-    n = vnoise(xx / 7.0, yy / 4.0, seed) * 0.7 + vnoise(xx / 3.0, yy / 2.0, seed + 1) * 0.3
-    want = m & (up + n * 0.9 - 0.62 > (1 - amount) * 0.9)
-    want = ndi.binary_opening(want, np.ones((2, 2)))
-    want = ndi.binary_closing(want, np.ones((2, 3))) & m
-    lab, nl = ndi.label(want)
-    if nl:
-        sizes = ndi.sum(want, lab, range(1, nl + 1))
-        for i, s in enumerate(sizes):
-            if s < 6:
-                want[lab == i + 1] = False
-    if not want.any():
+    if zone is None:
+        n = vnoise(xx / 8.0, yy / 5.0, seed) * 0.75 + vnoise(xx / 3.5, yy / 2.5, seed + 1) * 0.25
+        zone = m & (up * 1.1 + n * 0.8 - 0.55 > (1 - amount) * 0.95)
+        zone = ndi.binary_opening(zone, np.ones((2, 2))) & m
+    if not zone.any():
         return
     mr = R(ramp)
-    dist = ndi.distance_transform_edt(want)
-    base = np.clip(2 + lam * 3.2, 1, len(mr) - 3)
-    idx = np.round(base).astype(int)
-    # bumps: a cluster lattice, each bump lit at its top left
-    bump = np.zeros((h, w), np.int32)
-    for by in range(0, h, 3):
-        for bx in range((by // 3) % 2 * 2, w, 4):
-            if 0 <= by < h and 0 <= bx < w and want[by, bx] and dist[by, bx] > 1:
-                jx = bx + rng.randint(-1, 1)
-                for ddx, ddy, v in ((0, 0, 1), (1, 0, 1), (0, -1, 1), (1, 1, -1), (2, 1, -1)):
-                    X, Y = jx + ddx, by + ddy
-                    if 0 <= X < w and 0 <= Y < h:
-                        bump[Y, X] = v
-    idx = idx + bump
-    edge_tl = want & (~np.roll(want, 1, 0) | ~np.roll(want, 1, 1))
-    edge_br = want & (~np.roll(want, -1, 0) | ~np.roll(want, -1, 1))
-    idx[edge_tl] = np.round(base[edge_tl] + 2).astype(int)
-    idx[edge_br & ~edge_tl] = np.round(base[edge_br & ~edge_tl] - 1).astype(int)
-    idx = np.clip(idx, 0, len(mr) - 1)
-    a[want, :3] = mr[idx[want]]
-    # tufts off the silhouette: moss that reaches the top edge of the rock stands up in little tufts
-    for x in range(1, w - 1):
-        col = np.nonzero(want[:, x])[0]
-        if not len(col):
+    nm = len(mr)
+    zy, zx = np.nonzero(zone)
+    order = list(range(len(zy)))
+    rng.shuffle(order)
+    taken = np.zeros((h, w), bool)
+    clumps = []
+    for i in order:
+        y, x = zy[i], zx[i]
+        if taken[y, x]:
             continue
-        y = col[0]
-        if y > 0 and not m[y - 1, x] and h2(seed, x) > 0.45:
-            a[y - 1, x, :3] = mr[min(len(mr) - 1, idx[y, x] + 1)]
-            a[y - 1, x, 3] = 255
-            if h2(seed + 3, x) > 0.8 and y > 1:
-                a[y - 2, x, :3] = mr[min(len(mr) - 1, idx[y, x] + 2)]
-                a[y - 2, x, 3] = 255
-    # strands hanging from the lower edge of moss on steep faces
+        rx = rng.uniform(1.8, 4.2)
+        ry = rx * rng.uniform(0.55, 0.8)
+        clumps.append((y + rng.uniform(-0.5, 0.5), x + rng.uniform(-0.5, 0.5), rx, ry))
+        y0, y1 = max(0, int(y - ry * 0.8)), min(h, int(y + ry * 0.8) + 1)
+        x0, x1 = max(0, int(x - rx * 0.8)), min(w, int(x + rx * 0.8) + 1)
+        taken[y0:y1, x0:x1] = True
+    clumps.sort()
+    cover = np.zeros((h, w), bool)
+    out_idx = np.zeros((h, w), np.int32)
+    for (cy, cx, rx, ry) in clumps:
+        y0, y1 = max(0, int(cy - ry - 1)), min(h, int(cy + ry + 2))
+        x0, x1 = max(0, int(cx - rx - 1)), min(w, int(cx + rx + 2))
+        Y, X = np.mgrid[y0:y1, x0:x1]
+        u, v = (X + 0.5 - cx) / rx, (Y + 0.5 - cy) / ry
+        e = u * u + v * v <= 1
+        if not e.any():
+            continue
+        yc, xc = int(min(h - 1, max(0, cy))), int(min(w - 1, max(0, cx)))
+        base = 2.0 + 3.0 * float(lam[yc, xc]) if m[yc, xc] else 3.0
+        d = -(u * 0.6 + v * 0.8)                                  # toward the light
+        t = np.where(d > 0.5, base + 2, np.where(d > 0.1, base + 1, np.where(d < -0.55, base - 1.5, base)))
+        t = np.where((d < -0.75), base - 2.2, t)
+        sel = e
+        out_idx[y0:y1, x0:x1][sel] = np.round(t[sel]).astype(int)
+        cover[y0:y1, x0:x1] |= sel
+    cover &= ndi.binary_dilation(m, np.ones((3, 3)))             # never far off the rock
+    # the clump just behind shows a dark seam where the front one overlaps it
+    out_idx = np.clip(out_idx, 0, nm - 1)
+    # contact shadow on the rock under the moss
+    sh = (np.roll(cover, 1, 0) | np.roll(np.roll(cover, 1, 0), 1, 1)) & ~cover & m
+    a[sh, :3] = (a[sh, :3].astype(np.int32) * 0.72).astype(np.uint8)
+    a[cover, :3] = mr[out_idx[cover]]
+    a[cover, 3] = 255
+    # sparks of sunlit tips, and spore stalks
+    for (cy, cx, rx, ry) in clumps:
+        if rng.random() < 0.08:
+            X, Y = int(cx - rx * 0.4), int(cy - ry * 0.7)
+            if 0 <= X < w and 0 <= Y < h and cover[Y, X]:
+                a[Y, X, :3] = mr[nm - 1]
+        if rng.random() < 0.035 and cy < top + hgt * 0.5:
+            X, Y = int(cx), int(cy - ry)
+            ln = rng.randint(2, 4)
+            for k in range(1, ln + 1):
+                put(a, X, Y - k, C('eramber', 2 if k < ln else 3))
+            put(a, X, Y - ln - 1, C('eramber', 1))
     if drips:
         for x in range(w):
-            col = np.nonzero(want[:, x])[0]
-            if not len(col) or h2(seed + 5, x) < 0.72:
+            col = np.nonzero(cover[:, x])[0]
+            if not len(col) or h2(seed + 5, x) < 0.8:
                 continue
             y = col[-1]
-            ln = 1 + int(h2(seed + 6, x) * 5)
+            ln = 1 + int(h2(seed + 6, x) * 6)
             for k in range(1, ln + 1):
                 if y + k < h and m[y + k, x]:
                     a[y + k, x, :3] = mr[max(0, 2 - k // 3)]

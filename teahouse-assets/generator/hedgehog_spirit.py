@@ -450,7 +450,7 @@ def quill_cols(th, rho, cl, warm_k=1.0, dark=False):
 # ---------------------------------------------------------------- pose parameters
 def pose(**kw):
     p = dict(dx=0, dy=0, breath=0, head_dx=0, head_dy=0, flush=0.0,
-             eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.45,
+             eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.0,
              ear_l=0.0, ear_r=0.0, ear_drop=0.0, cheeks=0, puff=0,
              bow=0.0, glow=0.0, flame=0.0, rim=0.0, t=0.0, sparks=0.0, stars=0.0, smoke=-1.0, warm=0.0,
              sniff=0, burst=-1.0, embers=0.25, motes=1.0, stick=None, crumbs=-1.0,
@@ -490,10 +490,10 @@ class Hog:
     # ---------------------------------------------------------- static layers
     def _build(self):
         self.halo(0)
-        self.L_face = {0: self._face(0), 1: self._face(1)}
+        self.L_face = {k: self._face(k) for k in (0, 1, 2)}
         self.lumps = self._coal_rim()
         self.L_bow, self.bow_info = self._bow()
-        self.L_strap = {k: self._strap(k) for k in (0, 1)}
+        self.L_strap = {k: self._strap(k) for k in (0, 1, 2)}
         self._ridge()
 
     def halo(self, puff):
@@ -927,8 +927,8 @@ class Hog:
         base.over(self.L_face[cheeks])
         c = 0.9 * cheeks
         for sgn in (-1, 1):
-            pts = [(sgn * 15.8 + 0.5, -40.6), (sgn * (16.6 + c), -34.0), (sgn * (15.8 + c), -28.0),
-                   (sgn * (12.6 + c * 0.6), -23.8), (sgn * 8.6, -21.4), (sgn * 3.0, -20.6)]
+            pts = [(sgn * 15.8 + 0.5, -40.6), (sgn * (17.6 + c), -34.0), (sgn * (19.4 + 1.4 * c), -28.0),
+                   (sgn * (16.6 + c), -22.0), (sgn * 10.0, -19.2), (sgn * 3.0, -18.6)]
             pen = Pen(Frame(self.w, self.h), self.anchor, self.s)
             cells = pen.line(pts, GLINT, w=1.0 if not self.big else 1.0)
             for i, (X, Y) in enumerate(cells):
@@ -1626,95 +1626,22 @@ class Hog:
                         if math.hypot(xx, yy) <= r and not (a > 0.6 and (xx + yy) % 2):
                             put(X0 + xx, Y0 + yy, c)
 
-    # ---------------------------------------------------------- curled up asleep
-    def curl_layers(self):
-        if hasattr(self, '_curl'):
-            return self._curl
-        s = self.s
-        P = self.P()
-        cx, cy, rx, ry = 0.0, -24.0, 27.0, 23.5
-        m = superell(P, cx, cy, rx, ry, 2.0, 2.6) & (P.Y < -0.5)
-        qx, qy = 0.0, -9.0
-        th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
-        lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
-        P.put(m & (lit > 0.62), QUILL[3])
-        P.put(m & (lit <= 0.62) & (lit > 0.4), QUILL[2])
-        P.put(m & (lit <= 0.4), QUILL[1])
-        rng = random.Random(41)
-        cl = clump(P, 9.0, 6)
-        qp = self.qp
-        QX, QY = P.ox + s * qx, P.oy + s * qy
-        ys, xs = np.nonzero(m)
-        r = np.hypot(xs + 0.5 - QX, ys + 0.5 - QY)
-        rr, k = r.max() - qp['L'] * 0.35, 0
-        tips = []
-        while rr > 5 * s:
-            dth = qp['gap'] / rr
-            a = -math.pi + ((k % 2) * 0.5) * dth
-            while a < math.pi:
-                aa = a + rng.uniform(-0.15, 0.15) * dth
-                bx_, by_ = QX + rr * math.sin(aa), QY - rr * math.cos(aa)
-                X, Y = int(bx_), int(by_)
-                if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
-                    rho = min(1.0, rr / max(1.0, self._edge_r(m, QX, QY, aa)))
-                    cols = quill_cols(math.degrees(aa), max(0.64, rho), cl[Y, X], dark=rng.random() < 0.3)
-                    tilt = rng.uniform(-0.32, 0.32) * (1 - 0.6 * rho)
-                    ln = qp['L'] * rng.uniform(0.85, 1.15) * (0.42 + 0.62 * rho ** 1.6)
-                    tp = quill(P, bx_, by_, aa - math.pi / 2 + tilt, ln, qp['w0'], cols, s)
-                    if rho > 0.7 and tp and 0 <= tp[-1][0] < P.w and 0 <= tp[-1][1] < P.h:
-                        tips.append((tp[-1][0], tp[-1][1], math.degrees(aa), rho))
-                a += dth
-            rr -= qp['row']
-            k += 1
-        # the tucked face: under the quills, closed eyes and the nose resting on her paws
-        F = self.P()
-        mz = F.ell(0, -7.0, 8.0, 4.2) & (F.Y > -10.2 + 0.03 * F.X ** 2)
-        z = np.full(F.X.shape, 4)
-        z[F.ell(-3.0, -8.4, 3.4, 1.4)] = 5
-        z[F.ell(5.0, -6.0, 3.2, 2.4)] = 3
-        z[F.ell(0, -5.2, 3.2, 1.6)] = 3
-        paint_tones(F, mz, z, FUR)
-        sk = F.ell(0, -5.9, 3.4, 2.2) & mz
-        F.put(sk, SKIN[3])
-        F.put(sk & F.ell(1.2, -5.2, 2.0, 1.2), SKIN[2])
-        for sgn in (-1, 1):
-            self._paw_shape(F, sgn * 4.8, -2.6, 'rest', sgn)
-        self._curl = (P, tips, m, F)
-        return self._curl
-
+    # ---------------------------------------------------------- ducked down, asleep
     def curl_frame(self, q):
+        """She ducks down into the coals to sleep: only the dome of her quills and the bow show,
+        rising a pixel as she breathes, embers pulsing on the quill tips."""
         s = self.s
-        P, tips, m, Fz = self.curl_layers()
         F = Frame(self.w, self.h)
-        out = Painter.__new__(Painter)
-        out.a, out.keep = P.a.copy(), P.keep
-        rng = random.Random(9)
-        for (X, Y, deg, rho) in tips:
-            ph, sel = rng.random(), rng.random()
-            up = max(0.0, math.cos(math.radians(deg)))
-            if sel < 0.5 + 0.3 * up:
-                e = q['embers'] * max(0.0, math.sin(2 * math.pi * (q['t'] + ph))) ** 1.5
-                if e > 0.25:
-                    out.a[Y, X, :3] = LAMP[2] if e < 0.45 else (FIRE[3] if e < 0.7 else FIRE[4])
         b = int(q['breath'])
-        if b:
-            out = lift_rows(out, self.anchor[1] + int(round(-14 * s)), b)
-        F.over(out)
-        F.over(Fz)
-        pen = Pen(F, self.anchor, s)
-        nx, ny = 0.0, -5.4
-        for (X, Y, u, v) in pen.ell(nx, ny, 2.5, 1.3, None):
-            F.pxi(X, Y, CHAR[1] if v < -0.3 and u < 0.3 else CHAR[0])
-        pen.px(nx - 1.2, ny - 0.8, ASH[5])
-        for sgn in (-1, 1):                                   # asleep
-            pen.line([(sgn * 6.4, -8.6), (sgn * 5.2, -7.9), (sgn * 3.6, -8.0)], CHAR[1], 1.0)
-        # the bow, now on top of the ball, and its tails
-        dyb = int(round(11 * s))
-        pen2 = Pen(F, self.anchor, s, 0, dyb - b)
-        self.bow_tails(pen2, q)
-        F.over(self.L_bow, 0, dyb - b)
+        duck = int(round(17 * s)) - b
+        F.over(self.ember_halo(dict(q, glow=0.0, breath=0)), 0, duck)
+        hy = int(round(self.HDY * s)) + duck + 2
+        pen = Pen(F, self.anchor, s, 0, hy)
+        self.bow_tails(pen, q)
+        F.over(self.L_bow, 0, hy)
+        F.over(self.coal_rim(q['t']))
         a = finish(F.a, F.keep)
-        self.post(a, dict(q, sparks=0, burst=-1), 0, 0, 0, 0)
+        self.post(a, dict(q, sparks=0, burst=-1), 0, 0, 0, hy)
         return a
 
 
@@ -1762,7 +1689,7 @@ def _talk(f, n=12):
 def _happy(f, n=12):
     dy = [0, -1, -2, -2, -1, 0, 0, -1, -2, -2, -1, 0][f]
     up = [0.2, 0.6, 1.0, 1.0, 0.6, 0.2, 0.2, 0.6, 1.0, 1.0, 0.6, 0.2][f]
-    return pose(eyes='squint', mouth='grin', blush=1.0, dy=dy, bow=1.2 * _cyc(f, n, 2),
+    return pose(eyes='squint', mouth='grin', dy=dy, bow=1.2 * _cyc(f, n, 2),
                 ear_l=-0.15, ear_r=-0.15, burst=(f - 1) / 8 if 1 <= f <= 9 else -1.0, embers=0.6,
                 glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n, arm_l=('rest', 'cheer', up), arm_r=('rest', 'cheer', up),
                 foot_l=1.0 if dy <= -2 else 0.0, foot_r=1.0 if dy <= -2 else 0.0)
@@ -1794,7 +1721,7 @@ def _settle(f, n=12):
     return pose(flame=_clip(1 - f / 8) ** 1.2, glow=_clip(1 - f / 11), sparks=_clip(1 - f / 6),
                 smoke=(f - 1) / 10 if f >= 1 else -1.0, eyes='fierce' if f < 3 else 'open',
                 brow='fierce' if f < 3 else None, lid=0.3 if f < 6 else (0.15 if f < 9 else 0.0),
-                mouth='smug' if f < 3 else 'smile', flush=_clip(1 - f / 7), blush=0.45 + 0.3 * _clip(1 - f / 10),
+                mouth='smug' if f < 3 else 'smile', flush=_clip(1 - f / 7),
                 t=f / 16, bow=0.8 * _cyc(f, n), motes=1.2, arm_l=('fist', 'rest', _clip(f / 4)),
                 arm_r=('fist', 'rest', _clip(f / 4)),
                 embers=0.25 + 0.5 * _clip(1 - f / 11), look=(0.5, -0.4) if 4 <= f <= 9 else (0.0, 0.0))
@@ -1806,7 +1733,7 @@ def _curl(f, n=16):
 
 
 def _giggle(f, n=12):
-    return pose(eyes='squeeze', mouth='grin', blush=1.0, dx=[0, 1, 0, -1][f % 4], head_dy=-(f // 2 % 2),
+    return pose(eyes='squeeze', mouth='grin', dx=[0, 1, 0, -1][f % 4], head_dy=-(f // 2 % 2),
                 bow=1.4 * _cyc(f, n, 3), ear_l=0.12 * ((f % 2) * 2 - 1), ear_r=-0.12 * ((f % 2) * 2 - 1),
                 burst=(f % 6) / 6 if f >= 6 else -1.0, embers=0.5, t=f / n, arm_l='mouth', arm_r='pat')
 
@@ -1849,12 +1776,12 @@ def _worried(f, n=12):
 
 
 def _proud(f, n=12):
-    return pose(head_dy=-1, eyes='open', lid=0.5, brow='proud', mouth='smug', blush=0.6,
+    return pose(head_dy=-1, eyes='open', lid=0.5, brow='proud', mouth='smug',
                 flame=0.42 + 0.08 * _cyc(f, n), glow=0.7, sparks=0.4, sparkle=f / n, puff=1, t=f / n,
                 ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3, arm_l='hip', arm_r='hip')
 
 
-STICK_TOP = (0.0, -16.2)
+STICK_TOP = (0.0, -9.4)
 
 
 def _stick_at(ln, ang=0.1, glow=0.0, bob=0.0):
@@ -1874,17 +1801,17 @@ def _eat(f, n=24):
                     head_dy=1 if f == 2 else 0, **q)
     if f == 3:
         return pose(look=(0.0, 0.8), lid=0.25, arm_l='reach', arm_r='reach', head_dy=1,
-                    stick=dict(x=-6.0, y=-1.8, len=12.0, ang=math.pi / 2, glow=0.0), **q)
+                    stick=dict(x=-6.0, y=-4.6, len=12.0, ang=math.pi / 2, glow=0.0), **q)
     if f == 4:
         return pose(eyes='wide', arm_l=('reach', 'hold', 0.4), arm_r=('reach', 'hold', 0.4),
-                    stick=dict(x=-4.0, y=-4.0, len=12.0, ang=1.1, glow=0.0), **q)
+                    stick=dict(x=-4.0, y=-3.0, len=10.0, ang=1.1, glow=0.0), **q)
     if f == 5:
         return pose(eyes='wide', arm_l=('reach', 'hold', 0.75), arm_r=('reach', 'hold', 0.75),
-                    stick=dict(x=-2.2, y=-6.0, len=12.0, ang=0.5, glow=0.0), **q)
-    lens = {6: 12, 7: 12, 8: 12, 9: 12, 10: 12, 11: 12, 12: 9, 13: 9, 14: 9, 15: 9, 16: 6}
-    seq = {6: ('smile', 0, 0), 7: ('bite', 0, 0), 8: ('chew', 0, 1), 9: ('chew', 1, 1), 10: ('chew', 0, 0),
-           11: ('bite', 0, 0), 12: ('chew', 0, 1), 13: ('chew', 1, 1), 14: ('chew', 0, 0), 15: ('bite', 0, 0),
-           16: ('chew', 0, 1), 17: ('chew', 1, 1), 18: ('smile', 0, 0), 19: ('smile', 0, 0), 20: ('lick', 0, 0),
+                    stick=dict(x=-2.0, y=-1.6, len=10.0, ang=0.5, glow=0.0), **q)
+    lens = {6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 10, 12: 7.5, 13: 7.5, 14: 7.5, 15: 7.5, 16: 5}
+    seq = {6: ('smile', 0, 0), 7: ('bite', 0, 1), 8: ('chew', 0, 2), 9: ('chew', 1, 2), 10: ('chew', 0, 1),
+           11: ('bite', 0, 1), 12: ('chew', 0, 2), 13: ('chew', 1, 2), 14: ('chew', 0, 2), 15: ('bite', 0, 2),
+           16: ('chew', 0, 2), 17: ('chew', 1, 2), 18: ('smile', 0, 1), 19: ('smile', 0, 0), 20: ('lick', 0, 0),
            21: ('lick', 0, 0), 22: ('smile', 0, 0), 23: ('smile', 0, 0)}
     mouth, tk, ch = seq[f]
     ln = lens.get(f, 0)
@@ -1893,7 +1820,7 @@ def _eat(f, n=24):
     eyes = 'open' if f == 6 else ('squint' if f < 17 else ('happy' if f < 20 else ('squint' if f < 22 else 'open')))
     arm = 'hold' if f <= 17 else ({18: 'pat', 19: 'pat', 20: 'rest', 21: 'rest'}.get(f, 'rest'))
     flame = {18: 0.5, 19: 0.85, 20: 0.6, 21: 0.35, 22: 0.15}.get(f, 0.0)
-    return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes, blush=1.0 if 8 <= f <= 21 else 0.0,
+    return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes,
                 crumbs=(f - 8) / 5 if 8 <= f <= 17 else -1.0, flame=flame, glow=0.6 if 18 <= f <= 21 else 0.0,
                 burst=(f - 18) / 6 if f >= 18 else -1.0, tongue={20: -2.0, 21: 2.0}.get(f, 0.0),
                 sparks=0.5 if 19 <= f <= 21 else 0.0, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
@@ -1901,12 +1828,12 @@ def _eat(f, n=24):
 
 
 def _chomp(f, n=10):
-    seq = [('bite', 0, 0), ('chew', 0, 1), ('chew', 1, 1), ('chew', 0, 0), ('smile', 0, 0)]
+    seq = [('bite', 0, 1), ('chew', 0, 2), ('chew', 1, 2), ('chew', 0, 1), ('smile', 0, 1)]
     mouth, tk, ch = seq[f % 5]
     glow = 0.65 + 0.25 * _cyc(f, n, 2)
     return pose(mouth=mouth, talk=tk, cheeks=ch, arm_l='hold', arm_r='hold',
-                stick=_stick_at(10.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
-                eyes='squint', blush=1.0, crumbs=f / n, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n, 2))
+                stick=_stick_at(8.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
+                eyes='squint', crumbs=f / n, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n, 2))
 
 
 def _angry(f, n=24):
@@ -1935,16 +1862,16 @@ def _spit(f, n=36):
     """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks and belly
     swell), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
     while she pats her belly, satisfied."""
-    tx, ty = 31.0, -3.0
+    tx, ty = 33.0, -6.0
     if f <= 9:
-        bx = 58.0 - f * 3.2
-        bug = dict(x=max(tx, bx), y=-2.2, dir=-1, state='walk' if bx > tx else 'look', step=f)
+        bx = 60.0 - f * 3.2
+        bug = dict(x=max(tx, bx), y=-4.6, dir=-1, state='walk' if bx > tx else 'look', step=f)
     elif f <= 19:
-        bug = dict(x=tx, y=-2.2, dir=-1, state='look', step=0)
+        bug = dict(x=tx, y=-4.6, dir=-1, state='look', step=0)
     elif f <= 24:
-        bug = dict(x=tx, y=-2.2, dir=-1, state='char', step=0)
+        bug = dict(x=tx, y=-4.6, dir=-1, state='char', step=0)
     else:
-        bug = dict(x=tx + (f - 24) * 3.6, y=-2.2, dir=1, state='flee', step=f)
+        bug = dict(x=tx + (f - 24) * 3.6, y=-4.6, dir=1, state='flee', step=f)
     if bug['x'] > 62:
         bug = None
     q = dict(t=f / 12, bow=0.6 * _cyc(f, n, 2), bug=bug, embers=0.3)
@@ -1966,7 +1893,7 @@ def _spit(f, n=36):
                     flush=_clip(1 - (f - 19) / 5),
                     embers=0.5, t=f / 12, bow=q['bow'], bug=bug)
     pat = 1.0 if f % 2 else 0.6
-    return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile', blush=0.8,
+    return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile',
                 arm_l=('rest', 'pat', pat), arm_r='rest', burnt_puff=(f - 20) / 5 if f < 26 else -1.0, **q)
 
 
