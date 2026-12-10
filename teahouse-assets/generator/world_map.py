@@ -1,37 +1,43 @@
-"""The world map of Florenia: a bird's-eye RPG world map, 1280x720 (2x2 game screens).
+"""The world map of Florenia: a storybook map of the whole land, 1280x720 (2x2 game screens).
 
-The land is seen from above with the classic world-map tilt: the ground is flat on the screen, and
-everything that has height (mountains, the volcano, trees, houses, towers) is lifted up the screen
-by K = 0.72 px per px of height, so you see its south face and it hides what stands behind it.
-Light comes from the upper left (west-north-west, high), so west faces are lit, east faces are in
-shade, and everything casts a short shadow to the right.
+Seen from above with a slight tilt, as in a hand-painted storybook or a lovingly made game
+world map: the ground is flat on the screen, and everything that stands up (mountains, the
+volcano, trees, houses, towers) is drawn as a little painted picture standing on its foot, so you
+see its south face and it hides what is behind it. One sun, high in the upper left: west faces
+warm and lit, east faces cool and violet-blue, soft long shadows to the lower right.
 
-Layout (from the sketch, left to right, top to bottom):
-  volcano (top left, glowing lava, smoke) with a curving ridge of round mountains to its right;
-  the cave in the mountains at the top centre, where the eel river starts; the great river coming
-  from the top centre-right, winding down and to the south-west to its mouth at the bottom left;
-  the tea house by its own little lake west of the river, with fields and garden trees and the
-  mountains behind; Ketropolis on the east bank (towers, chimneys, industry, parks); the iron
-  roads (a railway north to south) right of it; the Ashwood Forest at the right edge (dead silver
-  ash, mist, violet glints); the coast along the bottom with the bay and the coastal bay village.
-  Two regions cut off at the left edge stay "???" under cloud.
+Layout (from the user's sketch, left to right, top to bottom):
+  the volcano (huge, top left, lava spilling through a notch in its crater, smoke); the northern
+  range of snow peaks with the eel cave at its foot, where the eel river starts thin, drops over a
+  waterfall and joins the great river; the great river from a spring under the north-east peaks,
+  widening as it winds south-west over the plain to its estuary in the bay; the curving ridge of
+  round wooded mountains beside the volcano; the tea house by its lake west of the river, with tea
+  rows, an orchard, the mill and the farm; Ketropolis on the east bank (the old walled town round
+  its market square and clock tower, suburbs fading into patchwork farms, the works and timber
+  yards on its east side); the iron road curving down from its tunnel past the station to the
+  harbour; the Ashwood at the right edge (grey-violet dead spirit trees in mist, the tribe's camp,
+  the felled ground where Ketropolis is logging); the coast along the bottom with its beaches,
+  cliffs, the bay and the coastal bay village with its piers and lighthouse. Two regions cut off
+  at the left edge stay "???" under cloud.
 
-How it is drawn:
-  * every colour is a palette entry (pixel.RAMPS + ash_palette ramps). The world is painted as a
-    palette-index image; light and shadow step colours along their own ramp, never blend;
-  * a height field (hand-placed peaks built from ridge "tents", so their faces read as clean
-    facets; a ribbed volcano cone) is lit, its tones quantised, and rendered front-to-back
-    column by column into the tilted view with a depth buffer; ridge silhouettes get a dark line;
-  * ground marks are placed with blue-noise spacing as tiny stamps (grass tufts, flowers, waves),
-    trees and buildings are small hand-shaped sprites with selective outlines, sorted back to front
-    and depth-tested against the terrain, each casting a stepped shadow onto the ground;
-  * the fog of war is a sea of billowy cumulus puffs per region, lit from the upper left, with a
-    reveal where the puffs part from the region's centre and dissolve through an ordered dither.
+How it is painted:
+  * like a gouache: the ground, water and every big form are painted in RGB with soft colour
+    mixes (sunlit areas warm, shadows cool), glazes for light, shadow and mist, and brush strokes
+    that follow the forms (line-integral convolution of noise along a direction field: grass
+    along the lie of the land, water along the current or the coast, rock down the slopes);
+  * each painted layer is snapped to the nearest pack colour (pixel.RAMPS + the ash_palette
+    ramps, CIELAB), lone pixels are folded into their neighbours so brushwork stays and
+    salt-and-pepper goes, and the crisp accents (rails, bridges, flowers, windows) are drawn on
+    top straight in palette indices: no colour outside the pack is ever written;
+  * outlines are inked by hand: wobbly, heavier on the shadow side, a warm rim of light inside
+    the lit edge; rivers, roads, fields and walls are drawn along wobbly splines, never a ruler;
+  * the fog of war is a painted bank of flat-bottomed billows per region, brushed in horizontal
+    dabs, that peels back from the region's landmark when it is revealed.
 
 Layers written to teahouse-assets/world_map/ (all 1280x720 RGBA unless noted):
   terrain.png, water/water_00..15.png (16 f, 8 fps), life/life_00..95.png (96 f, 12 fps),
   cloud_shadows.png and clouds.png (tile in x; scroll them), fog/fog_<region>.png,
-  fog/reveal_<region>.png (16-frame strip cropped to the region box), regions.png (mask),
+  fog/reveal_<region>.png (16-frame grid cropped to the region box), regions.png (mask),
   regions.json, labels.png + labels/label_<region>.png, frame.png (parchment border), map.html,
   world_map.json (the manifest) and preview/.
 
@@ -48,6 +54,9 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 from numba import njit
+from scipy.spatial import cKDTree
+from skimage.color import rgb2lab
+import zlib
 
 import pixel
 import ash_palette as AP  # noqa: F401  (registers the Ashwood ramps in pixel.RAMPS)
@@ -293,414 +302,9 @@ def despeckle_idx(idx, mask=None, passes=1):
     return a
 
 
-# ====================================================================== geometry (from the sketch)
-COAST = [(-12, 598), (40, 603), (100, 613), (160, 623), (205, 633), (262, 643), (318, 655),
-         (372, 657), (412, 642), (444, 620), (484, 602), (532, 594), (582, 599), (622, 614),
-         (652, 636), (690, 652), (742, 655), (792, 646), (842, 641), (892, 649), (936, 660),
-         (968, 650), (994, 632), (1026, 628), (1058, 642), (1104, 660), (1158, 668), (1214, 656),
-         (1292, 640)]
-
-GREAT_RIVER = [(918, -14), (896, 28), (860, 66), (806, 102), (748, 132), (698, 166), (664, 210),
-               (646, 258), (640, 300), (636, 340), (612, 380), (566, 409), (508, 431), (452, 454),
-               (402, 481), (358, 511), (318, 543), (284, 574), (260, 602), (244, 630), (238, 662)]
-GR_WIDTH = [(0.0, 7.0), (0.25, 9.0), (0.45, 11.0), (0.75, 13.0), (0.93, 15.0), (1.0, 22.0)]
-
-EEL_RIVER = [(431, 150), (452, 170), (486, 186), (526, 200), (562, 220), (594, 246), (619, 270),
-             (638, 292)]
-EEL_WIDTH = [(0.0, 3.0), (0.4, 4.5), (1.0, 6.0)]
-
-# the tea house's lake and the stream that runs from it to the great river past the mill
-LAKE = (206, 424, 44, 21)               # cx, cy, rx, ry
-STREAM = [(246, 430), (276, 441), (308, 446), (342, 454), (376, 462), (418, 472)]
-
-TEAHOUSE = (206, 470)                   # ground position of the house's front centre
-MILL = (318, 448)
-WINDMILL = (538, 528)
-FARM = (498, 382)
-PASTURE = [(512, 372), (566, 366), (578, 396), (522, 404)]
-STONES = (392, 352)
-SHRINE = (304, 486)
-SHELTER = (246, 330)                    # the volcano's winter refuge by the hot springs
-CAVE = (431, 146)
-LIGHTHOUSE = (1018, 626)
-TUNNEL = (1106, 122)
-STATION = (1030, 432)
-CAMP = (1236, 404)                      # the Ashwood tribe's clearing
-LOGGING = (1150, 300)
-
-VOLCANO = dict(cx=122, cy=188, R=156, H=150, crater=22)
-
-# hand-placed peaks: (x, y, height, radius, style)  'sharp' snowy range, 'round' ridge, 'hill'
-PEAKS = [
-    # the northern range behind the cave: a back row of big peaks, a front row, then foothills
-    (256, 92, 62, 52, 'sharp'), (300, 70, 80, 58, 'sharp'), (352, 62, 86, 60, 'sharp'),
-    (410, 78, 94, 62, 'sharp'), (470, 64, 80, 58, 'sharp'), (528, 80, 74, 54, 'sharp'),
-    (585, 66, 86, 60, 'sharp'), (642, 84, 70, 52, 'sharp'), (700, 66, 78, 56, 'sharp'),
-    (758, 46, 64, 50, 'sharp'), (812, 26, 50, 44, 'sharp'),
-    (280, 128, 46, 44, 'sharp'), (330, 118, 54, 46, 'sharp'), (380, 134, 48, 42, 'sharp'),
-    (476, 124, 50, 44, 'sharp'), (522, 142, 38, 38, 'sharp'), (566, 128, 52, 44, 'sharp'),
-    (620, 136, 44, 42, 'sharp'), (672, 128, 46, 42, 'sharp'), (722, 110, 42, 40, 'sharp'),
-    (304, 162, 24, 30, 'sharp'), (352, 168, 22, 28, 'sharp'), (548, 170, 22, 28, 'sharp'),
-    (604, 172, 20, 26, 'sharp'), (652, 166, 22, 28, 'sharp'), (706, 152, 22, 28, 'sharp'),
-    # east of the river: the range the iron road tunnels through
-    (846, 16, 40, 36, 'sharp'), (940, 52, 70, 54, 'sharp'), (998, 36, 64, 50, 'sharp'),
-    (1054, 60, 72, 54, 'sharp'), (1114, 80, 70, 52, 'sharp'), (1168, 46, 66, 52, 'sharp'),
-    (1222, 64, 62, 50, 'sharp'), (1272, 44, 58, 48, 'sharp'),
-    (968, 104, 42, 40, 'sharp'), (1028, 112, 38, 38, 'sharp'), (1168, 112, 40, 38, 'sharp'),
-    (1226, 120, 34, 36, 'sharp'), (902, 92, 34, 36, 'sharp'),
-    # the curving ridge of round mountains beside the volcano (the sketch's arches)
-    (296, 282, 46, 48, 'round'), (344, 246, 58, 52, 'round'), (400, 226, 56, 52, 'round'),
-    (458, 238, 52, 50, 'round'), (512, 262, 44, 46, 'round'), (558, 292, 34, 40, 'round'),
-    (328, 318, 26, 34, 'round'), (420, 296, 30, 38, 'round'), (484, 306, 24, 34, 'round'),
-    (372, 290, 34, 38, 'round'),
-    # foothills behind the tea house lake
-    (140, 362, 26, 34, 'round'), (192, 350, 32, 38, 'round'), (250, 366, 22, 32, 'round'),
-    (96, 384, 18, 30, 'round'), (166, 380, 14, 24, 'round'),
-    # wooded hills north of Ketropolis
-    (790, 178, 18, 40, 'hill'), (870, 150, 24, 46, 'hill'), (948, 150, 26, 44, 'hill'),
-    (1004, 196, 18, 40, 'hill'), (850, 232, 12, 34, 'hill'),
-    # hills in the west (under the fog)
-    (40, 452, 20, 40, 'hill'), (70, 520, 14, 34, 'hill'),
-]
-# range spines that tie the peaks together: (polyline, height)
-SPINES = [
-    ([(262, 304), (298, 268), (348, 240), (402, 222), (458, 234), (512, 258), (556, 290),
-      (586, 320)], 30, 'round'),
-]
-
-# Ketropolis
-CITY = [(652, 300), (700, 286), (770, 288), (840, 300), (906, 294), (980, 310), (1040, 332),
-        (1052, 402), (1046, 480), (1020, 538), (950, 560), (870, 566), (800, 556), (730, 540),
-        (682, 512), (646, 474), (628, 438), (640, 400), (652, 352)]
-
-# roads: (points, width, kind)
-ROADS = [
-    # tea house -> stone bridge -> along the east bank -> the city's west gate
-    ([(206, 476), (236, 482), (282, 490), (330, 497), (372, 499), (404, 494), (420, 486),
-      (446, 474), (480, 462), (526, 452), (574, 446), (620, 440), (652, 436)], 3, 'road'),
-    # tea house round the lake and up to the volcano's refuge
-    ([(196, 462), (162, 452), (146, 430), (150, 404), (172, 384), (206, 366), (228, 350),
-      (242, 338)], 2, 'path'),
-    # the city north along the river to the eel river ford, then up to the cave
-    ([(660, 320), (662, 296), (650, 278), (632, 266), (606, 252), (580, 238), (552, 222),
-      (520, 210), (488, 196), (462, 176), (444, 158)], 2, 'path'),
-    # the city south to the coastal bay village
-    ([(800, 552), (796, 576), (786, 600), (772, 622), (760, 636)], 3, 'road'),
-    # tea house to the beach and its little jetty
-    ([(212, 482), (216, 512), (206, 546), (198, 580), (196, 608)], 2, 'path'),
-    # tea house west into the unknown
-    ([(150, 452), (110, 462), (70, 470), (30, 476), (-6, 480)], 2, 'path'),
-    # farm lane to the windmill
-    ([(526, 452), (530, 480), (536, 506), (538, 522)], 2, 'path'),
-    # the city east to the logging camp at the forest edge
-    ([(1040, 400), (1070, 380), (1100, 352), (1130, 326), (1150, 306)], 2, 'road'),
-    # the shore path along the bay
-    ([(452, 616), (500, 600), (560, 596), (612, 606), (648, 628), (690, 640)], 2, 'path'),
-]
-
-# the iron road: from the tunnel south past the city to the harbour
-RAIL = [(1106, 118), (1104, 170), (1100, 240), (1098, 320), (1100, 400), (1097, 470),
-        (1090, 530), (1072, 576), (1042, 604), (1004, 618), (972, 622)]
-RAIL_SPUR = [(1099, 452), (1084, 440), (1062, 434), (1036, 432)]
-
-# region rough polygons (refined against the river, coast and sea, then cleaned)
-REGION_POLY = {
-    'volcano': [(-2, -2), (250, -2), (266, 100), (258, 196), (274, 300), (262, 352), (180, 372),
-                (110, 352), (-2, 352)],
-    'cave': [(250, -2), (720, -2), (742, 60), (690, 140), (600, 164), (520, 180), (440, 186),
-             (360, 182), (300, 196), (258, 196), (266, 100)],
-    'eel_river': [(258, 196), (300, 196), (360, 182), (440, 186), (520, 180), (600, 164),
-                  (690, 140), (660, 250), (612, 340), (540, 352), (450, 346), (370, 364),
-                  (300, 376), (262, 352), (274, 300)],
-    'tea_house': [(110, 352), (180, 372), (262, 352), (300, 376), (370, 364), (450, 346),
-                  (540, 352), (612, 340), (560, 420), (420, 500), (320, 580), (262, 640),
-                  (160, 628), (112, 580)],
-    'ra': [(-2, 352), (110, 352), (112, 580), (-2, 580)],
-    'ning': [(-2, 580), (112, 580), (160, 628), (262, 640), (250, 722), (-2, 722)],
-    'ketropolis': [(742, 60), (760, -2), (1060, -2), (1060, 574), (960, 586), (820, 584),
-                   (720, 560), (640, 522), (560, 520), (520, 470), (612, 340), (660, 250),
-                   (690, 140)],
-    'coastal_bay_village': [(420, 590), (470, 520), (560, 520), (640, 522), (720, 560),
-                            (820, 584), (960, 586), (1060, 574), (1060, 640), (1040, 690),
-                            (900, 700), (700, 692), (600, 650), (480, 640)],
-    'iron_roads': [(1060, -2), (1172, -2), (1172, 660), (1060, 640)],
-    'ashwood': [(1172, -2), (1282, -2), (1282, 722), (1150, 722), (1172, 660)],
-}
-
-REGIONS = [
-    # id, name, state, landmark
-    ('tea_house', 'Tea House', 'discovered', TEAHOUSE),
-    ('great_river', 'Great River', 'discovered', (566, 409)),
-    ('bay', 'Bay', 'discovered', (520, 650)),
-    ('ketropolis', 'Ketropolis', 'partial', (850, 420)),
-    ('coastal_bay_village', 'Coastal Bay Village', 'partial', (800, 628)),
-    ('iron_roads', 'Iron Roads', 'partial', (1100, 330)),
-    ('volcano', 'Volcano', 'hidden', (118, 70)),
-    ('cave', 'Cave', 'hidden', CAVE),
-    ('eel_river', 'Eel River', 'hidden', (562, 220)),
-    ('ashwood', 'Ashwood Forest', 'hidden', CAMP),
-    ('ra', '???', 'hidden', (52, 460)),
-    ('ning', '???', 'hidden', (90, 660)),
-]
-REGION_IDS = [r[0] for r in REGIONS]
-
-
-def interp_w(table, t):
-    ts, ws = zip(*table)
-    return np.interp(t, ts, ws)
-
-
-# ====================================================================== masks
-def build_masks():
-    """Sea, rivers, lake, land and the distance fields everything else is laid out with."""
-    M = {}
-    yy, xx = np.mgrid[0:H, 0:W]
-    M['yy'], M['xx'] = yy, xx
-    # the coast: a spline through the sketch points, nudged by a little low noise so it is not smooth
-    coast = catmull(COAST, per=24)
-    coast, ct = resample(coast, 1.0)
-    wob = np.interp(np.arange(len(coast)), np.arange(0, len(coast), 9),
-                    rng_of(3).normal(0, 1.4, len(range(0, len(coast), 9))))
-    wob = ndi.gaussian_filter1d(wob, 3)
-    coast[:, 1] += wob
-    sea = poly_mask(list(map(tuple, coast)) + [(1300, 740), (-20, 740)])
-    M['coast_line'] = coast
-    # the great river and the eel river
-    gr_d, gr_t = line_field(catmull(GREAT_RIVER, per=20))
-    gr_w = interp_w(GR_WIDTH, gr_t) * (1 + 0.08 * noise((H, W), 14, 11))
-    river = gr_d < gr_w / 2
-    eel_d, eel_t = line_field(catmull(EEL_RIVER, per=20))
-    eel_w = interp_w(EEL_WIDTH, eel_t)
-    eel = eel_d < eel_w / 2
-    st_d, st_t = line_field(catmull(STREAM, per=16))
-    stream = st_d < 1.6
-    # the tea house lake (a soft-edged ellipse with a bay on its north shore)
-    cx, cy, rx, ry = LAKE
-    ang = np.arctan2(yy - cy, xx - cx)
-    rr = np.hypot((xx - cx) / rx, (yy - cy) / ry)
-    lake = rr < 1 + 0.10 * np.sin(3 * ang + 1.2) + 0.06 * np.sin(5 * ang + 0.3)
-    lake = clean_mask(lake, 1)
-    water = sea | river | eel | stream | lake
-    M.update(sea=sea, river=river, eel=eel, stream=stream, lake=lake, water=water, land=~water,
-             gr_d=gr_d, gr_t=gr_t, gr_w=gr_w, eel_d=eel_d, eel_t=eel_t, st_d=st_d)
-    M['sea_d'] = ndi.distance_transform_edt(~sea)           # land distance to the sea
-    M['coast_d'] = ndi.distance_transform_edt(sea)          # sea distance to land
-    M['water_d'] = ndi.distance_transform_edt(~water)
-    M['city'] = poly_mask(CITY) & ~water
-    # roads
-    road = np.zeros((H, W), bool)
-    road_kind = np.zeros((H, W), np.int8)
-    for pts, wd, kind in ROADS:
-        d, _ = line_field(catmull(pts, per=14))
-        m = d < wd / 2 + 0.01
-        road |= m
-        road_kind[m] = 2 if kind == 'road' else 1
-    M['road'] = road & ~water
-    M['road_kind'] = road_kind
-    rd, rt = line_field(catmull(RAIL, per=20))
-    sd, _ = line_field(catmull(RAIL_SPUR, per=10))
-    M['rail_d'] = np.minimum(rd, sd)
-    M['rail_t'] = rt
-    return M
-
-
-# ====================================================================== height field
-def _tent_peak(cx, cy, hh, R, style, seed):
-    """One mountain built from ridge "tents": a front spur runs from the apex toward the viewer and
-    two more run back left and back right, so the peak reads as a pyramid with a lit west face, a
-    mid south face and a shaded east face. Erosion gullies run down the rock between them."""
-    r = random.Random(seed)
-    x0, x1 = int(cx - R - 3), int(cx + R + 4)
-    y0, y1 = int(cy - R - 3), int(cy + R + 4)
-    Y, X = np.mgrid[y0:y1, x0:x1].astype(float)
-    dx, dy = X - cx, Y - cy
-    rr = np.hypot(dx, dy)
-    th = np.arctan2(dy, dx)
-    if style == 'hill':
-        q = np.clip(1 - (rr / R) ** 2, 0, 1)
-        sk = 1 + 0.15 * np.cos(th - r.uniform(0, 6.28))
-        return x0, y0, hh * q ** 2 * sk
-    sharp = style == 'sharp'
-    if style == 'round':
-        # a rounded hump, leaning a little, with one soft shoulder toward the viewer
-        q = np.clip(1 - (rr / R) ** 2, 0, 1)
-        ph = r.uniform(0, 6.28)
-        h = hh * q ** 1.25 * (1 + 0.10 * np.cos(th - ph))
-        a = math.radians(90 + r.uniform(-50, 50))
-        along = (dx * math.cos(a) + dy * math.sin(a)) / R
-        across = (-dx * math.sin(a) + dy * math.cos(a)) / R
-        h = h + hh * 0.12 * np.clip(1 - np.abs(across) * 4, 0, 1) * np.clip(along, 0, 1) * q
-        return x0, y0, ndi.gaussian_filter(h, 1.0)
-    h = hh * np.clip(1 - rr / R, 0, 1) ** (1.25 if sharp else 1.1) * (0.80 if sharp else 0.9)
-    angs = [90 + r.uniform(-38, 38), 205 + r.uniform(-22, 22), 335 + r.uniform(-22, 22)]
-    if r.random() < 0.6:
-        angs.append(145 + r.uniform(-15, 15) if r.random() < 0.5 else 35 + r.uniform(-15, 15))
-    for a in angs:
-        a = math.radians(a)
-        L = R * r.uniform(0.85, 1.05)
-        bend = r.uniform(-0.3, 0.3)
-        ts = np.linspace(0, 1, max(8, int(L / 2)))
-        ca, sa = math.cos(a), math.sin(a)
-        px = cx + ts * L * ca - bend * L * ts * (1 - ts) * sa
-        py = cy + ts * L * sa + bend * L * ts * (1 - ts) * ca
-        d = np.full(X.shape, 1e9)
-        tt = np.zeros(X.shape)
-        for k in range(len(ts)):
-            dk = (X - px[k]) ** 2 + (Y - py[k]) ** 2
-            m = dk < d
-            d[m] = dk[m]
-            tt[m] = ts[k]
-        d = np.sqrt(d)
-        prof = hh * (1 - tt) ** (1.15 if sharp else 1.0)
-        slope = hh / R * (r.uniform(1.15, 1.45) if sharp else r.uniform(0.9, 1.1))
-        h = np.maximum(h, prof - slope * d)
-    if sharp:
-        # one or two short spurs part-way down the front face: the creases a painter adds
-        for _ in range(r.choice((1, 2, 2))):
-            a = math.radians(90 + r.uniform(-70, 70))
-            st = r.uniform(0.3, 0.5)
-            L = R * r.uniform(0.45, 0.6)
-            sx, sy = cx + math.cos(a) * R * st * 0.6, cy + math.sin(a) * R * st * 0.6
-            ts = np.linspace(0, 1, 14)
-            px = sx + ts * L * math.cos(a)
-            py = sy + ts * L * math.sin(a)
-            d = np.full(X.shape, 1e9)
-            tt = np.zeros(X.shape)
-            for k in range(len(ts)):
-                dk = (X - px[k]) ** 2 + (Y - py[k]) ** 2
-                m = dk < d
-                d[m] = dk[m]
-                tt[m] = ts[k]
-            d = np.sqrt(d)
-            top = hh * (1 - st) ** 1.15 * 0.92
-            h = np.maximum(h, top * (1 - tt) - hh / R * 1.4 * d)
-    h = np.clip(h, 0, None)
-    if not sharp:
-        h = ndi.gaussian_filter(h, 3.4)
-    return x0, y0, h
-
-
-def _spine(pts, hh, R=30):
-    d, t = line_field(catmull(pts, per=16))
-    return hh * np.clip(1 - d / R, 0, 1) ** 1.3 * (0.8 + 0.2 * np.sin(t * 17.0))
-
-
-def _paste_max(hf, x0, y0, h):
-    hh, ww = h.shape
-    xs0, ys0 = max(0, x0), max(0, y0)
-    xs1, ys1 = min(W, x0 + ww), min(H, y0 + hh)
-    if xs0 >= xs1 or ys0 >= ys1:
-        return
-    sub = h[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
-    hf[ys0:ys1, xs0:xs1] = np.maximum(hf[ys0:ys1, xs0:xs1], sub)
-
-
-OLD_FLOWS = [   # cooled black lava from older eruptions
-    [(140, 207), (152, 224), (160, 246), (170, 270), (176, 292)],
-    [(92, 204), (78, 214), (62, 228), (48, 244)],
-]
-LAVA = [
-    # from the crater rim down the cone (world coords): one long flow to the south-west, one short
-    # tongue down the front that cools before it reaches the foot
-    [(112, 208), (108, 222), (100, 238), (96, 254), (86, 270), (80, 288), (68, 304), (58, 320),
-     (50, 334)],
-    [(132, 209), (136, 222), (133, 236), (139, 250), (137, 264), (144, 278)],
-    [(101, 204), (90, 212), (82, 224), (70, 234), (62, 248), (52, 258)],
-]
-
-
-def build_height(M):
-    hf = np.zeros((H, W))
-    mat = np.zeros((H, W), np.int8)          # 0 ground, 1 mountain, 2 volcano, 3 hill
-    for pts, hh, style in SPINES:
-        sp = _spine(pts, hh, 30 if style == 'sharp' else 34)
-        if style == 'round':
-            sp = ndi.gaussian_filter(sp, 2.0)
-        mat[(sp > hf) & (sp > 0.5)] = 1
-        hf = np.maximum(hf, sp)
-    for i, (x, y, hh, R, style) in enumerate(PEAKS):
-        x0, y0, h = _tent_peak(x, y, hh, R, style, 100 + i)
-        before = hf.copy()
-        _paste_max(hf, x0, y0, h)
-        mat[(hf > before + 0.01) & (hf > 0.5)] = 3 if style == 'hill' else 1
-    # the volcano: a concave ribbed cone with a crater
-    v = VOLCANO
-    yy, xx = M['yy'], M['xx']
-    dx, dy = xx - v['cx'], yy - v['cy']
-    rr = np.hypot(dx, dy)
-    th = np.arctan2(dy, dx)
-    q = np.clip(1 - rr / v['R'], 0, 1)
-    vh = v['H'] * q ** 1.35
-    rim = v['H'] * (1 - v['crater'] / v['R']) ** 1.35
-    inner = rr < v['crater']
-    vh = np.where(inner, rim - 14 * (1 - (rr / v['crater']) ** 2) ** 0.7, np.minimum(vh, rim + 2.5))
-    vh = np.where((rr >= v['crater']) & (rr < v['crater'] + 4), vh + 2.5 * (1 - (rr - v['crater']) / 4), vh)
-    # ribs: sharp ridges with V gullies between them (a triangle wave round the cone)
-    wander = 0.05 * np.sin(rr / 23.0 + 1.3) + 0.03 * np.sin(rr / 11.0 + 0.7)
-    ph = (th + wander) * 13 / (2 * np.pi)
-    tri = 1 - 2 * np.abs(ph - np.floor(ph) - 0.5) * 2
-    amp = 5.5 * np.clip((rr - v['crater']) / (v['R'] * 0.5), 0, 1) * np.clip(q * 3, 0, 1) * (~inner)
-    vh = vh + amp * tri
-    # the lava channels are cut a little into the slope
-    lava_d = np.full((H, W), 99.0)
-    lava_t = np.zeros((H, W))
-    for path in LAVA:
-        d, t = line_field(catmull(path, per=10))
-        m = d < lava_d
-        lava_d[m] = d[m]
-        lava_t[m] = t[m]
-    vh = vh - 2.0 * np.clip(1 - lava_d / 3.0, 0, 1)
-    vh = np.clip(vh, 0, None)
-    vm = vh > hf
-    mat[vm & (vh > 0.5)] = 2
-    hf = np.maximum(hf, vh)
-    M['lava_d'], M['lava_t'] = lava_d, lava_t
-    old_d = np.full((H, W), 99.0)
-    for path in OLD_FLOWS:
-        d, _ = line_field(catmull(path, per=10))
-        old_d = np.minimum(old_d, d)
-    M['old_d'] = old_d
-    M['volcano_r'] = rr
-    # the cliffs along the east coast: a plateau that drops straight into the sea
-    sd = M['sea_d']
-    zone = np.clip((xx - 1040) / 12, 0, 1) * np.clip((1250 - xx) / 20, 0, 1)
-    zone = np.maximum(zone, np.clip((xx - 975) / 8, 0, 1) * np.clip((1036 - xx) / 6, 0, 1))
-    cliff_zone = zone > 0
-    plateau = 9.0 * zone * np.clip((sd - 0.5) / 1.5, 0, 1) * (1 + 0.15 * noise((H, W), 6, 5))
-    plateau *= np.clip(1 - (sd - 18) / 16, 0, 1)
-    hf = np.maximum(hf, plateau)
-    M['cliff'] = (plateau > 0.5)
-    # carve the river valleys, the lake and the sea out of the mountains
-    for key, wd, reach in (('gr_d', 6, 26), ('eel_d', 3, 18), ('st_d', 2, 10)):
-        f = np.clip((M[key] - wd) / reach, 0, 1) ** 0.9
-        hf *= f
-    hf *= np.clip(M['sea_d'] / 4.0, 0, 1) ** 0.5 * (~M['cliff']) + M['cliff']
-    hf[M['water']] = 0
-    hf[M['lake']] = 0
-    # the city, roads and fields are flat; the iron road runs in a cutting up to its tunnel
-    flat = dilate(M['city'], 4)
-    hf[flat] *= 0.0
-    hf *= np.where(yy > TUNNEL[1] - 2, np.clip((M['rail_d'] - 3) / 10, 0, 1), 1.0)
-    M['h'] = hf
-    M['mat'] = mat
-    # slope and normal
-    gy, gx = np.gradient(hf)
-    M['gx'], M['gy'] = gx, gy
-    M['slope'] = np.hypot(gx, gy)
-    return hf
-
-
-# ====================================================================== stamps
-def stamp(G, x, y, rows, legend, mask=None):
-    """Paint a tiny hand-drawn stamp (rows of chars) into an index image at (x, y) = top-left."""
-    for j, row in enumerate(rows):
-        for i, ch in enumerate(row):
-            c = legend.get(ch)
-            if c is None:
-                continue
-            xx, yy = int(x) + i, int(y) + j
-            if 0 <= xx < G.shape[1] and 0 <= yy < G.shape[0] and (mask is None or mask[yy, xx]):
-                G[yy, xx] = c if c >= 0 else stepi(G[yy, xx], c + 100) if c < -50 else G[yy, xx]
+# ====================================================================== small helpers (kept)
+WATER_N, WATER_FPS = 16, 8
+LIFE_N, LIFE_FPS = 96, 12
 
 
 def put(G, x, y, c, mask=None):
@@ -709,339 +313,6 @@ def put(G, x, y, c, mask=None):
         G[y, x] = c
 
 
-def put_step(G, x, y, n, mask=None):
-    x, y = int(x), int(y)
-    if 0 <= x < G.shape[1] and 0 <= y < G.shape[0] and (mask is None or mask[y, x]):
-        G[y, x] = stepi(G[y, x], n)
-
-
-TUFTS = [  # '#' = one step darker, '+' = one step lighter
-    ['#.#'], ['.+.', '#.#'], ['#.#.#'], ['+.', '#.'], ['.#', '#.'], ['+#'],
-]
-FLOWER_COLS = ['cloud3', 'gold3', 'pink3', 'purp3', 'gold4', 'pink4', 'red4']
-
-
-# ====================================================================== ground (world space)
-FIELDS = [
-    # polygon, kind, stripe angle (deg)   (tea rows, wheat, barley, plough, paddy, cabbages)
-    ([(244, 452), (300, 456), (330, 470), (318, 488), (262, 482), (238, 470)], 'tea', 8),
-    ([(248, 492), (318, 496), (348, 508), (334, 532), (262, 526), (240, 508)], 'tea', 14),
-    ([(132, 486), (194, 488), (200, 520), (180, 540), (130, 530)], 'wheat', 82),
-    ([(226, 524), (300, 534), (296, 566), (232, 560), (218, 544)], 'plough', 20),
-    ([(110, 538), (172, 544), (186, 572), (156, 590), (108, 580)], 'paddy', 0),
-    ([(150, 470), (192, 476), (196, 484), (132, 484)], 'cabbage', 0),
-    # farmland between the river and the bay
-    ([(460, 486), (520, 474), (528, 502), (470, 516)], 'wheat', 70),
-    ([(546, 470), (600, 462), (612, 494), (552, 504)], 'barley', 60),
-    ([(470, 524), (526, 512), (530, 548), (486, 560)], 'plough', 40),
-    ([(552, 512), (612, 504), (626, 540), (566, 552)], 'wheat', 64),
-    ([(430, 548), (470, 538), (486, 570), (446, 580)], 'cabbage', 0),
-    ([(612, 556), (660, 550), (676, 584), (630, 594)], 'barley', 50),
-    # the west (under the fog)
-    ([(20, 410), (80, 418), (78, 446), (18, 440)], 'wheat', 75),
-    ([(14, 520), (64, 528), (60, 556), (10, 552)], 'plough', 30),
-]
-
-
-def paint_ground(M):
-    """The world seen from straight above, as palette indices (before light and tilt)."""
-    yy, xx = M['yy'], M['xx']
-    G = np.full((H, W), ci('leaf3'), np.int16)
-    land = M['land']
-    # meadow tones: big clean patches of sun and shade
-    n1 = noise((H, W), 20, 21, 2)
-    n2 = noise((H, W), 7, 22)
-    light = np.zeros((H, W), bool)
-    dark = np.zeros((H, W), bool)
-    # drier sage grass toward the volcano and the Ashwood, ash soil in the forest itself
-    vr = M['volcano_r']
-    dry = (vr < VOLCANO['R'] * 1.15 + 18 * n2)
-    sage = np.where(light, ci('sage5'), np.where(dark, ci('sage3'), ci('sage4')))
-    G[dry] = sage[dry]
-    ash = (xx > 1172 + 10 * noise((H, W), 12, 23)) & (M['h'] < 6) & (yy > 60)
-    M['ash'] = ash
-    ashg = np.where((n1 + 0.4 * n2) > 0.25, ci('ashsoil2'), np.where((n1 + 0.3 * n2) < -0.35, ci('sage1'),
-                                                                     ci('ashsoil1')))
-    G[ash] = ashg[ash]
-    edge_ash = (xx > 1150 + 10 * noise((H, W), 12, 23)) & ~ash & (M['h'] < 6) & (yy > 60)
-    G[edge_ash] = np.where(light, ci('sage3'), ci('sage2'))[edge_ash]
-    # fields
-    fmask = np.zeros((H, W), bool)
-    for poly, kind, ang in FIELDS:
-        m = poly_mask(poly) & land
-        fmask |= m
-        a = math.radians(ang)
-        u = (xx * math.cos(a) + yy * math.sin(a))
-        if kind == 'tea':          # rows of round tea bushes: lit top, dark gap
-            ph = np.mod(u, 4)
-            c = np.where(ph < 1, ci('leaf1'), np.where(ph < 2, ci('leaf2'), np.where(ph < 3, ci('leaf3'),
-                                                                                       ci('leaf2'))))
-            bush = np.mod(xx * math.sin(a) - yy * math.cos(a), 5) < 1
-            c = np.where(bush & (ph >= 1) & (ph < 3), ci('leaf2'), c)
-        elif kind == 'wheat':
-            ph = np.mod(u, 3)
-            c = np.where(ph < 1, ci('gold2'), ci('gold3'))
-        elif kind == 'barley':
-            ph = np.mod(u, 3)
-            c = np.where(ph < 1, ci('hinoki2'), ci('hinoki3'))
-        elif kind == 'plough':
-            ph = np.mod(u, 3)
-            c = np.where(ph < 1, ci('wood2'), ci('wood3'))
-        elif kind == 'paddy':       # flooded squares with green shoots
-            cell = (np.mod(xx + (yy // 9) * 4, 13) == 0) | (np.mod(yy, 9) == 0)
-            shoot = (np.mod(xx, 3) == 0) & (np.mod(yy, 2) == 0)
-            c = np.where(cell, ci('leaf2'), np.where(shoot, ci('leaf4'), ci('teal3')))
-        else:                       # cabbage rows: dots
-            dots = (np.mod(xx, 3) == 0) & (np.mod(yy, 3) == 0)
-            c = np.where(dots, ci('jade4'), ci('wood3'))
-        G[m] = c[m]
-        # hedgerow round the field: one darker ring on the outside
-        ring = dilate(m, 1) & ~m & land & ~fmask
-        G[ring] = ci('leaf1')
-    M['fields'] = fmask
-    # roads and paths: packed earth, a darker rut on the shade side
-    road = M['road']
-    G[road] = ci('paper3')
-    G[road & (M['road_kind'] == 2)] = ci('paper2')
-    redge = dilate(road, 1) & ~road & land & ~fmask
-    G[redge] = stepi(G[redge], -1)
-    # beaches: sand that widens on the bay, wet sand at the water
-    sd = M['sea_d']
-    beach_w = 3.5 + 2.5 * (noise((H, W), 10, 31) + 1) + 3 * ((xx > 420) & (xx < 700))
-    beach = land & (sd <= beach_w) & ~M['cliff'] & ~M['ash']
-    G[beach] = ci('paper4')
-    G[beach & (sd <= 1.5)] = ci('paper2')
-    G[beach & (sd > 1.5) & (sd <= 2.5)] = ci('paper3')
-    dune = beach & (sd > beach_w - 1.2)
-    G[dune] = ci('paper3')
-    M['beach'] = beach
-    # river banks: a soft sandy rim, mud on the shade side
-    wd = M['water_d']
-    bank = land & (wd <= 1.2) & ~M['sea_d'].__le__(2)
-    G[bank] = np.where(M['gx'][bank] >= 0, ci('wood3'), ci('paper3'))
-    # water bodies
-    cd = M['coast_d']
-    sea = M['sea']
-    xx, yy = M['xx'], M['yy']
-    band = cd + 5.0 * noise((H, W), 13, 41) + 2.0 * noise((H, W), 4, 42)
-    seac = np.where(band < 4, ci('teal3'), np.where(band < 11, ci('teal2'), np.where(band < 26, ci('water2'),
-                                                                                     np.where(band < 52, ci('water1'),
-                                                                                              ci('water0')))))
-    seac = despeckle_idx(np.where(sea, seac, -1).astype(np.int16), passes=2)
-    G[sea] = seac[sea]
-    M['sea_band'] = band
-    riv = (M['river'] | M['eel'] | M['stream']) & ~sea
-    rcore = riv
-    G[rcore] = ci('water1')
-    # the river is darker and deeper in the middle, lighter over its shallow edges
-    inner = riv & (np.minimum(M['gr_d'], M['eel_d']) < np.where(M['river'], M['gr_w'] * 0.22, 0.8))
-    G[inner] = ci('water0')
-    shallow = riv & edge_of(riv) & ~dilate(sea, 1)
-    G[shallow] = ci('water2')
-    # the river mouth: muddy shallows fanning into the sea, sand spits either side
-    mouth = sea & (np.hypot(xx - 240, (yy - 640) * 1.4) < 26)
-    plume = mouth & (noise((H, W), 4, 43) > -0.3 + np.hypot(xx - 240, (yy - 640) * 1.4) / 30)
-    G[plume] = ci('teal2')
-    lake = M['lake']
-    lk = ndi.distance_transform_edt(lake)
-    G[lake] = np.where(lk < 2, ci('teal3'), np.where(lk < 6, ci('teal2'), ci('teal1')))[lake]
-    return G
-
-
-# ====================================================================== light and tilt
-LIGHT = np.array([-0.72, -0.22, 0.66])
-LIGHT = LIGHT / np.linalg.norm(LIGHT)
-
-
-@njit(cache=True)
-def _cast_shadow(h, lx, ly, rise, maxd):
-    """March from every point toward the light; True where the terrain hides the sun."""
-    hh, ww = h.shape
-    out = np.zeros((hh, ww), np.bool_)
-    for y in range(hh):
-        for x in range(ww):
-            h0 = h[y, x]
-            d = 1.0
-            while d < maxd:
-                sx = x + lx * d
-                sy = y + ly * d
-                if sx < 0 or sy < 0 or sx >= ww - 1 or sy >= hh - 1:
-                    break
-                th = h[int(sy), int(sx)]
-                if th > h0 + rise * d + 0.6:
-                    out[y, x] = True
-                    break
-                d += 1.0
-    return out
-
-
-@njit(cache=True)
-def _project(G, h, k, sub):
-    """Front-to-back column render of the height field into the tilted view.
-    Returns screen palette indices and the world y each screen pixel shows (depth)."""
-    hh, ww = h.shape
-    S = np.full((hh, ww), -1, np.int16)
-    D = np.full((hh, ww), -1.0)
-    for x in range(ww):
-        ymin = hh
-        n = (hh + 40) * sub
-        for i in range(n - 1, -1, -1):
-            wy = i / sub
-            if wy > hh - 1:
-                continue
-            y0 = int(wy)
-            fy = wy - y0
-            y1 = min(y0 + 1, hh - 1)
-            hv = h[y0, x] * (1 - fy) + h[y1, x] * fy
-            sy = wy - k * hv
-            top = int(math.floor(sy + 0.5))
-            if top < ymin:
-                c = G[min(hh - 1, int(wy + 0.5)), x]
-                for s in range(max(top, 0), min(ymin, hh)):
-                    S[s, x] = c
-                    D[s, x] = wy
-                ymin = top
-                if ymin <= 0:
-                    break
-    return S, D
-
-
-def _sample(F, D, xs):
-    """Sample a world field at (x, world y = D) with linear interpolation in y."""
-    y0 = np.clip(np.floor(D).astype(int), 0, H - 1)
-    y1 = np.clip(y0 + 1, 0, H - 1)
-    fy = np.clip(D - y0, 0, 1)
-    return F[y0, xs] * (1 - fy) + F[y1, xs] * fy
-
-
-def render_terrain(M, G):
-    """Tilt the world into the map view and paint every screen pixel: the ground from the painted
-    world image, the mountains, hills and the volcano by material and stepped light, worked out per
-    screen pixel (so steep faces never smear). Returns screen indices and the depth buffer."""
-    h = M['h'].astype(np.float64)
-    S0, D = _project(G, h, K, 4)
-    xs = np.broadcast_to(np.arange(W), (H, W))
-    yy, xx = M['yy'], M['xx']
-    hs = _sample(h, D, xs)
-    gx = _sample(M['gx'], D, xs)
-    gy = _sample(M['gy'], D, xs)
-    nrm = np.stack([-gx, -gy, np.ones_like(gx)], -1)
-    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
-    # pixel-art face light: west faces lit, south faces mid, east faces dark
-    L = np.array([-0.82, -0.10, 0.56])
-    L /= np.linalg.norm(L)
-    lam = nrm @ L
-    slope = np.hypot(gx, gy)
-    mat = M['mat'][np.clip(np.round(D).astype(int), 0, H - 1), xs]
-    nz = _sample(noise((H, W), 4, 51), D, xs)
-    nz2 = _sample(noise((H, W), 9, 52), D, xs)
-    lap = _sample(ndi.laplace(ndi.gaussian_filter(M['h'], 1.0)), D, xs)
-    # which peaks are snowy, and how high each pixel sits on its own peak
-    peak_top = np.zeros((H, W))
-    sharpz = np.zeros((H, W), bool)
-    for (x, y, hh, R, style) in PEAKS:
-        if style == 'sharp':
-            d = np.hypot(xx - x, yy - y)
-            sharpz |= d < R
-            if hh >= 48:
-                peak_top = np.maximum(peak_top, np.where(d < R, hh, 0))
-    sharp_s = _sample(sharpz.astype(float), D, xs) > 0.5
-    top_s = _sample(peak_top, D, xs)
-    mount = (mat == 1) & (hs > 0.8)
-    volc = (mat == 2) & (hs > 0.8)
-    hill = (mat == 3) & (hs > 0.5)
-    rock = mount & sharp_s & ((slope + 0.25 * nz > 0.55) | (hs > 20 + 6 * nz2))
-    snowline = top_s * 0.60 + 3.5 * nz - 6 * np.clip(-lap, 0, 1.2) + 4 * np.clip(lap, 0, 1)
-    snow = mount & (top_s > 0) & (hs > snowline) & (hs > 26)
-    grass = mount & ~rock & ~snow
-    out = S0.copy()
-    stp = np.zeros((H, W), np.int16)
-    stp[lam > 0.12] = 0
-    stp[lam > 0.55] = 1
-    stp[lam > 0.80] = 2
-    stp[lam <= 0.12] = -1
-    stp[lam <= -0.12] = -2
-    ridge = (lap < -0.45) & (lam > 0.3)
-    crease = (lap > 0.45)
-    stp = stp + ridge.astype(np.int16) - crease.astype(np.int16)
-    base = np.full((H, W), -1, np.int16)
-    base[grass] = ci('leaf2')
-    base[grass & (hs > 26 + 5 * nz2) & sharp_s] = ci('sage3')
-    stp[grass] = np.clip(stp[grass], -2, 1)
-    base[rock] = ci('rock3')
-    base[rock & (hs < 14 + 4 * nz2)] = ci('rock2')
-    base[snow] = ci('snow3')
-    vr = _sample(M['volcano_r'], D, xs)
-    base[volc] = ci('basalt4')
-    base[volc & (vr > VOLCANO['R'] * 0.80) & (nz2 > -0.25)] = ci('ashsoil4')
-    m = base >= 0
-    out[m] = stepi(base[m], stp[m])
-    # old cooled flows: black ropes of basalt down the cone, a lit edge on their west side
-    od = _sample(M['old_d'], D, xs)
-    vcone = volc & (vr > VOLCANO['crater'] + 2)
-    of = vcone & (od < 1.6 + 0.8 * nz)
-    out[of] = stepi(ci('basalt2'), np.where(lam[of] > 0.5, 1, 0).astype(np.int16))
-    ofe = vcone & (od >= 1.6 + 0.8 * nz) & (od < 2.6 + 0.8 * nz) & (gx < 0.5)
-    out[ofe] = stepi(out[ofe], 1)
-    # rib creases cut a darker line; scree: short dark dashes with a lit pixel above them
-    cr2 = vcone & (lap > 0.22) & ~of
-    out[cr2] = stepi(out[cr2], -1)
-    # lava: glowing channels with a dark crust, the rock beside them lit red; the crater holds a pool
-    ld = _sample(M['lava_d'], D, xs)
-    lt = _sample(M['lava_t'], D, xs)
-    on_v = volc | ((vr < VOLCANO['R'] * 1.05) & (hs > 0.2))
-    lw = 0.9 + 0.9 * lt                       # the flows widen as they run down
-    glow_rock = on_v & (ld < lw + 2.2) & (ld >= lw + 1.0) & (lam > 0.0)
-    out[glow_rock] = stepi(out[glow_rock], 1)
-    crust = on_v & (ld < lw + 1.0) & (ld >= lw)
-    out[crust] = ci('basalt1')
-    flow = on_v & (ld < lw)
-    hot = np.where(lt < 0.55, 5, np.where(lt < 0.8, 4, 3))
-    flow_c = np.where(ld < lw * 0.45, hot, hot - 1)
-    out[flow] = stepi(ci('glow0'), flow_c[flow].astype(np.int16))
-    M['lava_screen'] = (flow & (ld < lw * 0.7), lt)
-    cr = VOLCANO['crater']
-    inner = on_v & (vr < cr)
-    out[inner] = stepi(ci('basalt2'), np.where(lam[inner] > 0.5, 1, -1).astype(np.int16))
-    pool = on_v & (vr < cr * 0.42 * (1 + 0.25 * nz))
-    out[pool] = ci('glow4')
-    crustp = pool & (_sample(noise((H, W), 1.2, 57), D, xs) > 0.35)
-    out[crustp] = ci('glow1')
-    pys, pxs = np.nonzero(pool)
-    rb = random.Random(5)
-    M['crater_bubbles'] = [(int(pxs[i]), int(pys[i]), rb.randrange(8))
-                           for i in rb.sample(range(len(pxs)), min(10, len(pxs)))] if len(pxs) else []
-    out[on_v & (vr < cr * 0.22)] = ci('glow5')
-    rim = on_v & (vr >= cr) & (vr < cr + 1.6)
-    out[rim] = stepi(ci('basalt4'), np.where(lam[rim] > 0.4, 2, 0).astype(np.int16))
-    # hills keep their grass / fields and only take a gentle light
-    st2 = np.zeros((H, W), np.int16)
-    st2[lam > 0.70] = 1
-    st2[lam < 0.30] = -1
-    st2[lam < 0.05] = -2
-    hm = hill & ~m
-    out[hm] = stepi(S0[hm], st2[hm])
-    # cast shadows from the terrain onto the ground (a high sun so they stay short)
-    lxy = np.hypot(LIGHT[0], LIGHT[1])
-    sh = _cast_shadow(M['h'], LIGHT[0] / lxy, LIGHT[1] / lxy, 1.3, 90.0)
-    sh = clean_mask(sh, 1)
-    shs = sh[np.clip(np.round(D).astype(int), 0, H - 1), xs] & ~m
-    out[shs] = stepi(out[shs], -1)
-    # silhouettes: where a near ridge hides a far slope, a dark line on the far side of it
-    far_above = shifted(D, 1, 0, -1)
-    occl = (D - far_above > 4) & (far_above >= 0)
-    line = shifted(occl, -1, 0)
-    for dx in (1, -1):
-        side = shifted(D, 0, dx, -1)
-        occ = (D - side > 5) & (side >= 0)
-        line |= shifted(occ, 0, -dx)
-    out[line] = stepi(out[line], -1)
-    M['screen_h'] = hs
-    M['snow_s'], M['rock_s'] = snow, rock
-    return out, D
-
-
-# ====================================================================== sprites (index arrays, -1 clear)
 def outline_idx(spr, steps=2, lit_steps=1, corners=False):
     """Selective outline round an index sprite: each new edge pixel is the touching colour stepped
     down its own ramp; softer on the lit (upper-left) side. Leave a 1 px clear margin."""
@@ -1063,1913 +334,9 @@ def _new(w, h):
     return np.full((h, w), -1, np.int16)
 
 
-def sp_crown(r, ramp, seed, trunk='wood', squash=1.0, lobes=True, base_i=3):
-    """A broadleaf tree from above-and-front: a lumpy round crown lit from the upper left, a trunk
-    showing under it. Returns (sprite, anchor x, anchor y) with the anchor at the trunk foot."""
-    rnd = random.Random(seed)
-    th = 1 if r < 3 else 2
-    w = int(2 * r + 5)
-    hgt = int(2 * r * squash + th + 5)
-    s = _new(w, hgt)
-    cx, cy = w / 2, r * squash + 2
-    yy, xx = np.mgrid[0:hgt, 0:w]
-    px, py = xx + 0.5 - cx, (yy + 0.5 - cy) / squash
-    ang = np.arctan2(py, px)
-    n = rnd.choice((3, 4, 5))
-    lob = 1 + (0.13 * np.sin(n * ang + rnd.uniform(0, 6)) if lobes else 0)
-    d = np.hypot(px, py) / (r * lob)
-    inside = d <= 1.0
-    nx, ny = px / (r * 1.0), py / (r * 1.0)
-    nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1))
-    l = -0.62 * nx - 0.55 * ny + 0.56 * nz
-    b = ci(f'{ramp}{base_i}')
-    t = np.zeros(s.shape, np.int16)
-    t[l > 0.62] = 1
-    t[l < 0.30] = -1
-    t[l < 0.02] = -2
-    # a few leaf clumps: a darker notch under each one on the lit side reads as separate masses
-    for _ in range(max(1, int(r) - 1)):
-        a0 = rnd.uniform(-2.6, 0.2)
-        rr0 = rnd.uniform(0.2, 0.55) * r
-        qx, qy = cx + math.cos(a0) * rr0, cy + math.sin(a0) * rr0 * squash
-        m = (np.abs(yy + 0.5 - (qy + 1.2)) < 0.6) & (np.abs(xx + 0.5 - qx) < max(1.0, r * 0.35))
-        t[m & inside & (t >= 0)] -= 1
-    if r >= 3:
-        hx, hy = int(cx - r * 0.35), int(cy - r * 0.45 * squash)
-        if 0 <= hy < hgt and 0 <= hx < w and inside[hy, hx]:
-            t[hy, hx] = 2
-    s[inside] = stepi(b, t[inside])
-    # trunk
-    ty0 = int(cy + r * squash * 0.75)
-    tx = int(cx - 0.5)
-    for yy_ in range(ty0, min(hgt - 1, ty0 + th + 1)):
-        if s[yy_, tx] < 0:
-            s[yy_, tx] = ci(f'{trunk}2')
-        if th > 1 and s[yy_, tx + 1] < 0:
-            s[yy_, tx + 1] = ci(f'{trunk}1')
-    s = outline_idx(s)
-    ys, xs_ = np.nonzero(s >= 0)
-    return s, tx, int(ys.max())
-
-
-def sp_conifer(hgt, w, ramp='jade', seed=0, snowy=False, base_i=2):
-    """A fir in three-quarter view: stacked tiers, lit on the left, dark on the right."""
-    rnd = random.Random(seed)
-    W_ = w + 4
-    s = _new(W_, hgt + 4)
-    cx = W_ // 2
-    tiers = max(2, hgt // 3)
-    b = ci(f'{ramp}{base_i}')
-    for y in range(hgt):
-        f = y / max(1, hgt - 1)
-        tier_f = (y * tiers / hgt) % 1.0
-        half = (0.5 + f * (w / 2 - 0.5)) * (0.72 + 0.28 * tier_f)
-        half = max(0.5, half)
-        for x in range(W_):
-            dx = x + 0.5 - (cx + 0.5)
-            if abs(dx) <= half:
-                if dx < -half * 0.25:
-                    t = 1
-                elif dx > half * 0.35:
-                    t = -1
-                else:
-                    t = 0
-                if tier_f > 0.82:
-                    t -= 1
-                s[y + 1, x] = stepi(b, t)
-                if snowy and tier_f < 0.25 and dx < 0:
-                    s[y + 1, x] = ci('snow4')
-    s[hgt + 1, cx] = ci('wood1')
-    s = outline_idx(s)
-    ys, xs_ = np.nonzero(s >= 0)
-    return s, cx, int(ys.max())
-
-
-def sp_poplar(hgt, seed=0):
-    """A tall narrow poplar / cypress for river banks and avenues."""
-    w = 3 if hgt < 9 else 4
-    s = _new(w + 4, hgt + 4)
-    for y in range(hgt):
-        f = y / (hgt - 1)
-        half = 0.6 + (w / 2 - 0.4) * math.sin(math.pi * min(1, f * 1.15)) ** 0.7
-        for x in range(w + 4):
-            dx = x + 0.5 - (w + 4) / 2
-            if abs(dx) <= half:
-                t = 1 if dx < -0.3 else (-1 if dx > 0.6 else 0)
-                if y % 3 == 2:
-                    t -= 1
-                s[y + 1, x] = stepi(ci('leaf2'), t)
-    cx = (w + 4) // 2
-    s[hgt + 1, cx] = ci('wood1')
-    s = outline_idx(s)
-    ys, _ = np.nonzero(s >= 0)
-    return s, cx, int(ys.max())
-
-
-def sp_willow(r, seed=0):
-    """A weeping willow: a soft dome with hanging strands, pale yellow-green."""
-    s, ax, ay = sp_crown(r, 'leaf', seed, squash=0.9, base_i=4)
-    rnd = random.Random(seed)
-    h_, w_ = s.shape
-    s2 = _new(w_, h_ + 3)
-    s2[:h_] = s
-    for x in range(1, w_ - 1):
-        col = np.nonzero(s2[:, x] >= 0)[0]
-        if len(col) == 0 or rnd.random() < 0.35:
-            continue
-        yb = col.max()
-        for k in range(rnd.choice((1, 2, 3))):
-            if yb + 1 + k < h_ + 3:
-                s2[yb + 1 + k, x] = ci('leaf3') if x < w_ / 2 else ci('leaf2')
-    ys, _ = np.nonzero(s2 >= 0)
-    return outline_idx(np.where(s2 == stepi(ci('leaf4'), -2), s2, s2)), ax, int(ys.max())
-
-
-def sp_deadash(hgt, seed=0, spirit=False):
-    """A dead ash of the Ashwood: a pale silver trunk two pixels wide (lit left, shaded right) that
-    splits into a few bold bare limbs, a small cap of ashen leaves on the limb tips, and on a few
-    trees a last violet leaf or a split showing the violet heartwood."""
-    rnd = random.Random(seed)
-    w = hgt + 4
-    s = _new(w, hgt + 3)
-    cx = w // 2 - 1
-    base = hgt + 1
-    trunk = rnd.randint(int(hgt * 0.40), int(hgt * 0.55))
-    for y in range(base - trunk, base + 1):
-        s[y, cx] = ci('ash5')
-        s[y, cx + 1] = ci('ash3')
-    s[base, cx - 1] = ci('ash4')
-    s[base, cx + 2] = ci('ash2')
-    top = base - trunk
-    nl = rnd.choice((2, 3, 3))
-    tips = []
-    for k in range(nl):
-        side = (-1 if k == 0 else 1 if k == 1 else rnd.choice((-1, 1)))
-        L = rnd.randint(int(hgt * 0.45), int(hgt * 0.65))
-        x, y = cx + (0 if side < 0 else 1) + 0.0, float(top)
-        dx = side * rnd.uniform(0.45, 0.8)
-        for i in range(L):
-            y -= 1
-            x += dx * (1.0 if i < L * 0.6 else 0.5)
-            xi, yi = int(round(x)), int(round(y))
-            if 0 <= yi < s.shape[0] and 0 <= xi < w:
-                s[yi, xi] = ci('ash5') if side < 0 else ci('ash4')
-            if i == int(L * 0.55) and rnd.random() < 0.7:          # a fork
-                fx, fy = x, y
-                for j in range(rnd.randint(2, 3)):
-                    fy -= 1
-                    fx -= side * 0.6
-                    fxi, fyi = int(round(fx)), int(round(fy))
-                    if 0 <= fyi < s.shape[0] and 0 <= fxi < w:
-                        s[fyi, fxi] = ci('ash4')
-                tips.append((int(round(fx)), int(round(fy))))
-        tips.append((int(round(x)), int(round(y))))
-    for (x, y) in tips:
-        if rnd.random() < 0.75:
-            for (dx, dy) in ((0, 0), (-1, 0), (0, -1), (1, 0)):
-                xi, yi = x + dx, y + dy
-                if 0 <= yi < s.shape[0] and 0 <= xi < w and rnd.random() < 0.85:
-                    s[yi, xi] = ci('ashleaf4') if dx <= 0 and dy <= 0 else ci('ashleaf2')
-    if spirit:
-        if rnd.random() < 0.5:
-            x, y = tips[rnd.randrange(len(tips))]
-            if 0 <= y < s.shape[0] and 0 <= x < w:
-                s[y, x] = ci('spirit4')
-                if y + 1 < s.shape[0]:
-                    s[y + 1, x] = ci('spirit2')
-        else:
-            for y in range(base - trunk + 1, base - 1):
-                s[y, cx + 1] = ci('spirit2') if y % 2 else ci('spirit3')
-    s = np.pad(s, 1, constant_values=-1)
-    s = outline_idx(s, steps=3, lit_steps=2)
-    ys, _ = np.nonzero(s >= 0)
-    return s, cx + 1, int(ys.max())
-
-
-def sp_mist(w, h, seed=0):
-    """A long low wisp of mist between the trunks: a pale solid core that tapers at both ends, its
-    upper and lower hems a half-tone checker so the trees show through."""
-    rnd = random.Random(seed)
-    s = _new(w, h)
-    ph1, ph2 = rnd.uniform(0, 6), rnd.uniform(0, 6)
-    for x in range(w):
-        u = 2 * (x + 0.5) / w - 1
-        t = (h - 1) * (1 - u * u) ** 0.7 * (0.8 + 0.2 * math.sin(x * 0.45 + ph1))
-        c = (h - 1) / 2 + 0.6 * math.sin(x * 0.18 + ph2)
-        for y in range(h):
-            d = abs(y + 0.5 - c)
-            if d < t / 2 - 0.5:
-                s[y, x] = ci('mist4') if y + 0.5 < c else ci('mist3')
-            elif d < t / 2 + 0.8 and (x + y) % 2 == 0:
-                s[y, x] = ci('mist3') if y + 0.5 < c else ci('mist2')
-    return s
-
-
-def sp_boulder(r, seed=0):
-    """A rock lying in the grass: lit cap, shaded flank."""
-    rnd = random.Random(seed)
-    w, hh = 2 * r + 3, r + 4
-    s = _new(w, hh)
-    for y in range(hh):
-        for x in range(w):
-            dx = (x + 0.5 - w / 2) / (r + 0.3)
-            dy = (y + 0.5 - (hh - 2) / 1.0) / (r * 0.8 + 0.4)
-            if dx * dx + dy * dy <= 1 and y < hh - 1:
-                t = 1 if (dx < -0.1 and dy < 0.1) else (-1 if dx > 0.3 or dy > 0.5 else 0)
-                s[y, x] = stepi(ci('rock3'), t)
-    s = outline_idx(s)
-    ys, _ = np.nonzero(s >= 0)
-    return s, w // 2, int(ys.max())
-
-
-def sp_shrub(r, ramp='leaf', seed=0, base_i=3):
-    s, ax, ay = sp_crown(r, ramp, seed, squash=0.75, base_i=base_i)
-    # no trunk: drop the lowest trunk rows
-    return s, ax, ay - 1
-
-
-class Painter:
-    """Draws sprites into the screen image back to front, hidden where the terrain is in front."""
-
-    def __init__(self, S, D, M):
-        self.S, self.D, self.M = S, D, M
-        self.items = []          # (depth, order, kind, payload)
-        self.shadow = np.zeros((H, W), np.int8)
-        self.occupied = np.zeros((H, W), bool)   # world footprint already taken by something
-
-    def screen_pos(self, x, y):
-        hh = self.M['h'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
-        return x, y - K * hh
-
-    def add(self, spr, ax, ay, x, y, depth=None, shadow=None, lift=0.0, z=0):
-        sx, sy = self.screen_pos(x, y)
-        self.items.append((y if depth is None else depth, z, len(self.items), spr, ax, ay, sx,
-                           sy - lift))
-        if shadow is not None:
-            rx, ry, ox, oy, st = shadow
-            self.add_shadow(sx + ox, sy + oy, rx, ry, st)
-
-    def add_shadow(self, cx, cy, rx, ry, st=1):
-        x0, x1 = int(cx - rx - 1), int(cx + rx + 2)
-        y0, y1 = int(cy - ry - 1), int(cy + ry + 2)
-        x0c, y0c, x1c, y1c = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
-        if x0c >= x1c or y0c >= y1c:
-            return
-        yy, xx = np.mgrid[y0c:y1c, x0c:x1c]
-        m = ((xx + 0.5 - cx) / max(rx, 0.5)) ** 2 + ((yy + 0.5 - cy) / max(ry, 0.5)) ** 2 <= 1
-        sub = self.shadow[y0c:y1c, x0c:x1c]
-        sub[m] = np.maximum(sub[m], st)
-
-    def add_shadow_mask(self, m, st=1):
-        self.shadow[m] = np.maximum(self.shadow[m], st)
-
-    def flush_shadows(self, protect=None):
-        m = self.shadow > 0
-        if protect is not None:
-            m &= ~protect
-        self.S[m] = stepi(self.S[m], -self.shadow[m].astype(np.int16))
-        self.shadow[:] = 0
-
-    def draw(self):
-        self.items.sort(key=lambda t: (t[1], t[0], t[2]))
-        S, D = self.S, self.D
-        for depth, z, _, spr, ax, ay, sx, sy in self.items:
-            x0 = int(round(sx)) - ax
-            y0 = int(round(sy)) - ay
-            hh, ww = spr.shape
-            xs0, ys0 = max(0, x0), max(0, y0)
-            xs1, ys1 = min(W, x0 + ww), min(H, y0 + hh)
-            if xs0 >= xs1 or ys0 >= ys1:
-                continue
-            sub = spr[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
-            m = sub >= 0
-            if z == 0:
-                m &= D[ys0:ys1, xs0:xs1] <= depth + 2.5
-            S[ys0:ys1, xs0:xs1][m] = sub[m]
-        self.items = []
-
-
-# ====================================================================== trees
-_SPR = {}
-
-
-def tree(kind, size, var):
-    key = (kind, size, var)
-    if key not in _SPR:
-        sd = hash(key) & 0xffff
-        if kind == 'oak':
-            _SPR[key] = sp_crown(size, 'leaf', sd, base_i=3)
-        elif kind == 'oakd':
-            _SPR[key] = sp_crown(size, 'leaf', sd, base_i=2)
-        elif kind == 'olive':
-            _SPR[key] = sp_crown(size, 'sage', sd, base_i=4)
-        elif kind == 'birch':
-            _SPR[key] = sp_crown(size, 'leaf', sd, trunk='cloud', base_i=4)
-        elif kind == 'cherry':
-            _SPR[key] = sp_crown(size, 'pink', sd, trunk='bark', base_i=2)
-        elif kind == 'maple':
-            _SPR[key] = sp_crown(size, 'red', sd, trunk='bark', base_i=3)
-        elif kind == 'pine':
-            _SPR[key] = sp_conifer(int(size * 2.4), int(size * 1.6) | 1, 'jade', sd)
-        elif kind == 'spruce':
-            _SPR[key] = sp_conifer(int(size * 2.6), int(size * 1.5) | 1, 'jade', sd, base_i=1)
-        elif kind == 'snowpine':
-            _SPR[key] = sp_conifer(int(size * 2.4), int(size * 1.6) | 1, 'jade', sd, snowy=True, base_i=1)
-        elif kind == 'poplar':
-            _SPR[key] = sp_poplar(int(size), sd)
-        elif kind == 'willow':
-            _SPR[key] = sp_willow(size, sd)
-        elif kind == 'deadash':
-            _SPR[key] = sp_deadash(int(size), sd, spirit=False)
-        elif kind == 'spiritash':
-            _SPR[key] = sp_deadash(int(size), sd, spirit=True)
-        elif kind == 'shrub':
-            _SPR[key] = sp_shrub(size, 'leaf', sd, base_i=3)
-        elif kind == 'sageshrub':
-            _SPR[key] = sp_shrub(size, 'sage', sd, base_i=3)
-        elif kind == 'boulder':
-            _SPR[key] = sp_boulder(size, sd)
-    return _SPR[key]
-
-
-def put_tree(P, kind, size, x, y, rnd):
-    spr, ax, ay = tree(kind, size, rnd.randrange(6))
-    w = spr.shape[1]
-    if kind in ('pine', 'spruce', 'snowpine', 'poplar'):
-        sh = (w * 0.42, 1.4, w * 0.5, 0.0, 1)
-    elif kind == 'boulder':
-        sh = (size, 0.8, size * 0.7, 0.0, 1)
-    elif kind in ('deadash', 'spiritash'):
-        sh = (w * 0.35, 1.0, w * 0.35, 0.0, 1)
-    else:
-        sh = (size * 1.0 + 0.6, size * 0.55 + 0.6, size * 0.85, 0.2, 1)
-    P.add(spr, ax, ay, x, y, shadow=sh)
-    P.occupied[int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))] = True
-
-
-def site_mask(M):
-    """Places that keep their ground clear: the landmarks and their yards."""
-    yy, xx = M['yy'], M['xx']
-    m = np.zeros((H, W), bool)
-    for (x, y), r in ((TEAHOUSE, 16), (MILL, 9), (WINDMILL, 9), (SHELTER, 16), (CAVE, 14), (FARM, 14),
-                      (STONES, 9), (SHRINE, 5),
-                      (LIGHTHOUSE, 10), (TUNNEL, 8), (STATION, 14), (CAMP, 18), (LOGGING, 6)):
-        m |= np.hypot(xx - x, (yy - y) * 1.2) < r
-    return m
-
-
-def plant_trees(M, P):
-    yy, xx = M['yy'], M['xx']
-    h, mat = M['h'], M['mat']
-    rnd = random.Random(7)
-    sites = site_mask(M)
-    M['sites'] = sites
-    forbid = (M['water'] | dilate(M['road'], 1) | M['fields'] | dilate(M['city'], 3) | M['beach']
-              | (M['rail_d'] < 10) | sites | dilate(M['water'], 1) | M['cliff'])
-    forbid |= M['volcano_r'] < VOLCANO['R'] * 0.86
-    M['forbid'] = forbid
-    n1 = noise((H, W), 16, 61)
-    n2 = noise((H, W), 6, 62)
-    species = noise((H, W), 22, 63)
-    used = np.zeros((H, W), bool)
-
-    def zone(mask, r, chooser, seed):
-        pts = poisson(mask & ~forbid & ~used, r, seed)
-        for (x, y) in pts:
-            k = chooser(int(x), int(y))
-            if k is None:
-                continue
-            kind, size = k
-            put_tree(P, kind, size, x, y, rnd)
-        zm = dilate(mask & ~forbid, 1)
-        used[zm] = True
-
-    # 1. the north woods above Ketropolis (the sketch's trees), oaks with stands of pine
-    north = poly_mask([(676, 196), (720, 150), (800, 136), (880, 116), (930, 118), (1000, 140),
-                       (1056, 150), (1060, 306), (1010, 318), (960, 304), (900, 296), (840, 300),
-                       (776, 290), (708, 288), (668, 262)])
-    north &= (n1 + 0.4 * n2 > -0.55)
-    clear = np.hypot(xx - 1000, yy - 290) < 26          # the edge the city is felling
-    north &= ~clear
-    M['felled'] = clear & ~forbid
-
-    def ch_north(x, y):
-        if species[y, x] > 0.25:
-            return ('pine', rnd.choice((3, 3.5, 4)))
-        if species[y, x] < -0.45:
-            return ('oakd', rnd.choice((3, 3.5, 4)))
-        return ('oak', rnd.choice((3, 3.5, 4, 4.5)))
-    zone(north, 5.2, ch_north, 101)
-
-    # 2. conifers on the lower slopes of the northern ranges and round their feet
-    mtn = (mat == 1) & (h > 0.5)
-    sharpz = np.zeros((H, W), bool)
-    for (x, y, hh, R, style) in PEAKS:
-        if style == 'sharp':
-            sharpz |= np.hypot(xx - x, yy - y) < R
-    foot = dilate(mtn & sharpz, 10) & (h < 18) & ~(mtn & (M['slope'] > 0.9))
-    foot &= (n1 + 0.5 * n2 > -0.35)
-
-    def ch_foot(x, y):
-        if h[y, x] > 12:
-            return ('snowpine' if rnd.random() < 0.15 else 'spruce', rnd.choice((3, 3.5)))
-        return ('pine' if species[y, x] > -0.3 else 'spruce', rnd.choice((3, 3.5, 4)))
-    zone(foot & (yy < 210), 5.0, ch_foot, 102)
-
-    # 3. the round ridge: wooded flanks, open grassy tops
-    ridge = (mat == 1) & ~sharpz & (h > 0.5) & (yy > 180) & ((h < 30) | (n2 > -0.1))
-    ridge |= dilate((mat == 1) & ~sharpz & (h > 0.5), 6) & (h < 1) & (yy > 180) & (yy < 360)
-    ridge &= (n1 + 0.5 * n2 > -0.4)
-
-    def ch_ridge(x, y):
-        if species[y, x] > 0.0 or h[y, x] > 20:
-            return ('pine', rnd.choice((3, 3.5, 4)))
-        return ('oak', rnd.choice((3, 3.5, 4)))
-    zone(ridge, 5.4, ch_ridge, 103)
-
-    # 4. the west woods (under the fog) and coastal pines in the far south-west
-    west = poly_mask([(-4, 352), (60, 360), (100, 380), (112, 430), (96, 470), (104, 540),
-                      (80, 590), (-4, 590)]) & (n1 + 0.5 * n2 > -0.25)
-    zone(west, 5.0, lambda x, y: ('oak', rnd.choice((3, 3.5, 4))) if species[y, x] < 0.3
-         else ('pine', 3.5), 104)
-    swc = poly_mask([(-4, 588), (90, 600), (150, 616), (120, 640), (-4, 640)]) & (n2 > -0.4)
-    zone(swc, 6.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 105)
-
-    # 5. the Ashwood: dead silver ash standing apart, low mist lying between the trunks
-    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 22) & (h < 6)
-    ashz &= ~((yy > 646) & (M['sea_d'] < 6))
-
-    def ch_ash(x, y):
-        if rnd.random() < 0.12:
-            return ('spiritash', rnd.choice((11, 12, 13)))
-        if rnd.random() < 0.06:
-            return ('sageshrub', 2.5)
-        return ('deadash', rnd.choice((10, 11, 12, 13, 14)))
-    zone(ashz, 9.5, ch_ash, 106)
-    for i, (x, y) in enumerate(poisson(M['ash'] & (yy > 110) & (yy < 640), 20, 113)):
-        mw, mh = rnd.randint(24, 46), rnd.randint(5, 8)
-        P.add(sp_mist(mw, mh, i), mw // 2, mh - 1, x, y + 2, depth=y + 2)
-    # the forest edge thins out into the iron road strip
-    ashedge = (xx > 1150) & ~M['ash'] & (n2 > 0.1) & (yy > 150)
-    zone(ashedge, 11.0, lambda x, y: ('deadash', rnd.choice((9, 10))), 107)
-
-    # 6. river banks: poplars and willows in a loose line, never on roads or in the city
-    for key, line, wfun, every in (('gr', GREAT_RIVER, lambda t: interp_w(GR_WIDTH, t), 15),
-                                   ('eel', EEL_RIVER, lambda t: interp_w(EEL_WIDTH, t), 13)):
-        pts, ts = resample(catmull(line, per=20), every)
-        for i, ((x, y), t) in enumerate(zip(pts, ts)):
-            if i + 1 >= len(pts):
-                break
-            dx, dy = pts[i + 1] - pts[i]
-            ln = math.hypot(dx, dy) + 1e-9
-            nx, ny = -dy / ln, dx / ln
-            side = 1 if (i % 2) else -1
-            off = wfun(t) / 2 + 3 + rnd.uniform(0, 2)
-            tx, ty = x + nx * off * side, y + ny * off * side
-            ix, iy = int(tx), int(ty)
-            if not (0 <= ix < W and 0 <= iy < H) or forbid[iy, ix] or used[iy, ix] or rnd.random() < 0.25:
-                continue
-            if M['h'][iy, ix] > 6:
-                continue
-            kind = rnd.choice(('poplar', 'willow', 'oak')) if key == 'gr' else rnd.choice(('willow', 'oak', 'shrub'))
-            size = {'poplar': rnd.choice((8, 9, 10)), 'willow': 3.5, 'oak': 3, 'shrub': 2}[kind]
-            put_tree(P, kind, size, tx, ty, rnd)
-
-    # 7. groves on the open meadows: a few trees together, never one lone dot
-    open_m = M['land'] & ~forbid & ~used & (h < 1.5) & ~M['ash'] & (yy > 160)
-    centres = poisson(open_m & (n1 > -0.2), 34, 108)
-    for (cx, cy) in centres:
-        if rnd.random() < 0.35:
-            continue
-        kind = rnd.choice(('oak', 'oak', 'oakd', 'pine', 'olive', 'birch'))
-        for _ in range(rnd.randint(3, 7)):
-            x, y = cx + rnd.gauss(0, 5), cy + rnd.gauss(0, 3.5)
-            ix, iy = int(x), int(y)
-            if 0 <= ix < W and 0 <= iy < H and open_m[iy, ix] and not P.occupied[max(0, iy - 2):iy + 3, max(0, ix - 2):ix + 3].any():
-                put_tree(P, kind, rnd.choice((2.5, 3, 3.5)), x, y, rnd)
-        used[int(cy) - 8:int(cy) + 8, int(cx) - 10:int(cx) + 10] = True
-
-    # 8. hedgerow trees along the field edges
-    hedge = dilate(M['fields'], 1) & ~M['fields'] & ~forbid
-    for (x, y) in poisson(hedge, 11, 109):
-        if rnd.random() < 0.55:
-            put_tree(P, rnd.choice(('oak', 'shrub', 'poplar')), rnd.choice((2.5, 3)) if rnd.random() < 0.7 else 7,
-                     x, y, rnd)
-
-    # 9. the volcano's lower skirt: a few burnt snags and hardy pines
-    skirt = (M['volcano_r'] > VOLCANO['R'] * 0.86) & (M['volcano_r'] < VOLCANO['R'] * 1.08) & (n2 > 0.2)
-    zone(skirt, 9.0, lambda x, y: ('boulder', rnd.choice((2, 3))) if rnd.random() < 0.6 else ('pine', 3), 110)
-
-    # 10. the iron road strip: scattered pines
-    strip = (xx > 1062) & (xx < 1170) & (yy > 140) & (yy < 640) & (n1 > 0.1) & ~M['ash']
-    zone(strip, 10.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 111)
-    # stumps where the city has been felling the north woods and the Ashwood's edge
-    stumps = (M['felled'] | (np.hypot(xx - LOGGING[0], yy - LOGGING[1]) < 22)) & ~forbid
-    for (x, y) in poisson(stumps, 7, 112):
-        P.add(STUMP, 1, 2, x, y, shadow=(1.5, 0.8, 1.2, 0, 1))
-    M['stumps'] = stumps
-    return used
-
-
-STUMP = np.array([[-1, -1, -1, -1], [-1, 0, 0, -1], [-1, 0, 0, -1], [-1, -1, -1, -1]], np.int16)
-STUMP[1, 1], STUMP[1, 2] = ci('hinoki2'), ci('hinoki1')
-STUMP[2, 1], STUMP[2, 2] = ci('wood2'), ci('wood1')
-
-
-# ====================================================================== ground marks (world space)
-def mark(G, x, y, rows, legend, ok=None):
-    """Tiny hand stamp: legend maps a char to ('s', n) (step the ground n) or ('c', index)."""
-    for j, row in enumerate(rows):
-        for i, ch in enumerate(row):
-            if ch not in legend:
-                continue
-            xx, yy = int(x) + i, int(y) + j
-            if not (0 <= xx < W and 0 <= yy < H) or (ok is not None and not ok[yy, xx]):
-                continue
-            kind, v = legend[ch]
-            G[yy, xx] = stepi(G[yy, xx], v) if kind == 's' else v
-
-
-TUFT_ROWS = [['#.#'], ['.+.', '#.#'], ['#.#.#'], ['+', '#'], ['.#', '#.'], ['#+#'], ['#..#']]
-TUFT_LEG = {'#': ('s', -1), '+': ('s', 1)}
-WAVE_ROWS = [['+..+', '.++.'], ['+...+', '.+++.'], ['+++'], ['+..+.', '.++..'], ['.++', '+..']]
-
-
-def ground_marks(M, G):
-    """Grass tufts, flower patches, pebbles, river flow lines, bank light, reeds, waves, lilies."""
-    yy, xx = M['yy'], M['xx']
-    rnd = random.Random(31)
-    h = M['h']
-    meadow = (M['land'] & ~M['road'] & ~M['fields'] & ~M['beach'] & ~M['city'] & (h < 1.5) & ~M['built']
-              & ~dilate(M['water'], 1) & ~M['ash'] & (M['volcano_r'] > VOLCANO['R'] * 0.95))
-    n1 = noise((H, W), 18, 71)
-    # grass tufts: blue-noise spaced, thicker in some stretches, none in others
-    for (x, y) in poisson(meadow, 6.5, 72):
-        if n1[int(y), int(x)] < -0.25 and rnd.random() < 0.7:
-            continue
-        mark(G, x, y, rnd.choice(TUFT_ROWS), TUFT_LEG, meadow)
-    # flower patches: a few specks of one colour together, a darker pixel under each
-    flowers = meadow & (n1 > 0.25)
-    for (cx, cy) in poisson(flowers, 22, 73):
-        if rnd.random() < 0.4:
-            continue
-        col = ci(rnd.choice(FLOWER_COLS))
-        for _ in range(rnd.randint(3, 6)):
-            x, y = int(cx + rnd.gauss(0, 1.3)), int(cy + rnd.gauss(0, 0.9))
-            if 0 <= x < W and 0 <= y < H - 1 and flowers[y, x]:
-                G[y, x] = col
-                if flowers[y + 1, x] and rnd.random() < 0.6:
-                    G[y + 1, x] = stepi(G[y + 1, x], -1)
-    # the Ashwood floor: fallen grey leaves and sage tufts; dry grass round the volcano
-    ash = M['ash'] & M['land']
-    for (x, y) in poisson(ash, 5, 74):
-        mark(G, x, y, rnd.choice(TUFT_ROWS), {'#': ('s', -1), '+': ('s', 1)}, ash)
-    # beach pebbles and shells
-    for (x, y) in poisson(M['beach'], 9, 75):
-        if rnd.random() < 0.5:
-            put(G, x, y, ci(rnd.choice(('paper2', 'stone3', 'paper4', 'pink4'))))
-    # rivers: the shaded bank throws a dark edge on the water, the far side a light shallow
-    riv = M['river'] | M['eel'] | M['stream']
-    land = M['land']
-    from_ul = riv & (shifted(land, 1, 0) | shifted(land, 0, 1))       # land above / left
-    from_dr = riv & (shifted(land, -1, 0) | shifted(land, 0, -1)) & ~from_ul
-    G[from_ul] = ci('water0')
-    G[from_dr] = ci('teal3')
-    # flow lines: short light dashes riding the current
-    for line, wfun, mask in ((GREAT_RIVER, lambda t: interp_w(GR_WIDTH, t), M['river']),
-                             (EEL_RIVER, lambda t: interp_w(EEL_WIDTH, t), M['eel'])):
-        pts, ts = resample(catmull(line, per=20), 1.0)
-        i = 0
-        k = 0
-        while i < len(pts) - 6:
-            wv = wfun(ts[i])
-            dx, dy = pts[min(i + 3, len(pts) - 1)] - pts[i]
-            ln = math.hypot(dx, dy) + 1e-9
-            nx, ny = -dy / ln, dx / ln
-            off = (((k * 7) % 5) / 4 - 0.5) * wv * 0.45
-            L = rnd.randint(3, 6)
-            for j in range(L):
-                x, y = pts[i + j] + np.array([nx, ny]) * off
-                if 0 <= int(x) < W and 0 <= int(y) < H and mask[int(y), int(x)] and not from_ul[int(y), int(x)]:
-                    G[int(y), int(x)] = ci('water2')
-            i += rnd.randint(8, 14)
-            k += 1
-    # reeds on the banks: little clumps of upright blades with a brown head
-    bank = (land & dilate(riv | M['lake'], 1) & ~riv & ~M['lake'] & ~M['road'] & ~M['city'] & ~M['sea']
-            & ~M['built'])
-    for (x, y) in poisson(bank, 7, 76):
-        if rnd.random() < 0.45:
-            continue
-        for k in range(rnd.randint(2, 4)):
-            bx, by = int(x) + k - 1, int(y)
-            hgt = rnd.choice((2, 2, 3))
-            for j in range(hgt):
-                if 0 <= bx < W and 0 <= by - j < H:
-                    G[by - j, bx] = ci('leaf4') if j == hgt - 1 else ci('leaf2')
-            if rnd.random() < 0.4 and 0 <= by - hgt < H and 0 <= bx < W:
-                G[by - hgt, bx] = ci('wood3')
-    # lily pads and a few flowers on the tea house lake
-    lake = M['lake'] & erode(M['lake'], 2)
-    for (x, y) in poisson(lake & (xx < LAKE[0] + 10), 6, 77):
-        if rnd.random() < 0.5:
-            continue
-        mark(G, x, y, ['.##', '###', '##.'][:rnd.choice((2, 3))], {'#': ('c', ci('jade3'))}, lake)
-        put(G, x + 1, y, ci('jade4'))
-        if rnd.random() < 0.5:
-            put(G, x + 2, y + 1, ci('pink3'))
-    # waves on the open sea: little light swells, spaced out, sparser near the shore
-    sea = M['sea'] & (M['coast_d'] > 7)
-    band = M['sea_band']
-    for (x, y) in poisson(sea, 11, 78):
-        if band[int(y), int(x)] < 14 and rnd.random() < 0.6:
-            continue
-        mark(G, x, y, rnd.choice(WAVE_ROWS), {'+': ('s', 1)}, sea)
-    # foam: a broken white line just off the beach, with wet sand behind it
-    cd = M['coast_d']
-    fo = M['sea'] & (cd <= 1.5) & (noise((H, W), 3, 79) > -0.35) & ~M['cliff']
-    G[fo] = ci('cloud3')
-    fo2 = M['sea'] & (cd > 1.5) & (cd <= 2.5) & (noise((H, W), 2, 80) > 0.45)
-    G[fo2] = ci('cloud2')
-    return G
-
-
-# ====================================================================== hand-drawn landmark sprites
-LEG = {
-    'k': 'ink0', 'K': 'ink1',
-    'Q': 'stone4', 'R': 'stone3', 'r': 'stone2', 'q': 'stone1', 'x': 'stone0',
-    'm': 'leaf3', 'M': 'leaf4',
-    'C': 'stone3', 'c': 'stone2',
-    'j': 'jade3', 'J': 'jade4',
-    'P': 'wood2', 'p': 'wood1', 'F': 'wood4', 'f': 'wood3', 'b': 'wood5', 'B': 'wood6',
-    'W': 'red3', 'w': 'red2', 'v': 'red1', 'X': 'red4',
-    'o': 'gold4', 'g': 'gold3', 'G': 'gold4', 'y': 'gold2',
-    'n': 'indigo3', 'N': 'indigo2',
-    'e': 'paper4', 'E': 'paper3', 'u': 'paper2', 'U': 'paper1', 'Z': 'cloud3',
-    'h': 'hinoki3', 'H': 'hinoki4', 'i': 'hinoki2', 'I': 'hinoki5',
-    'a': 'ash5', 'A': 'ash6', 's': 'ash3', 'S': 'ash2', 'd': 'ash1',
-    'l': 'lamp3', 'L': 'lamp4', 't': 'lamp2',
-    'z': 'spirit3',
-    'T': 'teal3', 'O': 'teal2',
-    '1': 'rock1', '2': 'rock2', '3': 'rock3', '4': 'rock4', '5': 'rock5',
-    '0': 'char0', '9': 'char1',
-    '6': 'copper3', '7': 'copper2', '8': 'copper4',
-}
-
-
-def art(rows, legend=None, outline=False):
-    leg = dict(LEG)
-    if legend:
-        leg.update(legend)
-    w = max(len(r) for r in rows)
-    for r in rows:
-        assert len(r) == w, (len(r), w, r)
-    s = _new(w, len(rows))
-    for y, row in enumerate(rows):
-        for x, ch in enumerate(row):
-            if ch in leg and leg[ch] is not None:
-                s[y, x] = ci(leg[ch])
-    if outline:
-        s = outline_idx(np.pad(s, 1, constant_values=-1))
-    return s
-
-
-TEAHOUSE_ART = [
-    "....kkk....................",
-    "...kQcck...................",
-    "...kCcck...................",
-    "...kCcck..kkkkkkkkkkkkkk...",
-    "..kkCcckkjJJJJJJjjjjjjjjk..",
-    ".kQQRRRRRRRRRRRRRRRRRrrrqk.",
-    ".kQRRRRmRRRRRRRRRRRRrrrqqk.",
-    "kQRRRmmmRRRRRRRRRRRRrrrqqqk",
-    "kQRRRRRRRRRRRRRRmmRRrrqqqqk",
-    "jkkkkkkkkkkkkkkkkkkkkkkkkkj",
-    ".kPWooWWPnNNnPgGgGgGPwwvPk.",
-    ".kPWooWWPnZNnPGgGgGgPwwvPk.",
-    ".kPWWWWWPNnnNPPPPPPPPwwvPk.",
-    ".kFFFFFFFFFFFFFFFFFFFFFFFk.",
-    ".kfffffffffffffffffffffffk.",
-    "..kkkkkkkkkkkkkkkkkkkkkkk..",
-]
-
-def sp_teahouse():
-    """The old tea house: a dark tiled hip roof with a jade ridge and upturned eaves, moss on the
-    tiles, a stone chimney, red lacquered walls between dark posts, a round window, the indigo noren
-    at the door, the long lattice window glowing, a paper lantern, and the engawa along the front."""
-    w, h = 39, 25
-    s = _new(w, h)
-    C = ci
-    top, eave = 5, 13
-    for y in range(top, eave + 1):
-        f = (y - top) / (eave - top)
-        xl, xr = round(12 - 10 * f), round(26 + 10 * f)
-        hip = round(1 + 5 * f)
-        for x in range(xl, xr + 1):
-            if x < xl + hip:
-                c = C('stone4') if x - xl < 1 + f * 2 else C('stone3')
-            elif x > xr - hip:
-                c = C('stone1') if xr - x < 1 + f * 2 else C('stone2')
-            else:
-                c = C('stone3') if (y - top) % 2 == 0 else C('stone2')
-                if (y - top) % 2 == 1 and (x + y) % 4 == 0:
-                    c = C('stone1')
-            s[y, x] = c
-    for x in range(11, 28):                                   # the ridge with its jade cap
-        s[top - 1, x] = C('jade4') if x < 19 else C('jade3')
-        s[top - 2, x] = C('jade2') if x in (11, 27) else -1
-    s[top - 2, 11], s[top - 2, 27] = C('jade4'), C('jade3')
-    s[top - 3, 11], s[top - 3, 27] = C('jade3'), C('jade2')
-    for x in range(1, w - 1):                                  # the eave line, tips turned up
-        s[eave + 1, x] = C('ink1')
-    s[eave, 0], s[eave - 1, 0] = C('jade4'), C('jade3')
-    s[eave, w - 1], s[eave - 1, w - 1] = C('jade3'), C('jade2')
-    for (mx, my) in ((14, 7), (15, 7), (14, 8), (22, 10), (23, 10), (24, 11), (8, 11), (9, 11), (30, 12)):
-        s[my, mx] = C('leaf3') if (mx + my) % 3 else C('leaf4')
-    for y in range(0, top + 3):                                # the stone chimney
-        s[y, 7] = C('stone4')
-        s[y, 8] = C('stone3')
-        s[y, 9] = C('stone2')
-        if y % 3 == 2:
-            s[y, 7:10] = C('stone3'), C('stone2'), C('stone1')
-    s[0, 7:10] = C('ink1')
-    wy0, wy1 = eave + 2, eave + 8                              # the walls
-    for y in range(wy0, wy1 + 1):
-        for x in range(3, w - 3):
-            c = C('red3') if x < 12 else (C('red2') if x < 30 else C('red1'))
-            if y == wy0:
-                c = C('red1')
-            s[y, x] = c
-    for px in (3, 10, 17, 25, 32, w - 4):
-        for y in range(wy0, wy1 + 1):
-            s[y, px] = C('wood1') if px > 20 else C('wood2')
-    for (dx, dy) in ((5, 2), (6, 2), (7, 2), (5, 3), (7, 3), (5, 4), (6, 4), (7, 4)):   # round window
-        s[wy0 + dy, dx] = C('wood1')
-    s[wy0 + 3, 6] = C('gold4')
-    for y in range(wy0 + 1, wy1 + 1):                          # the noren over the door
-        for x in range(12, 16):
-            s[y, x] = (C('indigo3') if x < 14 else C('indigo2')) if y < wy0 + 5 else C('ink1')
-    s[wy0 + 2, 13] = C('cloud3')
-    for y in range(wy0 + 2, wy0 + 6):                          # the lattice window, lit from inside
-        for x in range(19, 24):
-            s[y, x] = C('gold4') if (x + y) % 2 else C('gold3')
-            if x == 21 or y == wy0 + 3:
-                s[y, x] = C('wood1')
-    for y in range(wy0 + 2, wy0 + 5):
-        for x in range(27, 30):
-            s[y, x] = C('gold3') if y != wy0 + 3 else C('wood1')
-    s[wy0 + 1, 17], s[wy0 + 2, 17] = C('red4'), C('fire4')    # the lantern on the post
-    s[wy0 + 3, 17] = C('red2')
-    for x in range(2, w - 2):                                  # the engawa and its stone step
-        s[wy1 + 1, x] = C('wood4') if x < w - 6 else C('wood3')
-        s[wy1 + 2, x] = C('wood2')
-    for x in range(12, 17):
-        s[wy1 + 3, x] = C('stone3') if x < 15 else C('stone2')
-    s = np.pad(s, 1, constant_values=-1)
-    s = outline_idx(s)
-    ys, _ = np.nonzero(s >= 0)
-    return s, w // 2 + 1, int(ys.max())
-
-
-MILL_ART = [
-    "...kkkkkkkk..",
-    "..kHHHHhhhik.",
-    ".kHHHHHhhhiik",
-    "kHHHHHhhhhiik",
-    "kkkkkkkkkkkkk",
-    ".kbFFPfFfPpk.",
-    ".kbFoPfFfPpk.",
-    ".kbFFPfnnPpk.",
-    ".kkkkkkkkkkk.",
-]
-
-WINDMILL_ART = [
-    "...kkk...",
-    "..kWWwk..",
-    ".kWWWwvk.",
-    "kkkkkkkkk",
-    ".kZeeEuk.",
-    ".kZeeEuk.",
-    ".kZeoEuk.",
-    ".kZeeEuk.",
-    "kZZeeEEuk",
-    "kZeennEuk",
-    "kZeennEuk",
-    "kkkkkkkkk",
-]
-
-LIGHTHOUSE_ART = [
-    "...kk...",
-    "..kWwk..",
-    ".kGLLtk.",
-    ".kLLLtk.",
-    "kkkkkkkk",
-    ".kZeEuk.",
-    ".kWWwvk.",
-    ".kZeEuk.",
-    ".kZeEuk.",
-    ".kWWwvk.",
-    ".kZeEuk.",
-    "kZZeEEuk",
-    "kWWWwwvk",
-    "kZZenEuk",
-    "kkkkkkkk",
-]
-
-HUT_ART = [
-    "...kkk...",
-    "..kHHik..",
-    ".kHHHiik.",
-    "kHHHhhiik",
-    "kkkkkkkkk",
-    ".kRRrXqk.",
-    ".kRRrXqk.",
-    "..kkkkk..",
-]
-
-TENT_ART = [     # an Ashwood tribe hut: grey hide over a frame of poles, warm light at the door
-    "...p.p...",
-    "...kpk...",
-    "..kAask..",
-    "..kAassk.",
-    ".kAAassSk",
-    ".kAAlLsSk",
-    "kAAalLtSdk"[:9],
-    "kkkkkkkkk",
-]
-
-SAWMILL_ART = [
-    ".kk.............",
-    ".kck............",
-    ".kck.kkkkkkkkkk.",
-    "kkckkiiiiiiiiiik",
-    "kiiiiiiiiiiiiiik",
-    "kIIIIIIIIIIhhhhk",
-    "kkkkkkkkkkkkkkkk",
-    ".kbfPfbfPfbfPpk.",
-    ".kbfPfnnnPfbPpk.",
-    ".kkkkkkkkkkkkkk.",
-]
-
-def sp_cave():
-    """The cave: a rock outcrop at the foot of the mountain, faceted and lit from the upper left,
-    with a dark arched mouth, a lit rim, teeth of rock hanging from the arch, and the eel river
-    spilling out over a lip of white water."""
-    w, h = 38, 24
-    s = _new(w, h)
-    yy, xx = np.mgrid[0:h, 0:w]
-
-    def ell(cx, cy, rx, ry):
-        return ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2 <= 1
-    m = (ell(19, 14, 17, 11) | ell(9, 17, 9, 7) | ell(30, 16, 8, 8) | ell(15, 8, 8, 6)) & (yy < h - 1)
-    nx = (xx + 0.5 - 19) / 17
-    ny = (yy + 0.5 - 13) / 12
-    face = np.floor((np.arctan2(ny, nx) + np.pi) / (np.pi / 4)).astype(int)
-    l = -0.8 * nx - 0.5 * ny + 0.1 * np.where(face % 2 == 0, 1, -1)
-    t = np.where(l > 0.45, 2, np.where(l > 0.1, 1, np.where(l > -0.3, 0, -1)))
-    t = np.where((yy % 4 == 2) & ((xx + yy // 4 * 3) % 7 < 4), t - 1, t)
-    s[m] = stepi(ci('rock3'), t[m].astype(np.int16))
-    arch = ell(19, 23, 8.5, 12) & (yy < h - 1)
-    rimo = ell(19, 23, 10, 13.5) & ~arch & m
-    s[rimo] = np.where(xx[rimo] < 19, ci('rock5'), ci('rock2'))
-    s[arch] = ci('char0')
-    inner = arch & ~ell(19, 23.5, 7.5, 11)
-    s[inner] = ci('char1')
-    for (x, y) in ((15, 13), (17, 12), (21, 12), (23, 13), (16, 14), (22, 14)):
-        s[y, x] = ci('rock3') if x < 19 else ci('rock2')
-    for x in range(12, 27):
-        if arch[h - 2, x] or arch[h - 3, x]:
-            s[h - 2, x] = ci('water1') if 13 < x < 25 else ci('water0')
-            s[h - 3, x] = ci('char0') if s[h - 3, x] == ci('char0') else s[h - 3, x]
-    for x in range(14, 25):
-        s[h - 2, x] = ci('cloud3') if x % 3 else ci('water2')
-    s = np.pad(s, 1, constant_values=-1)
-    s = outline_idx(s, steps=3, lit_steps=2)
-    ys, _ = np.nonzero(s >= 0)
-    return s, 20, int(ys.max())
-
-PORTAL_ART = [
-    "...kkkkkkkkkkkkk...",
-    ".kk5444443333222kk.",
-    "k5443000000000022k1",
-    "k5430000000000002k1",
-    "k5430000000000002k1",
-    "k5430000000000002k1",
-    "k5430000000000002k1",
-    "k4430000000000002kk",
-]
-
-TORII_ART = [
-    "kkkkkkk",
-    "XXXXXXv",
-    ".X...v.",
-    ".X...v.",
-]
-
-SHRINE_STONE = [".k.", "kRk", "kRk"]
-
-
-def place_art(P, rows, x, y, legend=None, shadow=True, outline=False, ax=None, z=0, depth=None):
-    s = art(rows, legend, outline)
-    hh, ww = s.shape
-    ax = ww // 2 if ax is None else ax
-    sh = (ww * 0.5, max(1.5, ww * 0.18), ww * 0.45, -0.5, 1) if shadow else None
-    P.add(s, ax, hh - 1, x, y, shadow=sh, z=z, depth=depth)
-    return s
-
-
-# ====================================================================== buildings (3/4 boxes)
-ROOFS = {
-    'slate': ('stone', 2), 'blue': ('indigo', 2), 'tile': ('red', 3), 'terra': ('copper', 3),
-    'grey': ('stone', 3),
-    'green': ('jade', 2), 'thatch': ('hinoki', 3), 'dark': ('stone', 2), 'tar': ('ash', 2),
-}
-WALLS = {
-    'brick': ('red', 2), 'plaster': ('paper', 3), 'white': ('paper', 4), 'stone': ('stone', 3),
-    'wood': ('wood', 3), 'ochre': ('hinoki', 3), 'grey': ('ash', 4), 'copper': ('copper', 2),
-}
-
-
-def sp_building(w, d, hgt, roof='slate', wall='brick', style='gable', seed=0, lit=0.5, chimney=0,
-                windows='rows'):
-    """A building in three-quarter view: the roof (its footprint, w x d) lifted by the wall height,
-    the south wall (hgt rows) below it with windows; lit edge on the left, dark on the right.
-    Anchor = bottom-left of the wall."""
-    rnd = random.Random(seed)
-    rr, ri = ROOFS[roof]
-    wr, wi = WALLS[wall]
-    ch = chimney
-    top = ch + 1
-    hh = top + d + hgt + 1
-    s = _new(w + 2, hh + 1)
-    R = lambda k: ci(f'{rr}{max(0, min(len(ALL_RAMPS[rr]) - 1, ri + k))}')
-    Wc = lambda k: ci(f'{wr}{max(0, min(len(ALL_RAMPS[wr]) - 1, wi + k))}')
-    x0 = 1
-    # roof
-    for y in range(d):
-        for x in range(w):
-            if style == 'gable':           # ridge along x: back slope lit, front slope mid
-                ridge = d // 2 - 1 if d > 3 else 0
-                if y < ridge:
-                    c = R(1)
-                elif y == ridge:
-                    c = R(2)
-                else:
-                    c = R(0) if (y - ridge) % 2 else R(-0 if x % 3 else -1) if d > 5 else R(0)
-            elif style == 'gable_y':       # ridge along y: west half lit, east half dark
-                c = R(1) if x < w // 2 else (R(2) if x == w // 2 else R(-1))
-            elif style == 'hip':
-                if y < d // 2 and x >= y and x < w - y:
-                    c = R(1)
-                elif x < min(y, d - 1 - y) + 1 and x < w // 2:
-                    c = R(2)
-                elif w - 1 - x < min(y, d - 1 - y) + 1:
-                    c = R(-1)
-                else:
-                    c = R(0)
-            elif style == 'saw':           # sawtooth factory roof
-                c = R(1) if (y % 3) == 0 else (R(-1) if (y % 3) == 2 else R(0))
-            elif style == 'dome':
-                cx_, cy_ = (w - 1) / 2, (d - 1) / 2
-                dd = math.hypot((x - cx_) / (w / 2), (y - cy_) / (d / 2))
-                if dd > 1.05:
-                    continue
-                c = R(2) if (x < cx_ - 1 and y < cy_) else (R(-1) if x > cx_ + 1 else R(0))
-            else:                          # flat roof with a parapet
-                edge = x == 0 or y == 0 or x == w - 1 or y == d - 1
-                c = R(1) if edge and (x == 0 or y == 0) else (R(-1) if edge else R(0))
-            s[top + y, x0 + x] = c
-    # roof details on flat roofs: a vent or water tank
-    if style == 'flat' and w >= 5 and d >= 4 and rnd.random() < 0.6:
-        tx, ty = x0 + rnd.randint(1, w - 3), top + rnd.randint(1, d - 3)
-        s[ty, tx] = R(2)
-        s[ty + 1, tx] = R(-2)
-    # wall
-    wy0 = top + d
-    for y in range(hgt):
-        for x in range(w):
-            c = Wc(0)
-            if x == 0:
-                c = Wc(1)
-            elif x == w - 1:
-                c = Wc(-1)
-            if y == 0:
-                c = Wc(-1) if x < w - 1 else Wc(-2)    # the shadow under the eaves
-            s[wy0 + y, x0 + x] = c
-    # windows
-    if windows and hgt >= 3:
-        if windows == 'rows':
-            for y in range(2, hgt - 1, 2):
-                for x in range(1, w - 1, 2):
-                    if rnd.random() < 0.82:
-                        s[wy0 + y, x0 + x] = ci('gold4') if rnd.random() < lit * 0.6 else ci('indigo1')
-        elif windows == 'strip':
-            for x in range(1, w - 1, 2):
-                for y in range(2, hgt - 1):
-                    if (y + x // 2) % 3 != 0:
-                        s[wy0 + y, x0 + x] = ci('gold3') if rnd.random() < lit * 0.5 else ci('indigo1')
-        elif windows == 'house':
-            if w >= 4:
-                s[wy0 + hgt - 2, x0 + w // 2] = ci('wood1')
-                s[wy0 + hgt - 3, x0 + w // 2] = ci('wood1') if hgt > 3 else s[wy0 + hgt - 3, x0 + w // 2]
-            for x in (1, w - 2):
-                if 0 < x < w - 1 and x != w // 2 and hgt > 3:
-                    s[wy0 + 1 + (hgt > 4), x0 + x] = ci('gold4') if rnd.random() < lit else ci('indigo1')
-    if chimney:
-        cx = x0 + (1 if rnd.random() < 0.5 else w - 2)
-        cy = top + max(0, d // 2 - 1)
-        for y in range(cy - ch, cy + 1):
-            s[y, cx] = ci(f'{wr}{wi}') if wall == 'brick' else ci('stone2')
-        s[cy - ch, cx] = ci('ink1')
-    s = outline_idx(s)
-    ys, _ = np.nonzero(s >= 0)
-    meta = {'chimney': (cx - 1, cy - ch - 1) if chimney else None}
-    return s, 1, int(ys.max()), meta
-
-
-# ====================================================================== places painted into the ground
-def _along(line, spacing=1.0):
-    pts, t = resample(catmull(line, per=16), spacing)
-    d = np.gradient(pts, axis=0)
-    n = np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
-    tang = d / n
-    nrm = np.stack([-tang[:, 1], tang[:, 0]], 1)
-    return pts, tang, nrm, t
-
-
-def paint_bridge(M, G, a, b, half=2.5, kind='stone'):
-    """A bridge deck from a to b over water: deck, parapets, the south face with arches, a shadow."""
-    a, b = np.array(a, float), np.array(b, float)
-    L = np.linalg.norm(b - a)
-    tg = (b - a) / L
-    nr = np.array([-tg[1], tg[0]])
-    yy, xx = M['yy'], M['xx']
-    rel = np.stack([xx - a[0], yy - a[1]], -1)
-    u = rel @ tg
-    v = rel @ nr
-    deck = (u >= 0) & (u <= L) & (np.abs(v) <= half)
-    par = (u >= 0) & (u <= L) & (np.abs(v) > half) & (np.abs(v) <= half + 1)
-    if kind == 'stone':
-        G[deck] = np.where(np.mod(np.floor(u[deck]), 3) == 0, ci('stone3'), ci('stone4'))
-        G[par] = ci('stone2')
-        top = par & ((v * np.sign(nr[1] if nr[1] != 0 else 1)) < 0)
-        G[top] = ci('stone4')
-    else:
-        G[deck] = np.where(np.mod(np.floor(u[deck]), 2) == 0, ci('wood4'), ci('wood3'))
-        G[par] = ci('wood2')
-    body = deck | par
-    face = shifted(body, 1, 0) & ~body
-    face2 = shifted(body, 2, 0) & ~body & ~face
-    G[face] = ci('stone2') if kind == 'stone' else ci('wood1')
-    arches = face2 & M['water'] & (np.mod(np.floor(u), 6) < 3)
-    G[face2 & ~arches & M['water']] = ci('stone1') if kind == 'stone' else ci('wood1')
-    G[arches] = ci('water0')
-    sh = (shifted(body, 3, 1) | shifted(body, 4, 2)) & ~body & ~face & ~face2 & M['water']
-    G[sh] = stepi(G[sh], -1)
-    M['built'] |= dilate(body, 1)
-
-
-def paint_places(M, G):
-    """Rail bed, bridges, docks, hot springs, clearings and yards, painted flat into the world."""
-    yy, xx = M['yy'], M['xx']
-    rnd = random.Random(41)
-    M['built'] = np.zeros((H, W), bool)
-    life = M.setdefault('life', {})
-    # --- the iron roads: a double track on a wide ballast bed, a single spur to the station
-    for line, tracks, bed in ((RAIL, (-3.5, 3.5), 7.0), (RAIL_SPUR, (0.0,), 3.0)):
-        pts, tang, nrm, t = _along(line, 0.5)
-        for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
-            for off in np.arange(-bed, bed + 0.01, 0.5):
-                px, py = int(round(x + nx * off)), int(round(y + ny * off))
-                if not (0 <= px < W and 0 <= py < H) or M['water'][py, px]:
-                    continue
-                if abs(off) > bed - 0.6:
-                    G[py, px] = ci('stone3') if off * nx < 0 else ci('stone1')
-                else:
-                    G[py, px] = ci('stone2') if (px * 3 + py) % 5 else ci('stone1')
-        for c0 in tracks:
-            for i in range(0, len(pts), 4):
-                x, y = pts[i]
-                nx, ny = nrm[i]
-                for off in np.arange(c0 - 2.0, c0 + 2.01, 0.5):
-                    px, py = int(round(x + nx * off)), int(round(y + ny * off))
-                    if 0 <= px < W and 0 <= py < H:
-                        G[py, px] = ci('wood1')
-            for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
-                for off, c in ((c0 - 1.2, 'stone4'), (c0 + 1.2, 'stone3')):
-                    px, py = int(round(x + nx * off)), int(round(y + ny * off))
-                    if 0 <= px < W and 0 <= py < H:
-                        G[py, px] = ci(c)
-    M['built'] |= M['rail_d'] < 8
-    rl = resample(catmull(RAIL, per=16), 1.0)[0]
-    tg = np.gradient(rl, axis=0)
-    tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
-    life['rail'] = rl + np.stack([-tg[:, 1], tg[:, 0]], 1) * 3.5
-    # --- bridges where roads and paths cross water
-    for pts_, wd, kind in ROADS:
-        line, _ = resample(catmull(pts_, per=14), 0.5)
-        wet = np.array([M['water'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
-                        and not M['sea'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
-                        for x, y in line])
-        if not wet.any():
-            continue
-        idx = np.nonzero(wet)[0]
-        runs = np.split(idx, np.nonzero(np.diff(idx) > 2)[0] + 1)
-        for r_ in runs:
-            i0, i1 = max(0, r_[0] - 6), min(len(line) - 1, r_[-1] + 6)
-            paint_bridge(M, G, line[i0], line[i1], half=2.0 if kind == 'road' else 1.5,
-                         kind='stone' if kind == 'road' else 'wood')
-    # --- the tea house: a stepping-stone path to a little jetty on its lake
-    for i, (x, y) in enumerate([(208, 452), (209, 449), (207, 446)]):
-        G[y, x:x + 2] = ci('stone3')
-    jet = (np.abs(xx - 212) <= 1) & (yy >= 438) & (yy <= 446)
-    G[jet] = np.where(np.mod(yy[jet], 2) == 0, ci('wood4'), ci('wood3'))
-    G[jet & (xx == 213)] = ci('wood2')
-    M['built'] |= jet
-    # the yard in front of the house: raked gravel
-    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 4) * 2.4) < 12) & M['land']
-    G[yard] = np.where(np.mod(yy[yard], 2) == 0, ci('paper3'), ci('paper2'))
-    M['built'] |= yard
-    # --- the volcano's refuge: hot spring pools ringed with stones
-    pools = []
-    for (px, py, rx, ry) in ((262, 338, 5, 3), (272, 345, 4, 2.6), (252, 347, 3.5, 2.2)):
-        m = ((xx - px) / rx) ** 2 + ((yy - py) / ry) ** 2 <= 1
-        ring = dilate(m, 1) & ~m
-        G[ring] = np.where(xx[ring] < px, ci('stone4'), ci('stone2'))
-        G[m] = ci('teal3')
-        G[m & (((xx - px + 1) / rx) ** 2 + ((yy - py + 1) / ry) ** 2 <= 0.3)] = ci('cloud2')
-        M['built'] |= dilate(m, 2)
-        pools.append((px, py))
-    life['steam'] = pools
-    yard = np.hypot(xx - SHELTER[0], (yy - SHELTER[1]) * 1.5) < 12
-    G[yard & ~M['built']] = ci('ashsoil4')
-    M['built'] |= yard
-    # --- docks of the coastal bay village, a fishing jetty at the tea house beach
-    docks = []
-    for (x, y0, L, head) in ((742, 650, 22, True), (802, 642, 26, True), (858, 644, 18, False),
-                             (196, 606, 10, False), (980, 646, 12, False)):
-        deck = (xx >= x - 1) & (xx <= x + 1) & (yy >= y0) & (yy <= y0 + L)
-        if head:
-            deck |= (xx >= x - 5) & (xx <= x + 5) & (yy >= y0 + L - 2) & (yy <= y0 + L)
-        G[deck] = np.where(np.mod(yy[deck], 2) == 0, ci('wood4'), ci('wood3'))
-        G[deck & (xx == x + 1)] = ci('wood2')
-        posts = shifted(deck, 1, 0) & ~deck & M['sea']
-        G[posts] = np.where(np.mod(xx[posts], 3) == 0, ci('wood1'), stepi(G[posts], -1))
-        sh = (shifted(deck, 2, 2) | shifted(deck, 1, 2)) & ~deck & M['sea'] & ~posts
-        G[sh] = stepi(G[sh], -1)
-        M['built'] |= deck
-        docks.append((x, y0, L, head))
-    life['docks'] = docks
-    # --- clearings: the Ashwood camp, the sawmill yard, the station platform, the felled edge
-    camp = (np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.25) < 17) & M['land']
-    G[camp] = ci('ashsoil3')
-    G[camp & (np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.25) < 4)] = ci('ashsoil2')
-    M['built'] |= camp
-    saw = (np.hypot(xx - LOGGING[0], (yy - LOGGING[1]) * 1.4) < 12) & M['land']
-    G[saw] = np.where(np.mod(xx[saw] + yy[saw], 5) == 0, ci('wood3'), ci('paper2'))
-    M['built'] |= saw
-    plat = (xx >= STATION[0] - 14) & (xx <= STATION[0] + 30) & (yy >= STATION[1] - 6) & (yy <= STATION[1] - 3)
-    G[plat] = ci('stone4')
-    G[plat & (yy == STATION[1] - 3)] = ci('stone2')
-    M['built'] |= plat
-    # the farmstead: a fenced pasture, a trodden yard
-    past = poly_mask(PASTURE) & M['land']
-    fence = dilate(past, 1) & ~past
-    G[fence] = np.where(np.mod(xx[fence] + yy[fence], 3) == 0, ci('wood1'), ci('wood3'))
-    G[past] = np.where(np.mod(xx[past] * 5 + yy[past] * 3, 9) == 0, ci('leaf4'), ci('leaf3'))
-    farmyard = (np.hypot(xx - FARM[0], (yy - FARM[1]) * 1.6) < 11) & M['land'] & ~past
-    G[farmyard] = ci('paper2')
-    M['built'] |= fence | past | farmyard
-    M['pasture'] = past
-    return G
-
-
-# ====================================================================== Ketropolis
-CITY_EW = [(312, 4), (340, 4), (368, 4), (398, 4), (432, 6), (462, 4), (492, 4), (522, 4)]
-CITY_NS = [(690, 3), (724, 3), (758, 3), (792, 3), (822, 3), (852, 5), (884, 3), (914, 3), (946, 3),
-           (980, 3), (1014, 3)]
-PLAZA = (852, 432, 18, 13)
-PARK = [(782, 474), (814, 474), (814, 502), (782, 502)]
-HALL = (880, 392)
-CLOCK = (852, 414)
-
-
-def plan_city(M, G):
-    """Streets, quay, plaza and park painted into the ground; the blocks cut into building lots."""
-    yy, xx = M['yy'], M['xx']
-    city = M['city']
-    streets = np.zeros((H, W), bool)
-    for y, w in CITY_EW:
-        streets |= (np.abs(yy - y) < w / 2 + 0.01) & city
-    for x, w in CITY_NS:
-        streets |= (np.abs(xx - x) < w / 2 + 0.01) & city
-    # the diagonal old road from the west gate to the plaza, and the quay along the river
-    d, _ = line_field([(640, 438), (700, 436), (760, 432), (852, 432)])
-    streets |= (d < 2.1) & city
-    quay = city & (M['water_d'] < 6)
-    edge = city & ~erode(city, 3)
-    px0, py0, prx, pry = PLAZA
-    plaza = (np.abs(xx - px0) <= prx) & (np.abs(yy - py0) <= pry) & city
-    park = poly_mask(PARK) & city
-    ed = ndi.distance_transform_edt(city)
-    core = city & (ed + 9 * noise((H, W), 10, 55) > 12)
-    paved = core & ((np.hypot(xx - PLAZA[0], (yy - PLAZA[1]) * 1.25) < 62) | (xx > 944))
-    G[paved] = ci('stone3')
-    yards = core & ~paved
-    G[yards] = np.where(np.mod(xx[yards] * 7 + yy[yards] * 3, 13) == 0, ci('leaf2'), ci('leaf3'))
-    grid = streets.copy()
-    streets &= (ed + 6 * noise((H, W), 6, 56) > 3) & dilate(core, 3)
-    G[streets | quay] = ci('stone4')
-    G[(streets | quay) & (np.mod(xx + 2 * yy, 7) == 0)] = ci('stone3')
-    G[plaza] = np.where(np.mod(xx[plaza] // 3 + yy[plaza] // 3, 2) == 0, ci('paper3'), ci('paper4'))
-    G[park] = ci('leaf3')
-    G[park & (np.mod(xx * 3 + yy * 5, 11) == 0)] = ci('leaf2')
-    pond = (((xx - 796) / 6.0) ** 2 + ((yy - 490) / 3.5) ** 2 <= 1) & park
-    G[pond] = ci('teal2')
-    G[dilate(pond, 1) & ~pond & park] = ci('stone4')
-    blocks = city & ~grid & ~quay & ~plaza & ~park & ~edge
-    M['city_core'] = core
-    lab, n = ndi.label(blocks)
-    rnd = random.Random(51)
-    lots = []
-    for i in range(1, n + 1):
-        ys, xs_ = np.nonzero(lab == i)
-        if len(xs_) < 24:
-            continue
-        bx0, bx1, by0, by1 = xs_.min(), xs_.max() + 1, ys.min(), ys.max() + 1
-        rows = [(by0, by1)] if by1 - by0 < 14 else [(by0, (by0 + by1) // 2), ((by0 + by1) // 2 + 1, by1)]
-        for ry0, ry1 in rows:
-            x = bx0
-            while x < bx1 - 3:
-                near = math.hypot(x - PLAZA[0], (ry0 - PLAZA[1]) * 1.25) < 60
-                lw = rnd.randint(9, 15) if near else (rnd.randint(4, 7) if x < 772 else rnd.randint(6, 11))
-                if bx1 - (x + lw) < 5:
-                    lw = bx1 - x
-                lx0, lx1 = x, x + lw
-                sub = lab[ry0:ry1, lx0:lx1] == i
-                if sub.mean() > 0.85:
-                    lots.append((lx0, ry0, lx1 - lx0, ry1 - ry0))
-                x += lw + (1 if rnd.random() < 0.25 else 0)
-    M['built'] |= city
-    M['city_streets'] = streets | quay
-    M['city_edge'] = edge
-    return {'lots': lots, 'park': park, 'plaza': plaza, 'edge': edge,
-            'edge_d': ndi.distance_transform_edt(city)}
-
-
-def build_city(M, P, plan):
-    rnd = random.Random(52)
-    life = M.setdefault('life', {})
-    smoke, lights = [], []
-    nz = noise((H, W), 25, 53)
-    cxc, cyc = PLAZA[0], PLAZA[1]
-    for (x0, y0, w, d) in plan['lots']:
-        cx, cy = x0 + w / 2, y0 + d / 2
-        dist = math.hypot(cx - cxc, (cy - cyc) * 1.25)
-        if abs(cx - HALL[0]) < 16 and abs(cy - HALL[1]) < 14:
-            continue
-        if abs(cx - CLOCK[0]) < 6 and abs(cy - CLOCK[1]) < 8:
-            continue
-        bd = max(3, d - 1)
-        # how far out: the outskirts thin into gardens and building plots
-        rim = ndi.distance_transform_edt if False else None
-        outer = plan['edge_d'][int(cy), int(cx)] + 8 * nz[int(cy), int(cx)]
-        if not M['city_core'][int(cy), int(cx)] or (outer < 20 and rnd.random() < 0.45):
-            if rnd.random() < 0.5 and M['city_core'][int(cy), int(cx)] is not None and rnd.random() < 0.5:
-                hgt = rnd.randint(2, 3)
-                spr, ax, ay, meta = sp_building(min(w, 6), max(3, bd - 2), hgt, 'terra', 'white', 'gable',
-                                                rnd.randrange(999), windows='house')
-                P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5, depth=y0 + d)
-                P.add_shadow(x0 + min(w, 6) + 1, y0 + d - 2, 1.6, 1.8, 1)
-                continue
-            if rnd.random() < 0.55:
-                put_tree(P, rnd.choice(('oak', 'oak', 'cherry')), 3, cx, y0 + d - 1, rnd)
-                if w > 7:
-                    put_tree(P, 'shrub', 2, cx + 3, y0 + d - 2, rnd)
-            else:
-                plot = _new(w + 2, d + 2)
-                plot[1:-1, 1:-1] = ci('wood3')
-                plot[1:-1:2, 1:-1] = ci('wood2')
-                P.add(plot, 1, d, x0 - 0.5, y0 + d - 0.5, depth=y0, z=0)
-            continue
-        if (cx > 948 and rnd.random() < 0.14) or (772 <= cx <= 948 and dist > 50 and rnd.random() < 0.16):
-            if cx > 948:
-                yard = _new(w + 2, d + 2)
-                yard[1:-1, 1:-1] = ci('paper2')
-                for k in range(rnd.randint(2, 4)):
-                    xx_, yy_ = rnd.randint(1, w - 1), rnd.randint(1, max(1, d - 2))
-                    yard[yy_, xx_] = ci('wood4')
-                    yard[yy_ + 1, xx_] = ci('wood2')
-                P.add(yard, 1, d, x0 - 0.5, y0 + d - 0.5, depth=y0)
-            else:
-                for k in range(rnd.randint(1, 2)):
-                    put_tree(P, rnd.choice(('oak', 'cherry', 'oak', 'birch')), 3, x0 + 2 + k * 4, y0 + d - 2, rnd)
-            continue
-        if cx > 948:                                             # industry by the iron road
-            if rnd.random() < 0.6:
-                hgt = rnd.randint(4, 6)
-                spr, ax, ay, meta = sp_building(w, bd, hgt, 'tar', 'brick', 'saw', rnd.randrange(999),
-                                                lit=0.25, windows='rows')
-            else:
-                hgt = rnd.randint(4, 5)
-                spr, ax, ay, meta = sp_building(w, bd, hgt, 'dark', 'wood', 'gable', rnd.randrange(999),
-                                                lit=0.1)
-            if rnd.random() < 0.30:
-                sx, sy = x0 + w - 2, y0 + d - 1
-                stack_h = rnd.randint(14, 22)
-                stk = _new(5, stack_h + 3)
-                for yy_ in range(1, stack_h + 2):
-                    stk[yy_, 1] = ci('red3')
-                    stk[yy_, 2] = ci('red2')
-                    stk[yy_, 3] = ci('red1')
-                    if yy_ % 5 == 0:
-                        stk[yy_, 1:4] = ci('red4'), ci('red3'), ci('red2')
-                stk[1, 1:4] = ci('ink1')
-                stk = outline_idx(stk)
-                P.add(stk, 2, stack_h + 2, sx, sy + 0.5, shadow=(1.2, stack_h * 0.08 + 0.6, 3.0, 0, 1))
-                smoke.append((sx, sy - stack_h - 1, 'stack'))
-        elif dist < 44 + 10 * nz[int(cy), int(cx)]:             # the centre: towers
-            hgt = int(np.clip(40 - dist * 0.5 + rnd.randint(-6, 6), 14, 42))
-            bd = max(4, bd - rnd.randint(0, 2))
-            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('grey', 'grey', 'slate', 'dark', 'green')),
-                                            rnd.choice(('stone', 'white', 'plaster')),
-                                            rnd.choice(('flat', 'flat', 'hip')), rnd.randrange(999), lit=0.6,
-                                            windows='strip' if rnd.random() < 0.5 else 'rows')
-        elif cx < 772:                                           # the old town by the river
-            hgt = rnd.randint(2, 4)
-            spr, ax, ay, meta = sp_building(w, min(7, bd - rnd.randint(0, 2)), hgt,
-                                            rnd.choice(('terra', 'terra', 'terra', 'tile')),
-                                            rnd.choice(('plaster', 'white')), rnd.choice(('gable', 'gable', 'gable_y')),
-                                            rnd.randrange(999), lit=0.5, windows='house',
-                                            chimney=2 if rnd.random() < 0.3 else 0)
-        else:                                                    # terraces round the centre
-            hgt = rnd.randint(4, 8) if dist < 80 else rnd.randint(3, 5)
-            bd = max(3, bd - rnd.choice((0, 0, 1, 2, 3)))
-            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'slate', 'dark', 'terra', 'blue')),
-                                            rnd.choice(('plaster', 'plaster', 'brick', 'white')),
-                                            rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999),
-                                            lit=0.45, windows='rows',
-                                            chimney=3 if rnd.random() < 0.3 else 0)
-        sb = 0 if cx > 948 else rnd.choice((0, 0, 1, 1, 2))      # a little setback: no rigid rows
-        P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5 - sb, depth=y0 + d - sb,
-              shadow=None)
-        P.add_shadow(x0 + w + hgt * 0.22, y0 + d - 1 - sb - hgt * 0.05, hgt * 0.24 + 0.5, d * 0.45 + 0.5, 1)
-        if meta.get('chimney'):
-            ccx, ccy = meta['chimney']
-            smoke.append((x0 - 1 + ccx + 0.5, y0 + d - 1 - (ay - ccy), 'chimney'))
-    # the plaza: a clock tower with a copper spire and a fountain
-    ct = art([
-        "..k..",
-        ".kJk.",
-        ".kjk.",
-        "kJjjk",
-        "kRRrk",
-        "kReqk",
-        "kRrrk",
-        "kRRrk",
-        "kRgrk",
-        "kRRrk",
-        "kRgrk",
-        "kRRrk",
-        "kRRrk",
-        "kRgrk",
-        "kRRrk",
-        "kRRqk",
-        "kkkkk"])
-    P.add(ct, 2, ct.shape[0] - 1, CLOCK[0], CLOCK[1], shadow=(2, 1.2, 5, 0, 1))
-    ft = art([".kkk.", "kTOTk", "kOZOk", ".kkk."], outline=False)
-    P.add(ft, 2, 3, PLAZA[0], PLAZA[1] + 2)
-    life['fountain'] = (PLAZA[0], PLAZA[1])
-    # the great hall with its green dome
-    hall, ax, ay, _ = sp_building(22, 12, 12, 'dark', 'white', 'hip', 3, lit=0.7, windows='strip')
-    P.add(hall, ax, ay, HALL[0] - 11, HALL[1] + 8, depth=HALL[1] + 8)
-    dome, dax, day, _ = sp_building(10, 8, 3, 'green', 'white', 'dome', 4, windows=None)
-    P.add(dome, dax, day, HALL[0] - 5, HALL[1] - 6, depth=HALL[1] + 8.5)
-    P.add_shadow(HALL[0] + 16, HALL[1] + 4, 6, 5, 1)
-    # park trees and avenue trees
-    for (x, y) in poisson(plan['park'] & ~dilate(np.zeros((H, W), bool), 0), 6, 54):
-        if math.hypot(x - 796, (y - 490) * 1.7) > 9:
-            put_tree(P, rnd.choice(('oak', 'oak', 'cherry', 'poplar')), rnd.choice((3, 3.5)) if True else 8, x, y, rnd)
-    for x in range(700, 1000, 9):
-        for y in (428, 437):
-            if M['city'][y, x] and not (abs(x - PLAZA[0]) < PLAZA[2] + 3):
-                put_tree(P, 'shrub', 2, x, y, rnd)
-    # cranes and scaffolds where the city is still growing (north and east edges)
-    crane = art([
-        "kkkkkkkkkkkk",
-        "kGGgGGgGGgyk",
-        "kkkkkkkkkkkk",
-        "......kGk...",
-        "......kgk...",
-        "......kGk...",
-        "......kgk...",
-        "......kGk...",
-        "......kgk...",
-        "......kGk...",
-        "......kgk...",
-        "......kGk...",
-        "......kgk...",
-        "......kGk...",
-        ".....kRRrk..",
-        ".....kkkkk.."])
-    for (x, y) in ((744, 296), (944, 304), (1032, 350), (676, 488)):
-        P.add(crane, 7, crane.shape[0] - 1, x, y, shadow=(2.5, 1.0, 6, 0, 1))
-    scaf = art([
-        "kpkpkpk",
-        "pPpPpPp",
-        "kPkfkPk",
-        "pPpPpPp",
-        "kPkfkPk",
-        "kkkkkkk"])
-    for (x, y) in ((760, 300), (958, 316), (1040, 372), (690, 500)):
-        P.add(scaf, 3, scaf.shape[0] - 1, x, y, shadow=(3, 1, 4, 0, 1))
-    # the gasometer: a round iron tank
-    gas = art([
-        "..kkkkk..",
-        ".k44433k.",
-        "k5443332k",
-        "k4433321k",
-        "kk44332kk",
-        "k4433321k",
-        "k4433321k",
-        "kk44332kk",
-        ".kkkkkkk."])
-    P.add(gas, 4, gas.shape[0] - 1, 990, 492, shadow=(4, 1.5, 6, 0, 1))
-    # the station: a long platform canopy by the spur's end
-    st = art([
-        "kkkkkkkkkkkkkkkkkkkkkkk",
-        "kJJJJJJJJJJJJJJJJJJJjjk",
-        "kjjjjjjjjjjjjjjjjjjjjik",
-        "kkkkkkkkkkkkkkkkkkkkkkk",
-        ".kP.....P.....P.....Pk.",
-        ".kp.....p.....p.....pk."])
-    P.add(st, 0, st.shape[0] - 1, STATION[0] - 12, STATION[1] - 3, shadow=(10, 1.5, 12, 0, 1))
-    bld, ax, ay, _ = sp_building(12, 6, 6, 'green', 'brick', 'hip', 9, lit=0.6)
-    P.add(bld, ax, ay, STATION[0] + 12, STATION[1] - 8, depth=STATION[1] - 8)
-    life['smoke'] = life.get('smoke', []) + smoke
-
-
-# ====================================================================== the coastal bay village
-def build_village(M, G, P):
-    yy, xx = M['yy'], M['xx']
-    rnd = random.Random(61)
-    life = M.setdefault('life', {})
-    vmask = poly_mask([(684, 604), (740, 596), (800, 600), (860, 598), (920, 606), (948, 622),
-                       (940, 640), (690, 642)]) & M['land'] & ~M['beach'] & ~M['road'] & (M['h'] < 1)
-    vmask &= ~dilate(M['built'], 1)
-    smoke = []
-    pts = poisson(vmask, 9.5, 62)
-    pts.sort(key=lambda p: p[1])
-    for (x, y) in pts:
-        w, d, hgt = rnd.randint(6, 9), rnd.randint(4, 5), rnd.randint(3, 5)
-        spr, ax, ay, meta = sp_building(w, d, hgt, rnd.choice(('terra', 'terra', 'terra', 'thatch')),
-                                        rnd.choice(('white', 'white', 'plaster')),
-                                        rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999), lit=0.5,
-                                        windows='house', chimney=2 if rnd.random() < 0.5 else 0)
-        P.add(spr, ax, ay, x - w / 2, y, depth=y)
-        P.add_shadow(x + w / 2 + 1.5, y - 1, 2.2, d * 0.5, 1)
-        if meta.get('chimney'):
-            ccx, ccy = meta['chimney']
-            smoke.append((x - w / 2 - 1 + ccx + 0.5, y - (ay - ccy), 'chimney'))
-    # boats pulled up on the beach, nets on drying racks, a shrine gate
-    boat = art(["..kkkk..", ".kbFFfk.", "kbFppFfk", ".kpppPk.", "..kkkk.."])
-    for (x, y) in ((716, 646), (772, 640), (830, 640), (888, 646)):
-        if M['land'][int(y), int(x)]:
-            P.add(boat, 4, 4, x, y, shadow=(4, 1, 2, 0, 1))
-    rack = art(["kpkpk", "uEuEu", "EuEuE", "p...p"])
-    for (x, y) in ((700, 634), (906, 636), (760, 628)):
-        P.add(rack, 2, 3, x, y, shadow=(2.5, 0.8, 3, 0, 1))
-    P.add(art(TORII_ART), 3, 3, 930, 618, shadow=(3, 1, 4, 0, 1))
-    life['smoke'] = life.get('smoke', []) + smoke
-
-
-# ====================================================================== the landmarks
-def place_landmarks(M, P):
-    rnd = random.Random(71)
-    life = M.setdefault('life', {})
-    smoke = life.setdefault('smoke', [])
-    tx, ty = TEAHOUSE
-    th_s, th_ax, th_ay = sp_teahouse()
-    P.add(th_s, th_ax, th_ay, tx, ty + 2, depth=ty + 2)
-    P.add_shadow(tx + 21, ty - 4, 5, 7, 1)
-    smoke.append((tx - 11.5, ty - 24, 'tea'))
-    life['teahouse'] = (tx, ty)
-    # the tea house garden: a black pine, cherries, a maple, birches by the lake, a willow
-    for kind, size, x, y in (('pine', 4, 180, 468), ('cherry', 3.5, 233, 461), ('cherry', 3, 240, 474),
-                             ('maple', 3, 176, 480), ('birch', 2.5, 188, 446), ('birch', 2.5, 194, 443),
-                             ('birch', 2.5, 182, 442), ('willow', 4, 246, 438), ('maple', 3, 166, 452),
-                             ('cherry', 3, 226, 444), ('oak', 3.5, 248, 456), ('pine', 3.5, 160, 470)):
-        put_tree(P, kind, size, x, y, rnd)
-    lantern = art(["kRk", "kgk", "kRk", ".r."])
-    P.add(lantern, 1, 3, 228, 476)
-    # the mill on the stream (its wheel turns in the life layer)
-    mx, my = MILL
-    place_art(P, MILL_ART, mx, my - 2)
-    life['mill_wheel'] = (mx + 7, my + 1)
-    # the farmstead: house, barn, haystacks, sheep in the pasture
-    fx, fy = FARM
-    hs_, ax, ay, meta = sp_building(9, 5, 4, 'thatch', 'white', 'gable', 12, lit=0.6, windows='house', chimney=2)
-    P.add(hs_, ax, ay, fx - 12, fy + 2, depth=fy + 2)
-    P.add_shadow(fx - 1, fy, 2, 3, 1)
-    ccx, ccy = meta['chimney']
-    smoke.append((fx - 13 + ccx + 0.5, fy + 2 - (ay - ccy), 'chimney'))
-    barn, ax, ay, _ = sp_building(11, 6, 5, 'dark', 'copper', 'gable', 13, lit=0.0, windows=None)
-    P.add(barn, ax, ay, fx + 1, fy + 4, depth=fy + 4)
-    P.add_shadow(fx + 14, fy + 1, 2.5, 3.5, 1)
-    hay = art([".kk.", "kHhk", "kiik"])
-    for (x, y) in ((fx - 4, fy + 9), (fx + 2, fy + 11), (fx - 9, fy + 10)):
-        P.add(hay, 2, 2, x, y, shadow=(2, 0.8, 2, 0, 1))
-    sheep = art(["kZZk", "kZZk"], {'Z': 'cloud3'})
-    rs = random.Random(9)
-    for (x, y) in poisson(M['pasture'] & erode(M['pasture'], 2), 7, 121)[:9]:
-        P.add(sheep, 1, 1, x, y, shadow=(1.5, 0.6, 1.5, 0, 1))
-    put_tree(P, 'oak', 4.5, fx + 20, fy - 8, rnd)
-    # a roadside shrine: a little red torii and a stone lantern on the way to the bridge
-    P.add(art(TORII_ART), 3, 3, SHRINE[0], SHRINE[1], shadow=(3, 1, 4, 0, 1))
-    P.add(art(["kRk", "kgk", "kRk", ".r."]), 1, 3, SHRINE[0] + 6, SHRINE[1] + 1)
-    # standing stones in a ring at the foot of the ridge
-    stone = art([".k.", "kQk", "kRk", "krk"], outline=False)
-    for i in range(7):
-        a = i * 2 * math.pi / 7
-        P.add(stone, 1, 3, STONES[0] + 7 * math.cos(a), STONES[1] + 4 * math.sin(a), shadow=(1.2, 0.7, 2, 0, 1))
-    # the windmill on the farmland (its sails turn in the life layer)
-    wx, wy = WINDMILL
-    place_art(P, WINDMILL_ART, wx, wy)
-    life['windmill'] = (wx, wy - 10)
-    # the volcano's winter refuge: stone huts by the hot springs
-    for (x, y) in ((236, 326), (248, 322), (230, 336)):
-        place_art(P, HUT_ART, x, y)
-        smoke.append((x + 1, y - 8, 'hut'))
-    # the cave mouth, where the eel river comes out of the mountain
-    cx, cy = CAVE
-    cave, cax, cay = sp_cave()
-    P.add(cave, cax, cay, cx, cy + 5, depth=cy + 9)
-    life['cave'] = (cx, cy)
-    # the iron road's tunnel portal
-    px_, py_ = TUNNEL
-    portal = art(PORTAL_ART)
-    P.add(portal, 9, portal.shape[0] - 1, px_, py_ + 2, depth=py_ + 4)
-    stop = art(["kkkkk", "kXXvk", "kpkpk"])
-    P.add(stop, 2, 2, RAIL[-1][0] - 2, RAIL[-1][1] + 3)
-    # telegraph poles along the iron road
-    pole = art(["kpk", ".p.", ".p.", ".p.", ".p."])
-    pts, tang, nrm, t = _along(RAIL, 22.0)
-    for (x, y), (nx, ny) in zip(pts[1:], nrm[1:]):
-        P.add(pole, 1, 4, x - abs(nx) * 10, y + ny * 10 * np.sign(nx), shadow=(0.6, 0.6, 2.5, 0, 1))
-    # the log depot: a long shed over the iron road where the trains are loaded
-    dx_, dy0, _, dy1 = DEPOT
-    L = dy1 - dy0
-    rows = ["..kkkkkkkkkkkkkkk.."]
-    for i in range(L - 2):
-        rows.append(".kQQRRRRRbrrrrqqqk." if i % 5 else ".kQRRRRRRbrrrrrqqk.")
-    rows += ["kkkkkkkkkkkkkkkkkkk", "kpPfPfPfP0PfPfPfpPk", "kpPfPfPf000fPfPfpPk", "kpPfPfP00000PfPfpPk",
-             "kkkkkkkkkkkkkkkkkkk"]
-    shed = art(rows, {'b': 'stone4'})
-    P.add(shed, 9, shed.shape[0] - 1, dx_, dy1 + 5, depth=dy1 + 5)
-    P.add_shadow(dx_ + 13, (dy0 + dy1) / 2 + 2, 5, L / 2, 1)
-    # the lighthouse on its headland
-    lx, ly = LIGHTHOUSE
-    place_art(P, LIGHTHOUSE_ART, lx, ly)
-    life['lighthouse'] = (lx, ly - 12)
-    # the sawmill at the logging camp, its log piles of grey ashwood
-    sx, sy = LOGGING
-    place_art(P, SAWMILL_ART, sx, sy)
-    smoke.append((sx - 6, sy - 10, 'stack'))
-    logs = art([".kkkkkkkk.", "kHaaaaaask", "kkkkkkkkkk", "kHaaaaaask", "kIaaaaaask", "kkkkkkkkkk"])
-    for (x, y) in ((1136, 308), (1162, 312), (1144, 290), (1170, 296)):
-        P.add(logs, 3, 4, x, y, shadow=(3.5, 1, 3, 0, 1))
-    # the Ashwood tribe's camp: hide huts round a fire, lanterns, and protest banners at the edge
-    cx, cy = CAMP
-    for (x, y) in ((cx - 10, cy - 4), (cx + 9, cy - 6), (cx - 6, cy + 8), (cx + 8, cy + 7), (cx, cy - 11)):
-        place_art(P, TENT_ART, x, y)
-    life['campfire'] = (cx, cy)
-    banner = art(["pkkkkkkkp", "pXXXXXXwp", "pXZXZZXwp", "pXXXXXXwp", "pkkkkkkkp", "p.......p",
-                  "p.......p"])
-    for (x, y) in ((1170, 288), (1176, 322), (1168, 352), (1178, 262)):
-        P.add(banner, 4, 6, x, y, shadow=(4, 0.8, 4, 0, 1))
-    life['glints'] = []
-
-
-# ====================================================================== the terrain layer
-def compose_terrain():
-    """Everything static: ground, water, mountains, places, trees and buildings -> (S, D, M)."""
-    M = build_masks()
-    build_height(M)
-    G = paint_ground(M)
-    paint_places(M, G)
-    plan = plan_city(M, G)
-    ground_marks(M, G)
-    S, D = render_terrain(M, G)
-    P = Painter(S, D, M)
-    place_landmarks(M, P)
-    build_city(M, P, plan)
-    build_village(M, G, P)
-    plant_trees(M, P)
-    P.flush_shadows()
-    P.draw()
-    M['G'] = G
-    return S, D, M
-
-
-# ====================================================================== regions
-def build_regions(M):
-    """Partition the map into the regions: rough polygons refined by the river corridor and the
-    sea, then cleaned so each region is one piece with a smooth border."""
-    yy, xx = M['yy'], M['xx']
-    lab = np.full((H, W), -1, np.int16)
-    order = {r: i for i, r in enumerate(REGION_IDS)}
-    for rid in ('volcano', 'cave', 'eel_river', 'tea_house', 'ra', 'ning', 'ketropolis',
-                'coastal_bay_village', 'iron_roads', 'ashwood'):
-        m = poly_mask(REGION_POLY[rid]) & (lab < 0)
-        lab[m] = order[rid]
-    eel = (M['eel_d'] < 22) & (np.hypot(xx - CAVE[0], yy - CAVE[1]) > 26) & (yy > 140)
-    lab[eel] = order['eel_river']
-    corridor = (M['gr_d'] < 34) & ~M['sea']
-    lab[corridor] = order['great_river']
-    sea = M['sea']
-    lab[sea & (xx < 200)] = order['ning']
-    lab[sea & (xx >= 200) & (xx < 1176)] = order['bay']
-    lab[sea & (xx >= 1176)] = order['ashwood']
-    docks = sea & (xx > 690) & (xx < 1000) & (M['coast_d'] < 26)
-    lab[docks] = order['coastal_bay_village']
-    lab[sea & (np.hypot(xx - 240, yy - 640) < 22)] = order['great_river']
-    # nearest fill, warp the borders so no edge runs ruler-straight, one piece per region, smooth
-    miss = lab < 0
-    if miss.any():
-        _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
-        lab = lab[iy, ix]
-    wx = 13 * noise((H, W), 16, 91)
-    wy = 13 * noise((H, W), 16, 92)
-    sy = np.clip(np.round(yy + wy).astype(int), 0, H - 1)
-    sx = np.clip(np.round(xx + wx).astype(int), 0, W - 1)
-    keep_tea = lab == order['tea_house']
-    lab = lab[sy, sx]
-    for _ in range(2):
-        for i in range(len(REGION_IDS)):
-            comp, n = ndi.label(lab == i)
-            if n > 1:
-                sizes = ndi.sum(np.ones_like(comp), comp, range(1, n + 1))
-                keep = 1 + int(np.argmax(sizes))
-                lab[(comp > 0) & (comp != keep)] = -1
-        miss = lab < 0
-        if miss.any():
-            _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
-            lab = lab[iy, ix]
-        votes = np.stack([ndi.uniform_filter((lab == i).astype(float), 9) for i in range(len(REGION_IDS))])
-        lab = np.argmax(votes, 0).astype(np.int16)
-    return lab
-
-
-def region_polygon(mask, tol=2.0):
-    from skimage import measure
-    pad = np.pad(mask, 1)
-    cs = measure.find_contours(pad.astype(float), 0.5)
-    c = max(cs, key=len)
-    c = measure.approximate_polygon(c, tol)
-    pts = [(round(float(x) - 1 + 0.5, 1), round(float(y) - 1 + 0.5, 1)) for y, x in c]
-    if len(pts) > 1 and pts[0] == pts[-1]:
-        pts = pts[:-1]
-    return pts
-
-
-# ====================================================================== clouds
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
 
 
-def render_puffs(puffs, shape, dissolve=None, seed=0):
-    """Billowy cumulus from puffs (x, y, r[, p]) drawn back to front: each puff lit from the upper
-    left (white crescent, cool shade below), a crease line where it overlaps the puff behind, a
-    lavender outline round the whole mass. p (0..1) dissolves a puff through a 4x4 ordered dither.
-    Returns an index image (-1 clear)."""
-    hh, ww = shape
-    idx = np.full(shape, -1, np.int16)
-    rnd = random.Random(seed)
-    F = [ci(f'fog{i}') for i in range(5)]
-    for pf in sorted(puffs, key=lambda q: q[4] if len(q) > 4 else q[1] + q[2] * 0.35):
-        x, y, r = pf[0], pf[1], pf[2]
-        pdis = pf[3] if len(pf) > 3 else 0.0
-        if r < 1.2:
-            continue
-        x0, x1 = int(x - r - 3), int(x + r + 4)
-        y0, y1 = int(y - r - 3), int(y + r + 4)
-        xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(ww, x1), min(hh, y1)
-        if xs0 >= xs1 or ys0 >= ys1:
-            continue
-        Y, X = np.mgrid[ys0:ys1, xs0:xs1]
-        dx = (X + 0.5 - x) / r
-        dy = (Y + 0.5 - y) / (r * 0.86)
-        ang = np.arctan2(dy, dx)
-        lump = 1 + 0.07 * np.sin(5 * ang + (x * 0.37 + y * 0.11)) + 0.04 * np.sin(9 * ang + x)
-        d2 = (dx * dx + dy * dy) / (lump * lump)
-        inside = d2 <= 1.0
-        dyc = np.clip(dy, -1, 0.78)                     # a flatter underside
-        inside &= dy <= 0.80
-        nz = np.sqrt(np.clip(1 - dx * dx - dyc * dyc, 0, 1))
-        l = -0.55 * dx - 0.66 * dyc + 0.52 * nz
-        tone = np.where(l > 0.78, 4, np.where(l > 0.30, 3, np.where(l > -0.12, 2, 1)))
-        tone = np.where(dy > 0.62, np.minimum(tone, 2), tone)
-        sub = idx[ys0:ys1, xs0:xs1]
-        # the crease: just outside this puff's upper edge, the puff behind goes one shade darker
-        ring = (d2 > 1.0) & (d2 <= (1 + 1.6 / r) ** 2) & (dy < 0.3) & (sub >= 0)
-        if pdis > 0:
-            keep = BAYER[Y % 4, X % 4] >= pdis * 1.08 - 0.04
-            inside &= keep
-            ring &= keep
-        sub[ring] = stepi(sub[ring], -1)
-        sub[inside] = np.array(F, np.int16)[tone[inside]]
-    # outline the whole mass (selective, lavender)
-    al = idx >= 0
-    edge = dilate(al, 1) & ~al
-    out = idx.copy()
-    out[edge] = F[0]
-    lower = edge & shifted(al, -1, 0, False)          # the bottom edge a touch heavier
-    out[lower] = F[0]
-    return out
-
-
-def _covered(puffs, shape, shrink=0.62):
-    cov = np.zeros(shape, bool)
-    for pf in puffs:
-        x, y, r = pf[0], pf[1], pf[2]
-        x0, x1 = max(0, int(x - r)), min(shape[1], int(x + r + 1))
-        y0, y1 = max(0, int(y - r)), min(shape[0], int(y + r + 1))
-        if x0 >= x1 or y0 >= y1:
-            continue
-        Y, X = np.mgrid[y0:y1, x0:x1]
-        cov[y0:y1, x0:x1] |= ((X + 0.5 - x) / r) ** 2 + ((Y + 0.5 - y) / (r * 0.86)) ** 2 <= shrink
-    return cov
-
-
-def cover_puffs(mask, seed):
-    """Cumulus heaps that cover a mask completely: big rounded masses with smaller turrets heaped
-    on their upper side (drawn in front of them), mid puffs round the inside of the border, and
-    billows centred on the border itself so the bank bulges out over its neighbours."""
-    rnd = random.Random(seed)
-    puffs = []
-    dist = ndi.distance_transform_edt(mask)
-    inner = dist > 14
-    for (x, y) in poisson(inner, 22, seed + 1):
-        r = min(rnd.uniform(17, 29), dist[int(y), int(x)] + 8)
-        key = y + r * 0.35
-        puffs.append((x, y, r, 0.0, key))
-        for k in range(rnd.choice((0, 1, 2, 2, 3))):
-            a = rnd.uniform(-2.6, -0.5)
-            rt = r * rnd.uniform(0.42, 0.6)
-            tx, ty = x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.5
-            if 0 <= int(ty) < mask.shape[0] and 0 <= int(tx) < mask.shape[1] and mask[int(ty), int(tx)]:
-                puffs.append((tx, ty, rt, 0.0, key + 0.01 * (k + 1)))
-    ring = mask & (dist <= 14) & (dist > 4)
-    for (x, y) in poisson(ring, 12, seed + 2):
-        r = rnd.uniform(9, 14)
-        puffs.append((x, y, r, 0.0, y + r * 0.35))
-    edge = mask & (dist <= 2)
-    for (x, y) in poisson(edge, 10, seed + 3):
-        r = rnd.uniform(7, 11)
-        puffs.append((x, y, r, 0.0, y + r * 0.35))
-    for it in range(8):
-        gap = mask & ~_covered(puffs, mask.shape, 0.5 if it < 4 else 0.62)
-        if not gap.any():
-            break
-        for (x, y) in poisson(gap, 9 if it < 4 else 5, seed + 10 + it):
-            r = rnd.uniform(9, 13) if it < 4 else rnd.uniform(6, 9)
-            puffs.append((x, y, r, 0.0, y + r * 0.35))
-    return puffs
-
-
-def fog_rgba(idx, shadow_from=None, shadow_alpha=72):
-    """Index clouds -> RGBA, with a soft stepped drop shadow cast down-right onto the map."""
-    out = rgba_of(idx)
-    if shadow_from is not None:
-        al = shadow_from >= 0
-        sh = shifted(al, 8, 3) & ~al
-        sh2 = (shifted(al, 11, 4) & ~al & ~sh)
-        out[sh] = (20, 24, 48, shadow_alpha)
-        out[sh2] = (20, 24, 48, shadow_alpha // 2)
-    return out
-
-
-REVEAL_N = 16
-VEIL_FRAME = 6
-
-
-def reveal_frames(puffs, centre, shape, seed):
-    """The clouds part from the region's centre and drift off east, thinning out: 16 frames."""
-    cx, cy = centre
-    ds = [math.hypot(pf[0] - cx, pf[1] - cy) for pf in puffs]
-    dmax = max(ds) + 1e-6
-    rnd = random.Random(seed)
-    frames = []
-    for f in range(REVEAL_N):
-        t = f / (REVEAL_N - 1)
-        cur = []
-        for pf, d in zip(puffs, ds):
-            x, y, r = pf[0], pf[1], pf[2]
-            key = pf[4] if len(pf) > 4 else y + r * 0.35
-            q = d / dmax
-            p = float(np.clip((t - 0.34 * q) / 0.66, 0, 1))
-            if d < 1e-3:
-                ux, uy = 1.0, 0.0
-            else:
-                ux, uy = (x - cx) / d, (y - cy) / d
-            e = 1 - (1 - p) ** 2.2
-            push = (34 + 44 * q) * e
-            nx = x + ux * push + 22 * p * p
-            ny = y + uy * push * 0.8 - 6 * p * p
-            nr = r * (1 - p) ** 0.75
-            dis = max(0.0, (p - 0.8) / 0.2) * 0.9
-            cur.append((nx, ny, nr, float(dis), key + (ny - y)))
-        idx = render_puffs(cur, shape, seed=seed)
-        frames.append(idx)
-    return frames
-
-
-# ====================================================================== water (16 frames)
-WATER_N, WATER_FPS = 16, 8
-LIFE_N, LIFE_FPS = 96, 12
-DEPOT = (1100, 296, 1100, 340)          # the log depot shed over the iron road (x, y0, x, y1)
-
-
-def water_frames(M, S):
-    """River currents, sea glints, breathing foam, lake glints and the lava's pulse: an overlay of
-    palette pixels over the terrain, 16 frames, every motion looping."""
-    yy, xx = M['yy'], M['xx']
-    rnd = random.Random(81)
-    built = dilate(M['built'], 1)
-    frames = []
-    # arc length along each river and a lane index across it
-    gr_len = resample(catmull(GREAT_RIVER, per=20), 1.0)[0].shape[0]
-    eel_len = resample(catmull(EEL_RIVER, per=20), 1.0)[0].shape[0]
-    st_d, st_t = line_field(catmull(STREAM, per=16))
-    st_len = resample(catmull(STREAM, per=16), 1.0)[0].shape[0]
-    riv = (M['river'] & ~M['sea'] & ~built & ~edge_of(M['river']))
-    eel = M['eel'] & ~built & ~edge_of(M['eel']) & ~riv
-    stream = M['stream'] & ~built & ~M['river']
-    s_gr = M['gr_t'] * gr_len
-    s_eel = M['eel_t'] * eel_len
-    s_st = st_t * st_len
-    lane_gr = np.floor(M['gr_d'] / 2.2)
-    sea = M['sea']
-    cd = M['coast_d']
-    glints = [(x, y, rnd.randrange(16), rnd.random() < 0.4) for (x, y) in poisson(sea & (cd > 5), 10, 82)]
-    lglints = [(x, y, rnd.randrange(16)) for (x, y) in poisson(M['lake'] & erode(M['lake'], 2), 9, 83)]
-    phase_x = 0.045 * xx + 1.5 * noise((H, W), 20, 84)
-    fn = noise((H, W), 3, 85)
-    lava = M.get('lava_screen')
-    for f in range(WATER_N):
-        out = np.full((H, W), -1, np.int16)
-        # currents: dashes sliding downstream, staggered lane by lane
-        pat = np.mod(s_gr + 5.0 * lane_gr - f * 2.0, 32.0)
-        m = riv & (pat < 3.0) & (np.mod(lane_gr, 2) == 0)
-        out[m] = stepi(S[m], 1)
-        pat = np.mod(s_eel - f * 1.0, 16.0)
-        m = eel & (pat < 2.0)
-        out[m] = stepi(S[m], 1)
-        pat = np.mod(s_st - f * 1.0, 8.0)
-        m = stream & (pat < 1.0)
-        out[m] = stepi(S[m], 1)
-        # foam breathing in and out along the shore, the wave front travelling along the coast
-        wave = 0.5 + 0.5 * np.sin(2 * np.pi * f / WATER_N + phase_x)
-        front = 1.2 + 3.2 * wave
-        m = sea & (np.abs(cd - front) < 0.7) & (fn > -0.45) & ~built & ~M['cliff']
-        out[m] = ci('cloud3')
-        m2 = sea & (np.abs(cd - front - 2.2) < 0.5) & (fn > 0.15) & ~built
-        out[m2] = ci('cloud2')
-        wet = sea & (cd < front - 0.7) & (cd >= 0) & ~built
-        out[wet & (out < 0)] = stepi(S[wet & (out < 0)], 1)
-        # cliff surf: white water slapping the foot of the cliffs
-        surf = sea & (cd <= 2) & dilate(M['cliff'], 2) & (np.mod(xx + f, 4) < 2)
-        out[surf] = ci('cloud3')
-        # glints on the open sea and the lake
-        for (x, y, ph, big) in glints:
-            k = (f - ph) % WATER_N
-            x, y = int(x), int(y)
-            if k == 0 or k == 2:
-                put(out, x, y, stepi(S[y, x], 2))
-            elif k == 1:
-                put(out, x, y, ci('cloud3'))
-                if big:
-                    put(out, x - 1, y, stepi(S[y, x - 1], 2))
-                    put(out, x + 1, y, stepi(S[y, x + 1], 2))
-        for (x, y, ph) in lglints:
-            k = (f - ph) % WATER_N
-            if k in (0, 1):
-                put(out, x, y, ci('cloud2') if k == 0 else ci('cloud3'))
-        # lava: hot pulses running down the flows, the crater pool bubbling
-        if lava is not None:
-            lm, lt = lava
-            pat = np.mod(lt * 160 - f * 2.0, 16.0)
-            m = lm & (pat < 3.0)
-            out[m] = ci('glow5')
-            m = lm & (pat >= 3.0) & (pat < 5.0)
-            out[m] = ci('glow4')
-        for (x, y, ph) in M.get('crater_bubbles', []):
-            k = (f + ph) % 8
-            if k < 3:
-                put(out, x, y, ci('glow5') if k == 1 else ci('glow3'))
-        frames.append(out)
-    return frames
-
-
-# ====================================================================== life (96 frames)
 SMOKE_TONES = {   # lit, mid, shade
     'tea': ('cloud3', 'cloud2', 'cloud1'), 'chimney': ('cloud2', 'cloud1', 'cloud0'),
     'hut': ('cloud3', 'cloud2', 'cloud1'), 'stack': ('smoke2', 'smoke1', 'smoke0'),
@@ -3050,270 +417,3330 @@ BIRD = {0: [(-2, -1), (-1, 0), (0, 0), (1, 0), (2, -1)], 1: [(-2, 0), (-1, 0), (
         2: [(-2, 1), (-1, 0), (0, 0), (1, 0), (2, 1)], 3: [(-1, -1), (0, 0), (1, -1)]}
 
 
-def sp_boat(sail=True, colour='paper4'):
-    rows = ["....k....", "...kZk...", "...kZuk..", "...kZEuk.", "kkkkpkkkk", "kbFFFFFfk", ".kpppppk."] if sail else \
-        [".........", ".........", ".........", ".........", "..kkkkk..", ".kbFFFfk.", "..kpppk.."]
-    return art(rows, {'Z': colour})
+# ====================================================================== geometry (from the sketch)
+COAST = [(-12, 598), (40, 603), (100, 613), (160, 623), (205, 633), (262, 643), (318, 655),
+         (372, 657), (412, 642), (444, 620), (484, 602), (532, 594), (582, 599), (622, 614),
+         (652, 636), (690, 652), (742, 655), (792, 646), (842, 641), (892, 649), (936, 660),
+         (968, 650), (994, 632), (1026, 628), (1058, 642), (1104, 660), (1158, 668), (1214, 656),
+         (1292, 640)]
+# stretches of coast that are cliffs (x ranges), the rest is beach
+CLIFFS = [(-20, 120), (962, 1072), (1150, 1300)]
+
+# the great river: a spring at the foot of the north-east peaks, down through the hills, joined by
+# the eel river, meandering south-west over the plain to its estuary in the bay
+GREAT_RIVER = [(890, 52), (878, 68), (860, 82), (834, 96), (806, 108), (780, 122), (756, 138),
+               (730, 154), (708, 172), (692, 194), (680, 216), (670, 238), (661, 260), (653, 281),
+               (650, 300), (653, 322), (646, 344), (630, 361), (610, 375), (594, 392), (572, 403),
+               (546, 405), (524, 413), (508, 429), (490, 444), (466, 451), (444, 459), (427, 473),
+               (410, 489), (387, 498), (363, 507), (342, 522), (320, 537), (300, 552), (286, 570),
+               (275, 590), (262, 605), (252, 622), (246, 642), (241, 668)]
+# width (px) against arc length in px from the spring; the eel river joins at the junction
+GR_WIDTH_UP = [(0, 1.4), (40, 2.4), (140, 4.0), (300, 5.6), (380, 6.2)]
+GR_WIDTH_DOWN = [(0, 8.4), (200, 10.0), (420, 12.0), (560, 13.5), (620, 16.0)]
+
+EEL_RIVER = [(431, 152), (438, 164), (452, 176), (472, 184), (494, 188), (512, 193), (520, 199),
+             (524, 214), (536, 226), (558, 236), (584, 249), (608, 265), (628, 280), (643, 293),
+             (652, 300)]
+EEL_WIDTH = [(0.0, 1.8), (0.3, 2.6), (0.45, 3.0), (0.55, 3.6), (1.0, 5.4)]
+FALLS = (522, 199, 522, 214)            # the eel river's waterfall: top (x, y) -> foot (x, y)
+LEDGE = [(470, 204), (492, 196), (512, 200), (532, 199), (556, 196), (580, 206)]
+
+# the tea house's lake (fed by a brook from the foothills) and the stream from it to the river
+LAKE = (206, 424, 44, 21)               # cx, cy, rx, ry
+BROOK = [(184, 352), (190, 366), (196, 380), (201, 394), (205, 408)]
+STREAM = [(246, 428), (262, 434), (282, 440), (306, 444), (330, 449), (352, 455), (374, 463),
+          (396, 472), (414, 479), (424, 478)]
+
+TEAHOUSE = (206, 470)                   # ground position of the house's front centre
+MILL = (318, 447)
+WINDMILL = (538, 528)
+FARM = (494, 376)
+PASTURE = [(500, 362), (552, 356), (562, 384), (510, 392)]
+STONES = (392, 352)
+SHRINE = (270, 520)
+SHELTER = (246, 330)                    # the volcano's winter refuge by the hot springs
+CAVE = (431, 146)
+LIGHTHOUSE = (1018, 624)
+TUNNEL = (1106, 122)
+STATION = (1078, 436)
+CAMP = (1236, 404)                      # the Ashwood tribe's clearing
+LOGGING = (1150, 300)
+
+VOLCANO = dict(cx=122, cy=188, R=156, H=150, crater=22)
+
+# mountains: (x, base y, height, half width, kind)  'snow' peak, 'rock' peak, 'round' dome, 'hill'
+MOUNTAINS = [
+    # the northern range behind the cave: a back row of big peaks, a front row, then foothills
+    (262, 116, 74, 40, 'snow'), (306, 98, 92, 46, 'snow'), (356, 94, 98, 48, 'snow'),
+    (414, 108, 104, 50, 'snow'), (474, 96, 90, 46, 'snow'), (530, 108, 82, 44, 'snow'),
+    (588, 96, 96, 48, 'snow'), (644, 110, 78, 42, 'snow'), (702, 94, 88, 46, 'snow'),
+    (760, 70, 72, 40, 'snow'), (812, 44, 56, 34, 'snow'),
+    (284, 150, 50, 34, 'rock'), (334, 146, 60, 38, 'rock'), (382, 156, 48, 32, 'rock'),
+    (480, 150, 54, 36, 'rock'), (568, 156, 56, 36, 'rock'), (622, 160, 48, 32, 'rock'),
+    (672, 152, 52, 34, 'rock'), (724, 130, 48, 32, 'rock'),
+    (308, 176, 28, 24, 'hill'), (356, 180, 24, 22, 'hill'), (606, 182, 24, 22, 'hill'),
+    (654, 180, 26, 24, 'hill'), (704, 166, 26, 24, 'hill'), (552, 180, 22, 20, 'hill'),
+    # east of the river: the range the iron road tunnels through
+    (850, 34, 44, 30, 'snow'), (942, 80, 80, 44, 'snow'), (1000, 64, 74, 40, 'snow'),
+    (1056, 88, 82, 44, 'snow'), (1162, 74, 78, 42, 'snow'), (1222, 92, 72, 40, 'snow'),
+    (1274, 72, 66, 36, 'snow'), (1112, 104, 60, 36, 'rock'),
+    (904, 112, 44, 30, 'rock'), (970, 128, 50, 32, 'rock'), (1030, 134, 46, 30, 'rock'),
+    (1170, 134, 48, 30, 'rock'), (1228, 140, 42, 28, 'rock'),
+    # the curving ridge of round mountains beside the volcano (the sketch's arches)
+    (300, 300, 50, 40, 'round'), (346, 270, 60, 44, 'round'), (402, 252, 58, 44, 'round'),
+    (458, 262, 54, 42, 'round'), (510, 284, 46, 38, 'round'), (554, 310, 36, 32, 'round'),
+    (330, 330, 30, 28, 'round'), (424, 318, 32, 30, 'round'), (486, 326, 26, 26, 'round'),
+    (376, 310, 36, 32, 'round'),
+    # foothills behind the tea house lake
+    (136, 382, 30, 30, 'round'), (186, 372, 36, 32, 'round'), (244, 384, 26, 26, 'round'),
+    (96, 400, 22, 24, 'round'),
+    # wooded hills north of Ketropolis
+    (790, 196, 20, 34, 'hill'), (868, 172, 26, 38, 'hill'), (946, 172, 28, 38, 'hill'),
+    (1004, 214, 20, 32, 'hill'),
+    # hills in the west (under the fog)
+    (40, 470, 22, 34, 'hill'), (72, 536, 16, 28, 'hill'),
+]
+
+# Ketropolis: the walled old town round the market square, suburbs, farms and the works
+CITY = [(652, 300), (700, 286), (770, 288), (840, 300), (906, 294), (980, 310), (1040, 332),
+        (1052, 402), (1046, 480), (1020, 538), (950, 560), (870, 566), (800, 556), (730, 540),
+        (682, 512), (646, 474), (628, 438), (640, 400), (652, 352)]
+TOWN = (852, 424, 112, 82)              # the old town wall: centre, radii
+SQUARE = (852, 430, 20, 13)             # the market square
+CLOCK = (852, 412)
+TEMPLE = (900, 382)
+GATES = {'w': (744, 442), 's': (830, 504), 'e': (962, 436), 'n': (860, 343)}
+WORKS = [(968, 330), (1040, 340), (1060, 410), (1052, 470), (990, 480), (972, 400)]
+CITY_MILL = (654, 352)                  # the watermill on the great river
+
+# roads (points, kind): 'road' 4 px cart road, 'path' 2 px footpath. Every one ends at a place,
+# a junction, a bridge or the map edge.
+ROADS = [
+    # tea house -> over the stream -> the great river bridge -> Ketropolis west gate
+    ([(212, 478), (240, 484), (272, 490), (304, 496), (336, 499), (364, 498), (390, 494),
+      (410, 488), (428, 480), (452, 470), (482, 461), (516, 455), (552, 450), (590, 447),
+      (628, 445), (668, 444), (706, 443), (744, 442)], 'road'),
+    # Ketropolis south gate -> the coastal bay village
+    ([(830, 504), (824, 530), (812, 556), (798, 580), (786, 604), (780, 622)], 'road'),
+    # Ketropolis east gate -> the station -> north along the iron road to the logging camp
+    ([(962, 436), (990, 438), (1020, 440), (1052, 440), (1074, 440)], 'road'),
+    ([(1074, 440), (1088, 420), (1094, 396), (1108, 372), (1124, 346), (1140, 322),
+      (1150, 306)], 'road'),
+    # the village east along the shore to the lighthouse
+    ([(780, 622), (812, 620), (846, 616), (880, 620), (914, 626), (944, 628), (972, 620),
+      (996, 616), (1012, 620)], 'path'),
+    # tea house round the lake and up to the volcano's refuge
+    ([(200, 466), (172, 458), (152, 446), (144, 428), (150, 408), (168, 394), (192, 386),
+      (214, 372), (230, 356), (242, 340)], 'path'),
+    # Ketropolis north gate -> along the river -> over the eel river -> up to the cave
+    ([(860, 343), (842, 322), (808, 304), (770, 296), (734, 290), (704, 284), (680, 272),
+      (668, 258)], 'path'),
+    ([(668, 258), (646, 250), (622, 246), (598, 238), (572, 226), (548, 214), (534, 206),
+      (510, 206), (488, 200), (466, 190), (450, 176), (440, 160)], 'path'),
+    # tea house to the beach and its jetty
+    ([(214, 484), (220, 510), (214, 540), (206, 570), (202, 600), (204, 616)], 'path'),
+    # tea house west into the unknown
+    ([(152, 446), (118, 456), (84, 464), (48, 472), (12, 478), (-6, 480)], 'path'),
+    # the farm lane: from the road over the field to the windmill
+    ([(552, 450), (546, 470), (542, 492), (540, 516)], 'path'),
+    # the farm lane north: from the tea house road over the stream, up the west bank to the farm
+    ([(390, 494), (396, 480), (404, 462), (418, 444), (436, 426), (456, 408), (474, 394),
+      (490, 384)], 'path'),
+    # the shore path from the river mouth round the bay to the village
+    ([(268, 622), (300, 640), (338, 646), (376, 646), (408, 632), (440, 612), (476, 596),
+      (520, 588), (566, 590), (606, 600), (640, 616), (672, 634), (708, 640), (744, 636),
+      (780, 622)], 'path'),
+    # the mill lane from the tea house road
+    ([(304, 496), (308, 476), (314, 458)], 'path'),
+]
+
+# the iron road: out of the tunnel, curving south past the depot and the station, then west to
+# the harbour
+RAIL = [(1106, 120), (1100, 150), (1090, 186), (1084, 224), (1088, 262), (1100, 298),
+        (1110, 334), (1108, 372), (1096, 408), (1088, 440), (1090, 476), (1088, 512),
+        (1074, 548), (1052, 578), (1024, 598), (996, 608), (966, 612)]
+
+# region rough polygons (refined against the river, coast and sea, then cleaned)
+REGION_POLY = {
+    'volcano': [(-2, -2), (250, -2), (266, 100), (258, 196), (274, 300), (262, 352), (180, 372),
+                (110, 352), (-2, 352)],
+    'cave': [(250, -2), (720, -2), (742, 60), (690, 140), (600, 164), (520, 180), (440, 186),
+             (360, 182), (300, 196), (258, 196), (266, 100)],
+    'eel_river': [(258, 196), (300, 196), (360, 182), (440, 186), (520, 180), (600, 164),
+                  (690, 140), (660, 250), (612, 340), (540, 352), (450, 346), (370, 364),
+                  (300, 376), (262, 352), (274, 300)],
+    'tea_house': [(110, 352), (180, 372), (262, 352), (300, 376), (370, 364), (450, 346),
+                  (540, 352), (612, 340), (560, 420), (420, 500), (320, 580), (262, 640),
+                  (160, 628), (112, 580)],
+    'ra': [(-2, 352), (110, 352), (112, 580), (-2, 580)],
+    'ning': [(-2, 580), (112, 580), (160, 628), (262, 640), (250, 722), (-2, 722)],
+    'ketropolis': [(742, 60), (760, -2), (1060, -2), (1060, 574), (960, 586), (820, 584),
+                   (720, 560), (640, 522), (560, 520), (520, 470), (612, 340), (660, 250),
+                   (690, 140)],
+    'coastal_bay_village': [(420, 590), (470, 520), (560, 520), (640, 522), (720, 560),
+                            (820, 584), (960, 586), (1060, 574), (1060, 640), (1040, 690),
+                            (900, 700), (700, 692), (600, 650), (480, 640)],
+    'iron_roads': [(1060, -2), (1172, -2), (1172, 660), (1060, 640)],
+    'ashwood': [(1172, -2), (1282, -2), (1282, 722), (1150, 722), (1172, 660)],
+}
+
+REGIONS = [
+    # id, name, state, landmark
+    ('tea_house', 'Tea House', 'discovered', TEAHOUSE),
+    ('great_river', 'Great River', 'discovered', (566, 409)),
+    ('bay', 'Bay', 'discovered', (520, 650)),
+    ('ketropolis', 'Ketropolis', 'partial', (852, 424)),
+    ('coastal_bay_village', 'Coastal Bay Village', 'partial', (840, 628)),
+    ('iron_roads', 'Iron Roads', 'partial', (1090, 330)),
+    ('volcano', 'Volcano', 'hidden', (118, 70)),
+    ('cave', 'Cave', 'hidden', CAVE),
+    ('eel_river', 'Eel River', 'hidden', (522, 206)),
+    ('ashwood', 'Ashwood Forest', 'hidden', CAMP),
+    ('ra', '???', 'hidden', (52, 460)),
+    ('ning', '???', 'hidden', (90, 660)),
+]
+REGION_IDS = [r[0] for r in REGIONS]
 
 
-def train_frame(out, M, f):
-    """Loco and three cars on the iron road, out of the tunnel and into the log depot."""
-    rail = M['life']['rail']
-    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(rail, axis=0).T))]
-    s_tunnel = 0.0
-    s_d0 = float(np.interp(DEPOT[1], rail[:, 1], seg))
-    s_d1 = float(np.interp(DEPOT[3], rail[:, 1], seg))
-    length = 34
-    start, end = s_tunnel - 2, s_d1 - 3
-    head = start + (end - start) * f / LIFE_N
-    cars = [('loco', 9), ('pass', 8), ('logs', 7), ('logs', 7)]
-    s = head
-    smoke_at = None
-    for kind, ln in cars:
-        for u in np.arange(0, ln, 0.5):
-            ss = s - u
-            if ss < s_tunnel + 1 or (s_d0 + 1 < ss < s_d1 + 3):
-                continue
-            i = int(np.clip(np.searchsorted(seg, ss), 1, len(seg) - 1))
-            t = (ss - seg[i - 1]) / max(1e-6, seg[i] - seg[i - 1])
-            p = rail[i - 1] + (rail[i] - rail[i - 1]) * t
-            tg = rail[i] - rail[i - 1]
-            tg = tg / (np.linalg.norm(tg) + 1e-9)
-            nv = np.array([-tg[1], tg[0]])
-            for v in (-1.5, -0.5, 0.5, 1.5):
-                q = p + nv * v
-                edge = abs(v) > 1 or u < 0.6 or u > ln - 1.1
-                side = v * (1 if nv[0] >= 0 else -1)
-                if kind == 'loco':
-                    c = 'ink1' if edge else ('red3' if u < 2 else ('stone1' if side < 0 else 'stone0'))
-                    if 2 <= u < 3 and not edge:
-                        c = 'gold3'
-                elif kind == 'pass':
-                    c = 'jade1' if edge else ('jade4' if side < 0 else 'jade3')
-                    if not edge and int(u) % 2 == 0 and abs(v) < 1:
-                        c = 'jade3' if side < 0 else 'jade2'
-                else:
-                    c = 'wood1' if edge else ('ash5' if (int(u * 2) % 3) else 'ash3')
-                put(out, round(q[0]), round(q[1]), ci(c))
-        if kind == 'loco' and s - 1 > s_tunnel + 2 and not (s_d0 < s - 1 < s_d1 + 3):
-            i = int(np.clip(np.searchsorted(seg, s - 2), 1, len(seg) - 1))
-            smoke_at = rail[i]
-        s -= ln + 1
-    return smoke_at
+def interp_w(table, t):
+    ts, ws = zip(*table)
+    return np.interp(t, ts, ws)
 
 
-def life_frames(M, S):
-    life = M['life']
-    rnd = random.Random(91)
-    frames = []
-    # volcano crater in screen space
-    v = VOLCANO
-    rim = v['H'] * (1 - v['crater'] / v['R']) ** 1.35
-    crater = (v['cx'] + 2, v['cy'] - K * rim - 4)
-    smokes = [(x, y, k) for (x, y, k) in life.get('smoke', [])]
-    steams = life.get('steam', [])
-    # boats at the docks and out in the bay
-    boats = [(748, 676, True, 'paper4'), (812, 670, False, None), (796, 676, True, 'red4'),
-             (868, 668, True, 'paper4'), (520, 646, True, 'paper4'), (612, 666, False, None),
-             (458, 676, True, 'gold4'), (690, 690, True, 'paper4'), (210, 620, False, None)]
-    boats = [(x, y, sl, c) for (x, y, sl, c) in boats if M['sea'][int(min(H - 1, y)), int(x)]]
-    sprites = {}
-    birds = [  # centre, radii, count, kind, loops per cycle
-        ((560, 640), (60, 22), 4, 'gull', 1), ((860, 380), (70, 40), 5, 'crow', 1),
-        ((150, 120), (54, 30), 1, 'eagle', 1), ((230, 440), (40, 18), 3, 'swallow', 2),
-        ((420, 250), (50, 28), 2, 'crow', 1), ((1000, 620), (40, 16), 3, 'gull', 1)]
-    gl_mask = M['ash'] & (M['h'] < 6)
-    glints = [(x, y, rnd.randrange(32)) for (x, y) in poisson(gl_mask, 11, 92)]
-    eels = [(rnd.uniform(0.15, 0.75), rnd.choice((-1, 1)), rnd.randrange(LIFE_N)) for _ in range(3)]
-    eel_line = resample(catmull(EEL_RIVER, per=20), 1.0)[0]
-    splashes = [(x, y, rnd.randrange(48)) for (x, y) in ((480, 660), (640, 680), (900, 690), (560, 700))]
-    for f in range(LIFE_N):
-        out = np.full((H, W), -1, np.int16)
-        # smoke from every chimney, the stacks, the tea house, the huts and the volcano
-        for i, (x, y, k) in enumerate(smokes):
-            if k == 'chimney' and i % 3:
-                continue
-            smoke_column(out, f, x, y, k, 200 + i)
-        for i, (x, y) in enumerate(steams):
-            smoke_column(out, f, x, y - 1, 'steam', 300 + i)
-        smoke_column(out, f, crater[0] - 3, crater[1], 'volcano', 400)
-        smoke_column(out, f, crater[0] + 4, crater[1] + 1, 'volcano', 401)
-        # the mill wheel turning in the stream
-        mx, my = life['mill_wheel']
-        a0 = 2 * math.pi * f / 24
-        for k in range(8):
-            a = a0 + k * math.pi / 4
-            for rr in (1, 2, 3):
-                put(out, round(mx + math.cos(a) * rr), round(my + math.sin(a) * rr * 0.9),
-                    ci('wood2') if rr < 3 else ci('wood4'))
-        put(out, mx, my, ci('wood1'))
-        # the windmill's sails
-        wx, wy = life['windmill']
-        a0 = 2 * math.pi * f / 48
-        for k in range(4):
-            a = a0 + k * math.pi / 2
-            ca, sa = math.cos(a), math.sin(a)
-            for rr in range(1, 9):
-                put(out, round(wx + ca * rr), round(wy + sa * rr), ci('wood1'))
-                if rr > 2:
-                    put(out, round(wx + ca * rr - sa * 1.2), round(wy + sa * rr + ca * 1.2),
-                        ci('paper4') if (ca - sa) < 0 else ci('paper2'))
-        put(out, wx, wy, ci('ink1'))
-        # the train
-        sm = train_frame(out, M, f)
-        if sm is not None:
-            puff(out, sm[0] + 1.5, sm[1] - 2.5, 1.4, SMOKE_TONES['train'])
-            puff(out, sm[0] + 3.0, sm[1] - 5.0, 1.9, SMOKE_TONES['train'], 0.3)
-        # boats bobbing, ripples lapping at the hull
-        for i, (x, y, sl, c) in enumerate(boats):
-            key = (sl, c)
-            if key not in sprites:
-                sprites[key] = sp_boat(sl, c or 'paper4')
-            spr = sprites[key]
-            bob = round(math.sin(2 * math.pi * (f / 24 + i * 0.23)))
-            hh, ww = spr.shape
-            x0, y0 = int(x - ww // 2), int(y - hh + 1 + bob)
-            sub = out[max(0, y0):y0 + hh, max(0, x0):x0 + ww]
-            sm_ = spr[max(0, -y0):max(0, -y0) + sub.shape[0], max(0, -x0):max(0, -x0) + sub.shape[1]]
-            sub[sm_ >= 0] = sm_[sm_ >= 0]
-            if (f // 6 + i) % 2 == 0:
-                put(out, x - ww // 2 - 1, y + 1, ci('cloud3'))
-                put(out, x + ww // 2 + 1, y + 1, ci('cloud2'))
+
+
+# ====================================================================== the paint box
+# The map is painted like a gouache: in RGB, with soft colour mixes, glazes of light and shadow
+# and brush strokes that follow the forms (line-integral convolution of noise along a direction
+# field). Each painted layer is then snapped to the nearest pack colour (CIELAB), lone pixels are
+# folded into their neighbours, and the crisp accents are drawn on top straight in palette
+# indices. No colour outside the pack is ever written.
+def P(name):
+    return PALARR[PI[name]].astype(np.float32)
+
+
+def cols(*names):
+    return [P(n) for n in names]
+
+
+QEXCLUDE = ('alien', 'scarlet', 'gloss', 'pong', 'night', 'ink')
+_QPAL = {}
+LABPAL = rgb2lab(PALARR[None].astype(float) / 255)[0]
+
+
+def _qpal(only=None, exclude=QEXCLUDE):
+    idx, seen = [], set()
+    for k, (r, i) in enumerate(RAMP_OF):
+        if r in LOCAL_RAMPS or (only is None and r in exclude) or (only is not None and r not in only):
+            continue
+        c = tuple(int(v) for v in PALARR[k])
+        if c in seen:
+            continue
+        seen.add(c)
+        idx.append(k)
+    idx = np.array(idx, np.int16)
+    return idx, cKDTree(LABPAL[idx])
+
+
+def quantize(rgb, only=None):
+    """RGB (any shape ..x3, 0..255) -> nearest pack colour index (CIELAB)."""
+    key = tuple(only) if only else None
+    if key not in _QPAL:
+        _QPAL[key] = _qpal(only)
+    idx, tree = _QPAL[key]
+    sh = rgb.shape[:-1]
+    lab = rgb2lab(np.clip(rgb, 0, 255).reshape(-1, 1, 3) / 255.0).reshape(-1, 3)
+    _, i = tree.query(lab)
+    return idx[i].reshape(sh)
+
+
+def despeckle(a, mask=None, passes=2):
+    """A pixel that shares its colour with none of its 4 neighbours takes the nearest-coloured
+    neighbour's colour: brushwork stays, salt-and-pepper goes."""
+    a = a.copy()
+    for _ in range(passes):
+        nb = np.stack([shifted(a, dy, dx, -1) for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0))])
+        lone = ~(nb == a[None]).any(0) & (a >= 0)
+        if mask is not None:
+            lone &= mask
+        if not lone.any():
+            break
+        ys, xs = np.nonzero(lone)
+        cand = nb[:, ys, xs]
+        d = ((LABPAL[np.maximum(cand, 0)] - LABPAL[a[ys, xs]][None]) ** 2).sum(-1)
+        d[cand < 0] = 1e9
+        a[ys, xs] = cand[np.argmin(d, 0), np.arange(len(ys))]
+    return a
+
+
+def ramp(stops, v):
+    """Paint along a list of RGB stops by v in [0, 1] (array) -> (..., 3)."""
+    st = np.array(stops, np.float32)
+    v = np.clip(v, 0, 1) * (len(st) - 1)
+    i = np.minimum(v.astype(int), len(st) - 2)
+    f = (v - i)[..., None]
+    return st[i] * (1 - f) + st[i + 1] * f
+
+
+def mix(a, b, t):
+    t = np.asarray(t, np.float32)
+    if t.ndim and t.shape[-1:] != (3,):
+        t = t[..., None]
+    return a * (1 - t) + b * t
+
+
+def glaze(rgb, mask_alpha, col):
+    """Lay a transparent wash of col over rgb, alpha per pixel."""
+    a = np.clip(mask_alpha, 0, 1)[..., None]
+    return rgb * (1 - a) + np.asarray(col, np.float32) * a
+
+
+SHADOW_TINT = np.array([0.50, 0.55, 0.80], np.float32)   # shadows go cool and violet-blue
+
+
+def shade_glaze(rgb, a):
+    """A soft cast shadow: multiply toward cool blue-violet by a (0..1)."""
+    a = np.clip(a, 0, 1)[..., None]
+    return rgb * (1 - a + a * SHADOW_TINT)
+
+
+@njit(cache=True)
+def _lic(tex, vx, vy, L):
+    h, w = tex.shape
+    out = np.empty((h, w))
+    for y in range(h):
+        for x in range(w):
+            s = tex[y, x]
+            n = 1.0
+            for d in range(2):
+                sg = 1.0 if d == 0 else -1.0
+                px = x + 0.5
+                py = y + 0.5
+                for k in range(L):
+                    ix = int(px)
+                    iy = int(py)
+                    px += sg * vx[iy, ix]
+                    py += sg * vy[iy, ix]
+                    if px < 0 or py < 0 or px >= w or py >= h:
+                        break
+                    s += tex[int(py), int(px)]
+                    n += 1.0
+            out[y, x] = s / n
+    return out
+
+
+def strokes(vx, vy, L=4, seed=0, chunk=1):
+    """Brush-stroke texture (zero mean, unit std): noise smeared along the direction field."""
+    h, w = vx.shape
+    r = rng_of(seed)
+    tex = r.random(((h + chunk - 1) // chunk, (w + chunk - 1) // chunk))
+    if chunk > 1:
+        tex = np.repeat(np.repeat(tex, chunk, 0), chunk, 1)
+    tex = tex[:h, :w]
+    s = _lic(np.ascontiguousarray(tex), np.ascontiguousarray(vx, dtype=np.float64),
+             np.ascontiguousarray(vy, dtype=np.float64), L)
+    return (s - s.mean()) / (s.std() + 1e-9)
+
+
+def dir_field(theta):
+    return np.cos(theta), np.sin(theta)
+
+
+def norm_field(vx, vy, fx=1.0, fy=0.0):
+    n = np.hypot(vx, vy)
+    small = n < 1e-6
+    vx = np.where(small, fx, vx / np.maximum(n, 1e-9))
+    vy = np.where(small, fy, vy / np.maximum(n, 1e-9))
+    return vx, vy
+
+
+def dabs(mask, rate, seed):
+    """Random sparse dab positions inside a mask."""
+    r = rng_of(seed)
+    return mask & (r.random(mask.shape) < rate)
+
+
+_GLZ = {}
+
+
+def glaze_table(col, a):
+    """Index -> index after a wash of col at alpha a (for glazing already-quantised art)."""
+    key = (tuple(np.asarray(col, int)), round(a, 3))
+    if key not in _GLZ:
+        m = PALARR.astype(np.float32) * (1 - a) + np.asarray(col, np.float32) * a
+        _GLZ[key] = quantize(m[None])[0].astype(np.int16)
+    return _GLZ[key]
+
+
+_SHT = {}
+
+
+def shade_table(a):
+    if a not in _SHT:
+        m = PALARR.astype(np.float32) * (1 - a + a * SHADOW_TINT)
+        _SHT[a] = quantize(m[None])[0].astype(np.int16)
+    return _SHT[a]
+
+
+# ====================================================================== lines and masks
+def wobble_line(pts, seed, amp=0.6, sigma=10, spacing=0.5, per=None):
+    """A hand-drawn line: Catmull-Rom through pts, then nudged sideways by a slow random wobble."""
+    line = catmull(pts, per=per)
+    line, _ = resample(line, spacing)
+    tan = np.gradient(line, axis=0)
+    tan /= np.hypot(tan[:, 0], tan[:, 1])[:, None] + 1e-9
+    nrm = np.stack([-tan[:, 1], tan[:, 0]], 1)
+    wv = ndi.gaussian_filter1d(rng_of(seed).normal(0, 1, len(line)), sigma)
+    wv *= amp / (wv.std() + 1e-9)
+    return line + nrm * wv[:, None]
+
+
+def line_info(line, shape=(H, W), smooth=20):
+    """Distance to a polyline with, per pixel, the nearest sample's index; plus per-sample arc
+    length, unit tangent and signed curvature."""
+    pts, t = resample(np.asarray(line, float), 0.5)
+    seg = np.hypot(*np.diff(pts, axis=0).T)
+    s = np.r_[0, np.cumsum(seg)]
+    sp = ndi.gaussian_filter1d(pts, 4, axis=0, mode='nearest')
+    d1 = np.gradient(sp, axis=0)
+    d2 = np.gradient(d1, axis=0)
+    sp_n = np.hypot(d1[:, 0], d1[:, 1]) + 1e-9
+    tan = d1 / sp_n[:, None]
+    curv = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / sp_n ** 3
+    curv = ndi.gaussian_filter1d(curv, smooth, mode='nearest')
+    img = np.ones(shape, bool)
+    ki = np.full(shape, -1, np.int32)
+    xi = np.round(pts[:, 0] - 0.5).astype(int)
+    yi = np.round(pts[:, 1] - 0.5).astype(int)
+    ok = (xi >= 0) & (xi < shape[1]) & (yi >= 0) & (yi < shape[0])
+    img[yi[ok], xi[ok]] = False
+    ki[yi[ok], xi[ok]] = np.nonzero(ok)[0]
+    dist, (iy, ix) = ndi.distance_transform_edt(img, return_indices=True)
+    return dict(d=dist, i=ki[iy, ix], pts=pts, s=s, tan=tan, curv=curv, len=s[-1])
+
+
+def side_of(info, yy, xx):
+    """+1 / -1: which side of the line each pixel lies on (left of the tangent = +1)."""
+    i = info['i']
+    p = info['pts'][i]
+    tg = info['tan'][i]
+    cr = tg[..., 0] * (yy + 0.5 - p[..., 1]) - tg[..., 1] * (xx + 0.5 - p[..., 0])
+    return np.where(cr >= 0, 1.0, -1.0)
+
+
+def build_masks():
+    """Sea, rivers, lake, land, roads and the distance fields everything else is laid out with."""
+    M = {}
+    yy, xx = np.mgrid[0:H, 0:W]
+    M['yy'], M['xx'] = yy, xx
+    coast = catmull(COAST, per=24)
+    coast, _ = resample(coast, 1.0)
+    wob = ndi.gaussian_filter1d(rng_of(3).normal(0, 1, len(coast)), 5)
+    wob = wob / wob.std() * 1.6 + ndi.gaussian_filter1d(rng_of(4).normal(0, 1, len(coast)), 1.5) * 0.9
+    coast[:, 1] += wob
+    sea = poly_mask(list(map(tuple, coast)) + [(1300, 740), (-20, 740)])
+    M['coast_line'] = coast
+    # the great river: thin at its spring, wider downstream, much wider again once the eel river
+    # has joined, opening into an estuary
+    gl = wobble_line(GREAT_RIVER, 11, amp=0.7)
+    gi = line_info(gl)
+    s = gi['s']
+    j = int(np.argmin(np.hypot(gi['pts'][:, 0] - 650, gi['pts'][:, 1] - 300)))
+    sj = s[j]
+    wv = np.where(s < sj, interp_w(GR_WIDTH_UP, s), interp_w(GR_WIDTH_DOWN, s - sj))
+    wv = ndi.gaussian_filter1d(wv, 8, mode='nearest')
+    wv += np.clip(s - (s[-1] - 46), 0, None) * 0.42          # the estuary flares
+    gi['w'] = wv
+    gw = wv[gi['i']] * (1 + 0.07 * noise((H, W), 10, 12))
+    river = gi['d'] < gw / 2
+    el = wobble_line(EEL_RIVER, 13, amp=0.45)
+    ei = line_info(el)
+    ei['w'] = interp_w(EEL_WIDTH, ei['s'] / ei['len'])
+    eel = ei['d'] < ei['w'][ei['i']] / 2 + 0.05
+    bl = wobble_line(BROOK, 14, amp=0.4)
+    bi = line_info(bl)
+    bi['w'] = np.linspace(1.4, 2.2, len(bi['s']))
+    brook = bi['d'] < bi['w'][bi['i']] / 2
+    sl = wobble_line(STREAM, 15, amp=0.5)
+    si = line_info(sl)
+    si['w'] = np.linspace(2.8, 3.6, len(si['s']))
+    stream = si['d'] < si['w'][si['i']] / 2
+    cx, cy, rx, ry = LAKE
+    ang = np.arctan2(yy - cy, xx - cx)
+    rr = np.hypot((xx - cx) / rx, (yy - cy) / ry)
+    lake = rr < 1 + 0.10 * np.sin(3 * ang + 1.2) + 0.06 * np.sin(5 * ang + 0.3) + 0.03 * noise((H, W), 4, 16)
+    lake = clean_mask(lake, 1)
+    river &= ~sea | (gi['d'] < 3)
+    water = sea | river | eel | stream | lake | brook
+    water = clean_mask(water, 1) | sea | brook
+    M.update(sea=sea, river=river & water, eel=eel & water, stream=stream & water, lake=lake,
+             brook=brook, water=water, land=~water, GI=gi, EI=ei, SI=si, BI=bi,
+             gr_d=gi['d'], gr_t=gi['s'][gi['i']] / gi['len'], gr_w=gw, eel_d=ei['d'],
+             eel_t=ei['s'][ei['i']] / ei['len'], st_d=si['d'])
+    M['sea_d'] = ndi.distance_transform_edt(~sea)
+    M['coast_d'] = ndi.distance_transform_edt(sea)
+    M['water_d'] = ndi.distance_transform_edt(~water)
+    M['city'] = poly_mask(CITY) & ~water
+    cliff = np.zeros((H, W), bool)
+    for a, b in CLIFFS:
+        cliff |= (xx >= a) & (xx < b)
+    M['cliff_zone'] = cliff
+    # roads: wobbly centre lines, the width breathing a little
+    road = np.zeros((H, W), bool)
+    rk = np.zeros((H, W), np.int8)
+    rlines = []
+    for n, (pts, kind) in enumerate(ROADS):
+        ln = wobble_line(pts, 40 + n, amp=0.55, sigma=8)
+        inf = line_info(ln, smooth=6)
+        wd = (3.6 if kind == 'road' else 2.0) + (0.5 if kind == 'road' else 0.35) * noise((H, W), 6, 50 + n)
+        m = inf['d'] < wd / 2
+        road |= m
+        rk[m & (rk < (2 if kind == 'road' else 1))] = 2 if kind == 'road' else 1
+        rlines.append((ln, kind, inf))
+    M['road'] = road & ~water
+    M['road_on_water'] = road & water
+    M['road_kind'] = rk
+    M['roads'] = rlines
+    rl = wobble_line(RAIL, 60, amp=0.25, sigma=16)
+    M['rail'] = line_info(rl, smooth=10)
+    M['rail_d'] = M['rail']['d']
+    return M
+
+
+# ====================================================================== painting the ground
+GRASS_WARM = ['sage2', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5', 'gold4']
+GRASS_COOL = ['nleaf2', 'jade1', 'jade2', 'jade3', 'leaf3', 'leaf4', 'leaf5']
+ALPINE = ['stone1', 'sage2', 'sage3', 'sage4', 'sage5', 'sage6', 'paper4']
+ASHG = ['ash1', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'mist5']
+VOLC = ['char1', 'ash1', 'ashsoil2', 'ashsoil3', 'ashsoil4', 'ashsoil5', 'paper3']
+SAND = ['hinoki0', 'hinoki1', 'hinoki2', 'hinoki3', 'hinoki4', 'hinoki5', 'paper4']
+DIRT = ['wood1', 'wood2', 'wood3', 'hinoki1', 'hinoki2', 'hinoki3', 'hinoki4']
+ROADC = ['wood2', 'wood3', 'hinoki1', 'hinoki2', 'hinoki3', 'hinoki4', 'hinoki5']
+ROCK = ['indigo1', 'stone1', 'stone2', 'ashsoil4', 'stone3', 'ashsoil5', 'paper3', 'paper4']
+SEA = ['indigo1', 'indigo2', 'sky0', 'sky1', 'sky2', 'teal3', 'sky3', 'sky4']
+RIVER = ['water0', 'water1', 'sky1', 'water2', 'sky2', 'teal3', 'sky3', 'sky4']
+CROP_TYPES = {   # crop: (ramp, base value, furrow period, furrow depth)
+    'wheat': (['gold0', 'gold1', 'gold2', 'gold3', 'gold4'], 0.62, 3.0, 0.16),
+    'barley': (['hinoki1', 'hinoki2', 'hinoki3', 'hinoki4', 'hinoki5'], 0.60, 3.0, 0.14),
+    'green': (['jade1', 'leaf2', 'leaf3', 'leaf4', 'leaf5'], 0.56, 3.0, 0.18),
+    'plough': (['wood1', 'wood2', 'wood3', 'wood4', 'copper3'], 0.50, 2.6, 0.30),
+    'lavender': (['indigo2', 'purp1', 'purp2', 'lilac2', 'lilac3'], 0.56, 3.0, 0.26),
+    'cabbage': (['nleaf3', 'jade2', 'jade3', 'teal3', 'jade4'], 0.52, 3.4, 0.30),
+    'tea': (['nleaf3', 'jade1', 'jade2', 'jade3', 'jade4'], 0.48, 4.0, 0.34),
+    'meadow': (['leaf2', 'leaf3', 'leaf4', 'leaf5', 'gold4'], 0.52, 6.0, 0.05),
+}
+# hand-laid fields round the tea house and the farm: (polygon, crop, furrow angle in degrees)
+FIELDS = [
+    ([(234, 506), (296, 510), (300, 532), (288, 552), (236, 548)], 'tea', 8),
+    ([(226, 554), (284, 556), (272, 584), (228, 588)], 'tea', 4),
+    ([(124, 480), (196, 484), (196, 520), (128, 516)], 'orchard', 0),
+    ([(122, 524), (196, 526), (192, 566), (130, 560)], 'wheat', -20),
+    ([(262, 376), (318, 372), (324, 416), (268, 420)], 'green', 70),
+    ([(328, 404), (382, 398), (386, 438), (334, 442)], 'wheat', 30),
+    ([(420, 368), (470, 362), (476, 400), (440, 418), (414, 404)], 'plough', 60),
+    ([(432, 424), (468, 414), (482, 432), (452, 446)], 'barley', -30),
+    ([(480, 470), (530, 466), (534, 508), (482, 510)], 'wheat', 10),
+    ([(556, 466), (612, 462), (616, 496), (562, 504)], 'barley', -10),
+    ([(476, 516), (530, 514), (528, 552), (486, 556)], 'lavender', 0),
+    ([(556, 508), (618, 502), (614, 540), (560, 548)], 'plough', 80),
+    ([(620, 470), (680, 466), (684, 500), (626, 508)], 'green', 20),
+    ([(400, 520), (452, 516), (458, 556), (410, 566)], 'wheat', -45),
+    ([(346, 548), (394, 544), (398, 580), (352, 590)], 'meadow', 0),
+]
+
+
+def warp_mask(m, amp, sigma, seed):
+    """Nudge a mask's outline by a smooth random displacement (a hand-cut edge)."""
+    wx = amp * noise(m.shape, sigma, seed)
+    wy = amp * noise(m.shape, sigma, seed + 1)
+    yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]
+    sy = np.clip(np.round(yy + wy).astype(int), 0, m.shape[0] - 1)
+    sx = np.clip(np.round(xx + wx).astype(int), 0, m.shape[1] - 1)
+    return m[sy, sx]
+
+
+def poly_field(pts, seed):
+    """A field outline drawn by hand: straight-ish sides that wobble a little."""
+    return warp_mask(poly_mask(pts), 1.4, 4, seed)
+
+
+def city_fields(M):
+    """Patchwork farmland round Ketropolis outside the wall, and on the shore plain."""
+    yy, xx = M['yy'], M['xx']
+    cx, cy, rx, ry = TOWN
+    e = np.hypot((xx - cx) / rx, (yy - cy) / ry)
+    zone = M['land'] & (e > 1.32) & (e < 2.25) & ~M['road'] & (M['water_d'] > 5)
+    zone &= poly_mask([(640, 470), (660, 520), (720, 560), (800, 572), (900, 576), (1000, 572),
+                       (1040, 540), (1060, 500), (1060, 470), (980, 470), (940, 520), (860, 540),
+                       (760, 520), (700, 480)]) | poly_mask([(700, 300), (780, 290), (860, 300),
+                                                             (940, 300), (952, 330), (900, 336),
+                                                             (800, 330), (720, 340), (690, 330)])
+    zone &= (xx < 1060) & (M['sea_d'] > 16)
+    pts = poisson(zone, 24, 77)
+    if not pts:
+        return []
+    lab = np.full((H, W), -1, np.int32)
+    seeds = np.zeros((H, W), bool)
+    for x, y in pts:
+        seeds[int(y), int(x)] = True
+    _, (iy, ix) = ndi.distance_transform_edt(~seeds, return_indices=True)
+    pid = {(int(y), int(x)): k for k, (x, y) in enumerate(pts)}
+    keys = np.vectorize(lambda a, b: pid.get((a, b), -1))(iy[zone], ix[zone])
+    lab[zone] = keys
+    r = random.Random(5)
+    out = []
+    kinds = ['wheat', 'barley', 'green', 'plough', 'cabbage', 'wheat', 'meadow', 'lavender', 'green']
+    for k in range(len(pts)):
+        m = lab == k
+        m = erode(m, 1)
+        if m.sum() < 60:
+            continue
+        out.append((m, r.choice(kinds), r.uniform(-80, 80)))
+    return out
+
+
+def paint_field(rgb, m, crop, ang, seed, light):
+    yy, xx = np.nonzero(m)
+    stops, v0, per, depth = CROP_TYPES[crop]
+    a = math.radians(ang)
+    proj = xx * math.cos(a + math.pi / 2) + yy * math.sin(a + math.pi / 2)
+    rows = np.sin(2 * math.pi * proj / per)
+    r = rng_of(seed)
+    v = v0 + depth * np.where(rows > 0.2, 0.5, np.where(rows < -0.4, -0.6, 0)) + 0.12 * light[yy, xx]
+    v += r.normal(0, 0.03) + 0.05 * (r.random(len(xx)) < 0.04)
+    rgb[yy, xx] = ramp(cols(*stops), v)
+    return proj
+
+
+def ground_light(M):
+    """The low rolling of the land, lit from the upper left: -1 (facing away) .. 1 (facing the sun)."""
+    hgt = 9 * noise((H, W), 30, 301, octaves=2) - 16 * np.exp(-M['water_d'] / 22)
+    for (x, by, hh, hw, kind) in MOUNTAINS:
+        if kind in ('round', 'hill'):
+            hgt += hh * 0.5 * np.exp(-(((M['xx'] - x) / (hw * 1.3)) ** 2 + ((M['yy'] - by + hh * 0.2) / (hw * 0.9)) ** 2))
+    gy, gx = np.gradient(ndi.gaussian_filter(hgt, 2))
+    return np.clip((gx + gy) * 0.7 * 2.2, -1, 1), hgt
+
+
+def paint_land(M):
+    """The painted ground: meadows, highland, volcanic ash, the Ashwood's grey earth, beaches,
+    cliffs and fields, with brush strokes, before any water, road or sprite."""
+    yy, xx = M['yy'], M['xx']
+    land = M['land']
+    light, hgt = ground_light(M)
+    M['light'] = light
+    gy, gx = np.gradient(ndi.gaussian_filter(hgt, 3))
+    # grass strokes follow the lie of the land (along the contours), leaning like "/" on the flat
+    th = -0.62 + 0.42 * noise((H, W), 40, 399) + 0.25 * np.clip(light, -1, 1)
+    vx, vy = dir_field(th)
+    M['grass_dir'] = (vx, vy)
+    s1 = strokes(vx, vy, 3, 401)
+    s2 = strokes(vx, vy, 5, 402, chunk=2)
+    lo = noise((H, W), 50, 403, octaves=2)
+    mid = noise((H, W), 14, 404)
+    hue = np.clip(0.78 + 0.7 * noise((H, W), 60, 405, octaves=2), 0.3, 1)
+    v = 0.56 + 0.09 * light + 0.05 * lo + 0.03 * mid + 0.035 * s2 + 0.025 * s1
+    v += np.where(s1 > 1.8, 0.06, 0) - np.where(s1 < -1.9, 0.06, 0)
+    hue = np.clip(hue - 0.35 * np.clip(-light, 0, 1), 0, 1)
+    rgb = mix(ramp(cols(*GRASS_COOL), v), ramp(cols(*GRASS_WARM), v), hue)
+    # the highland at the foot of the northern ranges: alpine grass and scree
+    hi_e = 150 + 26 * noise((W,), 30, 406)[None, :] - np.where(xx > 820, 22, 0) - np.where(xx > 900, 10, 0)
+    hl_t = np.clip((hi_e - yy) / 30, 0, 1) * np.clip((xx - 228 + 20 * noise((H, W), 20, 417)) / 40, 0, 1)
+    alp = ramp(cols(*ALPINE), v + 0.04)
+    rgb = mix(rgb, alp, hl_t * 0.9)
+    # volcanic ash round the volcano's foot, warm where the old flows ran
+    vd = np.hypot((xx - 122) / 210, (yy - 300) / 86)
+    vt = np.clip((1.12 - vd) / 0.35, 0, 1) * (1 + 0.25 * noise((H, W), 12, 407))
+    vt = np.clip(vt, 0, 1)
+    vol = ramp(cols(*VOLC), v - 0.06)
+    rgb = mix(rgb, vol, vt)
+    M['ash_soil'] = vt
+    # the Ashwood: grey-violet earth, a sickly band where it meets the green
+    edge_x = 1164 + 16 * noise((H,), 40, 408)[:, None] + 6 * noise((H, W), 6, 409)
+    at = np.clip((xx - edge_x) / 22, 0, 1)
+    ashg = ramp(cols(*ASHG), v * 0.78 - 0.06)
+    violet = np.clip(noise((H, W), 26, 410), 0, 1)
+    ashg = mix(ashg, P('lilac1'), violet * 0.35)
+    sick = ramp(cols('ashsoil2', 'sage2', 'sage3', 'sage4', 'sage5', 'sage6'), v)
+    band = np.clip(1 - np.abs(xx - edge_x + 6) / 16, 0, 1)
+    rgb = mix(rgb, sick, band * 0.85)
+    rgb = mix(rgb, ashg, at)
+    M['ashwood'] = at > 0.5
+    M['ash_t'] = at
+    # fields
+    flds = []
+    for k, (poly, crop, ang) in enumerate(FIELDS):
+        m = poly_field(poly, 500 + k) & land & ~M['road']
+        flds.append((m, crop, ang))
+    flds += city_fields(M)
+    fm = np.zeros((H, W), bool)
+    for k, (m, crop, ang) in enumerate(flds):
+        m = m & ~fm
+        if crop == 'orchard':
+            v2 = v + 0.06
+            rgb[m] = ramp(cols(*GRASS_WARM), v2[m])
+        else:
+            paint_field(rgb, m, crop, ang, 600 + k, light)
+        fm |= m
+    M['fields'] = flds
+    M['field_mask'] = fm
+    # hedgerows round the fields: a dark wobbly band with bushy dabs
+    hedge = dilate(fm, 1) & ~fm & land & ~M['road']
+    hedge &= noise((H, W), 5, 411) > -0.55
+    rgb[hedge] = ramp(cols('nleaf2', 'jade1', 'leaf1', 'leaf2'), 0.35 + 0.25 * light[hedge] + 0.2 * mid[hedge])
+    M['hedge'] = hedge
+    # beaches and cliffs on the coast
+    sea_d = M['sea_d']
+    bw = 4.5 + 3.0 * noise((W,), 24, 412)[None, :]
+    beach = land & (sea_d <= bw) & ~M['cliff_zone']
+    sv = 0.70 - 0.35 * np.clip(1 - sea_d / 2.2, 0, 1) + 0.05 * s2 + 0.08 * lo
+    rgb[beach] = ramp(cols(*SAND), sv[beach])
+    # a soft dune edge where the sand meets the grass
+    dune = land & ~beach & (sea_d <= bw + 2) & ~M['cliff_zone']
+    rgb[dune] = mix(rgb[dune], ramp(cols(*SAND), sv[dune] + 0.05), 0.5)
+    M['beach'] = beach
+    # cliff faces: where the sea lies just below, the land drops in a south-facing rock face
+    vdn = np.full((H, W), 99, np.int32)
+    run = np.full(W, 99, np.int32)
+    sea = M['sea']
+    for y in range(H - 1, -1, -1):
+        run = np.where(sea[y], 0, np.minimum(run + 1, 99))
+        vdn[y] = run
+    fh = (6 + 3 * noise((W,), 10, 413)[None, :]).astype(int)
+    face = land & M['cliff_zone'] & (vdn <= fh) & (vdn >= 1)
+    ft = vdn / np.maximum(fh, 1)                         # 1 at the top lip .. 0 at the sea
+    vs = strokes(np.zeros((H, W)), np.ones((H, W)), 3, 414)
+    strata = np.sin((yy + 2 * noise((H, W), 8, 415)) * 1.3) > 0.75
+    cv = 0.28 + 0.38 * ft + 0.10 * vs + 0.05 * light - 0.10 * strata
+    cv += np.where(noise((H, W), 4, 416) > 0.4, 0.08, 0)
+    rgb[face] = ramp(cols(*ROCK), cv[face])
+    lip = land & shifted(face, 1, 0) & ~face
+    rgb[lip] = rgb[lip] * 0.7
+    M['cliff_face'] = face
+    M['cliff_lip'] = lip
+    M['strokes'] = (s1, s2)
+    M['v_ground'] = v
+    return rgb
+
+
+# ====================================================================== water
+def paint_water(M, rgb):
+    """Glazed water: depth from the shore, strokes along the current or along the coast, bank
+    faces under the north banks and their shadow on the water, sand bars on the inner bends."""
+    yy, xx = M['yy'], M['xx']
+    sea, water = M['sea'], M['water']
+    cd = M['coast_d']
+    gy, gx = np.gradient(ndi.gaussian_filter(cd, 3))
+    vx, vy = norm_field(-gy, gx)
+    far = np.clip((cd - 8) / 16, 0, 1)
+    vx, vy = norm_field(vx * (1 - far) + far, vy * (1 - far))
+    sw = strokes(vx, vy, 7, 420, chunk=2)
+    sf = strokes(vx, vy, 4, 421)
+    lo = noise((H, W), 40, 422, octaves=2)
+    cliffy = ndi.gaussian_filter(M['cliff_zone'].astype(float), 12)
+    depth = np.clip(cd / (64 - 34 * cliffy), 0, 1) ** 0.65
+    v = 0.80 - 0.52 * depth + 0.05 * lo + 0.05 * sw + 0.03 * sf
+    v += np.where(sw > 1.6, 0.06, 0) - np.where(sw < -1.7, 0.05, 0)
+    sea_rgb = ramp(cols(*SEA), v)
+    # turquoise over the sandy shallows
+    shallow = np.clip(1 - cd / 9, 0, 1) * (1 - cliffy)
+    sea_rgb = mix(sea_rgb, P('teal3'), shallow * 0.45)
+    # the river's silt plume fanning into the bay
+    plume = np.exp(-(((xx - 246) / 46) ** 2 + ((yy - 672) / 26) ** 2)) * (1 + 0.4 * noise((H, W), 6, 423))
+    sea_rgb = mix(sea_rgb, P('teal3') * 0.6 + P('hinoki3') * 0.4, np.clip(plume, 0, 1) * 0.5)
+    rgb[sea] = sea_rgb[sea]
+    # rivers, streams, the lake
+    for key, info, minv in (('river', M['GI'], 0.32), ('eel', M['EI'], 0.40), ('stream', M['SI'], 0.46),
+                            ('brook', M['BI'], 0.52)):
+        m = M[key] & ~sea
+        if not m.any():
+            continue
+        i = info['i']
+        tg = info['tan'][i]
+        s = strokes(tg[..., 0], tg[..., 1], 6, 430 + len(key), chunk=1)
+        wpx = info['w'][i]
+        rel = np.clip(info['d'] / np.maximum(wpx / 2, 0.5), 0, 1)
+        deep = np.clip((wpx - 2) / 12, 0, 1)
+        rv = minv + 0.42 * rel ** 1.4 + (1 - deep) * 0.18 + 0.05 * s + 0.03 * lo
+        rv += np.where(s > 1.7, 0.08, 0)
+        rgb[m] = ramp(cols(*RIVER), rv)[m]
+    lake = M['lake']
+    ld = ndi.distance_transform_edt(lake)
+    tg = noise((H, W), 8, 440)
+    s = strokes(np.ones((H, W)), 0.25 * tg, 6, 441)
+    lv = 0.74 - 0.46 * np.clip(ld / 13, 0, 1) + 0.04 * s + 0.04 * lo
+    rgb[lake] = ramp(cols(*RIVER), lv)[lake]
+    # sand bars on the inside of the great river's bends, wider where it bends harder
+    gi = M['GI']
+    side = side_of(gi, yy, xx)
+    k = gi['curv'][gi['i']]
+    gw2 = M['gr_w'] / 2
+    bwid = np.clip(np.abs(k) * 300 - 0.6, 0, 4.5) * (gi['w'][gi['i']] > 5)
+    bar = (side * k > 0) & (gi['d'] > gw2 - 1.2) & (gi['d'] < gw2 + bwid * 0.8) & (bwid > 0.8) & ~sea
+    bar &= (gi['d'] > gw2 - 0.2) | M['river']
+    bar = clean_mask(bar, 1)
+    sv = 0.62 + 0.18 * np.clip((gi['d'] - gw2) / 3, -1, 1) + 0.05 * M['strokes'][1]
+    rgb[bar] = ramp(cols(*SAND), sv)[bar]
+    M['sandbar'] = bar
+    for key in ('river', 'water'):
+        M[key] = M[key] & ~bar
+    M['land'] = ~M['water']
+    # the estuary: two reedy sand islands split the mouth
+    isl = np.zeros((H, W), bool)
+    for (ix, iy, ax, ay, ang) in ((256, 614, 4.6, 2.2, 1.1), (244, 632, 3.8, 2.0, 1.25)):
+        ca, sa = math.cos(ang), math.sin(ang)
+        u = ((xx - ix) * ca + (yy - iy) * sa) / ax
+        w_ = (-(xx - ix) * sa + (yy - iy) * ca) / ay
+        isl |= u * u + w_ * w_ < 1
+    rgb[isl] = ramp(cols(*SAND), 0.58 + 0.2 * (yy[isl] < shifted(isl, 1, 0)[isl]))
+    M['islands'] = isl
+    M['water'] &= ~isl
+    M['river'] &= ~isl
+    M['land'] = ~M['water']
+    water = M['water']
+    land = M['land']
+    # north banks: a short earth face under the grass, a shadow line on the water below it
+    up1 = shifted(land, 1, 0, False)      # the pixel above is land
+    up2 = shifted(land, 2, 0, False)
+    inland = water & ~sea
+    wide = (M['river'] & (M['gr_w'] > 4)) | M['lake'] | (M['eel'] & (M['eel_d'] < 9) & (M['EI']['w'][M['EI']['i']] > 3.6))
+    face1 = inland & up1 & wide
+    face2 = inland & up2 & ~up1 & (M['gr_w'] > 7) & (M['gr_d'] < M['gr_w'])
+    bank = face1 | face2
+    rgb[face1] = ramp(cols(*DIRT), 0.30 + 0.12 * M['strokes'][0][face1])
+    rgb[face2] = ramp(cols(*DIRT), 0.16 + 0.05 * M['strokes'][0][face2])
+    shd = inland & ~bank & (shifted(bank, 1, 0, False) | shifted(land, 1, 1, False) | shifted(land, 0, 1, False))
+    rgb[shd] = rgb[shd] * np.array([0.72, 0.76, 0.86])
+    # south banks: a bright lapping edge on the water
+    low = water & shifted(land, -1, 0, False) & ~bank
+    rgb[low] = mix(rgb[low], P('sky4'), 0.35)
+    M['bank_face'] = bank
+    # the shoreline of the sea: wet sand, a soft line of foam, rocks at the cliff feet
+    wet = sea & (cd <= 1.5) & ~shifted(M['cliff_face'], 1, 0, False)
+    rgb[wet] = mix(rgb[wet], P('cloud2'), 0.45)
+    return rgb
+
+
+def paint_roads(M, rgb):
+    """Dirt roads and footpaths: worn wheel ruts, a pale crown, edges frayed into the grass."""
+    yy, xx = M['yy'], M['xx']
+    land = M['land']
+    lo = noise((H, W), 9, 450)
+    for n, (ln, kind, inf) in enumerate(M['roads']):
+        i = inf['i']
+        tg = inf['tan'][i]
+        s = strokes(tg[..., 0], tg[..., 1], 5, 451 + n)
+        wd = (4.6 if kind == 'road' else 2.8) + (0.5 if kind == 'road' else 0.35) * noise((H, W), 6, 50 + n)
+        d = inf['d']
+        m = (d < wd / 2) & land
+        if not m.any():
+            continue
+        rel = d / (wd / 2)
+        v = 0.68 - 0.22 * rel ** 2 + 0.05 * s + 0.04 * lo + 0.06 * M['light']
+        if kind == 'road':
+            sd = side_of(inf, yy, xx) * d
+            rut = np.abs(np.abs(sd) - 1.1) < 0.45
+            v = v - 0.10 * rut
+        col = ramp(cols(*ROADC), v)
+        # frayed edges: the outermost ring is half grass, broken by tufts
+        edge = m & (rel > 0.72) & (lo + 0.5 * s > 0.25)
+        col = np.where(edge[..., None], mix(rgb, col, 0.45), col)
+        rgb[m] = col[m]
+        # a thin darker edge under the road on the shadow side
+        dark = ~m & land & dilate(m, 1) & (side_of(inf, yy, xx) * (tg[..., 0] - tg[..., 1]) < 0) & (d < wd / 2 + 1.2)
+        rgb[dark] = rgb[dark] * 0.86
+    return rgb
+
+
+# ====================================================================== sprites
+class Spr:
+    """A painted sprite: an index image (-1 clear) placed with its ground anchor at (x, y).
+    key orders drawing (back to front); shadow = how far its soft shadow reaches."""
+
+    def __init__(self, idx, ax, ay, x, y, key=None, shadow=0.0, sh_alpha=0.5):
+        self.idx, self.ax, self.ay, self.x, self.y = idx, ax, ay, x, y
+        self.key = y if key is None else key
+        self.shadow = shadow
+        self.sh_alpha = sh_alpha
+
+    @property
+    def box(self):
+        x0 = int(round(self.x - self.ax))
+        y0 = int(round(self.y - self.ay))
+        return x0, y0, x0 + self.idx.shape[1], y0 + self.idx.shape[0]
+
+
+def stamp_spr(S, sp, mask=None):
+    x0, y0, x1, y1 = sp.box
+    xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if xs0 >= xs1 or ys0 >= ys1:
+        return
+    sub = sp.idx[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
+    dst = S[ys0:ys1, xs0:xs1]
+    m = sub >= 0
+    if mask is not None:
+        m &= mask[ys0:ys1, xs0:xs1]
+    dst[m] = sub[m]
+
+
+def spr_alpha(sp):
+    a = np.zeros((H, W), bool)
+    x0, y0, x1, y1 = sp.box
+    xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if xs0 < xs1 and ys0 < ys1:
+        a[ys0:ys1, xs0:xs1] = sp.idx[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0] >= 0
+    return a
+
+
+def ink_outline(idx, al, ink, bottom_open=None, thick_right=True, seed=0, rim=None, rim_mask=None):
+    """Hand-inked outline inside a sprite's silhouette: 1 px, 2 px along the shadow (right and
+    lower) side where the pen pressed harder; optionally a warm rim light inside the lit edge."""
+    out = idx.copy()
+    l_ = shifted(al, 0, 1)      # neighbour to the left is inside
+    r_ = shifted(al, 0, -1)
+    u_ = shifted(al, 1, 0)
+    d_ = shifted(al, -1, 0)
+    edge = al & ~(l_ & r_ & u_ & d_)
+    if bottom_open is not None:
+        edge &= ~(bottom_open & ~d_)
+    if thick_right:
+        h, w = al.shape
+        press = noise((h, w), 3, seed) > -0.35
+        r2 = al & ~shifted(al, 0, -2) & press
+        d2 = al & ~shifted(al, -2, 0) & press & (shifted(al, 0, -1) | True)
+        if bottom_open is not None:
+            d2 &= ~bottom_open
+        edge |= r2 | (d2 & ~r_)
+    out[edge] = ink
+    if rim is not None:
+        inner = al & ~edge & (shifted(edge, 0, 1) | shifted(edge, 1, 0) | shifted(edge, 1, 1))
+        if rim_mask is not None:
+            inner &= rim_mask
+        out[inner] = rim[out[inner]]
+    return out
+
+
+ROCK_LIT = ['stone1', 'stone2', 'ashsoil4', 'stone3', 'ashsoil5', 'silroot3', 'paper3', 'paper4']
+ROCK_SHD = ['indigo0', 'indigo1', 'stone1', 'indigo2', 'stone2', 'indigo3', 'lilac2']
+SNOW_LIT = ['mist3', 'mist4', 'mist5', 'mist6', 'cloud3']
+SNOW_SHD = ['indigo2', 'indigo3', 'haze2', 'mistberry4', 'haze3', 'lilac3']
+DOME_WARM = ['jade1', 'leaf2', 'leaf3', 'leaf4', 'leaf5', 'gold4']
+DOME_COOL = ['indigo1', 'nleaf2', 'jade1', 'jade2', 'jade3', 'jade4']
+
+
+def _line_px(pts):
+    out = []
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+        for t in np.linspace(0, 1, n):
+            out.append((int(round(x0 + (x1 - x0) * t)), int(round(y0 + (y1 - y0) * t))))
+    seen, res = set(), []
+    for p in out:
+        if p not in seen:
+            seen.add(p)
+            res.append(p)
+    return res
+
+
+def paint_peak(hh, hw, kind, seed):
+    """A rock or snow massif: a main summit with lesser ones on its shoulders, a wobbly hand-cut
+    skyline, ridges splitting the warm sunlit faces from the cool shadow faces, down-slope
+    brushwork, gullies, hatching on the shadow side, a ragged snow cap, an ink outline and a rim
+    of light on the lit edges."""
+    r = random.Random(seed)
+    far = kind == 'far'
+    pad = 5
+    w = int(2 * hw * 1.3 + 2 * pad)
+    h = int(hh + pad + 7)
+    cx = w / 2
+    by = h - 5.0
+    summits = [(cx + r.uniform(-0.12, 0.12) * hw, hh, hw * r.uniform(0.85, 1.1), hw * r.uniform(0.85, 1.1))]
+    for k in range(r.choice((0, 1, 1, 2)) if not far else r.choice((0, 1))):
+        side = r.choice((-1, 1))
+        shh = hh * r.uniform(0.42, 0.72)
+        sx = cx + side * hw * r.uniform(0.38, 0.7)
+        summits.append((sx, shh, shh * hw / hh * r.uniform(0.9, 1.25), shh * hw / hh * r.uniform(0.9, 1.25)))
+    Y, X = np.mgrid[0:h, 0:w].astype(float)
+    xs = np.arange(w) + 0.5
+    top = np.full(w, 1e9)
+    for (sx, shh, hl, hr) in summits:
+        d = xs - sx
+        frac = np.where(d < 0, -d / hl, d / hr)
+        prof = by - shh * np.clip(1 - frac, 0, 1) ** r.uniform(1.0, 1.3)
+        top = np.minimum(top, prof)
+    jag = noise((w,), 1.3, seed + 1) * 1.2 + noise((w,), 5, seed + 2) * 1.8
+    top = top + jag * (top < by - 3)
+    u = (X - cx) / (hw * 1.25)
+    base_y = by + 2.5 * np.clip(1 - u * u, 0, 1)
+    al = (Y >= top[None, :]) & (Y <= base_y)
+    # which summit's faces a pixel belongs to, and its ridge
+    best = np.full((h, w), 1e9)
+    lit = np.zeros((h, w), bool)
+    q = np.zeros((h, w))
+    apx = np.zeros((h, w))
+    apy = np.zeros((h, w))
+    for k, (sx, shh, hl, hr) in enumerate(summits):
+        ay_ = by - shh
+        tt = np.clip((Y - ay_) / shh, 0, 1)
+        rg = sx + hr * r.uniform(0.08, 0.3) * tt + noise((h,), 3, seed + 20 + k)[:, None] * 1.1 * (tt > 0.08)
+        score = np.abs(X - sx) / shh
+        own = score < best
+        best = np.where(own, score, best)
+        lk = X < rg
+        lit = np.where(own, lk, lit)
+        q = np.where(own, np.where(lk, (rg - X) / hl, (X - rg) / hr), q)
+        apx = np.where(own, sx, apx)
+        apy = np.where(own, ay_, apy)
+    q = np.clip(q, 0, 1)
+    t = np.clip((Y - (by - hh)) / hh, 0, 1)
+    vx, vy = norm_field((X - apx) * 0.6, Y - apy + 0.01)
+    st = strokes(vx, vy, 4, seed + 6)
+    v_l = 0.50 + 0.14 * q + 0.14 * (1 - t) + 0.07 * st
+    v_s = 0.30 + 0.16 * q + 0.06 * (1 - t) + 0.06 * st
+    hatch = (np.mod(1.6 * X - Y + 2 * noise((h, w), 3, seed + 7), 4.0) < 1.0) & (st > -0.6)
+    v_s = v_s - 0.08 * hatch
+    rgb = np.where(lit[..., None], ramp(cols(*ROCK_LIT), v_l), ramp(cols(*ROCK_SHD), v_s))
+    # gullies: dark strokes down the lit faces with a lit lip, pale ones on the shadow faces
+    for (sx, shh, hl, hr) in summits:
+        ay_ = by - shh
+        for k in range(r.randint(1, 3)):
+            for face in (-1, 1):
+                t0 = r.uniform(0.15, 0.5)
+                y0 = ay_ + t0 * shh
+                x0 = sx + face * r.uniform(1, 4)
+                ln = (by - y0) * r.uniform(0.3, 0.65)
+                pts = [(x0, y0)]
+                for j in range(1, 6):
+                    f = j / 5
+                    pts.append((x0 + face * ln * (0.45 * f + 0.1 * f * f) + r.uniform(-0.8, 0.8), y0 + ln * f))
+                for (px, py) in _line_px(pts):
+                    if 0 <= px < w and 0 <= py < h and al[py, px]:
+                        if lit[py, px]:
+                            rgb[py, px] = ramp(cols(*ROCK_LIT), v_l[py, px] - 0.22)
+                            if px - 1 >= 0 and lit[py, px - 1]:
+                                rgb[py, px - 1] = ramp(cols(*ROCK_LIT), v_l[py, px - 1] + 0.12)
+                        else:
+                            rgb[py, px] = ramp(cols(*ROCK_SHD), v_s[py, px] + 0.13)
+    if kind in ('snow', 'far'):
+        ts = r.uniform(0.30, 0.42) if kind == 'snow' else r.uniform(0.38, 0.5)
+        sy = by - hh * (1 - ts) + 2.0 * noise((w,), 2.5, seed + 8) + 1.0 * noise((w,), 1, seed + 9)
+        for k in range(r.randint(4, 7)):
+            gx = r.uniform(cx - hw * 0.9, cx + hw * 0.9)
+            gl = hh * r.uniform(0.06, 0.18)
+            gw = r.uniform(1.5, 3.5)
+            sy = sy + gl * np.clip(1 - np.abs(np.arange(w) - gx) / gw, 0, 1)
+        snow = al & (Y <= sy[None, :])
+        sv_l = 0.62 + 0.25 * q + 0.10 * st
+        sv_s = 0.42 + 0.25 * q + 0.08 * st
+        srgb = np.where(lit[..., None], ramp(cols(*SNOW_LIT), sv_l), ramp(cols(*SNOW_SHD), sv_s))
+        rgb = np.where(snow[..., None], srgb, rgb)
+        lip = al & ~snow & shifted(snow, 1, 0) & lit
+        rgb[lip] = rgb[lip] * 0.8
+    else:
+        snow = np.zeros_like(al)
+    foot = np.clip((Y - (by - 0.24 * hh)) / (0.24 * hh), 0, 1) * al
+    grass = np.where(lit[..., None], ramp(cols(*ALPINE), 0.55 + 0.1 * st),
+                     ramp(cols('indigo1', 'nleaf2', 'jade1', 'jade2'), 0.45 + 0.1 * st))
+    rgb = mix(rgb, grass, foot * 0.7)
+    if far:
+        rgb = mix(rgb, P('haze2') * 0.5 + P('indigo3') * 0.5, 0.5)
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    bottom = Y > by - 1.5
+    rim = glaze_table(P('gold4'), 0.4)
+    ink = ci('indigo2') if far else ci('indigo0')
+    idx = ink_outline(idx, al, ink, bottom_open=bottom, seed=seed + 10, rim=None if far else rim,
+                      rim_mask=lit & ~snow, thick_right=not far)
+    if not far:
+        srim = al & snow & lit & ~(idx == ink) & (shifted(idx == ink, 0, 1) | shifted(idx == ink, 1, 0))
+        idx[srim] = ci('cloud3')
+    return idx, cx, by
+
+
+def paint_dome(hh, hw, kind, seed, trees=True):
+    """A round green mountain or hill: a lumpy dome, warm on the sunlit left, cool and blue-green
+    on the right, brushed along its contours, wooded with painted crowns on its lower slopes."""
+    r = random.Random(seed)
+    pad = 4
+    w = int(2 * hw + 2 * pad + 4)
+    h = int(hh + pad + 8)
+    cx = w / 2
+    by = h - 5.0
+    Y, X = np.mgrid[0:h, 0:w].astype(float)
+    xs = np.arange(w)
+    u1 = (xs - cx) / hw
+    top = by - hh * np.clip(1 - u1 * u1, 0, 1) ** 0.62
+    for k in range(r.randint(2, 4)):
+        bu, br, bh_ = r.uniform(-0.7, 0.6), r.uniform(0.15, 0.35), hh * r.uniform(0.05, 0.12)
+        top -= bh_ * np.clip(1 - ((u1 - bu) / br) ** 2, 0, 1) * (np.abs(u1) < 1)
+    top += noise((w,), 1.5, seed + 1) * 0.6
+    u = (X - cx) / hw
+    base_y = by + 2 * np.clip(1 - u * u, 0, 1)
+    al = (Y >= top[None, :]) & (Y <= base_y) & (np.abs(u) < 1)
+    span = np.maximum(base_y - top[None, :], 1)
+    wv = 1 - np.clip((Y - top[None, :]) / span, 0, 1)        # 1 at the top edge, 0 at the foot
+    lam = -0.62 * u + 0.40 * wv
+    vx, vy = norm_field(np.ones_like(u), 0.9 * u * (1 - wv * 0.5))
+    st = strokes(vx, vy, 4, seed + 2)
+    v = 0.52 + 0.30 * lam + 0.06 * st + 0.03 * noise((h, w), 6, seed + 3)
+    cool = np.clip(0.45 + 0.9 * u - 0.3 * wv, 0, 1)
+    rgb = mix(ramp(cols(*DOME_WARM), v), ramp(cols(*DOME_COOL), v), cool)
+    if kind == 'round':
+        # bare rock showing through near the summit
+        rk = al & (wv > 0.72) & (noise((h, w), 3, seed + 4) > 0.25)
+        rgb[rk] = mix(rgb[rk], ramp(cols(*ROCK_LIT), 0.5 + 0.2 * lam[rk]), 0.6)
+    # painted woods on the lower slopes
+    if trees:
+        dens = (noise((h, w), 7, seed + 5) > (-0.1 if kind == 'round' else 0.25)) & (wv < 0.72) & (wv > 0.06)
+        spots = poisson(al & dens, 3.6, seed + 6)
+        spots.sort(key=lambda p: p[1])
+        for (px, py) in spots:
+            rr = r.uniform(1.6, 2.6)
+            x0, x1 = int(px - rr - 2), int(px + rr + 3)
+            y0, y1 = int(py - rr - 2), int(py + rr + 3)
+            for yy_ in range(max(0, y0), min(h, y1)):
+                for xx_ in range(max(0, x0), min(w, x1)):
+                    ddx, ddy = (xx_ + 0.5 - px) / rr, (yy_ + 0.5 - py) / (rr * 0.92)
+                    d2 = ddx * ddx + ddy * ddy
+                    if d2 <= 1.0:
+                        l2 = -0.6 * ddx - 0.7 * ddy
+                        tv = 0.42 + 0.22 * l2 + 0.18 * lam[min(h - 1, int(py)), min(w - 1, int(px))]
+                        c = mix(ramp(cols(*DOME_WARM), tv), ramp(cols(*DOME_COOL), tv), cool[yy_, xx_] * 0.8)
+                        rgb[yy_, xx_] = c
+                    elif d2 <= 1.0 + 2.4 / rr and ddy > -0.2:
+                        rgb[yy_, xx_] = mix(rgb[yy_, xx_], P('nleaf1'), 0.8)
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    bottom = Y > by - 1.0
+    rim = glaze_table(P('gold4'), 0.35)
+    idx = ink_outline(idx, al, ci('nleaf1'), bottom_open=bottom, seed=seed + 7, rim=rim, rim_mask=(u < 0.1))
+    return idx, cx, by
+
+
+def mountain_sprites():
+    out = []
+    # a far, hazy range along the top edge so no gap between the peaks shows bare ground
+    r = random.Random(77)
+    x = -30
+    while x < W + 40:
+        hh, hw = r.uniform(52, 76), r.uniform(30, 42)
+        idx, ax, ay = paint_peak(hh, hw, 'far', 1000 + int(x))
+        out.append(Spr(idx, ax, ay, x, r.uniform(36, 52), key=-100, shadow=0))
+        x += r.uniform(34, 48)
+    for n, (x, by, hh, hw, kind) in enumerate(MOUNTAINS):
+        if kind in ('snow', 'rock'):
+            idx, ax, ay = paint_peak(hh, hw * 1.25, kind, 2000 + n * 17)
+            sh = hh * 0.22
+        else:
+            idx, ax, ay = paint_dome(hh, hw, kind, 3000 + n * 17)
+            sh = hh * 0.25
+        sp = Spr(idx, ax, ay, x, by, key=by, shadow=sh, sh_alpha=0.45)
+        sp.kind = 1 if kind in ('snow', 'rock') else 2
+        out.append(sp)
+    for sp in out:
+        if not hasattr(sp, 'kind'):
+            sp.kind = 1
+    return out
+
+
+# ====================================================================== the volcano
+VLIT = ['char1', 'ash2', 'ashsoil3', 'ashsoil4', 'copper2', 'ashsoil5', 'hinoki2', 'hinoki3']
+VSHD = ['char0', 'gloss1', 'indigo0', 'indigo1', 'mistberry1', 'ashleaf2']
+LAVA = ['blood1', 'blood2', 'blood3', 'fire2', 'fire3', 'fire4', 'fire5']
+VOLCANO_FLOWS = [   # local (sprite) coordinates of the glowing flows from the crater breach
+    [(170, 24), (168, 40), (160, 62), (150, 90), (146, 118), (132, 150), (118, 182), (110, 214), (96, 246)],
+    [(172, 26), (178, 46), (188, 72), (200, 104), (206, 134), (220, 168), (232, 200)],
+    [(160, 62), (146, 74), (128, 96), (110, 126), (94, 150)],
+]
+VOLCANO_OLD = [    # cooled black flows from older eruptions, local coordinates
+    [(120, 150), (100, 190), (82, 230), (64, 262), (56, 284)],
+    [(224, 150), (240, 196), (256, 236), (268, 272)],
+]
+
+
+def paint_volcano():
+    """The volcano: a huge lopsided cone with concave flanks, ribbed by gullies that run from the
+    jagged crater, lit warm on its west face and cool violet on its east, the crater brimming
+    with lava that spills through a notch in the rim in glowing rivulets with dark crusts."""
+    w, h = 360, 290
+    cx, rim_y, by = 170.0, 18.0, 272.0
+    Y, X = np.mgrid[0:h, 0:w].astype(float)
+    rows = np.arange(h)
+    seed = 900
+    tr = np.clip((rows - rim_y) / (by - rim_y), 0, 1)
+    rim_hw, base_hw = 36.0, 172.0
+    hwr = rim_hw + (base_hw - rim_hw) * tr ** 1.75
+    lean = -6 * tr                                  # the cone leans a touch west
+    jl = noise((h,), 2, seed + 1) * 1.5 + noise((h,), 8, seed + 2) * 2.5
+    jr = noise((h,), 2, seed + 3) * 1.5 + noise((h,), 8, seed + 4) * 2.5
+    lx = cx + lean - hwr + jl
+    rx = cx + lean + hwr * 0.97 + jr
+    u = (X - cx) / base_hw
+    base_y = by + 9 * np.clip(1 - u * u, 0, 1)
+    al = (Y >= rim_y) & (X >= lx[rows][:, None]) & (X <= rx[rows][:, None]) & (Y <= base_y)
+    t = np.clip((Y - rim_y) / (by - rim_y), 0, 1)
+    half = np.maximum(rx[rows] - lx[rows], 1)[:, None] / 2
+    mid = (lx[rows][:, None] + rx[rows][:, None]) / 2
+    q = np.clip((X - mid) / half, -1, 1)            # -1 west edge .. 1 east edge
+    ang = np.arcsin(q)
+    # ribs: gullies radiating from the crater, irregular
+    ph = ang * 11 + 0.9 * noise((h, w), 10, seed + 5) + 0.3 * t * 6
+    rib = np.sin(ph)
+    lam = -0.85 * q + 0.25 * (1 - t) - 0.22 * np.cos(ph) * (q < 0.3)
+    vx, vy = norm_field(q * 0.5, np.ones_like(q))
+    st = strokes(vx, vy, 5, seed + 6)
+    v = 0.48 + 0.26 * lam + 0.07 * st
+    v = v - 0.10 * (rib > 0.80)
+    rgb = mix(ramp(cols(*VLIT), v), ramp(cols(*VSHD), 0.55 + 0.3 * lam + 0.06 * st), np.clip(q * 1.6 + 0.1, 0, 1))
+    hatch = (np.mod(1.5 * X - Y + noise((h, w), 3, seed + 7) * 2, 4.0) < 1.0) & (q > 0.25) & (st > -0.5)
+    rgb[hatch] = rgb[hatch] * 0.80
+    # ribs: long gullies from the rim to the foot, a dark groove with a sunlit edge west of it
+    rr_ = random.Random(seed + 3)
+    for k in range(17):
+        sa = -0.92 + 1.84 * k / 16 + rr_.uniform(-0.04, 0.04)
+        t_end = rr_.uniform(0.45, 1.0)
+        pts = []
+        for tt in np.linspace(0.04, t_end, 14):
+            yy_ = rim_y + tt * (by - rim_y)
+            hw_ = rim_hw + (base_hw - rim_hw) * tt ** 1.75
+            pts.append((cx - 6 * tt + hw_ * sa * (0.97 if sa > 0 else 1.0) + rr_.uniform(-0.7, 0.7), yy_))
+        for (px, py) in _line_px(pts):
+            if 0 <= px < w and 0 <= py < h and al[py, px]:
+                lt = q[py, px] < 0.35
+                rgb[py, px] = rgb[py, px] * (0.62 if lt else 0.78)
+                if lt and px - 1 >= 0 and al[py, px - 1]:
+                    rgb[py, px - 1] = np.minimum(rgb[py, px - 1] * 1.22 + 8, 255)
+    # the foot: ash fans, then sparse green
+    foot = np.clip((t - 0.80) / 0.2, 0, 1)
+    rgb = mix(rgb, ramp(cols(*VOLC), 0.45 + 0.2 * lam + 0.08 * st), foot * 0.6)
+    # the lava's glow on the upper slopes
+    glow = np.exp(-np.clip(Y - rim_y, 0, None) / 26) * np.exp(-(np.abs(X - cx) / 60) ** 2)
+    rgb = glaze(rgb, glow * 0.45, P('blood3'))
+    # old black flows
+    for k, pts in enumerate(VOLCANO_OLD):
+        ln = wobble_line(pts, seed + 20 + k, amp=1.2, sigma=6)
+        inf = line_info(ln, shape=(h, w), smooth=4)
+        wd = 3 + 3 * np.clip(inf['s'][inf['i']] / inf['len'], 0, 1) + noise((h, w), 3, seed + 30 + k) * 1.2
+        m = (inf['d'] < wd) & al
+        bv = 0.25 + 0.25 * (lam > 0) + 0.12 * st
+        rgb[m] = ramp(cols('char0', 'char1', 'char2', 'ash2', 'ash3', 'ash4'), bv)[m]
+    # glowing flows: crust edge, red body, bright core
+    lava_core = np.zeros((h, w), bool)
+    for k, pts in enumerate(VOLCANO_FLOWS):
+        ln = wobble_line(pts, seed + 40 + k, amp=1.0, sigma=5)
+        inf = line_info(ln, shape=(h, w), smooth=4)
+        f = inf['s'][inf['i']] / inf['len']
+        wd = (2.8 - 1.4 * f) + 0.5 * noise((h, w), 3, seed + 50 + k)
+        d = inf['d']
+        crust = (d < wd + 1.2) & al
+        body = (d < wd) & al
+        core = (d < wd * 0.45) & al & (noise((h, w), 2, seed + 60 + k) > -0.6 + f)
+        rgb[crust] = ramp(cols('char0', 'char1', 'blood1'), 0.3 + 0.3 * (1 - f))[crust]
+        rgb[body] = ramp(cols(*LAVA), 0.55 - 0.25 * f + 0.1 * st)[body]
+        rgb[core] = ramp(cols(*LAVA), 0.92 - 0.2 * f)[core]
+        lava_core |= body
+    # the crater: the far inner wall lit red, the lava lake, the near rim with its breach
+    ex, ey, erx, ery = cx, rim_y + 4, rim_hw + 1, 9.5
+    e = ((X - ex) / erx) ** 2 + ((Y - ey) / ery) ** 2
+    rimn = noise((h, w), 1.5, seed + 70) * 0.12
+    crater = e < 1.0 + rimn
+    pit = ((X - ex) / (erx - 6)) ** 2 + ((Y - ey - 1.5) / (ery - 3.5)) ** 2 < 1.0
+    wall = crater & ~pit & (Y < ey)
+    rgb[wall] = ramp(cols('char0', 'blood0', 'blood1', 'blood2', 'copper2'), 0.3 + 0.5 * np.clip((Y - (ey - ery)) / ery, 0, 1) + 0.1 * st)[wall]
+    lv = 0.65 + 0.3 * (1 - np.clip(e / 0.6, 0, 1)) + 0.1 * noise((h, w), 1.5, seed + 71)
+    crack = np.abs(noise((h, w), 2.2, seed + 72)) < 0.08
+    rgb[pit] = ramp(cols(*LAVA), lv - 0.35 * crack)[pit]
+    lip = crater & ~pit & (Y >= ey)
+    rgb[lip] = ramp(cols(*VLIT), 0.55 - 0.3 * (X[lip] - cx) / erx + 0.05 * st[lip])
+    breach = lip & (np.abs(X - cx) < 5) & (Y > ey + 4)
+    rgb[breach] = ramp(cols(*LAVA), 0.85)
+    lava_core |= pit | breach
+    al |= crater
+    # jagged rocks on the rim
+    r = random.Random(seed)
+    for k in range(9):
+        a = r.uniform(math.pi * 1.05, math.pi * 1.95)
+        px, py = ex + math.cos(a) * (erx - 1), ey + math.sin(a) * (ery - 1)
+        hgt = r.randint(2, 4)
+        for j in range(hgt):
+            for i_ in range(-(hgt - j) // 2, (hgt - j) // 2 + 1):
+                yy_, xx_ = int(py) - j, int(px) + i_
+                if 0 <= yy_ < h and 0 <= xx_ < w:
+                    rgb[yy_, xx_] = ramp(cols(*VLIT), 0.45 - 0.2 * i_ / max(1, hgt))
+                    al[yy_, xx_] = True
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    bottom = Y > by + 4
+    idx = ink_outline(idx, al, ci('char0'), bottom_open=bottom & ~crater, seed=seed + 80,
+                      rim=glaze_table(P('fire4'), 0.25), rim_mask=(q < -0.2) & ~crater)
+    # the near rim's edge drawn again over the lava, so the lake sits inside the crater
+    rim_line = pit & ~shifted(pit, -1, 0) & ~breach
+    idx[rim_line & (Y > ey)] = ci('char1')
+    return idx, 170 - 0, by, lava_core
+
+
+def volcano_sprite():
+    idx, ax, ay, lava = paint_volcano()
+    sp = Spr(idx, ax, ay, 122, 330, key=330, shadow=40, sh_alpha=0.5)
+    sp.lava = lava
+    return sp
+
+
+# ====================================================================== the cave
+def paint_cave():
+    """The eel cave: a mossy outcrop at the foot of the range with a fanged mouth, the eel river
+    running out of the dark, torches on posts either side."""
+    w, h = 90, 62
+    cx, by = 45.0, 54.0
+    Y, X = np.mgrid[0:h, 0:w].astype(float)
+    seed = 950
+    u = (X - cx) / 40
+    top = by - 44 * np.clip(1 - u * u, 0, 1) ** 0.5 + noise((w,), 2, seed)[None, :] * 2.2
+    top = top + 4 * np.exp(-((X - cx + 16) / 8) ** 2) - 5 * np.exp(-((X - cx - 12) / 7) ** 2)
+    al = (Y >= top) & (Y <= by + 2 * np.clip(1 - u * u, 0, 1)) & (np.abs(u) < 1)
+    span = np.maximum(by - top, 1)
+    wv = 1 - np.clip((Y - top) / span, 0, 1)
+    moss = al & (Y < top + 5 + 3 * noise((h, w), 2, seed + 1))
+    vx, vy = norm_field(np.zeros_like(u), np.ones_like(u))
+    st = strokes(vx, vy, 3, seed + 2)
+    lam = -0.8 * u + 0.3 * wv
+    strata = np.sin((Y + 1.5 * noise((h, w), 4, seed + 3)) * 1.1) > 0.7
+    v = 0.48 + 0.25 * lam + 0.07 * st - 0.10 * strata
+    rgb = mix(ramp(cols(*ROCK_LIT), v), ramp(cols(*ROCK_SHD), 0.45 + 0.25 * lam), np.clip(u * 1.4 + 0.2, 0, 1))
+    mv = 0.5 + 0.3 * lam + 0.08 * st
+    rgb[moss] = mix(ramp(cols(*DOME_WARM), mv), ramp(cols(*DOME_COOL), mv), np.clip(u + 0.4, 0, 1))[moss]
+    # moss drips down the face
+    for k in range(14):
+        dx = random.Random(seed + k).uniform(-34, 34)
+        x_ = int(cx + dx)
+        if 0 <= x_ < w:
+            y0 = int(np.nonzero(moss[:, x_])[0].max()) if moss[:, x_].any() else None
+            if y0 is not None:
+                ln = random.Random(seed + 50 + k).randint(2, 6)
+                for j in range(ln):
+                    if y0 + j < h and al[y0 + j, x_]:
+                        rgb[y0 + j, x_] = ramp(cols(*DOME_COOL), 0.55 - 0.05 * j)
+    # the mouth: an arch with fangs
+    mw, mh = 13.0, 18.0
+    my = by + 1
+    mu = (X - cx) / mw
+    mouth = (np.abs(mu) < 1) & (Y > my - mh * np.clip(1 - mu * mu, 0, 1) ** 0.55 + noise((h, w), 1.2, seed + 4) * 0.8) & (Y <= my)
+    dark = np.clip((Y - (my - mh)) / mh, 0, 1)
+    rgb[mouth] = ramp(cols('night0', 'night1', 'night2', 'gloss2', 'indigo1'), 0.2 + 0.4 * dark + 0.1 * (np.abs(mu) < 0.4))[mouth]
+    for (fx_, fl) in ((-7, 5), (-2, 3), (3, 6), (8, 4)):
+        topm = int(np.nonzero(mouth[:, int(cx + fx_)])[0].min()) if mouth[:, int(cx + fx_)].any() else None
+        if topm is None:
+            continue
+        for j in range(fl):
+            wdt = max(0, (fl - j) // 2)
+            for i_ in range(-wdt, wdt + 1):
+                rgb[topm + j, int(cx + fx_ + i_)] = ramp(cols(*ROCK_LIT), 0.6 - 0.12 * j - 0.1 * (i_ > 0))
+    # the eel river runs out over the threshold
+    pool = mouth & (Y > my - 4)
+    rgb[pool] = ramp(cols(*RIVER), 0.35 + 0.15 * (Y[pool] - (my - 4)) / 4 + 0.1 * (np.abs(mu[pool]) < 0.5))
+    al |= mouth
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    idx = ink_outline(idx, al & ~mouth, ci('indigo0'), bottom_open=(Y > by - 1), seed=seed + 5,
+                      rim=glaze_table(P('gold4'), 0.3), rim_mask=(u < 0))
+    arch = mouth & ~shifted(mouth, 1, 0) | (mouth & ~shifted(mouth, 0, 1)) | (mouth & ~shifted(mouth, 0, -1))
+    idx[arch & (Y < my - 3)] = ci('night0')
+    # torches on posts
+    for sx in (-19, 19):
+        px = int(cx + sx)
+        for j in range(8):
+            idx[int(by) - j, px] = ci('wood1') if j < 7 else ci('wood0')
+        idx[int(by) - 8, px] = ci('lamp3')
+        idx[int(by) - 9, px] = ci('lamp4')
+    return idx, cx, by
+
+
+def cave_sprite():
+    idx, ax, ay = paint_cave()
+    return Spr(idx, ax, ay, CAVE[0], CAVE[1] + 10, key=CAVE[1] + 10, shadow=8, sh_alpha=0.45)
+
+
+
+
+# ====================================================================== trees
+LEAF_WARM = ['nleaf2', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5', 'leaf5']
+LEAF_COOL = ['nleaf1', 'nleaf2', 'jade1', 'jade2', 'jade3', 'jade4', 'leaf4']
+PINE = ['nleaf1', 'nleaf2', 'jade1', 'jade2', 'jade3', 'jade4', 'leaf4']
+BLOSSOM = ['bark2', 'pink0', 'pink1', 'pink2', 'pink3', 'pink4', 'cloud3']
+AUTUMN = ['bark1', 'copper1', 'copper2', 'copper3', 'gold3', 'gold4']
+SPIRIT_W = ['ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'mist5', 'silroot5', 'cloud3']
+SPIRIT_LEAF = ['mistberry2', 'lilac1', 'lilac2', 'ashleaf4', 'lilac3', 'lilac4', 'mist6']
+LIGHT3 = np.array([-0.55, -0.62, 0.56])
+LIGHT3 = LIGHT3 / np.linalg.norm(LIGHT3)
+
+
+def _crown_rgb(w, h, lobes, warm, cool, seed, dab=0.10):
+    """Light a crown made of round lobes (x, y, r) like a little sphere cluster and paint it with
+    leafy dabs. Returns rgb, alpha."""
+    Y, X = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    hgt = np.full((h, w), -1.0)
+    nx = np.zeros((h, w))
+    ny = np.zeros((h, w))
+    for (lx, ly, lr) in lobes:
+        dx, dy = (X - lx) / lr, (Y - ly) / (lr * 0.92)
+        d2 = dx * dx + dy * dy
+        z = np.sqrt(np.clip(1 - d2, 0, 1)) * lr + (h - ly) * 0.15
+        take = (d2 < 1) & (z > hgt)
+        hgt = np.where(take, z, hgt)
+        nx = np.where(take, dx, nx)
+        ny = np.where(take, dy, ny)
+    al = hgt > -1
+    nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1))
+    lam = nx * LIGHT3[0] + ny * LIGHT3[1] + nz * LIGHT3[2]
+    r = rng_of(seed)
+    dabs_ = (r.random((h, w)) < 0.22)
+    dab_v = np.where(dabs_, np.where(r.random((h, w)) < 0.5 + 0.4 * lam, dab, -dab), 0)
+    dab_v = ndi.maximum_filter(dab_v, size=(1, 2)) * (dab_v >= 0) + ndi.minimum_filter(dab_v, size=(1, 2)) * (dab_v < 0)
+    v = 0.30 + 0.62 * np.clip(lam, -0.2, 1) + dab_v
+    t_cool = np.clip(0.75 - 1.2 * lam, 0, 1)
+    rgb = mix(ramp(cols(*warm), v), ramp(cols(*cool), v - 0.05), t_cool)
+    return rgb, al, lam
+
+
+def sp_broadleaf(r_, seed, warm=LEAF_WARM, cool=LEAF_COOL, trunk=3, fruit=None, ink='nleaf0'):
+    rnd = random.Random(seed)
+    w = int(2 * r_ + 6)
+    h = int(2 * r_ * 0.95 + trunk + 6)
+    cx, cy = w / 2, r_ + 3
+    lobes = [(cx, cy, r_)]
+    for k in range(rnd.randint(2, 4)):
+        a = rnd.uniform(-math.pi, 0.4)
+        lr = r_ * rnd.uniform(0.5, 0.72)
+        lobes.append((cx + math.cos(a) * r_ * 0.5, cy + math.sin(a) * r_ * 0.45, lr))
+    rgb, al, lam = _crown_rgb(w, h, lobes, warm, cool, seed)
+    by = int(cy + r_ * 0.85)
+    tx = int(cx - 0.5)
+    for j in range(trunk + 1):
+        yy_ = by + j - 1
+        if yy_ < h:
+            for i_ in range(2 if r_ >= 4 else 1):
+                if not al[yy_, tx + i_] or j > 1:
+                    rgb[yy_, tx + i_] = P('wood2') if i_ == 0 else P('wood1')
+                    al[yy_, tx + i_] = True
+    if fruit is not None:
+        for k in range(max(2, int(r_ * 1.4))):
+            fx, fy = int(cx + rnd.uniform(-r_ * 0.7, r_ * 0.7)), int(cy + rnd.uniform(-r_ * 0.5, r_ * 0.6))
+            if 0 <= fy < h and 0 <= fx < w and al[fy, fx]:
+                rgb[fy, fx] = P(fruit)
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    idx = ink_outline(idx, al, ci(ink), seed=seed, rim=glaze_table(P('gold4'), 0.3),
+                      rim_mask=(lam > 0.55))
+    return idx, cx, by + trunk
+
+
+def sp_pine(hh, seed, snowy=False):
+    rnd = random.Random(seed)
+    wd = max(5, int(hh * 0.62))
+    w, h = wd + 5, hh + 5
+    cx = w / 2
+    rgb = np.zeros((h, w, 3), np.float32)
+    al = np.zeros((h, w), bool)
+    tiers = 3 if hh < 12 else 4
+    top = 2
+    base = hh - 1
+    for k in range(tiers):
+        f0 = k / tiers
+        ty0 = top + (base - top) * f0 * 0.85
+        ty1 = top + (base - top) * (f0 + 1.0 / tiers) + 1
+        half = (wd / 2) * (0.45 + 0.55 * (k + 1) / tiers)
+        for yy_ in range(int(ty0), min(h, int(ty1) + 1)):
+            tt = max(0.0, (yy_ - ty0) / max(1, ty1 - ty0))
+            hw_ = half * tt ** 0.9 + 0.5
+            for xx_ in range(w):
+                dx = xx_ + 0.5 - cx
+                if abs(dx) <= hw_:
+                    lit = dx < -0.2
+                    v = (0.62 if lit else 0.34) + 0.18 * (1 - tt) * lit - 0.10 * (abs(dx) > hw_ - 1.2) * (not lit)
+                    v += 0.06 * (rnd.random() < 0.25)
+                    rgb[yy_, xx_] = ramp(cols(*PINE), v)
+                    if snowy and tt < 0.35 and lit:
+                        rgb[yy_, xx_] = P('cloud2')
+                    al[yy_, xx_] = True
+    by = base + 2
+    for j in range(2):
+        rgb[base + j, int(cx - 0.5)] = P('wood1')
+        al[base + j, int(cx - 0.5)] = True
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    idx = ink_outline(idx, al, ci('nleaf0'), seed=seed)
+    return idx, cx, by
+
+
+def sp_willow(r_, seed):
+    idx, cx, by = sp_broadleaf(r_, seed, warm=['nleaf2', 'jade1', 'leaf2', 'leaf3', 'leaf4', 'alien3'],
+                               cool=LEAF_COOL, trunk=2)
+    # drooping strands
+    rnd = random.Random(seed)
+    h, w = idx.shape
+    for k in range(int(r_ * 2)):
+        x = int(rnd.uniform(2, w - 2))
+        col = np.nonzero(idx[:, x] >= 0)[0]
+        if len(col):
+            y = col.max()
+            for j in range(rnd.randint(1, 3)):
+                if y + j < h:
+                    idx[y + j, x] = ci('leaf2') if j < 2 else ci('nleaf1')
+    return idx, cx, by
+
+
+def sp_spirit(hh, seed):
+    """A dead ash of the Ashwood: a pale silver-violet trunk twisting up into bare forked
+    branches, with a few wisps of lilac spirit-leaves."""
+    rnd = random.Random(seed)
+    w, h = int(hh * 0.95) + 6, hh + 4
+    cx = w / 2
+    rgb = np.zeros((h, w, 3), np.float32)
+    al = np.zeros((h, w), bool)
+    lean = rnd.uniform(-0.12, 0.12)
+
+    def put_px(x, y, v, lit):
+        xi, yi = int(round(x)), int(round(y))
+        if 0 <= xi < w and 0 <= yi < h:
+            rgb[yi, xi] = ramp(cols(*SPIRIT_W), v + (0.22 if lit else -0.08))
+            al[yi, xi] = True
+
+    def branch(x, y, ang, ln, thick, depth):
+        steps = max(2, int(ln))
+        for s in range(steps):
+            ang += rnd.uniform(-0.18, 0.18)
+            x += math.cos(ang)
+            y += math.sin(ang)
+            put_px(x, y, 0.45, ang > -math.pi / 2)
+            if thick > 1:
+                put_px(x + 1, y, 0.3, False)
+        if depth > 0:
+            for k in range(rnd.choice((2, 2, 3))):
+                branch(x, y, ang + rnd.uniform(-0.75, 0.75), ln * rnd.uniform(0.5, 0.72), 1, depth - 1)
+        return x, y
+
+    tx, ty = branch(cx - 0.5, h - 3, -math.pi / 2 + lean, hh * 0.48, 2, 0)
+    tips = []
+    for k in range(rnd.choice((2, 3))):
+        a = -math.pi / 2 + rnd.uniform(-0.9, 0.9)
+        branch(tx, ty, a, hh * rnd.uniform(0.22, 0.34), 1, 2)
+    # spirit leaves: a few soft lilac tufts on the outer twigs
+    ys, xs = np.nonzero(al)
+    for k in range(rnd.randint(2, 5)):
+        j = rnd.randrange(len(xs))
+        if ys[j] > h * 0.55:
+            continue
+        for dy in range(-1, 2):
+            for dx in range(-2, 2):
+                if rnd.random() < 0.7:
+                    xi, yi = xs[j] + dx, ys[j] + dy
+                    if 0 <= xi < w and 0 <= yi < h and not al[yi, xi]:
+                        rgb[yi, xi] = ramp(cols(*SPIRIT_LEAF), 0.45 + 0.25 * (dx < 0) - 0.15 * (dy > 0))
+                        al[yi, xi] = True
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    edge = al & ~shifted(al, 0, -1)
+    idx[edge & (idx >= 0)] = stepi(idx[edge & (idx >= 0)], -2)
+    return idx, cx, h - 2
+
+
+def sp_bush(r_, seed, warm=LEAF_WARM, cool=LEAF_COOL, flowers=None):
+    rnd = random.Random(seed)
+    w, h = int(2 * r_ + 5), int(2 * r_ + 3)
+    lobes = [(w / 2 + rnd.uniform(-1, 1) * r_ * 0.5, h - r_ - 1.5, r_ * rnd.uniform(0.7, 1.0)) for _ in range(3)]
+    rgb, al, lam = _crown_rgb(w, h, lobes, warm, cool, seed)
+    if flowers:
+        for k in range(int(r_ * 2)):
+            fx, fy = int(rnd.uniform(1, w - 1)), int(rnd.uniform(1, h - 1))
+            if al[fy, fx] and lam[fy, fx] > 0.2:
+                rgb[fy, fx] = P(rnd.choice(flowers))
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    idx = ink_outline(idx, al, ci('nleaf0'), seed=seed)
+    return idx, w / 2, h - 1
+
+
+_TREES = {}
+
+
+def tree_spr(kind, size, var):
+    key = (kind, size, var)
+    if key not in _TREES:
+        s = 7000 + zlib.crc32(repr(key).encode()) % 100000
+        if kind == 'oak':
+            _TREES[key] = sp_broadleaf(size, s)
+        elif kind == 'autumn':
+            _TREES[key] = sp_broadleaf(size, s, warm=AUTUMN, cool=['bark0', 'bark1', 'copper1', 'copper2', 'copper3'])
+        elif kind == 'blossom':
+            _TREES[key] = sp_broadleaf(size, s, warm=BLOSSOM, cool=['bark1', 'pink0', 'pink1', 'pink2', 'purp2'], ink='bark0')
+        elif kind == 'fruit':
+            _TREES[key] = sp_broadleaf(size, s, trunk=2, fruit=random.Random(s).choice(['red4', 'fire3', 'gold3']))
+        elif kind == 'pine':
+            _TREES[key] = sp_pine(size, s)
+        elif kind == 'snowpine':
+            _TREES[key] = sp_pine(size, s, snowy=True)
+        elif kind == 'willow':
+            _TREES[key] = sp_willow(size, s)
+        elif kind == 'spirit':
+            _TREES[key] = sp_spirit(size, s)
+        elif kind == 'bush':
+            _TREES[key] = sp_bush(size, s)
+        elif kind == 'flowerbush':
+            _TREES[key] = sp_bush(size, s, flowers=['pink3', 'cloud3', 'gold4', 'lilac3'])
+        elif kind == 'ashbush':
+            _TREES[key] = sp_bush(size, s, warm=SPIRIT_LEAF, cool=['ash1', 'ashleaf1', 'ashleaf2', 'ashleaf3'])
+    return _TREES[key]
+
+
+def tree_at(kind, size, x, y, rnd, key=None, nvar=5):
+    idx, ax, ay = tree_spr(kind, size, rnd.randrange(nvar))
+    sh = {'pine': 0.55, 'snowpine': 0.5, 'spirit': 0.45}.get(kind, 0.75) * idx.shape[0]
+    return Spr(idx, ax, ay, x, y, key=key, shadow=sh, sh_alpha=0.42)
+
+
+CANOPY = {   # kind: (warm ramp, cool ramp)
+    'oak': (LEAF_WARM, LEAF_COOL),
+    'pine': (PINE, ['indigo0', 'nleaf0', 'nleaf1', 'nleaf2', 'jade1', 'jade2', 'jade3']),
+    'autumn': (AUTUMN, ['bark0', 'bark1', 'copper1', 'copper2', 'copper3']),
+    'blossom': (BLOSSOM, ['bark1', 'pink0', 'pink1', 'pink2', 'purp2']),
+}
+CK = list(CANOPY)
+
+
+def paint_canopy(crowns, seed, bin_px=6):
+    """A forest painted as one canopy: every crown (round lobes, or a pine's tiered cone) is lit
+    from the upper left like a little dome; lower crowns stand in front of higher ones, a dark
+    crease where one overlaps another, the clump's outer edge inked heavier on its shadow side,
+    trunks peeping out under its lower edge. Returned as horizontal strips (sprites) so the
+    mountains and houses can stand in front of or behind each part."""
+    Z = np.full((H, W), -1e9, np.float32)
+    OW = np.full((H, W), -1, np.int32)
+    LAM = np.zeros((H, W), np.float32)
+    KD = np.zeros((H, W), np.int8)
+    rnd = random.Random(seed)
+    for k, (x, y, r_, kind) in enumerate(crowns):
+        if kind == 'pine':
+            hh, hw = r_ * 2.7, r_ * 1.05
+            x0, x1, y0, y1 = int(x - hw - 1), int(x + hw + 2), int(y - hh - 1), int(y + 1)
+        else:
+            x0, x1, y0, y1 = int(x - r_ * 1.6 - 1), int(x + r_ * 1.6 + 2), int(y - r_ * 2.2 - 1), int(y + 1)
+        xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+        if xs0 >= xs1 or ys0 >= ys1:
+            continue
+        Yl, Xl = np.mgrid[ys0:ys1, xs0:xs1].astype(np.float32) + 0.5
+        if kind == 'pine':
+            tt = np.clip((Yl - (y - hh)) / hh, 0, 1)
+            tiers = 3 if r_ < 3.5 else 4
+            ft = np.mod(tt * tiers, 1.0)
+            half = hw * (0.35 + 0.65 * tt) * (0.55 + 0.45 * ft) + 0.3
+            dx = Xl - x
+            inside = (np.abs(dx) < half) & (Yl > y - hh) & (Yl <= y)
+            z = (1 - np.abs(dx) / np.maximum(half, 0.5)) * hw * 0.7 + y * 0.8
+            lam = -0.9 * dx / np.maximum(half, 0.5) + 0.25 * (1 - ft) - 0.2
+        else:
+            lobes = [(x, y - r_ * 1.05, r_)]
+            for j in range(rnd.randint(1, 3)):
+                a = rnd.uniform(-math.pi, 0.3)
+                lobes.append((x + math.cos(a) * r_ * 0.55, y - r_ * 1.05 + math.sin(a) * r_ * 0.5, r_ * rnd.uniform(0.5, 0.75)))
+            z = np.full(Xl.shape, -1e9, np.float32)
+            lam = np.zeros(Xl.shape, np.float32)
+            for (lx, ly, lr) in lobes:
+                ddx, ddy = (Xl - lx) / lr, (Yl - ly) / (lr * 0.92)
+                d2 = ddx * ddx + ddy * ddy
+                zz = np.sqrt(np.clip(1 - d2, 0, 1)) * lr + y * 0.8
+                tk = (d2 < 1) & (zz > z)
+                nz = np.sqrt(np.clip(1 - d2, 0, 1))
+                ll = ddx * LIGHT3[0] + ddy * LIGHT3[1] + nz * LIGHT3[2]
+                z = np.where(tk, zz, z)
+                lam = np.where(tk, ll, lam)
+            inside = z > -1e8
+        sub = Z[ys0:ys1, xs0:xs1]
+        take = inside & (z > sub)
+        sub[take] = z[take]
+        OW[ys0:ys1, xs0:xs1][take] = k
+        LAM[ys0:ys1, xs0:xs1][take] = lam[take]
+        KD[ys0:ys1, xs0:xs1][take] = CK.index(kind)
+    al = OW >= 0
+    if not al.any():
+        return [], al
+    oy = np.array([c[1] for c in crowns] + [0], np.float32)[OW]
+    r = rng_of(seed)
+    dab = (r.random((H, W)) < 0.2) * np.where(r.random((H, W)) < 0.5 + 0.4 * LAM, 0.10, -0.10)
+    v = 0.30 + 0.60 * np.clip(LAM, -0.25, 1) + dab
+    # creases: a crown tucked behind the one below it goes darker along their seam
+    below = shifted(OW, -1, 0, -1)
+    right = shifted(OW, 0, -1, -1)
+    oyb = np.array([c[1] for c in crowns] + [0], np.float32)[below]
+    oyr = np.array([c[1] for c in crowns] + [0], np.float32)[right]
+    crease = al & (((below != OW) & (below >= 0) & (oyb > oy)) | ((right != OW) & (right >= 0) & (oyr > oy + 1)))
+    v = v - 0.22 * crease
+    rgb = np.zeros((H, W, 3), np.float32)
+    for i, kname in enumerate(CK):
+        m = al & (KD == i)
+        if not m.any():
+            continue
+        warm, cool = CANOPY[kname]
+        tc = np.clip(0.75 - 1.2 * LAM[m], 0, 1)[:, None]
+        rgb[m] = ramp(cols(*warm), v[m]) * (1 - tc) + ramp(cols(*cool), v[m] - 0.05) * tc
+    ys, xs = np.nonzero(al)
+    idx = np.full((H, W), -1, np.int16)
+    idx[ys, xs] = quantize(rgb[ys, xs][:, None, :])[:, 0]
+    idx = despeckle(idx, mask=al, passes=1)
+    # the clump's edge: ink, heavier on the shadow (right, lower) side; trunks under the lower edge
+    idx = ink_outline(idx, al, ci('nleaf0'), seed=seed + 1)
+    trunk = np.zeros((H, W), bool)
+    for k, (x, y, r_, kind) in enumerate(crowns):
+        xi, yi = int(x), int(y)
+        if 0 <= xi < W and 0 < yi < H - 3 and al[yi - 1, xi] and OW[yi - 1, xi] == k and not al[yi + 1, xi]:
+            for j in range(2 if kind != 'pine' else 1):
+                if yi + j < H:
+                    idx[yi + j, xi] = ci('wood2') if j == 0 else ci('wood1')
+                    trunk[yi + j, xi] = True
+                    OW[yi + j, xi] = k
+    al |= trunk
+    oy = np.array([c[1] for c in crowns] + [0], np.float32)[OW]
+    bins = (oy // bin_px).astype(int)
+    out = []
+    for b in np.unique(bins[al]):
+        m = al & (bins == b)
+        ys, xs = np.nonzero(m)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        sub = np.where(m[y0:y1, x0:x1], idx[y0:y1, x0:x1], -1).astype(np.int16)
+        sp = Spr(sub, 0, 0, x0, y0, key=b * bin_px + bin_px - 0.5, shadow=7, sh_alpha=0.5)
+        out.append(sp)
+    return out, al
+
+
+FORESTS = [   # (polygon, mix, spacing, edge softness)
+    # wooded hills north of Ketropolis
+    ([(744, 160), (820, 140), (900, 150), (980, 150), (1040, 170), (1052, 230), (1010, 268),
+      (950, 280), (880, 276), (800, 274), (752, 262), (724, 220)], 'mixed', 4.6),
+    # the pine woods along the foot of the northern range
+    ([(240, 150), (320, 168), (420, 172), (470, 166), (560, 176), (640, 176), (720, 160), (748, 140),
+      (760, 190), (700, 200), (640, 208), (560, 194), (500, 196), (420, 190), (330, 194), (250, 200)], 'pine', 4.4),
+    ([(830, 100), (900, 120), (980, 132), (1060, 140), (1090, 150), (1080, 180), (1000, 160),
+      (920, 150), (850, 134)], 'pine', 4.6),
+    ([(1120, 140), (1160, 150), (1176, 170), (1150, 200), (1120, 190)], 'pine', 4.8),
+    # the forest on the round ridge beside the volcano
+    ([(262, 250), (320, 220), (380, 206), (450, 210), (520, 236), (580, 270), (600, 320), (560, 350),
+      (500, 352), (430, 352), (360, 360), (300, 360), (262, 330)], 'ridge', 4.6),
+    # the volcano's skirts: thin pines
+    ([(0, 300), (60, 318), (130, 336), (200, 334), (262, 300), (276, 350), (220, 372), (140, 370),
+      (60, 360), (0, 352)], 'pine', 7.0),
+    # foothills behind the lake
+    ([(84, 372), (150, 356), (210, 350), (262, 362), (252, 396), (214, 400), (160, 402), (100, 410)], 'mixed', 5.0),
+    # the west woods (under the fog)
+    ([(0, 380), (60, 392), (104, 420), (110, 500), (96, 560), (40, 590), (0, 586)], 'mixed', 5.0),
+    # a copse by the standing stones and one south of the farm
+    ([(360, 332), (406, 326), (420, 344), (396, 360), (364, 352)], 'mixed', 4.6),
+    ([(580, 420), (624, 414), (640, 436), (606, 444), (582, 438)], 'mixed', 4.6),
+    # woods between the village and the city's south farms
+    ([(640, 540), (690, 560), (700, 590), (660, 600), (630, 584)], 'mixed', 4.8),
+    ([(1040, 560), (1076, 520), (1110, 540), (1130, 600), (1090, 630), (1050, 610)], 'mixed', 5.0),
+]
+
+
+def forest_mask(M):
+    """Forests as one mask: hand-laid polygons with nibbled, noisy edges."""
+    m = np.zeros((H, W), bool)
+    for k, (poly, kind, sp) in enumerate(FORESTS):
+        m |= warp_mask(poly_mask(poly), 6, 10, 800 + k)
+    return m
+
+
+def plant_trees(M, KEY, KIND, blocked):
+    """Clumped forests and single trees -> list of Spr. KEY/KIND say which relief sprite (if any)
+    covers each pixel: trees on a round mountain are drawn just after it, none on rock peaks."""
+    yy, xx = M['yy'], M['xx']
+    out = []
+    rnd = random.Random(31)
+    land = M['land'] & ~M['beach'] & ~M['cliff_face'] & ~M['sandbar']
+    free = land & ~blocked & (M['water_d'] > 1.5) & ~dilate(M['road'], 1) & (M['rail_d'] > 5)
+    free &= ~(KIND == 1)                       # no trees on rock and snow peaks
+    free &= ~(KIND == 3)                       # nor on the volcano
+    free &= ~M['field_mask'] | M['hedge']
+    dens = noise((H, W), 9, 811)
+    crowns = []
+    taken = np.zeros((H, W), bool)
+    for k, (poly, kind, sp) in enumerate(FORESTS):
+        m = warp_mask(poly_mask(poly), 6, 10, 800 + k) & free & (dens > -0.55) & ~(KIND == 2) & ~taken
+        taken |= m
+        for (x, y) in poisson(m, sp * 0.82, 820 + k):
+            yi = int(y)
+            if kind == 'pine' or (kind == 'ridge' and rnd.random() < 0.3) or (kind == 'mixed' and rnd.random() < 0.18):
+                crowns.append((x, y, rnd.uniform(2.6, 4.2), 'pine'))
             else:
-                put(out, x - ww // 2, y + 2, ci('cloud2'))
-                put(out, x + ww // 2, y + 2, ci('cloud3'))
-        # a sailboat tacking round the bay
-        a = 2 * math.pi * f / LIFE_N
-        sx, sy = 560 + 70 * math.cos(a), 668 + 12 * math.sin(a)
-        spr = sprites.setdefault(('sail', 'red'), sp_boat(True, 'red4'))
-        if -math.sin(a) < 0:
-            spr = spr[:, ::-1]
-        hh, ww = spr.shape
-        x0, y0 = int(sx - ww // 2), int(sy - hh + 1)
-        sub = out[y0:y0 + hh, x0:x0 + ww]
-        sub[spr[:sub.shape[0], :sub.shape[1]] >= 0] = spr[:sub.shape[0], :sub.shape[1]][spr[:sub.shape[0], :sub.shape[1]] >= 0]
-        for k in range(1, 4):
-            put(out, round(sx - math.cos(a + 0.5) * 0 + (5 + k * 2) * (1 if math.sin(a) > 0 else -1)), round(sy + 1),
-                ci('cloud2') if k % 2 else ci('cloud3'))
-        # birds on their loops
-        for bi, ((cx, cy), (rx, ry), n, kind, loops) in enumerate(birds):
-            for j in range(n):
-                a = 2 * math.pi * (loops * f / LIFE_N + j * 0.07 + bi * 0.31)
-                bx = cx + rx * math.cos(a) + 3 * math.sin(j * 2.1 + f * 0.05)
-                by = cy + ry * math.sin(a) + 2 * math.cos(j * 1.3)
-                pose = ((f // 2) + j) % 4 if kind != 'eagle' else (0 if (f // 12) % 3 else 1)
-                shape = BIRD[3] if kind == 'swallow' else BIRD[{0: 0, 1: 1, 2: 2, 3: 1}[pose]]
-                col = {'gull': 'cloud3', 'crow': 'ink1', 'eagle': 'wood1', 'swallow': 'indigo1'}[kind]
-                for (dx, dy) in shape:
-                    put(out, round(bx + dx * (1.5 if kind == 'eagle' else 1)), round(by + dy), ci(col))
-                if kind == 'eagle':
-                    put(out, round(bx), round(by) - 1, ci('paper4'))
-        # the lighthouse lamp
-        lx, ly = life['lighthouse']
-        if (f // 12) % 2 == 0:
-            for (dx, dy, c) in ((0, 0, 'cloud3'), (-1, 0, 'lamp4'), (1, 0, 'lamp4'), (-3, 0, 'lamp3'),
-                                (3, 0, 'lamp3'), (-5, 0, 'lamp2'), (5, 0, 'lamp2')):
-                put(out, lx + dx, ly + dy, ci(c))
-        # violet glints drifting up in the Ashwood
-        for (x, y, ph) in glints:
-            k = (f + ph) % 32
-            if k < 8:
-                yy_ = int(y - k * 0.5)
-                c = ('spirit3', 'spirit4', 'spirit5', 'spirit5', 'spirit4', 'spirit4', 'spirit3', 'spirit2')[k]
-                put(out, x, yy_, ci(c))
-                if 2 <= k <= 4:
-                    put(out, x - 1, yy_, ci('spirit3'))
-                    put(out, x + 1, yy_, ci('spirit3'))
-        # the tribe's fire, and the torches at the cave mouth
-        cx, cy = life['campfire']
-        fl = (f // 2) % 3
-        for (dx, dy, c) in ((0, 0, 'lamp5'), (-1, 0, 'lamp4'), (1, 0, 'lamp3'), (0, -1, 'lamp4'),
-                            (0, -2 - (fl == 1), 'lamp3'), (fl - 1, -2, 'lamp2')):
-            put(out, cx + dx, cy + dy, ci(c))
-        smoke_column(out, f, cx, cy - 3, 'fire', 500)
-        kx, ky = life['cave']
-        for tx in (kx - 12, kx + 11):
-            put(out, tx, ky - 3, ci('wood1'))
-            put(out, tx, ky - 2, ci('wood1'))
-            put(out, tx, ky - 4, ci('lamp4' if (f // 3 + tx) % 2 else 'lamp5'))
-            put(out, tx, ky - 5 - ((f // 3) % 2), ci('lamp3'))
-        # eels slipping along the eel river
-        for (t0, dirn, ph) in eels:
-            k = (f + ph) % LIFE_N
-            if k >= 56:
+                t = 'autumn' if rnd.random() < 0.012 else ('blossom' if rnd.random() < 0.004 else 'oak')
+                crowns.append((x, y, rnd.uniform(2.8, 5.0), t))
+    crowns.sort(key=lambda c: c[1])
+    strips, can = paint_canopy(crowns, 830)
+    out += strips
+    M['canopy'] = can
+    # the Ashwood: dead spirit ashes, thick, thinning at its edge, cleared round the camp and
+    # where Ketropolis has been felling
+    at = M['ash_t']
+    camp = np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.3) < 26
+    felled = np.hypot((xx - LOGGING[0]) / 40, (yy - LOGGING[1]) / 50) < 1
+    m = land & (at > 0.25) & ~camp & ~felled & ~blocked & (M['sea_d'] > 6) & ~(KIND == 1) & (M['rail_d'] > 8)
+    for (x, y) in poisson(m, 8.0, 840):
+        if rnd.random() > 0.35 + at[int(y), int(x)]:
+            continue
+        if rnd.random() < 0.12:
+            out.append(tree_at('ashbush', rnd.choice((2, 3)), x, y, rnd))
+        else:
+            out.append(tree_at('spirit', rnd.choice((14, 16, 18, 20, 22)), x, y, rnd, nvar=8))
+    # single trees on the meadows and along the hedges
+    lone = free & ~forest_mask(M) & (at < 0.1) & ~M['city'] & (M['ash_soil'] < 0.4)
+    for (x, y) in poisson(lone & (dens > 0.2), 26, 850):
+        out.append(tree_at(rnd.choice(('oak', 'oak', 'autumn', 'blossom')), rnd.choice((3, 4, 5)), x, y, rnd))
+    for (x, y) in poisson(M['hedge'] & ~blocked & ~M['city'], 22, 851):
+        out.append(tree_at(rnd.choice(('oak', 'bush', 'bush')), rnd.choice((2, 3)), x, y, rnd))
+    # willows on the lake shore and along the rivers' slow lower reaches
+    bank = land & ~blocked & (M['water_d'] >= 2) & (M['water_d'] < 4) & ~M['sea'] & (M['sea_d'] > 10)
+    bank &= (yy > 340) & ~dilate(M['road'], 2) & ~M['city'] & ~M['field_mask'] & (at < 0.1)
+    for (x, y) in poisson(bank, 18, 852):
+        out.append(tree_at('willow', rnd.choice((3, 4)), x, y, rnd))
+    # the volcano's skirts: a few burnt snags among the ash
+    return out
+
+
+def orchard_trees(M, blocked):
+    out = []
+    rnd = random.Random(55)
+    for k, (m, crop, ang) in enumerate(M['fields']):
+        if crop != 'orchard':
+            continue
+        ys, xs = np.nonzero(m)
+        for y in range(int(ys.min()) + 4, int(ys.max()), 8):
+            for x in range(int(xs.min()) + 4, int(xs.max()), 8):
+                xo = x + (4 if (y // 8) % 2 else 0)
+                if 0 <= xo < W and m[y, xo] and not blocked[y, xo]:
+                    out.append(tree_at('fruit', 3, xo, y, rnd))
+    return out
+
+
+# ====================================================================== buildings (drawn in indices)
+def rc(ramp_, i):
+    n = len(ALL_RAMPS[ramp_])
+    return PI[f'{ramp_}{max(0, min(n - 1, int(i)))}']
+
+
+ROOFS = {   # roof ramp, mid index
+    'tile': ('red', 3), 'terra': ('copper', 2), 'slate': ('indigo', 2), 'teal': ('teal', 1),
+    'thatch': ('gold', 2), 'shingle': ('wood', 4), 'moss': ('jade', 2), 'plum': ('bark', 3),
+    'grey': ('stone', 2), 'sea': ('sky', 1), 'ochre': ('hinoki', 2),
+}
+WALLS = {   # wall ramp, lit index
+    'plaster': ('paper', 3), 'white': ('silroot', 4), 'timber': ('hinoki', 3), 'stone': ('stone', 3),
+    'brick': ('bark', 4), 'pink': ('pink', 3), 'butter': ('gold', 3), 'blue': ('haze', 2),
+    'wood': ('wood', 4), 'hide': ('ashsoil', 5),
+}
+
+
+def sp_house(w, rd, wh, roof, wall, seed, style='gable', chimney=None, lit=0.5, door=True, ink='ink1'):
+    """A little house seen from the south, the sun over its north-west shoulder: the roof's back
+    slope lit, a bright ridge, the front slope in half shade with rows of tiles (or thatch), the
+    eave's shadow on the wall, warm lit windows, a door, maybe a chimney; one inked outline.
+    Anchor = middle of the front wall's foot."""
+    rnd = random.Random(seed)
+    rr, rm = ROOFS[roof]
+    wr, wm = WALLS[wall]
+    top = 3
+    Wd, Hd = w + 2, rd + wh + top + 1
+    s = _new(Wd, Hd)
+    yr = top + max(1, (rd - 1) // 2)
+    x0r, x1r = 1, Wd - 2
+    for y in range(top, top + rd):
+        inset = max(0, yr - y) if style == 'hip' else 0
+        for x in range(x0r + inset, x1r + 1 - inset):
+            if y < yr:
+                i = rm + 1
+            elif y == yr:
+                i = rm + 2
+            else:
+                i = rm
+            if y == top + rd - 1:
+                i = rm - 1
+            if style == 'hip' and y < yr and (x - x0r < 2 + inset - 1):
+                i = rm + 2
+            if roof in ('thatch', 'ochre'):
+                if rnd.random() < 0.22 and y != yr:
+                    i += rnd.choice((-1, 1))
+            elif y > yr and y < top + rd - 1 and (y - yr) % 2 == 0 and (x + y) % 2 == 0:
+                i -= 1
+            if x >= x1r - max(1, (x1r - x0r) // 5) and y != yr:
+                i -= 1
+            s[y, x] = rc(rr, i)
+    for y in range(top + rd, top + rd + wh):
+        for x in range(x0r + 1, x1r):
+            i = wm
+            if x >= x1r - max(1, (x1r - x0r) // 4):
+                i -= 1
+            if y == top + rd:
+                i -= 1
+            s[y, x] = rc(wr, i)
+    xs = list(range(x0r + 2, x1r - 1, 3))
+    dx = rnd.choice(xs) if (door and xs) else None
+    for wy in ([top + rd + 1] if wh < 5 else [top + rd + 1, top + rd + 3]):
+        for x in xs:
+            if x == dx and wy >= top + rd + wh - 2:
                 continue
-            i = int(np.clip((t0 + dirn * k / len(eel_line) * 0.9) * len(eel_line), 2, len(eel_line) - 6))
-            for j in range(4):
-                p = eel_line[min(len(eel_line) - 1, i + j * dirn if dirn > 0 else i - j)]
-                wig = math.sin(f * 0.8 + j * 1.6) * 0.8
-                put(out, round(p[0] + wig), round(p[1] - wig * 0.5), ci('ink1') if j else ci('water0'))
-        # fish jumping in the bay
-        for (x, y, ph) in splashes:
-            k = (f + ph) % 48
-            if k < 6:
-                rr = [0, 1, 1.5, 2.5, 3.5, 4.5][k]
-                for a in np.linspace(0, 2 * math.pi, 12, endpoint=False):
-                    if k == 0 or (k > 1 and (a < math.pi * 0.2 or a > math.pi * 0.8)):
-                        pass
-                    put(out, round(x + math.cos(a) * rr), round(y + math.sin(a) * rr * 0.5),
-                        ci('cloud3') if k < 3 else ci('cloud2'))
-                if 1 <= k <= 2:
-                    put(out, x, y - 2, ci('copper4'))
-                    put(out, x + 1, y - 2, ci('copper3'))
-        # the plaza fountain
-        fx, fy = life['fountain']
-        for (dx, dy) in ((0, -2), (-1, -1), (1, -1), (0, -3)):
-            if (f // 2 + dx + dy) % 2 == 0:
-                put(out, fx + dx, fy + dy, ci('cloud3'))
+            on = rnd.random() < lit
+            s[wy, x] = ci('lamp4') if on else ci('indigo1')
+    if dx is not None:
+        for y in range(top + rd + wh - 2, top + rd + wh):
+            s[y, dx] = ci('wood1')
+    if chimney != -1 and (chimney is not None or rnd.random() < 0.55):
+        cxp = int(chimney if chimney is not None else rnd.randint(x0r + 1, x1r - 2))
+        for y in (top - 2, top - 1, top):
+            s[y, cxp] = ci('bark3')
+            s[y, cxp + 1] = ci('bark2')
+        s[top - 3 + 1, cxp] = ci('stone1')
+        s[top - 3 + 1, cxp + 1] = ci('stone1')
+    s = np.pad(s, 1, constant_values=-1)
+    al = s >= 0
+    out = s.copy()
+    out[dilate(al, 1) & ~al] = ci(ink)
+    return out, (Wd + 2) / 2, Hd + 1
+
+
+def house_at(w, rd, wh, roof, wall, x, y, seed, **kw):
+    idx, ax, ay = sp_house(w, rd, wh, roof, wall, seed, **kw)
+    return Spr(idx, ax, ay, x, y, shadow=rd + wh * 0.8, sh_alpha=0.5)
+
+
+def art(rows, legend):
+    """ASCII sprite: each char a palette name from the legend ('.' clear)."""
+    h, w = len(rows), max(len(r) for r in rows)
+    s = _new(w, h)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in legend:
+                s[y, x] = ci(legend[ch])
+    return s
+
+
+LEG = {
+    'k': 'ink1', 'K': 'wood0', 'w': 'wood2', 'W': 'wood3', 'v': 'wood4', 'V': 'wood5',
+    's': 'stone1', 'S': 'stone2', 'g': 'stone3', 'G': 'stone4', 'q': 'silroot4', 'Q': 'silroot5',
+    'r': 'red2', 'R': 'red3', 'e': 'red4', 'E': 'red5', 'y': 'lamp4', 'Y': 'lamp5', 'o': 'lamp3',
+    'p': 'paper3', 'P': 'paper4', 'c': 'cloud2', 'C': 'cloud3', 't': 'teal1', 'T': 'teal2', 'u': 'teal3',
+    'b': 'bark3', 'B': 'bark4', 'n': 'indigo1', 'N': 'indigo2', 'm': 'indigo3', 'a': 'gold2',
+    'A': 'gold3', 'z': 'gold4', 'h': 'hinoki3', 'H': 'hinoki4', 'j': 'jade2', 'J': 'jade3', 'x': 'sky2',
+    'X': 'sky3', 'i': 'pink3', 'I': 'pink4', 'l': 'copper2', 'L': 'copper3', 'f': 'fire3', 'F': 'fire4',
+    'd': 'ashsoil4', 'D': 'ashsoil5', 'z2': 'gold4',
+}
+
+TEAHOUSE_ART = [
+    "............kk..............",
+    "...........kTTk.............",
+    "..........kTuuTk............",
+    ".......kkkTuuuuTkkk.........",
+    ".....kkTTTuuuuuuTTTkk.......",
+    "...kkTTuuuuuuuuuuuuTTkk.....",
+    "..kTTuuuuuuuCuuuuuuuuTTk....",
+    ".kuTttttttttttttttttttTuk...",
+    "kk.kkkkkkkkkkkkkkkkkkkk.kk..",
+    "...kPPPPPPPPPPPPPPPPPpk.....",
+    "...kPyyPkPPyyPPkPPyyPpk..i..",
+    "..ikPyyPkPPyyPPkPPyyPpki.I..",
+    "..IkPPPPkPPPPPPkPPPPPpkI....",
+    ".kkTTTTTTTTTTTTTTTTTTTTkk...",
+    "kuuuuuuuuuuuuuuuuuuuuuuuuk..",
+    ".kttttttttttttttttttttttk...",
+    "..kpPPPPPPPPKKKPPPPPPPpk....",
+    "..kpyyPPyyPPKoKPPyyPPypk....",
+    "..kpyyPPyyPPKoKPPyyPPypk....",
+    "..kpPPPPPPPPKoKPPPPPPPpk....",
+    ".kWWWWWWWWWWWWWWWWWWWWWWk...",
+    ".kwwwwwwwwwwwwwwwwwwwwwwk...",
+    "..k.k......k.....k....k.k...",
+]
+
+
+def sp_teahouse():
+    s = art(TEAHOUSE_ART, LEG)
+    s = np.pad(s, 1, constant_values=-1)
+    return s, 13 + 1, len(TEAHOUSE_ART)
+
+
+MILL_ART = [
+    "....kkkkkkk....",
+    "...kbbbbbbbk...",
+    "..kBBBBBBBBBk..",
+    ".kbbbbbbbbbbbk.",
+    ".kkkkkkkkkkkkk.",
+    "..kppPPPPPppk..",
+    "..kpyPPKPPypk..",
+    "..kppPPKPPppk..",
+    "..kkkkkkkkkkk..",
+]
+WINDMILL_ART = [
+    "...kkk...",
+    "..kbBbk..",
+    ".kbBBBbk.",
+    ".kpPPPpk.",
+    ".kpPPPpk.",
+    ".kpPyPpk.",
+    "kppPPPppk",
+    "kppPKPppk",
+    "kppPKPppk",
+    "kkkkkkkkk",
+]
+LIGHTHOUSE_ART = [
+    "...kk...",
+    "..kRRk..",
+    ".kkkkkk.",
+    ".kyYYyk.",
+    ".kkkkkk.",
+    "..kCCk..",
+    "..kRRk..",
+    "..kRrk..",
+    ".kCCCck.",
+    ".kRRRrk.",
+    ".kRRRrk.",
+    ".kCCCck.",
+    ".kCCCck.",
+    "kRRRRrrk",
+    "kRRRRrrk",
+    "kCCCCcck",
+    "kCCKKcck",
+    "kkkkkkkk",
+]
+CLOCK_ART = [
+    "....kk....",
+    "....kz....",
+    "...knNk...",
+    "..knNNNk..",
+    "..knNNNk..",
+    ".knNNNNNk.",
+    ".kkkkkkkk.",
+    ".kGGGGggk.",
+    ".kGCCCggk.",
+    ".kCCkCCgk.",
+    ".kCkkCCgk.",
+    ".kGCCCggk.",
+    ".kGGGGggk.",
+    ".kGyGGggk.",
+    ".kGGGGggk.",
+    ".kGGGGggk.",
+    ".kGyGGggk.",
+    ".kGGGGggk.",
+    ".kGGGGggk.",
+    "kSSSSSSssk",
+    "kGGKKGGggk",
+    "kGGKKGGggk",
+    "kkkkkkkkkk",
+]
+TEMPLE_ART = [
+    "..........kk..........",
+    ".........kzzk.........",
+    ".......kkTuuTkk.......",
+    "......kTuuuuuuTk......",
+    ".....kTuuCuuuuuTk.....",
+    ".....kTuuuuuuuuTk.....",
+    "....kkttttttttttkk....",
+    "...kGGGGGGGGGGGGggk...",
+    "..kkkkkkkkkkkkkkkkkk..",
+    ".kNNNNNNNNNNNNNNNNNNk.",
+    "kmmmmmmmmmmmmmmmmmmmmk",
+    "kNNNNNNNNNNNNNNNNNNNnk",
+    ".kGqGqGqGqGqGqGqGqGgk.",
+    ".kGyGqGyGKKKGyGqGyGgk.",
+    ".kGyGqGyGKoKGyGqGyGgk.",
+    ".kGGGqGGGKoKGGGqGGGgk.",
+    ".kSSSSSSSSSSSSSSSSSsk.",
+    "kkkkkkkkkkkkkkkkkkkkkk",
+]
+STATION_ART = [
+    "..kkkkkkkkkkkkkkkkkk..",
+    ".kRRRRRRRRRRRRRRRRRRk.",
+    "kreReReReReReReReReRek",
+    "kkkkkkkkkkkkkkkkkkkkkk",
+    ".kPPPPPPPPPPPPPPPPPpk.",
+    ".kPyyPPyyPKKPPyyPPypk.",
+    ".kPyyPPyyPKoPPyyPPypk.",
+    ".kPPPPPPPPKoPPPPPPPpk.",
+    "kSSSSSSSSSSSSSSSSSSSsk",
+    "kggggggggggggggggggggk",
+    "kkkkkkkkkkkkkkkkkkkkkk",
+]
+TENT_ART = [
+    "....k....",
+    "...kDk...",
+    "..kDDdk..",
+    "..kDdddk.",
+    ".kDDKddk.",
+    ".kDKoKdk.",
+    "kDDKoKddk",
+    "kkkkkkkkk",
+]
+TORII_ART = [
+    "kRRRRRRRk",
+    ".kkkkkkk.",
+    ".kRkkkRk.",
+    "..R...R..",
+    "..R...r..",
+    "..R...r..",
+    "..k...k..",
+]
+STALL_COLOURS = [('red4', 'cloud3'), ('sky2', 'cloud3'), ('gold3', 'cloud3'), ('jade3', 'gold4'), ('purp2', 'cloud3')]
+
+
+def sp_stall(seed):
+    rnd = random.Random(seed)
+    a, b = STALL_COLOURS[rnd.randrange(len(STALL_COLOURS))]
+    s = _new(7, 6)
+    for y in range(3):
+        for x in range(7):
+            s[y, x] = ci(a) if (x // 1) % 2 == 0 else ci(b)
+    for x in range(7):
+        s[3, x] = ci('ink1') if x in (0, 6) else ci(rnd.choice(('fire3', 'leaf4', 'red4', 'gold3', 'hinoki3')))
+    s[4, 0] = s[4, 6] = ci('wood1')
+    s = np.pad(s, 1, constant_values=-1)
+    al = s >= 0
+    out = s.copy()
+    out[dilate(al, 1) & ~al & ~shifted(al, -1, 0)] = ci('ink1')
+    return out, 4, 6
+
+
+def sp_logs(n, seed):
+    """A stack of felled logs seen end-on: rings of pale wood, bark round them."""
+    rnd = random.Random(seed)
+    rows = n
+    w = rows * 3 + 3
+    h = rows * 3 + 2
+    s = _new(w, h)
+    for r_ in range(rows):
+        cnt = rows - r_
+        for c in range(cnt):
+            x = 1 + c * 3 + r_ * 1.5
+            y = h - 3 - r_ * 2.6
+            for (dx, dy, col) in ((0, 0, 'hinoki4'), (1, 0, 'hinoki3'), (0, 1, 'hinoki3'), (1, 1, 'wood4')):
+                s[int(y + dy), int(x + dx)] = ci(col)
+    al = s >= 0
+    out = s.copy()
+    out[dilate(al, 1) & ~al] = ci('wood1')
+    return out, w / 2, h
+
+
+def sp_chimney(hh):
+    s = _new(4, hh + 1)
+    for y in range(hh + 1):
+        s[y, 0] = ci('ink1')
+        s[y, 1] = ci('bark4') if y % 3 else ci('bark3')
+        s[y, 2] = ci('bark2')
+        s[y, 3] = ci('ink1')
+    s[0, 1:3] = ci('stone0')
+    s[hh, :] = ci('ink1')
+    return s, 2, hh
+
+
+def sp_tower(r_, hh, roof='slate', seed=0):
+    """A round wall tower with a conical roof."""
+    w = 2 * r_ + 3
+    roof_h = r_ + 3
+    h = roof_h + hh + 2
+    s = _new(w, h)
+    rr, rm = ROOFS[roof]
+    cx = w / 2
+    for y in range(roof_h):
+        half = (y + 1) / roof_h * (r_ + 1)
+        for x in range(w):
+            dx = x + 0.5 - cx
+            if abs(dx) <= half:
+                s[y, x] = rc(rr, rm + (1 if dx < -0.3 else -1 if dx > half * 0.4 else 0))
+    for y in range(roof_h, roof_h + hh):
+        for x in range(1, w - 1):
+            dx = x + 0.5 - cx
+            if abs(dx) <= r_:
+                i = 3 if dx < -r_ * 0.3 else (2 if dx < r_ * 0.4 else 1)
+                if (y - roof_h) % 3 == 2 and (x + y // 3) % 2 == 0:
+                    i -= 1
+                s[y, x] = rc('stone', i)
+    s[roof_h + 1, int(cx)] = ci('indigo0')
+    s = np.pad(s, 1, constant_values=-1)
+    al = s >= 0
+    out = ink_outline(s, al, ci('ink1'), thick_right=False)
+    out[dilate(al, 1) & ~al] = ci('ink1')
+    return out, cx + 1, h
+
+
+def sp_flagpole(hh, col='red4'):
+    s = _new(6, hh + 1)
+    for y in range(hh + 1):
+        s[y, 0] = ci('wood1')
+    for y in range(3):
+        for x in range(1, 5):
+            s[y, x] = ci(col) if x < 4 - (y == 1) else -1
+    return s, 0, hh
+
+
+def sp_haystack(seed):
+    s = art([".kkk.", "kAzAk", "kaAAak", "kaaAak", "kkkkkk"], LEG)
+    return s, 3, 5
+
+
+def sp_signpost(seed):
+    s = art(["kkkk", "kHhk", "kkwk", "..w.", "..w."], LEG)
+    return s, 2, 5
+
+
+def sp_stones(seed):
+    """A standing stone: grey, mossy, lit on its west side."""
+    rnd = random.Random(seed)
+    h = rnd.randint(4, 6)
+    s = _new(3, h)
+    for y in range(h):
+        s[y, 0] = ci('stone3')
+        s[y, 1] = ci('stone2')
+        s[y, 2] = ci('stone1')
+    s[0, 2] = -1
+    if rnd.random() < 0.6:
+        s[h - 1, 0] = ci('jade3')
+    s = np.pad(s, 1, constant_values=-1)
+    al = s >= 0
+    out = s.copy()
+    out[dilate(al, 1) & ~al] = ci('indigo0')
+    return out, 2, h + 1
+
+
+def sp_boat(seed, sail=True):
+    rnd = random.Random(seed)
+    hull = rnd.choice(('wood3', 'red3', 'sky2', 'teal2'))
+    rows = ["....C....", "...CCc...", "..CCCcc..", ".kkkkkkk.", "kHHHHHHHk", ".kwwwwwk."] if sail else \
+           [".kkkkk.", "kHHHHHk", ".kwwwk."]
+    s = art(rows, dict(LEG, H=hull))
+    if sail:
+        s[0:3, 4] = np.where(s[0:3, 4] >= 0, s[0:3, 4], ci('wood1'))
+    return s, s.shape[1] / 2, s.shape[0]
+
+
+# ====================================================================== ground features
+COBBLE = ['stone1', 'stone2', 'ashsoil4', 'stone3', 'paper2', 'paper3', 'paper4']
+
+
+def paint_falls(M, rgb):
+    """The eel river's waterfall: a band of rock across the valley (its south face showing),
+    the water pouring over it in white strokes into a foaming pool."""
+    yy, xx = M['yy'], M['xx']
+    ln = wobble_line(LEDGE, 70, amp=0.5)
+    inf = line_info(ln, smooth=6)
+    p = inf['pts'][inf['i']]
+    below = yy + 0.5 - p[..., 1]
+    span = np.clip(1 - np.abs(xx - 525) / 58, 0, 1) ** 0.6
+    hgt = 14 * span
+    face = (inf['d'] < hgt + 1) & (below > 0) & (below < hgt) & (np.abs(xx - 525) < 58)
+    st = strokes(np.zeros((H, W)), np.ones((H, W)), 3, 71)
+    ft = 1 - below / np.maximum(hgt, 1)
+    strata = np.sin((yy + 2 * noise((H, W), 6, 72)) * 1.2) > 0.7
+    v = 0.30 + 0.35 * ft + 0.07 * st - 0.08 * strata + 0.12 * (xx < 525) * ft
+    rgb[face] = ramp(cols(*ROCK), v)[face]
+    lip = shifted(face, 1, 0) & ~face & (below <= 0.5) & (inf['d'] < 2)
+    rgb[lip & M['land']] = rgb[lip & M['land']] * 0.7
+    fx0, fy0, fx1, fy1 = FALLS
+    fall = (np.abs(xx - fx0 + 0.5 * (yy - fy0) * 0) < 3.2) & (yy >= fy0 - 1) & (yy <= fy1) & (face | M['eel'])
+    fv = 0.80 + 0.12 * st + 0.08 * (np.abs(xx - fx0) < 1.5)
+    rgb[fall] = ramp(cols('sky2', 'sky3', 'sky4', 'cloud2', 'cloud3'), fv)[fall]
+    pool = np.hypot((xx - fx1) / 6.5, (yy - fy1 - 1) / 3.4) < 1
+    rgb[pool] = ramp(cols(*RIVER), 0.55 + 0.25 * (np.hypot(xx - fx1, yy - fy1 - 1) > 3.5))[pool]
+    foam = pool & (np.hypot((xx - fx1) / 6.5, (yy - fy1 - 1) / 3.4) > 0.7)
+    rgb[foam] = P('cloud2')
+    M['falls'] = fall
+    M['falls_pool'] = pool
+    M['water'] |= pool | fall
+    M['ledge'] = face
+    return rgb
+
+
+def paint_rail_bed(M, rgb):
+    ri = M['rail']
+    bed = (ri['d'] < 3.6) & M['land']
+    g = noise((H, W), 0.8, 75)
+    rgb[bed] = ramp(cols('stone0', 'stone1', 'stone2', 'ashsoil4', 'stone3'), 0.45 + 0.25 * g - 0.12 * (ri['d'] > 2.6))[bed]
+    M['rail_bed'] = bed
+    return rgb
+
+
+def plan_city(M):
+    """Ketropolis: the wobbly ring of the old wall with its towers and four gates, winding
+    streets from the market square out to the gates, a ring lane and alleys between."""
+    cx, cy, rx, ry = TOWN
+    n = 360
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    rr = 1 + 0.045 * noise((n,), 12, 901) * 2
+    wall = np.stack([cx + rx * rr * np.cos(a), cy + ry * rr * np.sin(a)], 1)
+    inside = poly_mask(list(map(tuple, wall)))
+    r = random.Random(902)
+    sx, sy, srx, sry = SQUARE
+    streets = []
+    for k, (gx, gy) in GATES.items():
+        ang = math.atan2(gy - sy, gx - sx)
+        p0 = (sx + math.cos(ang) * srx * 0.9, sy + math.sin(ang) * sry * 0.9)
+        nx_, ny_ = -math.sin(ang), math.cos(ang)
+        j1, j2 = r.uniform(-9, 9), r.uniform(-7, 7)
+        m1 = (p0[0] + (gx - p0[0]) * 0.35 + nx_ * j1, p0[1] + (gy - p0[1]) * 0.35 + ny_ * j1)
+        m2 = (p0[0] + (gx - p0[0]) * 0.7 + nx_ * j2, p0[1] + (gy - p0[1]) * 0.7 + ny_ * j2)
+        streets.append((wobble_line([p0, m1, m2, (gx, gy)], 910 + len(streets), amp=0.5), 2.2))
+    ring = np.stack([cx + rx * 0.66 * rr * np.cos(a), cy + ry * 0.64 * rr * np.sin(a)], 1)
+    streets.append((np.vstack([ring, ring[:1]]), 1.4))
+    for k in range(5):
+        ang = (k + r.uniform(0.3, 0.7)) * 2 * math.pi / 5 + 0.4
+        p0 = (sx + math.cos(ang) * srx * 1.05, sy + math.sin(ang) * sry * 1.05)
+        p1 = (cx + rx * 0.66 * math.cos(ang + r.uniform(-0.1, 0.1)), cy + ry * 0.64 * math.sin(ang))
+        mid = ((p0[0] + p1[0]) / 2 + r.uniform(-5, 5), (p0[1] + p1[1]) / 2 + r.uniform(-4, 4))
+        streets.append((wobble_line([p0, mid, p1], 930 + k, amp=0.4), 1.2))
+    # suburb lanes just outside the wall, along the roads out
+    for k, (pts, wd) in enumerate([
+        ([(744, 442), (726, 430), (712, 410), (708, 384), (716, 360)], 1.2),
+        ([(830, 504), (860, 516), (900, 520), (940, 508)], 1.2),
+        ([(962, 436), (968, 470), (960, 494)], 1.2),
+        ([(860, 343), (900, 336), (940, 344), (968, 364)], 1.2),
+        ([(744, 442), (740, 470), (756, 496), (790, 512)], 1.2)]):
+        streets.append((wobble_line(pts, 940 + k, amp=0.4), wd))
+    smask = np.zeros((H, W), bool)
+    infos = []
+    for ln, hw_ in streets:
+        inf = line_info(ln, smooth=4)
+        smask |= inf['d'] < hw_
+        infos.append((ln, hw_, inf))
+    yy, xx = M['yy'], M['xx']
+    square = np.hypot((xx - sx) / srx, (yy - sy) / sry) < 1 + 0.06 * noise((H, W), 3, 905)
+    wi = line_info(np.vstack([wall, wall[:1]]), smooth=4)
+    return dict(wall=wall, wall_info=wi, inside=inside, streets=infos, smask=smask & ~M['water'],
+                square=square)
+
+
+def paint_city_ground(M, rgb, C):
+    yy, xx = M['yy'], M['xx']
+    inside = C['inside']
+    lo = noise((H, W), 4, 960)
+    town = inside & M['land']
+    base = mix(ramp(cols(*GRASS_WARM), 0.45 + 0.1 * lo), ramp(cols(*ROADC), 0.5 + 0.1 * lo), 0.55)
+    rgb[town] = base[town]
+    sm = C['smask'] & M['land']
+    cob = (np.mod(xx + (yy // 2) * 1, 3) == 0) | (np.mod(yy, 2) == 0) & (np.mod(xx, 3) == 1)
+    v = 0.58 + 0.08 * lo - 0.12 * cob + 0.04 * noise((H, W), 1, 961)
+    rgb[sm] = ramp(cols(*COBBLE), v)[sm]
+    sq = C['square']
+    d = np.hypot((xx - SQUARE[0]) / SQUARE[2], (yy - SQUARE[1]) / SQUARE[3])
+    ringp = np.mod(d * 7, 1) < 0.18
+    rgb[sq] = ramp(cols(*COBBLE), 0.74 - 0.14 * ringp + 0.05 * lo)[sq]
+    edge = dilate(sm | sq, 1) & ~(sm | sq) & town
+    rgb[edge] = rgb[edge] * 0.84
+    # the works: sooty yards and sawdust east of the wall
+    works = poly_mask(WORKS) & M['land']
+    sawdust = works & (noise((H, W), 6, 962) > 0.3)
+    rgb[works] = mix(rgb[works], ramp(cols('ashsoil2', 'ashsoil3', 'ashsoil4', 'ashsoil5'), 0.5 + 0.2 * lo[works]), 0.8)
+    rgb[sawdust] = ramp(cols('hinoki2', 'hinoki3', 'hinoki4'), 0.5 + 0.3 * lo[sawdust])
+    M['works'] = works
+    return rgb
+
+
+def wall_sprites(C, M):
+    """The town wall as strips: a walk-way on top, a stone face below, towers at intervals,
+    gate arches where the streets go through."""
+    wi = C['wall_info']
+    d = wi['d']
+    yy, xx = M['yy'], M['xx']
+    p = wi['pts'][wi['i']]
+    gate = np.zeros((H, W), bool)
+    for (gx, gy) in GATES.values():
+        gate |= np.hypot(xx - gx, yy - gy) < 5
+    top = (d < 1.6) & ~gate & M['land']
+    face = shifted(top, 1, 0) | shifted(top, 2, 0) | shifted(top, 3, 0)
+    face &= ~top & ~gate & M['land']
+    idx = np.full((H, W), -1, np.int16)
+    blk = (np.mod(xx + (yy % 2) * 2, 4) == 0)
+    idx[face] = np.where(blk[face], ci('stone1'), ci('stone2'))
+    lowest = face & ~shifted(face, -1, 0)
+    idx[lowest] = ci('stone1')
+    idx[top] = np.where(np.mod(xx[top], 3) == 0, ci('stone3'), ci('stone4'))
+    al = idx >= 0
+    out = idx.copy()
+    out[dilate(al, 1) & ~al & ~gate] = ci('ink1')
+    al = out >= 0
+    sprites = []
+    by = (yy // 4)
+    for b in np.unique(by[al]):
+        m = al & (by == b)
+        ys, xs = np.nonzero(m)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        sub = np.where(m[y0:y1, x0:x1], out[y0:y1, x0:x1], -1).astype(np.int16)
+        sprites.append(Spr(sub, 0, 0, x0, y0, key=b * 4 + 3.5, shadow=3, sh_alpha=0.45))
+    pts = wi['pts']
+    step = 26
+    for k in range(0, len(pts), int(step / 0.5)):
+        x, y = pts[k]
+        if min(math.hypot(x - gx, y - gy) for gx, gy in GATES.values()) < 12:
+            continue
+        idx_t, ax, ay = sp_tower(3, 6, roof=random.Random(k).choice(('slate', 'tile')), seed=k)
+        sprites.append(Spr(idx_t, ax, ay, x, y + 4, shadow=8, sh_alpha=0.5))
+    for (gx, gy) in GATES.values():
+        for sx_ in (-6, 6):
+            idx_t, ax, ay = sp_tower(3, 8, roof='tile')
+            sprites.append(Spr(idx_t, ax, ay, gx + sx_, gy + 4, shadow=9, sh_alpha=0.5))
+    return sprites
+
+
+DISTRICT_ROOFS = {
+    'core': ['tile', 'tile', 'terra', 'terra', 'slate', 'ochre', 'plum', 'tile'],
+    'north': ['slate', 'teal', 'slate', 'tile', 'moss', 'grey'],
+    'out': ['thatch', 'shingle', 'tile', 'terra', 'ochre', 'moss'],
+    'works': ['grey', 'slate', 'grey'],
+    'village': ['sea', 'teal', 'tile', 'slate', 'thatch', 'sea'],
+}
+DISTRICT_WALLS = {
+    'core': ['plaster', 'white', 'timber', 'plaster', 'butter', 'stone', 'pink'],
+    'north': ['stone', 'white', 'plaster', 'blue'],
+    'out': ['timber', 'plaster', 'wood', 'white'],
+    'works': ['brick', 'stone'],
+    'village': ['white', 'blue', 'pink', 'butter', 'white', 'plaster'],
+}
+
+
+class Occ:
+    def __init__(self, blocked):
+        self.m = blocked.copy()
+
+    def free(self, x0, y0, x1, y1):
+        if x0 < 0 or y0 < 0 or x1 > W or y1 > H:
+            return False
+        return not self.m[y0:y1, x0:x1].any()
+
+    def take(self, x0, y0, x1, y1, pad=0):
+        self.m[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad] = True
+
+
+def try_house(occ, out, x, y, w, rd, wh, district, seed, zone=None, lit=0.55):
+    r = random.Random(seed)
+    hh = rd + wh + 4
+    x0, x1 = int(round(x - w / 2 - 1)), int(round(x + w / 2 + 2))
+    y0, y1 = int(round(y - hh + 3)), int(round(y + 1))
+    if not occ.free(x0, y0 + 3, x1, y1):
+        return False
+    if zone is not None and not zone[max(0, min(H - 1, y1 - 1)), max(0, min(W - 1, (x0 + x1) // 2))]:
+        return False
+    roof = r.choice(DISTRICT_ROOFS[district])
+    wall = r.choice(DISTRICT_WALLS[district])
+    out.append(house_at(w, rd, wh, roof, wall, x, y, seed, style=r.choice(('gable', 'gable', 'hip')), lit=lit))
+    occ.take(x0, y0 + 3, x1, y1)
+    return True
+
+
+def build_city(M, C, blocked):
+    """Houses lining the streets inside the wall (the bigger, the nearer the square), the
+    clock tower over the market square with its stalls, the domed temple, gardens, the
+    suburbs, the works with their sheds and chimneys, the watermill."""
+    out = []
+    yy, xx = M['yy'], M['xx']
+    occ = Occ(blocked | dilate(C['smask'], 1) | dilate(C['square'], 2) | (C['wall_info']['d'] < 4)
+              | M['water'] | dilate(M['road'], 1))
+    sx, sy = SQUARE[:2]
+    r = random.Random(970)
+    # landmarks first
+    cl, ax, ay = art(CLOCK_ART, LEG), 5, len(CLOCK_ART)
+    cl = np.pad(cl, 1, constant_values=-1)
+    out.append(Spr(cl, ax + 1, ay, CLOCK[0], CLOCK[1] + 2, shadow=26, sh_alpha=0.5))
+    occ.take(CLOCK[0] - 7, CLOCK[1] - 24, CLOCK[0] + 7, CLOCK[1] + 3)
+    tp = np.pad(art(TEMPLE_ART, LEG), 1, constant_values=-1)
+    out.append(Spr(tp, 12, len(TEMPLE_ART) + 1, TEMPLE[0], TEMPLE[1], shadow=16, sh_alpha=0.5))
+    occ.take(TEMPLE[0] - 13, TEMPLE[1] - 19, TEMPLE[0] + 13, TEMPLE[1] + 3)
+    # stalls round the square
+    for k in range(9):
+        a = k * 2 * math.pi / 9 + 0.3
+        px, py = sx + math.cos(a) * SQUARE[2] * 0.62, sy + math.sin(a) * SQUARE[3] * 0.55 + 2
+        if py < sy - 6:
+            continue
+        s, ax_, ay_ = sp_stall(980 + k)
+        out.append(Spr(s, ax_, ay_, px, py, shadow=3, sh_alpha=0.4))
+    # houses along the streets
+    inner = erode(C['inside'], 3)
+    for n, (ln, hw_, inf) in enumerate(C['streets']):
+        pts = inf['pts']
+        tan = inf['tan']
+        k = 0
+        while k < len(pts):
+            px, py = pts[k]
+            dcore = math.hypot((px - sx) / TOWN[2], (py - sy) / TOWN[3])
+            core = C['inside'][int(min(H - 1, max(0, py))), int(min(W - 1, max(0, px)))]
+            if core:
+                w = r.randint(10, 15) if dcore < 0.55 else r.randint(8, 12)
+                rd, wh = r.randint(5, 7), r.choice((3, 4, 4, 5))
+                district = 'north' if py < sy - 30 and px > sx - 10 else 'core'
+                zone = inner
+            else:
+                w, rd, wh = r.randint(7, 10), r.randint(4, 6), 3
+                district, zone = 'out', None
+            nx_, ny_ = -tan[k][1], tan[k][0]
+            for side in (-1, 1):
+                for (w2, rd2, wh2) in ((w, rd, wh), (max(6, w - 3), max(4, rd - 1), wh), (6, 4, 3)):
+                    ext = abs(nx_) * (w2 + 2) / 2 + abs(ny_) * (rd2 + wh2 + 1) / 2
+                    bx = px + nx_ * side * (hw_ + 1.0 + ext)
+                    by_ = py + ny_ * side * (hw_ + 1.0 + ext)
+                    if try_house(occ, out, bx, by_ + (rd2 + wh2 + 1) / 2 - 1, w2, rd2, wh2, district,
+                                 1000 + n * 977 + k * 3 + side,
+                                 zone=zone if zone is not None else (~M['field_mask'] & M['land'])):
+                        break
+            k += int((w + r.randint(1, 3)) / 0.5)
+    # fill the blocks: more houses, else little gardens
+    for (x, y) in poisson(inner & ~occ.m, 5, 990):
+        ok = False
+        for (w2, rd2) in ((r.randint(8, 12), r.randint(5, 6)), (r.randint(6, 8), 4)):
+            if try_house(occ, out, x, y, w2, rd2, r.choice((3, 4)), 'north' if y < SQUARE[1] - 30 and x > SQUARE[0] - 10 else 'core',
+                         2000 + int(x * 7 + y)):
+                ok = True
+                break
+        if not ok:
+            if not occ.m[int(y), int(x)] and r.random() < 0.2:
+                out.append(tree_at(r.choice(('oak', 'blossom', 'bush', 'fruit')), r.choice((2, 3)), x, y, r))
+                occ.take(int(x) - 2, int(y) - 4, int(x) + 3, int(y) + 1)
+    # the works: long sheds with saw-tooth roofs, tall brick chimneys, stacks of logs
+    works = M['works']
+    for k, (x, y, w) in enumerate(((1000, 372, 30), (1034, 398, 26), (996, 420, 24), (1030, 456, 28),
+                                   (990, 466, 22))):
+        if try_house(occ, out, x, y, w, 8, 5, 'works', 3000 + k, lit=0.8):
+            for c in range(r.randint(1, 2)):
+                s, ax_, ay_ = sp_chimney(r.randint(12, 16))
+                cxp = x + r.uniform(-w / 3, w / 3)
+                out.append(Spr(s, ax_, ay_, cxp, y - 12 + 0.6, key=y + 0.6, shadow=10, sh_alpha=0.45))
+                M.setdefault('chimneys', []).append((cxp, y - 12 - ay_ + 0.6))
+    for (x, y) in poisson(works & ~occ.m, 17, 995):
+        if occ.free(int(x) - 6, int(y) - 7, int(x) + 6, int(y) + 1):
+            s, ax_, ay_ = sp_logs(r.choice((2, 3, 3)), int(x * 3 + y))
+            out.append(Spr(s, ax_, ay_, x, y, shadow=4, sh_alpha=0.4))
+            occ.take(int(x) - 6, int(y) - 7, int(x) + 6, int(y) + 1)
+    # the watermill on the river bank
+    mx, my = CITY_MILL
+    out.append(house_at(12, 6, 4, 'shingle', 'timber', mx + 6, my, 3500, chimney=3, lit=0.9))
+    M['wheels'] = [(mx - 2, my - 4, 5)]
+    # suburbs: cottages with gardens along the lanes and roads outside the wall
+    belt = M['land'] & ~C['inside'] & ~M['field_mask'] & ~M['works'] & M['city']
+    for (x, y) in poisson(belt & ~occ.m & (C['wall_info']['d'] < 40), 13, 996):
+        if r.random() < 0.55:
+            try_house(occ, out, x, y, r.randint(6, 9), r.randint(4, 5), 3, 'out', 4000 + int(x * 5 + y))
+        elif not occ.m[int(y), int(x)]:
+            out.append(tree_at(r.choice(('oak', 'fruit', 'blossom')), 3, x, y, r))
+    return out, occ
+
+
+VILLAGE_PIERS = [(762, 652, 20), (824, 646, 26), (888, 654, 18)]
+
+
+def build_village(M, blocked):
+    """The coastal bay village: whitewashed cottages with sea-blue roofs along the shore road,
+    wooden piers on posts out into the bay, boats tied up, the lighthouse on its headland."""
+    out = []
+    r = random.Random(1200)
+    occ = Occ(blocked | M['water'] | dilate(M['road'], 1) | M['field_mask'])
+    zone = M['land'] & (M['sea_d'] > 3) & (M['sea_d'] < 34) & (M['xx'] > 700) & (M['xx'] < 975)
+    for (x, y) in sorted(poisson(zone & ~occ.m, 10, 1201), key=lambda p: p[1]):
+        try_house(occ, out, x, y, r.randint(7, 10), r.randint(4, 5), 3, 'village', 5000 + int(x * 3 + y), lit=0.7)
+    lx, ly = LIGHTHOUSE
+    s = np.pad(art(LIGHTHOUSE_ART, LEG), 1, constant_values=-1)
+    out.append(Spr(s, 5, len(LIGHTHOUSE_ART) + 1, lx, ly, shadow=22, sh_alpha=0.5))
+    out.append(house_at(8, 4, 3, 'tile', 'white', lx - 10, ly + 2, 5900, lit=0.9))
+    return out, occ
+
+
+def place_landmarks(M, blocked):
+    """The tea house and its garden, the mill, the farm, the windmill, the shrine, the standing
+    stones, the refuge by the hot springs, the logging camp and the Ashwood tribe's camp."""
+    out = []
+    r = random.Random(1300)
+    tx, ty = TEAHOUSE
+    s, ax, ay = sp_teahouse()
+    out.append(Spr(s, ax, ay, tx, ty, shadow=20, sh_alpha=0.5))
+    for (x, y) in ((tx - 20, ty - 2), (tx + 18, ty + 1), (tx - 26, ty + 8), (tx + 24, ty - 10), (tx - 10, ty - 22)):
+        out.append(tree_at('blossom', r.choice((4, 5)), x, y, r))
+    for (x, y) in ((tx - 8, ty + 6), (tx + 9, ty + 6)):
+        out.append(tree_at('flowerbush', 2, x, y, r))
+    mx, my = MILL
+    s = np.pad(art(MILL_ART, LEG), 1, constant_values=-1)
+    out.append(Spr(s, 8, len(MILL_ART) + 1, mx + 4, my - 1, shadow=10, sh_alpha=0.5))
+    M['wheels'] = M.get('wheels', []) + [(mx - 5, my - 4, 4)]
+    fx, fy = FARM
+    out.append(house_at(11, 5, 4, 'thatch', 'timber', fx, fy, 1301, chimney=2, lit=0.8))
+    out.append(house_at(14, 6, 5, 'tile', 'brick', fx + 20, fy - 2, 1302, chimney=-1, door=True, lit=0.0))
+    for k in range(3):
+        s, ax, ay = sp_haystack(k)
+        out.append(Spr(s, ax, ay, fx - 12 + k * 6, fy + 10 + (k % 2) * 3, shadow=4, sh_alpha=0.4))
+    wx, wy = WINDMILL
+    s = np.pad(art(WINDMILL_ART, LEG), 1, constant_values=-1)
+    out.append(Spr(s, 5, len(WINDMILL_ART) + 1, wx, wy, shadow=12, sh_alpha=0.5))
+    sx, sy = SHRINE
+    s = np.pad(art(TORII_ART, LEG), 1, constant_values=-1)
+    out.append(Spr(s, 5, len(TORII_ART) + 1, sx, sy + 6, shadow=6, sh_alpha=0.4))
+    out.append(house_at(7, 4, 3, 'tile', 'wood', sx, sy - 2, 1303, chimney=-1, lit=0.9))
+    for k in range(8):
+        a = k * 2 * math.pi / 8
+        s, ax, ay = sp_stones(k)
+        out.append(Spr(s, ax, ay, STONES[0] + math.cos(a) * 9, STONES[1] + math.sin(a) * 5, shadow=4, sh_alpha=0.45))
+    hx, hy = SHELTER
+    for k, (dx, dy) in enumerate(((0, 0), (-14, 6), (12, 8))):
+        out.append(house_at(8, 4, 3, 'grey', 'stone', hx + dx, hy + dy, 1310 + k, chimney=2, lit=0.95))
+    # the logging camp at the Ashwood's edge
+    lx, ly = LOGGING
+    for k, (dx, dy) in enumerate(((-14, -4), (-4, 10), (12, 2), (-20, 16))):
+        s, ax, ay = sp_logs(r.choice((3, 4)), 1320 + k)
+        out.append(Spr(s, ax, ay, lx + dx, ly + dy, shadow=5, sh_alpha=0.45))
+    out.append(house_at(12, 5, 4, 'grey', 'wood', lx - 22, ly - 12, 1330, chimney=2, lit=0.6))
+    # the Ashwood tribe's camp: hide tents round the fire, banners raised against the axes
+    cx, cy = CAMP
+    for k in range(6):
+        a = k * 2 * math.pi / 6 + 0.4
+        s = np.pad(art(TENT_ART, LEG), 1, constant_values=-1)
+        out.append(Spr(s, 5, len(TENT_ART) + 1, cx + math.cos(a) * 15, cy + math.sin(a) * 9 + 3, shadow=6, sh_alpha=0.45))
+    flags = []
+    for k, (dx, dy) in enumerate(((-34, -30), (-40, -8), (-36, 16), (-28, 36))):
+        flags.append((cx + dx, cy + dy, 14, 'spirit3' if k % 2 else 'lilac3'))
+    M['flags'] = flags + [(CLOCK[0], CLOCK[1] - 23, 0, 'red4'), (TEMPLE[0], TEMPLE[1] - 20, 0, 'gold3')]
+    for (x, y, hh, col) in flags:
+        s, ax, ay = sp_flagpole(hh, col)
+        out.append(Spr(s, ax, ay, x, y, shadow=6, sh_alpha=0.35))
+    return out
+
+
+def find_bridges(M):
+    """Wherever a road's centre line runs over water, a bridge spans it."""
+    water = M['water'] | M['sandbar']
+    out = []
+    for ln, kind, inf in M['roads']:
+        pts = inf['pts']
+        wet = np.array([water[int(min(H - 1, max(0, y))), int(min(W - 1, max(0, x)))] for x, y in pts])
+        k = 0
+        while k < len(wet):
+            if wet[k]:
+                j = k
+                while j < len(wet) and wet[j]:
+                    j += 1
+                a, b = max(0, k - 6), min(len(pts) - 1, j + 6)
+                out.append((pts[a:b + 1], kind))
+                k = j
+            k += 1
+    return out
+
+
+def draw_bridge(S, pts, kind):
+    """A bridge along a run of the road's centre line: stone arches for the cart road, planks
+    and a post-and-rail fence for a footpath; its shadow falls on the water to the south-east."""
+    pts = np.asarray(pts)
+    tan = np.gradient(pts, axis=0)
+    tan /= np.hypot(tan[:, 0], tan[:, 1])[:, None] + 1e-9
+    hw = 3.2 if kind == 'road' else 2.2
+    st = shade_table(0.45)
+    deck = {}
+    for k, ((x, y), (tx, ty)) in enumerate(zip(pts, tan)):
+        nx_, ny_ = -ty, tx
+        for o in np.arange(-hw - 1.5, hw + 1.6, 0.5):
+            px, py = int(round(x + nx_ * o)), int(round(y + ny_ * o))
+            if not (0 <= px < W and 0 <= py < H):
+                continue
+            if abs(o) > hw:
+                if o * (nx_ + ny_) > 0 and (px, py) not in deck:
+                    S[py, px] = st[S[py, px]]
+                continue
+            edge = abs(o) > hw - 0.8
+            if kind == 'road':
+                c = 'stone2' if edge else ('stone4' if (k // 4) % 2 else 'stone3')
+            else:
+                c = 'wood1' if edge else ('hinoki2' if (k // 2) % 2 else 'hinoki3')
+            deck[(px, py)] = c
+    for (px, py), c in deck.items():
+        S[py, px] = ci(c)
+    # posts / parapet caps
+    for k in range(0, len(pts), 4):
+        x, y = pts[k]
+        nx_, ny_ = -tan[k][1], tan[k][0]
+        for o in (-hw, hw):
+            px, py = int(round(x + nx_ * o)), int(round(y + ny_ * o))
+            if 0 <= px < W and 0 <= py < H:
+                S[py, px] = ci('ink1' if kind != 'road' else 'stone1')
+
+
+def draw_rail(S, M):
+    """Sleepers across the curving bed every few pixels, two iron rails with a bright edge."""
+    ri = M['rail']
+    pts, tan = ri['pts'], ri['tan']
+    land = M['land']
+    for k in range(0, len(pts), 6):
+        x, y = pts[k]
+        nx_, ny_ = -tan[k][1], tan[k][0]
+        for o in np.arange(-2.6, 2.7, 0.5):
+            px, py = int(round(x + nx_ * o)), int(round(y + ny_ * o))
+            if 0 <= px < W and 0 <= py < H and land[py, px]:
+                S[py, px] = ci('wood2') if abs(o) < 2.2 else ci('wood1')
+    for k in range(len(pts)):
+        x, y = pts[k]
+        nx_, ny_ = -tan[k][1], tan[k][0]
+        for o, c in ((-1.5, 'stone1'), (1.5, 'stone1'), (-2.0, 'stone4'), (1.0, 'stone4')):
+            px, py = int(round(x + nx_ * o)), int(round(y + ny_ * o))
+            if 0 <= px < W and 0 <= py < H and land[py, px]:
+                if c == 'stone4' and S[py, px] == ci('stone1'):
+                    continue
+                S[py, px] = ci(c)
+
+
+def ground_details(S, M, blocked, seed=1400):
+    """The small things that reward a closer look: flowers in the meadows, rocks along the
+    upper rivers, reeds at the lake and the slow banks, fences round the pasture, signposts at
+    the crossroads, stumps in the felled ground."""
+    r = random.Random(seed)
+    yy, xx = M['yy'], M['xx']
+    meadow = M['land'] & ~blocked & ~M['field_mask'] & ~M['road'] & ~M['beach'] & ~M['city'] \
+        & (M['ash_t'] < 0.05) & (M['ash_soil'] < 0.3) & (yy > 330) & ~M['hedge'] & ~M['canopy']
+    fl = (noise((H, W), 14, 1401) > 0.15) & meadow
+    FLOW = [('pink3', 'pink4'), ('cloud3', 'cloud2'), ('gold4', 'gold3'), ('lilac3', 'lilac4'), ('red4', 'red3')]
+    for (x, y) in poisson(fl, 4.5, 1402):
+        a, b = FLOW[r.randrange(len(FLOW))]
+        for (dx, dy, c) in ((0, 0, a), (1, 1, b), (-1, 1, a))[:r.randint(1, 3)]:
+            put(S, x + dx, y + dy, ci(c))
+    # rocks along the upper rivers and at the falls
+    rk = M['land'] & ~blocked & (M['water_d'] >= 1) & (M['water_d'] < 3) & (yy < 300) & ~M['road']
+    for (x, y) in poisson(rk, 9, 1403):
+        put(S, x, y, ci('stone3'))
+        put(S, x + 1, y, ci('stone2'))
+        put(S, x, y + 1, ci('stone1'))
+        put(S, x + 1, y + 1, ci('indigo0'))
+    # reeds
+    rd = (M['water_d'] >= 1) & (M['water_d'] < 2.5) & M['land'] & ~blocked & ~M['road'] & (yy > 330) & ~M['sea_d'].__lt__(8)
+    rd &= noise((H, W), 4, 1404) > 0.25
+    for (x, y) in poisson(rd, 2.5, 1405):
+        put(S, x, y, ci('leaf2'))
+        put(S, x, y - 1, ci('leaf3') if r.random() < 0.6 else ci('copper2'))
+    # fence round the pasture
+    pl = catmull(PASTURE + [PASTURE[0]], per=20)
+    pl, _ = resample(pl, 1.0)
+    for k, (x, y) in enumerate(pl):
+        put(S, x, y, ci('wood2') if k % 3 else ci('wood1'))
+        if k % 3 == 0:
+            put(S, x, y - 1, ci('wood3'))
+    # stumps where the Ashwood has been felled
+    felled = np.hypot((xx - LOGGING[0]) / 40, (yy - LOGGING[1]) / 50) < 1
+    for (x, y) in poisson(felled & M['land'] & ~blocked, 6, 1406):
+        put(S, x, y, ci('hinoki3'))
+        put(S, x + 1, y, ci('wood3'))
+        put(S, x, y + 1, ci('wood1'))
+        put(S, x + 1, y + 1, ci('wood1'))
+    # the hot springs below the refuge: steaming turquoise pools ringed with pale rock
+    for (x, y, rr_) in ((SHELTER[0] + 2, SHELTER[1] + 18, 4), (SHELTER[0] + 14, SHELTER[1] + 22, 3)):
+        for dy in range(-rr_, rr_ + 1):
+            for dx in range(-rr_ * 2, rr_ * 2 + 1):
+                d = (dx / (rr_ * 1.6)) ** 2 + (dy / rr_) ** 2
+                if d < 1:
+                    put(S, x + dx, y + dy, ci('teal3') if d < 0.5 else ci('teal2'))
+                elif d < 1.5:
+                    put(S, x + dx, y + dy, ci('silroot4') if dy < 0 else ci('silroot3'))
+    M['springs'] = [(SHELTER[0] + 2, SHELTER[1] + 16), (SHELTER[0] + 14, SHELTER[1] + 20)]
+
+
+def cast_shadows(sprites, A):
+    """Soft long shadows to the lower right of every sprite with a shadow length."""
+    for sp in sprites:
+        if sp.shadow <= 0:
+            continue
+        x0, y0, x1, y1 = sp.box
+        L = max(2, int(sp.shadow))
+        a = sp.idx >= 0
+        hh, ww = a.shape
+        loc = np.zeros((hh + L, ww + L), np.float32)
+        step = max(1, L // 12)
+        for k in range(1, L + 1, step):
+            dx, dy = int(round(k * 0.85)), int(round(k * 0.42))
+            val = sp.sh_alpha * (1 - (k / (L + 1)) ** 1.6)
+            sub = loc[dy:dy + hh, dx:dx + ww]
+            np.maximum(sub, a * val, out=sub)
+        loc[:hh, :ww][a] = 0
+        xs0, ys0 = max(0, x0), max(0, y0)
+        xs1, ys1 = min(W, x0 + ww + L), min(H, y0 + hh + L)
+        if xs0 < xs1 and ys0 < ys1:
+            dst = A[ys0:ys1, xs0:xs1]
+            np.maximum(dst, loc[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0], out=dst)
+    return A
+
+
+def mist_glaze(S, field, col, levels=(0.14, 0.26, 0.38), seed=0):
+    """Mist laid over finished art in up to three soft steps, its edges broken into horizontal
+    wisps by a stretched stroke noise, never a hard line."""
+    vx, vy = np.ones((H, W)), 0.12 * noise((H, W), 20, seed)
+    st = strokes(vx, vy, 9, seed + 1)
+    f = field + 0.10 * st
+    out = S.copy()
+    for k, a in enumerate(levels):
+        lo = (k + 1) / (len(levels) + 1)
+        m = (f > lo) & (S >= 0)
+        if k + 1 < len(levels):
+            m &= f <= (k + 2) / (len(levels) + 1)
+        out[m] = glaze_table(col, a)[S[m]]
+    return out
+
+
+def compose_terrain():
+    """Everything static -> (S, D, M): the painted ground and water, the relief, the forests,
+    the towns and every landmark, their shadows, the mist."""
+    import time
+    t0 = time.time()
+    M = build_masks()
+    rgb = paint_land(M)
+    rgb = paint_water(M, rgb)
+    rgb = paint_falls(M, rgb)
+    C = plan_city(M)
+    rgb = paint_city_ground(M, rgb, C)
+    rgb = paint_roads(M, rgb)
+    rgb = paint_rail_bed(M, rgb)
+    print(f'  ground {time.time() - t0:.1f}s')
+    rel = mountain_sprites()
+    vs = volcano_sprite()
+    vs.kind = 3
+    cs = cave_sprite()
+    cs.kind = 4
+    rel += [vs, cs]
+    KEY = np.full((H, W), -1e9)
+    KIND = np.zeros((H, W), np.int8)
+    for sp in sorted(rel, key=lambda s: s.key):
+        a = spr_alpha(sp)
+        KEY[a] = sp.key
+        KIND[a] = sp.kind
+    M['volcano_lava'] = (vs, vs.lava)
+    print(f'  relief {time.time() - t0:.1f}s')
+    blocked = (KIND == 1) | (KIND == 3) | (KIND == 4) | M['water'] | M['rail_bed']
+    marks = place_landmarks(M, blocked)
+    for sp in marks:
+        x0, y0, x1, y1 = sp.box
+        blocked[max(0, y0):max(0, y1), max(0, x0 - 1):max(0, x1 + 1)] = True
+    for (x, y, r_) in ((TEAHOUSE[0], TEAHOUSE[1] - 8, 22), (FARM[0] + 10, FARM[1] - 4, 20), (CAMP[0], CAMP[1], 22),
+                       (LOGGING[0], LOGGING[1], 26), (STATION[0], STATION[1], 14)):
+        blocked |= np.hypot(M['xx'] - x, M['yy'] - y) < r_
+    city, occ = build_city(M, C, blocked | C['smask'] | M['road'])
+    blocked |= occ.m & ~M['road']
+    vil, occ2 = build_village(M, blocked)
+    blocked |= occ2.m & ~M['road'] & ~M['water']
+    walls = wall_sprites(C, M)
+    # the station, its platform, the tunnel portal
+    st = np.pad(art(STATION_ART, LEG), 1, constant_values=-1)
+    extra = [Spr(st, 12, len(STATION_ART) + 1, STATION[0] - 4, STATION[1] + 4, shadow=10, sh_alpha=0.5)]
+    port = art(["..kkkkkkk..", ".kgGGGGGgk.", "kgGknnnkGgk", "kGknnnnnkgk", "kGknnnnnkgk", "kgknnnnnkgk"], LEG)
+    port = np.pad(port, 1, constant_values=-1)
+    tx_, ty_ = M['rail']['pts'][0]
+    extra.append(Spr(port, 6, port.shape[0], tx_, ty_ + 6, shadow=4, sh_alpha=0.4))
+    # fences, signposts and haystacks dotted about
+    r = random.Random(1500)
+    for (x, y) in ((388, 500), (556, 446), (156, 452), (1070, 446), (776, 616), (664, 262), (744, 450),
+                   (212, 492)):
+        s, ax, ay = sp_signpost(0)
+        extra.append(Spr(s, ax, ay, x, y, shadow=3, sh_alpha=0.35))
+    for k, (m, crop, ang) in enumerate(M['fields']):
+        if crop in ('wheat', 'barley') and r.random() < 0.5:
+            ys, xs = np.nonzero(m)
+            j = r.randrange(len(xs))
+            s, ax, ay = sp_haystack(k)
+            extra.append(Spr(s, ax, ay, xs[j], ys[j], shadow=4, sh_alpha=0.4))
+    for sp in extra:
+        x0, y0, x1, y1 = sp.box
+        blocked[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+    trees = plant_trees(M, KEY, KIND, blocked | dilate(C['smask'], 1) | C['inside'] | M['works']) + orchard_trees(M, blocked)
+    print(f'  sprites {time.time() - t0:.1f}s')
+    sprites = rel + marks + city + vil + walls + extra + trees
+    A = cast_shadows(sprites, np.zeros((H, W), np.float32))
+    rgb = shade_glaze(rgb, ndi.gaussian_filter(A, 0.7))
+    S = despeckle(quantize(rgb)).astype(np.int16)
+    draw_rail(S, M)
+    for pts, kind in find_bridges(M):
+        draw_bridge(S, pts, kind)
+    ground_details(S, M, blocked | dilate(C['smask'], 1) | C['inside'])
+    for sp in sorted(sprites, key=lambda s: s.key):
+        stamp_spr(S, sp)
+    # mist: pooled in the river valleys under the mountains, and drifting through the Ashwood
+    yy, xx = M['yy'], M['xx']
+    valley = np.exp(-M['water_d'] / 9) * np.clip((340 - yy) / 120, 0, 1) * (M['sea_d'] > 30)
+    valley *= np.clip(0.6 + noise((H, W), 18, 1601), 0, 1)
+    S = mist_glaze(S, valley * 0.95, P('mist5'), levels=(0.16, 0.28), seed=1602)
+    ashm = np.clip(M['ash_t'] * (0.55 + 0.8 * noise((H, W), 16, 1603, octaves=2)), 0, 1)
+    S = mist_glaze(S, ashm * 0.62, P('lilac4') * 0.5 + P('mist5') * 0.5, levels=(0.10, 0.18), seed=1604)
+    M['C'] = C
+    M['sprites'] = sprites
+    M['blocked'] = blocked
+    print(f'  terrain {time.time() - t0:.1f}s')
+    return S, None, M
+
+
+# ====================================================================== water (16 frames)
+WATER_N, WATER_FPS = 16, 8
+LIFE_N, LIFE_FPS = 96, 12
+
+
+def water_frames(M, S):
+    """The water's animation as index overlays: current strokes sliding downstream, crests
+    rolling in to the shore and breaking into foam, sun glints twinkling, the waterfall
+    pouring, the lava creeping and pulsing."""
+    yy, xx = M['yy'], M['xx']
+    sea = M['sea']
+    rn = noise((H, W), 1.2, 2001)
+    brk = noise((H, W), 3.5, 2002)
+    # along-stream coordinate and lateral offset for every river pixel
+    riv = (M['river'] | M['eel'] | M['stream'] | M['brook']) & ~sea & ~M['bank_face'] & ~M['falls']
+    s_al = np.zeros((H, W))
+    lat = np.zeros((H, W))
+    for key, info, off in (('river', M['GI'], 0), ('eel', M['EI'], 3000), ('stream', M['SI'], 6000),
+                           ('brook', M['BI'], 9000)):
+        m = M[key] & riv
+        s_al[m] = info['s'][info['i'][m]] + off
+        lat[m] = (side_of(info, yy, xx) * info['d'])[m]
+    cd = M['coast_d']
+    band = sea & (cd > 0.5) & (cd < 26)
+    r = random.Random(2003)
+    glints = [(x, y, r.randrange(16)) for (x, y) in poisson(sea & (cd > 6), 15, 2004)]
+    glints += [(x, y, r.randrange(16)) for (x, y) in poisson(M['lake'] | (M['river'] & (M['gr_w'] > 8)), 9, 2005)]
+    vs, lava = M['volcano_lava']
+    x0, y0, x1, y1 = vs.box
+    lav = np.zeros((H, W), bool)
+    ys0, xs0 = max(0, y0), max(0, x0)
+    lav[ys0:y1, xs0:x1] = lava[ys0 - y0:, xs0 - x0:][:y1 - ys0, :x1 - xs0]
+    lav &= S >= 0
+    frames = []
+    for f in range(WATER_N):
+        out = np.full((H, W), -1, np.int16)
+        ph = np.mod((s_al - f * 14 / WATER_N) / 14 + 0.31 * np.round(lat) + 0.45 * rn, 1.0)
+        streak = riv & (ph < 0.12)
+        out[streak] = stepi(S[streak], 2)
+        dim = riv & (ph > 0.55) & (ph < 0.6)
+        out[dim] = stepi(S[dim], -1)
+        # crests rolling in, breaking white near the beach
+        ph2 = np.mod((cd + f * 9 / WATER_N) / 9, 1.0)
+        crest = band & (ph2 < 0.11) & (brk > -0.25 + cd / 40)
+        near = crest & (cd < 5) & ~M['cliff_zone']
+        out[crest & ~near] = stepi(S[crest & ~near], 2)
+        out[near] = ci('cloud3') if f % 2 == 0 else ci('cloud2')
+        foam = sea & (cd <= 1.6) & (np.mod(xx + yy + f * 2, 7) < 4 - (f % 4 == 0))
+        out[foam] = ci('cloud3')
+        rocks = sea & (cd <= 2.5) & M['cliff_zone'] & (rn > 0.2 - 0.25 * math.sin(f * math.pi / 8))
+        out[rocks] = ci('cloud2')
+        for (x, y, p) in glints:
+            a = (f - p) % 16
+            if a < 3:
+                put(out, x, y, ci('cloud3'))
+                if a == 1:
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        put(out, x + dx, y + dy, ci('sky4'))
+        fall = M['falls']
+        fph = np.mod((yy - f * 1.0) / 4 + 0.3 * rn, 1) < 0.45
+        out[fall & fph] = ci('cloud3')
+        pool = M['falls_pool']
+        pr = np.hypot((xx - FALLS[2]) / 6.5, (yy - FALLS[3] - 1) / 3.4)
+        ring = pool & (np.abs(pr - (0.45 + 0.5 * ((f % 8) / 8))) < 0.12)
+        out[ring] = ci('cloud3')
+        # the lava creeps down its channels, pulsing
+        lph = np.mod((yy - f * 1.5) / 10 + 0.4 * rn, 1.0)
+        out[lav & (lph < 0.18)] = ci('fire5')
+        out[lav & (lph > 0.5) & (lph < 0.6)] = ci('fire4')
         frames.append(out)
     return frames
 
 
-# ====================================================================== decorative clouds
-DECO_CLOUDS = [(170, 268, 1.7), (660, 118, 2.0), (1010, 472, 1.8), (430, 590, 1.3)]
+# ====================================================================== life (96 frames)
+def sp_train_car(L, wdt, ang, body, roof):
+    """One car of the train at an angle: a small rotated box, roof lit on its west side."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    pts = {}
+    for u in np.arange(-L / 2, L / 2 + 0.01, 0.5):
+        for v in np.arange(-wdt / 2, wdt / 2 + 0.01, 0.5):
+            x, y = u * ca - v * sa, u * sa + v * ca
+            edge = abs(u) > L / 2 - 0.6 or abs(v) > wdt / 2 - 0.6
+            c = 'ink1' if edge else (roof if v * ca + 0 < 0 else body)
+            pts[(int(round(x)), int(round(y)))] = c if (int(round(x)), int(round(y))) not in pts or c == 'ink1' else pts[(int(round(x)), int(round(y)))]
+    return pts
+
+
+def life_frames(M, S):
+    """Everything that moves, 96 frames at 12 fps: smoke and steam, the volcano's plume, the
+    train, boats with their wakes, the windmill's sails, the water wheels, flags, birds, the
+    lighthouse beam, the campfire and the cave's torches."""
+    r = random.Random(3000)
+    frames = []
+    rail = M['rail']
+    rp, rt = rail['pts'], rail['tan']
+    chimneys = M.get('chimneys', [])
+    smokes = [(122, 76, 'volcano', 1)] + [(x, y, 'stack', 10 + k) for k, (x, y) in enumerate(chimneys)]
+    smokes += [(TEAHOUSE[0] + 6, TEAHOUSE[1] - 23, 'tea', 30), (FARM[0] - 2, FARM[1] - 13, 'chimney', 31),
+               (SHELTER[0], SHELTER[1] - 10, 'hut', 32), (SHELTER[0] + 12, SHELTER[1] - 3, 'hut', 33),
+               (LOGGING[0] - 20, LOGGING[1] - 24, 'chimney', 34), (CAMP[0], CAMP[1] - 2, 'fire', 35)]
+    smokes += [(x, y - 2, 'steam', 40 + k) for k, (x, y) in enumerate(M.get('springs', []))]
+    smokes += [(FALLS[2], FALLS[3] + 1, 'steam', 45)]
+    for k, sp in enumerate(r.sample([s for s in M['sprites'] if s.idx.shape[1] >= 9 and s.idx.shape[0] >= 10
+                                     and 640 < s.x < 1000 and 300 < s.y < 660], 10)):
+        x0, y0, x1, y1 = sp.box
+        smokes.append((x0 + 3, y0 + 2, 'chimney', 60 + k))
+    # boats: (path, speed, sail)
+    boats = [([(300, 700), (420, 690), (560, 698), (700, 704), (860, 700)], 1, True),
+             ([(760, 676), (700, 690), (620, 694), (520, 684)], 1, False),
+             ([(980, 680), (1060, 692), (1160, 690)], 1, False)]
+    moored = [(762 + 2, 674), (824 - 3, 674), (888 + 3, 674), (204, 626)]
+    flocks = [((-20, 520), (1300, 430), 5), ((1300, 120), (-20, 260), 4), ((300, 700), (700, 560), 3)]
+    sheep = [(r.uniform(PASTURE[0][0] + 6, PASTURE[2][0] - 6), r.uniform(PASTURE[1][1] + 6, PASTURE[3][1] - 6)) for _ in range(7)]
+    for f in range(LIFE_N):
+        out = np.full((H, W), -1, np.int16)
+        t = f / LIFE_N
+        # boats with wakes
+        for k, (path, sp_, sail) in enumerate(boats):
+            ln, _ = resample(catmull(path, per=12), 1.0)
+            pos = (t + k * 0.37) % 1.0
+            i = int(pos * (len(ln) - 1))
+            x, y = ln[i]
+            dx = ln[min(len(ln) - 1, i + 1)][0] - ln[max(0, i - 1)][0]
+            for j in range(1, 7):
+                for s_ in (-1, 1):
+                    put(out, x - np.sign(dx) * (j + 2), y + 1 + s_ * (j // 2), ci('sky4') if j < 4 else ci('sky3'))
+            s, ax, ay = sp_boat(100 + k, sail=sail)
+            if dx < 0:
+                s = s[:, ::-1]
+            stamp_spr(out, Spr(s, ax, ay, x, y + 1))
+        for k, (x, y) in enumerate(moored):
+            s, ax, ay = sp_boat(200 + k, sail=False)
+            bob = 1 if ((f // 12 + k) % 4 == 0) else 0
+            stamp_spr(out, Spr(s, ax, ay, x, y + bob))
+        # the train: out of the tunnel, down past the station to the harbour
+        L = len(rp)
+        head = int(((t * 1.25) % 1.0) * (L + 80)) - 20
+        for c in range(4):
+            j = head - c * 14
+            if j < 12 or j >= L:
+                continue
+            x, y = rp[j]
+            ang = math.atan2(rt[j][1], rt[j][0])
+            body, roof = (('stone1', 'red3') if c == 0 else (('teal2', 'teal3') if c % 2 else ('red3', 'red4')))
+            for (px, py), col in sp_train_car(6, 3, ang, body, roof).items():
+                put(out, x + px, y + py, ci(col))
+            if c == 0:
+                smoke_column(out, f, x - 1, y - 3, 'train', 77)
+        # mill wheels turning
+        for (wx, wy, wr) in M.get('wheels', []):
+            for a in np.linspace(0, 2 * math.pi, 28, endpoint=False):
+                put(out, wx + math.cos(a) * wr, wy + math.sin(a) * wr * 0.9, ci('wood1'))
+            for k in range(4):
+                a = f * 2 * math.pi / 24 + k * math.pi / 4
+                for rr in np.arange(0, wr, 0.5):
+                    put(out, wx + math.cos(a) * rr, wy + math.sin(a) * rr * 0.9, ci('wood3'))
+            put(out, wx, wy + wr, ci('cloud3'))
+            put(out, wx + 1, wy + wr + 1, ci('sky4') if f % 2 else ci('cloud2'))
+        # the windmill's sails
+        hx, hy = WINDMILL[0], WINDMILL[1] - 9
+        for k in range(4):
+            a = -f * 2 * math.pi / 32 + k * math.pi / 2
+            for rr in np.arange(1, 9, 0.5):
+                x, y = hx + math.cos(a) * rr, hy + math.sin(a) * rr
+                put(out, x, y, ci('wood1'))
+                if rr > 3:
+                    put(out, x - math.sin(a) * 1.2, y + math.cos(a) * 1.2, ci('cloud2'))
+        put(out, hx, hy, ci('wood0'))
+        # flags waving
+        for (x, y, hh, col) in M.get('flags', []):
+            top = y - hh if hh else y
+            ph = (f // 3) % 3
+            for yy_ in range(3):
+                for xx_ in range(1, 6):
+                    if xx_ == 5 and (yy_ + ph) % 2:
+                        continue
+                    put(out, x + xx_, top + yy_ + (1 if (xx_ + ph) % 3 == 0 and yy_ == 2 else 0) - (1 if xx_ > 3 and ph == 1 else 0),
+                        ci(col) if yy_ < 2 else stepi(ci(col), -1))
+        # smoke and steam
+        for (x, y, kind, seed) in smokes:
+            smoke_column(out, f, x, y, kind, seed)
+        # the lighthouse beam sweeping the bay
+        lx, ly = LIGHTHOUSE[0], LIGHTHOUSE[1] - 15
+        a = f * 2 * math.pi / 48
+        if math.cos(a) * 0 + 1 > 0:
+            for rr in range(4, 44, 2):
+                for w_ in range(-rr // 8, rr // 8 + 1):
+                    if (rr // 2 + w_) % 2 == 0:
+                        x = lx + math.cos(a) * rr - math.sin(a) * w_
+                        y = ly + math.sin(a) * rr * 0.5 + math.cos(a) * w_ * 0.5
+                        put(out, x, y, ci('lamp5') if rr < 20 else ci('lamp4'))
+        put(out, lx, ly, ci('lamp5'))
+        # the campfire and the cave torches
+        cx_, cy_ = CAMP
+        fl = r.random()
+        for (dx, dy, c) in ((0, 0, 'fire3'), (0, -1, 'fire4'), (-1, 0, 'fire2'), (1, 0, 'fire2'), (0, -2, 'fire5')):
+            if dy > -2 or f % 3:
+                put(out, cx_ + dx, cy_ + dy + 2, ci(c))
+        for tx_ in (CAVE[0] - 19, CAVE[0] + 19):
+            put(out, tx_, CAVE[1] + 1, ci('fire4' if f % 4 < 2 else 'fire3'))
+            put(out, tx_, CAVE[1], ci('fire5') if f % 6 < 3 else ci('fire4'))
+            if f % 5 == 0:
+                put(out, tx_ + 1, CAVE[1] - 1, ci('fire3'))
+        # eyes in the dark of the eel cave (they blink)
+        if (f % 48) not in (20, 21, 40):
+            put(out, CAVE[0] - 3, CAVE[1] + 1, ci('spirit5'))
+            put(out, CAVE[0] + 2, CAVE[1] + 1, ci('spirit5'))
+        # the fountain in the market square
+        fx, fy = SQUARE[0], SQUARE[1]
+        for (dx, dy, c) in ((-2, 0, 'stone3'), (-1, 0, 'sky3'), (0, 0, 'sky3'), (1, 0, 'sky3'), (2, 0, 'stone3'),
+                            (-2, 1, 'stone2'), (-1, 1, 'stone2'), (0, 1, 'stone2'), (1, 1, 'stone2'), (2, 1, 'stone2')):
+            put(out, fx + dx, fy + dy, ci(c))
+        put(out, fx, fy - 1 - (f % 4 == 0), ci('cloud3'))
+        put(out, fx + (1 if f % 2 else -1), fy - 1, ci('sky4'))
+        # sheep grazing in the pasture
+        for k, (x, y) in enumerate(sheep):
+            x2 = x + math.sin(f * 2 * math.pi / LIFE_N + k) * 1.5
+            put(out, x2, y, ci('cloud3'))
+            put(out, x2 + 1, y, ci('cloud2'))
+            put(out, x2, y + 1, ci('cloud1'))
+            put(out, x2 + 1, y + 1, ci('cloud1'))
+            put(out, x2 + (2 if (f // 8 + k) % 2 else -1), y + ((f // 8 + k) % 3 == 0), ci('ink1'))
+        # birds
+        for k, ((ax_, ay_), (bx_, by_), n) in enumerate(flocks):
+            p = (t + k * 0.3) % 1.0
+            for j in range(n):
+                x = ax_ + (bx_ - ax_) * p - j * 6 * np.sign(bx_ - ax_) + (j % 2) * 3
+                y = ay_ + (by_ - ay_) * p + (j % 3) * 4 - j * 2 + math.sin(p * 20 + j) * 2
+                draw_px(out, [(x + dx, y + dy) for dx, dy in BIRD[(f // 2 + j) % 4]],
+                        ci('cloud3') if k != 1 else ci('ink1'))
+        frames.append(out)
+    return frames
+
+
+# ====================================================================== clouds: painted banks
+FOGT = None
+
+
+def _fog_tex():
+    """A horizontal brush-stroke texture shared by every cloud: tone boundaries break into dabs
+    that sweep sideways, as if the clouds were laid in with a flat brush."""
+    global FOGT
+    if FOGT is None:
+        vx = np.ones((H, W))
+        vy = 0.35 * noise((H, W), 12, 3101)
+        FOGT = strokes(vx, vy, 6, 3102)
+    return FOGT
+
+
+def bank_billows(mask, seed):
+    """Billows for a cloud bank that covers mask: rows of broad flat-bottomed heaps, the back
+    rows peeping over the front ones, smaller billows round the rim so the bank's edge bulges
+    softly over its neighbours. Each billow: (x, y, rx, ry, key, phase)."""
+    rnd = random.Random(seed)
+    dist = ndi.distance_transform_edt(mask)
+    ys, xs = np.nonzero(mask)
+    out = []
+    for (x, y) in poisson(mask & (dist > 6), 19, seed + 2):
+        d = dist[int(y), int(x)]
+        rx = max(12, min(rnd.uniform(18, 34), d + 10))
+        ry = rx * rnd.uniform(0.62, 0.8)
+        key = y + ry * 0.4
+        out.append((x, y, rx, ry, key, rnd.uniform(0, 6.28)))
+        for j in range(rnd.choice((0, 1, 1, 2))):
+            a = rnd.uniform(-2.6, -0.7)
+            tr = rx * rnd.uniform(0.4, 0.58)
+            out.append((x + math.cos(a) * rx * 0.5, y + math.sin(a) * ry * 0.62, tr, tr * 0.8,
+                        key + 0.01 * (j + 1), rnd.uniform(0, 6.28)))
+    # rim billows sitting on the border, so the bank bulges softly over it
+    for (x, y) in poisson(mask & (dist <= 1.5), 13, seed + 1):
+        rx = rnd.uniform(10, 15)
+        out.append((x, y, rx, rx * 0.72, y + rx * 0.3, rnd.uniform(0, 6.28)))
+    # fill any gap
+    for it in range(6):
+        cov = render_bank(out, (H, W), cover_only=True)
+        gap = mask & ~erode(cov, 1)
+        if not gap.any():
+            break
+        for (x, y) in poisson(gap, 6, seed + 10 + it):
+            rx = rnd.uniform(8, 13)
+            out.append((x, y, rx, rx * 0.66, y + rx * 0.2, rnd.uniform(0, 6.28)))
+    return out
+
+
+def render_bank(billows, shape, cover_only=False, lift=None):
+    """Paint billows back to front: each is lit from the upper left (a bright crown, a cool
+    lavender belly under its flat bottom), its tone bands broken into horizontal brush dabs, a
+    soft crease where it overlaps the billow behind (along its top only), the whole bank edged
+    with a soft blue-grey line that is darker on its shadow side."""
+    hh, ww = shape
+    idx = np.full(shape, -1, np.int16)
+    cov = np.zeros(shape, bool)
+    T = _fog_tex()
+    F = [ci(f'fog{i}') for i in range(5)]
+    Fa = np.array(F, np.int16)
+    for k, b in enumerate(sorted(billows, key=lambda q: q[4])):
+        x, y, rx, ry = b[0], b[1], b[2], b[3]
+        if rx < 1.5:
+            continue
+        ph = b[5] if len(b) > 5 else 0.0
+        bright = b[6] if len(b) > 6 else 0.0
+        x0, x1 = int(x - rx - 2), int(x + rx + 3)
+        y0, y1 = int(y - ry - 2), int(y + ry + 3)
+        xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(ww, x1), min(hh, y1)
+        if xs0 >= xs1 or ys0 >= ys1:
+            continue
+        Y, X = np.mgrid[ys0:ys1, xs0:xs1]
+        dx = (X + 0.5 - x) / rx
+        dy = (Y + 0.5 - y) / ry
+        ang = np.arctan2(dy, dx)
+        lump = 1 + 0.06 * np.sin(4 * ang + ph) + 0.035 * np.sin(7 * ang + ph * 2)
+        d2 = (dx * dx + dy * dy) / (lump * lump)
+        inside = (d2 <= 1.0) & (dy <= 0.72)
+        if cover_only:
+            cov[ys0:ys1, xs0:xs1] |= inside
+            continue
+        dyc = np.clip(dy, -1, 0.72)
+        nz = np.sqrt(np.clip(1 - dx * dx - dyc * dyc, 0, 1))
+        l = -0.50 * dx - 0.72 * dyc + 0.50 * nz + 0.16 * T[ys0:ys1, xs0:xs1] + bright
+        tone = np.where(l > 0.74, 4, np.where(l > 0.30, 3, np.where(l > -0.10, 2, 1)))
+        tone = np.where(dy > 0.40, np.minimum(tone, 2), tone)
+        tone = np.where((dy > 0.55) & (T[ys0:ys1, xs0:xs1] < 0.4), 1, tone)
+        sub = idx[ys0:ys1, xs0:xs1]
+        crease = (d2 > 1.0) & (d2 <= (1 + 1.8 / rx) ** 2) & (dy < -0.2) & (dx < 0.45) & (dx > -0.8) & (sub >= 0) & (rx > 12)
+        sub[crease] = stepi(sub[crease], -1)
+        sub[inside] = Fa[tone[inside]]
+    if cover_only:
+        return cov
+    al = idx >= 0
+    edge = dilate(al, 1) & ~al
+    out = idx.copy()
+    lower = edge & (shifted(al, 1, 0) | shifted(al, 0, 1))
+    out[edge] = F[1]
+    out[lower] = F[0]
+    return out
+
+
+def fog_rgba(idx, shadow_from=None, shadow_alpha=72):
+    """Index clouds -> RGBA, with a soft stepped drop shadow cast down-right onto the map."""
+    out = rgba_of(idx)
+    if shadow_from is not None:
+        al = shadow_from >= 0
+        sh = shifted(al, 8, 3) & ~al
+        sh2 = (shifted(al, 11, 4) & ~al & ~sh)
+        out[sh] = (20, 24, 48, shadow_alpha)
+        out[sh2] = (20, 24, 48, shadow_alpha // 2)
+    return out
+
+
+REVEAL_N = 16
+VEIL_FRAME = 6
+
+
+def reveal_frames(billows, centre, shape, seed):
+    """The bank peels back from the landmark: the billows nearest it roll up and away first,
+    the front of the peel lifting (catching the light) and shrinking as it rolls outward, the
+    rest following, until the sky is clear. 16 frames."""
+    cx, cy = centre
+    rnd = random.Random(seed)
+    ds = [math.hypot(b[0] - cx, (b[1] - cy) * 1.3) for b in billows]
+    dmax = max(ds) + 1e-6
+    q = [d / dmax * 0.88 + rnd.uniform(0, 0.12) for d in ds]
+    frames = []
+    for f in range(REVEAL_N):
+        t = f / (REVEAL_N - 1)
+        pe = t ** 1.2 * 1.24 - 0.1                     # the peel front
+        cur = []
+        for b, qq in zip(billows, q):
+            x, y, rx, ry, key, ph = b
+            g = (qq - pe) / 0.18                      # >1 untouched, 0..1 rolling, <0 gone
+            if g <= 0:
+                continue
+            if g >= 1:
+                cur.append(b)
+                continue
+            d = math.hypot(x - cx, y - cy) + 1e-6
+            ux, uy = (x - cx) / d, (y - cy) / d
+            roll = 1 - g
+            s = g ** 0.7
+            nx = x + ux * 14 * roll + 6 * roll
+            ny = y + uy * 10 * roll - 5 * roll
+            cur.append((nx, ny, rx * s, ry * s, key - 3 * roll, ph, 0.25 * roll))
+        frames.append(render_bank(cur, shape))
+    return frames
+
+
+# decorative clouds drifting over the map, and their shadows
+DECO_CLOUDS = [(170, 268, 1.5), (660, 118, 1.8), (1010, 472, 1.6), (430, 590, 1.2)]
 CLOUD_SHADOW_OFF = (26, 50)
 
 
 def deco_clouds():
-    """A few small cumulus drifting over the map and their stepped shadows, both tiling in x."""
-    rnd = random.Random(101)
-    pad = 160
-    puffs = []
-    for i, (cx, cy, sc) in enumerate(DECO_CLOUDS):
-        n = rnd.randint(5, 8)
-        for k in range(n):
-            ox = rnd.uniform(-28, 28) * sc
-            oy = rnd.uniform(-6, 6) * sc - abs(ox) * 0.08
-            r = rnd.uniform(7, 12) * sc * (1.25 - abs(ox) / (40 * sc))
-            puffs.append((cx + ox + pad, cy + oy, r, 0.0, cy + oy + r * 0.35))
-        for k in range(rnd.randint(2, 3)):
-            ox = rnd.uniform(-12, 12) * sc
-            puffs.append((cx + ox + pad, cy - 8 * sc, rnd.uniform(7, 10) * sc, 0.0, cy + 2 + k * 0.1))
-    big = render_puffs(puffs, (H, W + 2 * pad), seed=7)
-
-    def fold(a, empty):
-        out = a[:, pad:pad + W].copy()
-        for off in (-W, W):
-            src = a[:, pad + off:pad + off + W] if 0 <= pad + off and pad + off + W <= a.shape[1] else None
-            if src is None:
-                sl = np.full((H, W), empty, a.dtype)
-                lo, hi = max(0, pad + off), min(a.shape[1], pad + off + W)
-                sl[:, lo - (pad + off):hi - (pad + off)] = a[:, lo:hi]
-                src = sl
-            m = (src >= 0) & (out < 0) if a.dtype != bool else src
-            out[m] = src[m]
-        return out
-    clouds = fold(big, -1)
-    al = clouds >= 0
-    sh_full = np.roll(np.roll(al, CLOUD_SHADOW_OFF[1], 0), CLOUD_SHADOW_OFF[0], 1)
-    inner = erode(sh_full, 3)
-    shadow = np.zeros((H, W, 4), np.uint8)
-    shadow[sh_full] = (20, 24, 48, 34)
-    shadow[inner] = (20, 24, 48, 62)
-    return rgba_of(clouds), shadow
+    """A few painted cumulus drifting over the land (they tile in x and scroll), and their soft
+    shadows on the ground."""
+    bill = []
+    r = random.Random(3200)
+    for (x, y, s) in DECO_CLOUDS:
+        base = [(-1.2, 0.2, 14), (-0.3, 0.4, 18), (0.7, 0.3, 15), (1.5, 0.5, 10)]
+        for (u, v, rr) in base:
+            rx = rr * s * r.uniform(0.9, 1.1)
+            bill.append((x + u * 14 * s, y + v * 6 * s, rx, rx * 0.55, y + v * 6 * s, r.uniform(0, 6)))
+        for (u, v, rr) in [(-0.6, -0.5, 11), (0.4, -0.7, 13), (1.0, -0.3, 8)]:
+            rx = rr * s * r.uniform(0.9, 1.1)
+            bill.append((x + u * 14 * s, y + v * 8 * s, rx, rx * 0.72, y + v * 8 * s - 2, r.uniform(0, 6)))
+    idx = render_bank(bill, (H, W))
+    clouds = rgba_of(idx)
+    al = idx >= 0
+    sh = np.zeros((H, W, 4), np.uint8)
+    dy, dx = CLOUD_SHADOW_OFF
+    m = shifted(al, dy, dx)
+    core = erode(m, 3)
+    sh[m] = (24, 30, 60, 44)
+    sh[core] = (24, 30, 60, 70)
+    return clouds, sh
 
 
-# ====================================================================== labels
+# ====================================================================== regions
+def build_regions(M):
+    """Partition the map into the regions: rough polygons refined by the river corridor and the
+    sea, then cleaned so each region is one piece with a smooth border."""
+    yy, xx = M['yy'], M['xx']
+    lab = np.full((H, W), -1, np.int16)
+    order = {r: i for i, r in enumerate(REGION_IDS)}
+    for rid in ('volcano', 'cave', 'eel_river', 'tea_house', 'ra', 'ning', 'ketropolis',
+                'coastal_bay_village', 'iron_roads', 'ashwood'):
+        m = poly_mask(REGION_POLY[rid]) & (lab < 0)
+        lab[m] = order[rid]
+    eel = (M['eel_d'] < 22) & (np.hypot(xx - CAVE[0], yy - CAVE[1]) > 26) & (yy > 140)
+    lab[eel] = order['eel_river']
+    corridor = (M['gr_d'] < 34) & ~M['sea']
+    lab[corridor] = order['great_river']
+    sea = M['sea']
+    lab[sea & (xx < 200)] = order['ning']
+    lab[sea & (xx >= 200) & (xx < 1176)] = order['bay']
+    lab[sea & (xx >= 1176)] = order['ashwood']
+    docks = sea & (xx > 690) & (xx < 1000) & (M['coast_d'] < 26)
+    lab[docks] = order['coastal_bay_village']
+    lab[sea & (np.hypot(xx - 240, yy - 640) < 22)] = order['great_river']
+    # nearest fill, warp the borders so no edge runs ruler-straight, one piece per region, smooth
+    miss = lab < 0
+    if miss.any():
+        _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
+        lab = lab[iy, ix]
+    wx = 13 * noise((H, W), 16, 91)
+    wy = 13 * noise((H, W), 16, 92)
+    sy = np.clip(np.round(yy + wy).astype(int), 0, H - 1)
+    sx = np.clip(np.round(xx + wx).astype(int), 0, W - 1)
+    keep_tea = lab == order['tea_house']
+    lab = lab[sy, sx]
+    for _ in range(2):
+        for i in range(len(REGION_IDS)):
+            comp, n = ndi.label(lab == i)
+            if n > 1:
+                sizes = ndi.sum(np.ones_like(comp), comp, range(1, n + 1))
+                keep = 1 + int(np.argmax(sizes))
+                lab[(comp > 0) & (comp != keep)] = -1
+        miss = lab < 0
+        if miss.any():
+            _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
+            lab = lab[iy, ix]
+        votes = np.stack([ndi.uniform_filter((lab == i).astype(float), 9) for i in range(len(REGION_IDS))])
+        lab = np.argmax(votes, 0).astype(np.int16)
+    return lab
+
+
+def region_polygon(mask, tol=2.0):
+    from skimage import measure
+    pad = np.pad(mask, 1)
+    cs = measure.find_contours(pad.astype(float), 0.5)
+    c = max(cs, key=len)
+    c = measure.approximate_polygon(c, tol)
+    pts = [(round(float(x) - 1 + 0.5, 1), round(float(y) - 1 + 0.5, 1)) for y, x in c]
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    return pts
+
+
 LABEL_POS = {
     'tea_house': (207, 491), 'great_river': (520, 404), 'bay': (548, 694),
     'ketropolis': (852, 279), 'coastal_bay_village': (812, 590), 'iron_roads': (1104, 226),
@@ -3570,17 +3997,11 @@ def rebuild(out=OUT, previews=True, page=True):
         ys, xs = np.nonzero(m)
         cy_, cx_ = float(ys.mean()), float(xs.mean())
         cent_y[rid] = cy_
-        puffs = cover_puffs(m, 300 + i)
-        for it in range(6):
-            idx = render_puffs(puffs, (H, W), seed=i)
-            hole = m & (idx < 0)
-            if not hole.any():
-                break
-            for (x, y) in poisson(hole, 3, 700 + it):
-                puffs.append((x, y, 5.5, 0.0, y + 2))
+        bill = bank_billows(m, 300 + i)
+        idx = render_bank(bill, (H, W))
         fog_full[rid] = idx
         save_png(fog_rgba(idx, idx), os.path.join(out, 'fog', f'fog_{rid}.png'))
-        frames = reveal_frames(puffs, lm, (H, W), seed=i)
+        frames = reveal_frames(bill, lm, (H, W), seed=i)
         frames[0] = idx
         sh, (x0, y0, w, h, cols) = sheet_of(frames)
         # the reveal frames carry the same drop shadow, thinning as the clouds go
@@ -3623,7 +4044,7 @@ def rebuild(out=OUT, previews=True, page=True):
         json.dump(rj, fh, indent=1)
     save_png(frame_layer(), os.path.join(out, 'frame.png'))
     manifest = dict(
-        name='Florenia world map', size=[W, H], tilt=K, light='upper left',
+        name='Florenia world map', size=[W, H], light='upper left', style='painted storybook map, pack palette',
         draw_order=['terrain', 'water', 'cloud_shadows', 'life', 'fog', 'clouds', 'labels', 'frame'],
         layers=dict(
             terrain=dict(image='terrain.png'),
@@ -4136,3 +4557,4 @@ def build_page(out=OUT):
 
 if __name__ == '__main__':
     rebuild()
+

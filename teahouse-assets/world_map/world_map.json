@@ -4,8 +4,8 @@
   1280,
   720
  ],
- "tilt": 0.72,
  "light": "upper left",
+ "style": "painted storybook map, pack palette",
  "draw_order": [
   "terrain",
   "water",
@@ -164,10 +164,10 @@
     "cave",
     "volcano",
     "eel_river",
-    "great_river",
     "ketropolis",
     "iron_roads",
     "ashwood",
+    "great_river",
     "tea_house",
     "ra",
     "coastal_bay_village",

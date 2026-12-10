@@ -3521,7 +3521,8 @@ def build_planes(verbose=True):
 
 # ---------------------------------------------------------------- the river's creatures (eel_river_creatures.py)
 CREATURES = os.path.join(os.path.dirname(ROOT), 'creatures')
-MOSSBACK_AT = (566, 273)            # the old turtle's waterline, at the near edge of the pool
+MOSSBACK_AT = (740, 312)            # the old turtle's waterline: the pool's near water, in front of the
+                                    # guardian's coil, clear of its neck, tail and the rocks
 FISH_LEAP = (1000, 285)             # where the plum-seed fish breaks the surface (it lands ~96 px upstream)
 
 
@@ -3533,6 +3534,32 @@ def _anim(who, anim):
     return [sh[(i // c) * h:(i // c + 1) * h, (i % c) * w:(i % c + 1) * w].copy() for i in range(m['frames'])], m
 
 
+def _silhouette(frames):
+    """A one-pixel dark line round what stands above the water (the rows above any drawn-under-water,
+    half-transparent pixels), in the sprite's own darkest edge colour, so a creature reads against the
+    mossy rock behind it."""
+    al = np.stack([f[..., 3] for f in frames])
+    part = ((al > 0) & (al < 255)).any((0, 2))
+    ylim = int(np.argmax(part)) if part.any() else al.shape[1]
+    edge = []
+    for f in frames:
+        op = f[..., 3] == 255
+        e = op & ~ndi.binary_erosion(op)
+        e[ylim:] = False
+        edge.append(f[e, :3])
+    cols = np.concatenate(edge)
+    dark = cols[np.argmin(cols.astype(int) @ np.array([30, 59, 11]))]
+    out = []
+    for f in frames:
+        f = f.copy()
+        r = ndi.binary_dilation(f[..., 3] == 255) & (f[..., 3] == 0)
+        r[ylim:] = False
+        f[r, :3] = dark
+        f[r, 3] = 255
+        out.append(f)
+    return out
+
+
 def creature_planes():
     """Sprite-sized planes on the river's floor (parallax 0.6), each looping on its own clock: `step` page
     ticks per frame, every loop a divisor of the page's 5760-tick cycle.
@@ -3542,7 +3569,7 @@ def creature_planes():
     idle, m = _anim('eel_guardian', 'idle')
     turn, _ = _anim('eel_guardian', 'turn_to_you')
     face, _ = _anim('eel_guardian', 'facing_idle')
-    seq = idle * 2 + turn + face * 2 + turn[::-1]
+    seq = _silhouette(idle * 2 + turn + face * 2 + turn[::-1])
     ax, ay = m['anchor']
     gx, gy = EEL_POOL[0] + EEL_POOL[2] // 2 - ax, EEL_POOL[1] - ay
     moss, mm = _anim('old_mossback', 'idle')

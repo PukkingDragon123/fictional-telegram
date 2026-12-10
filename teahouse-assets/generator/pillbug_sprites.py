@@ -27,7 +27,7 @@ KEY = KEY / np.linalg.norm(KEY)
 
 FRAME = (80, 56)            # every sprite frame
 ANCHOR = (40, 48)           # where the ground under the toy's middle lands
-SCALE = 19.0                # px per model unit: the walking toy is ~46-52 px long
+SCALE = 28.0                # px per model unit: the walking toy fills ~44 x 41 px of the frame
 YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint
@@ -325,11 +325,11 @@ def anims(design):
                                     legs=_legs_wave(t * 3, 0.5, 0.35, ripple=0.21, base=-0.75)), fx=('dizzy', k)))
     A['ko'] = ko
     vic = []
-    lifts = [0.0, -0.0, 0.0, 0.22, 0.42, 0.5, 0.42, 0.22, 0.0, 0.0]
+    lifts = [0.0, -0.0, 0.0, 0.1, 0.19, 0.22, 0.19, 0.1, 0.0, 0.0]
     for k in range(10):
         crouch = 0.06 if k in (1, 2, 8) else 0.0
         up = lifts[k]
-        vic.append(dict(pose=PM.Pose(lift=up, fan_extra=crouch - 0.02 * (up > 0), tilt=0.12 * (up > 0.1) - 0.04 * (k in (1, 2)),
+        vic.append(dict(pose=PM.Pose(lift=up, fan_extra=crouch - 0.02 * (up > 0), tilt=0.12 * (up > 0.05) - 0.04 * (k in (1, 2)),
                                      ant=(0.5 if up > 0 else 0.2, 0.25, 0.5 if up > 0 else 0.2, 0.25, -0.3 if up > 0 else 0.0),
                                      legs=(lambda li, up=up: (0.25 * (1 if li % 2 else -1) * (up > 0), 0.5 * (up > 0)))),
                         fx=('sparkle', k) if 3 <= k <= 9 else ('dust', 8) if k == 8 else None))

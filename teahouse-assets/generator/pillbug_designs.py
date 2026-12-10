@@ -103,13 +103,13 @@ class Design:
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
-    eye_r = 0.085               # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.24, -0.02, 0.235)
+    eye_r = 0.094               # the eyes: big glossy ovals tucked under the visor's corners
+    eye_at = (0.275, -0.025, 0.235)
     visor = dict(c=(0.25, 0.135), r=(0.085, 0.15, 0.36), tilt=0.36, rnd=0.075)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
-    flare = 0.1                # the skirt: each band's ends flare out into a rounded lobe at the ground
+    flare = 0.13               # the skirt: each band's ends flare out into a rounded lobe at the ground
     curl = 0.0
     MATS = {}
 
@@ -172,26 +172,40 @@ class Design:
             c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=b.xc[j] - hw + lw / 2,
                     tilt=tilt, k=0.03, square=sq)
         out = [c]
-        if nm == 't4':                              # a recessed hub that closes the ball's sides
-            hub = Comp('hub', nm, self.shell_mat(j), step=0.009)
-            hub.ell((0, 0, 0), (0.3, 0.3, W * 0.965))
-            hub.box((0, yc - 0.5, 0), (0.6, 0.5, W * 1.2), op=SUB)
+        if nm == 't4':                              # a recessed hub that closes the ball's sides; rolled
+            hub = Comp('hub', nm, self.shell_mat(j), step=0.009)   # up it swells into a core under the bands
+            rh = 0.3 + (b.R0 * 0.93 - 0.3) * cu
+            hub.ell((0, 0, 0), (rh, rh, W * (0.965 - 0.1 * cu)))
+            hub.box((0, yc - 0.5 - 0.9 * cu, 0), (0.6, 0.5, W * 1.2), op=SUB)
             out.append(hub)
         if j > 0 and (nm.startswith('t') or nm in ('p1', 'p2')):
             s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)
             Rb = rot_z(tilt)                          # level with the belly line
             nrm = Rb @ np.array((0, 1.0, 0))
             ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.035
-            wz = W * (0.66 if nm.startswith('t') else 0.58)
-            s.box(ctr + np.array((b.xc[j] * sx, 0, 0)), (hw * 0.9 * sx, 0.05, wz * 0.9), R=Rb, rnd=0.04)
+            wz = self.half_width(j, b.xc[j] * sx, yc + 0.06) * 0.8
+            s.box(ctr + np.array((b.xc[j] * sx, 0, 0)), (hw * 0.9 * sx, 0.05, wz), R=Rb, rnd=0.04)
             out.append(s)
         return out
+
+    def half_width(self, j, x, y):
+        """How wide band j's loaf is (half, in z) at x, y in its own frame, for the current curl."""
+        b = self.body
+        sx, p_ = self.sx(), self.sq()
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        Rx = b.R[j] * sx * (1 + self.skew * (1 - cu) * (1 if x > 0 else -1))
+        v = 1 - abs(x / Rx) ** p_ - abs(y / b.R[j]) ** p_
+        return b.W[j] * max(0.0, v) ** (1 / p_)
 
     def hip_local(self, j, s):
         yc, tilt = self.cuts[j]
         n = np.array((-math.sin(tilt), math.cos(tilt), 0))
         x = self.body.xc[j] * self.stretch - (0.12 if j == 0 else 0.0)
-        return n * (yc + 0.075) + np.array((x, 0, s * (0.3 if j == 0 else 0.4) * self.body.W[j]))
+        c0 = self.curl
+        self.curl = 0.0
+        z = min(0.4 * self.body.W[j], 0.62 * self.half_width(j, x, yc + 0.075))
+        self.curl = c0
+        return n * (yc + 0.075) + np.array((x, 0, s * (0.3 * self.body.W[j] if j == 0 else z)))
 
     def visor_frame(self):
         v = self.visor
@@ -364,7 +378,7 @@ class Design:
         back = sel & (t > a + (b_ - a) * BAYER4[yy % 4, xx % 4])
         mat[back] = mi('shell2')
 
-    grad_at = (0.36, 0.64)           # where the colour change is dithered, front .. back
+    grad_at = (0.44, 0.56)           # where the colour change is dithered, front .. back
 
     def col3d(self, comp, L, N):
         """Vertex colours (n,3) in 0..1 for a component's vertices (node frame):
@@ -476,7 +490,7 @@ class Ashbark(Vinyl):
     name = 'ashbark'
     title = 'Ashbark'
     blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.'
-    MATS = _std((176, 178, 182), (112, 110, 120), (92, 88, 98), (64, 60, 70), (74, 70, 80), skirt=(204, 204, 206))
+    MATS = _std((176, 178, 182), (112, 110, 120), (128, 122, 140), (74, 68, 84), (84, 78, 92), skirt=(204, 204, 206))
     MATS['fissure'] = vinyl((52, 48, 58), 0.7)
     MATS['glow'] = dict(ramp=[(92, 52, 150), (140, 92, 210), (186, 144, 246), (226, 204, 255)], base=(0.62, 0.42, 0.95),
                         rough=0.5, metal=0.0, emit=(0.55, 0.3, 0.95), emit_k=1.6)
@@ -507,7 +521,7 @@ class Ashbark(Vinyl):
             cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
             x0 = (b.xc[j] - b.w[j] / 2) * sx
             g = Comp(f'{nm}_glow', nm, 'glow', step=0.008)
-            g.plate(np.eye(4), b.R[j] * 0.955, b.W[j] * 0.955, 0.07 * sx, yc + 0.03, 0.02, xoff=x0, tilt=tilt,
+            g.plate(np.eye(4), b.R[j] * 0.935, b.W[j] * 0.935, 0.07 * sx, yc + 0.03, 0.02, xoff=x0, tilt=tilt,
                     flare=self.flare * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
                     skew=self.skew * (1 - cu))
             out.append(g)
@@ -541,7 +555,7 @@ class Ashbark(Vinyl):
             if sel.any():
                 d = self.fissure(j, S['L'][sel])
                 m = np.zeros_like(sel)
-                m[sel] = d < 0.075
+                m[sel] = d < 0.1
                 mat[m] = mi('fissure')
 
     def col3d(self, comp, L, N):
@@ -549,7 +563,7 @@ class Ashbark(Vinyl):
         if comp.mat == 'shell' and comp.node in self.body.names:
             j = self.body.names.index(comp.node)
             d = self.fissure(j, L)
-            t = (1 - smoothstep(0.03, 0.06, d))[:, None]
+            t = (1 - smoothstep(0.045, 0.075, d))[:, None]
             base = base * (1 - t) + np.asarray(self.MATS['fissure']['base']) * t
         return base
 
@@ -568,7 +582,7 @@ class Mistberry(Vinyl):
     blurb = 'Plump and dusky blue to plum, a pale waxy bloom over its back like a berry, a leaf crest and a berry calyx tail.'
     W0 = 0.6
     bulge = 0.04
-    MATS = _std((104, 112, 182), (124, 70, 136), (70, 62, 120), (48, 42, 84), (62, 52, 96), skirt=(146, 150, 204))
+    MATS = _std((104, 112, 182), (124, 70, 136), (96, 84, 158), (56, 48, 98), (70, 60, 110), skirt=(146, 150, 204))
     MATS['bloom'] = vinyl((196, 196, 228), 0.65)
     MATS['leaf'] = vinyl((112, 152, 98), 0.5)
     MATS['calyx'] = vinyl((96, 128, 88), 0.55)
@@ -589,7 +603,7 @@ class Mistberry(Vinyl):
             up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
             d = _n(up * 0.75 + back * 0.4 + side * math.sin(yaw) * 0.6)
             Rl = frame_from(d, _n(side * math.copysign(1, yaw) - d * (side @ d)))
-            lf.ell(F[:3, 3] + d * 0.13 * s, (0.15 * s, 0.075 * s, 0.026), R=Rl, k=0.03)
+            lf.ell(F[:3, 3] + d * 0.17 * s, (0.2 * s, 0.095 * s, 0.032), R=Rl, k=0.03)
         lf.cap(self.surf_frame(0, -0.08, 0.0, -0.02)[:3, 3], self.surf_frame(0, -0.08, 0.0, 0.07)[:3, 3], 0.03, 0.022)
         out.append(lf)
         # the berry calyx at the tail: five rounded sepals in a star
@@ -599,11 +613,11 @@ class Mistberry(Vinyl):
         F = self.surf_frame(j, -0.06, 0.0, 0.0)
         c0 = F[:3, 3]
         up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
-        cx.ell(c0, (0.05, 0.04, 0.05), k=0.02)
+        cx.ell(c0, (0.065, 0.05, 0.065), k=0.02)
         for k in range(5):
             a = TAU * k / 5 + 0.3
             d = _n(back * math.cos(a) + side * math.sin(a) + up * 0.15)
-            cx.cap(c0, c0 + d * 0.11, 0.04, 0.018, k=0.025)
+            cx.cap(c0, c0 + d * 0.15, 0.055, 0.024, k=0.03)
         cx.cap(c0, c0 + up * 0.08 + back * 0.02, 0.018, 0.014, k=0.01)
         out.append(cx)
         return out
@@ -635,7 +649,7 @@ class Ember(Vinyl):
     name = 'ember'
     title = 'Ember'
     blurb = 'Hearth red into orange, a crest of blunt flame spikes with warm tips, coals glowing along its skirt.'
-    MATS = _std((196, 56, 42), (238, 126, 46), (128, 36, 34), (86, 26, 28), (110, 34, 30), skirt=(246, 172, 96))
+    MATS = _std((196, 56, 42), (238, 126, 46), (150, 50, 38), (96, 30, 30), (120, 38, 32), skirt=(246, 172, 96))
     MATS['spike'] = vinyl((226, 94, 44), 0.5)
     MATS['flame'] = dict(ramp=[(200, 96, 30), (240, 150, 50), (255, 204, 96), (255, 238, 170)], base=(1.0, 0.72, 0.3),
                          rough=0.45, metal=0.0, emit=(1.0, 0.55, 0.16), emit_k=1.5)
@@ -651,20 +665,20 @@ class Ember(Vinyl):
             c = comps.setdefault(nm, Comp(f'{nm}_spikes', nm, 'spike', step=0.0045))
             t = tips.setdefault(nm, Comp(f'{nm}_tips', nm, 'flame', step=0.0035))
             hw = b.w[j] / 2
-            rows = [(0.0, 1.0)] if j in (0, 7) else [(0.0, 1.0), (0.95, 0.62), (-0.95, 0.62)]
+            rows = [(0.0, 1.0)] if j in (0, 1, 7) else [(0.0, 1.0), (1.0, 0.75), (-1.0, 0.75)]
             for (a, s) in rows:
                 x = (-0.25 * hw if j else -0.3)
                 if not self.on_shell(j, x, a):
                     continue
                 F = self.surf_frame(j, x, a, 0.0)
-                hgt = (0.17 if j in (2, 3, 4) else 0.13) * s * (0.75 if j == 0 else 1.0)
-                top = _cone(c, F, 0.075 * s, 0.03 * s, hgt, lean=(0.45, 0.25 * np.sign(a)), tip=0)
-                t.ell(top, (0.036 * s,) * 3, k=0.0)
+                hgt = (0.19 if j in (2, 3, 4) else 0.15) * s * (0.75 if j == 0 else 1.0)
+                top = _cone(c, F, 0.11 * s, 0.04 * s, hgt, lean=(0.4, 0.3 * np.sign(a)), tip=0, k=0.035)
+                t.ell(top, (0.046 * s,) * 3, k=0.0)
                 # a little flick off the back of the flame
                 if s == 1.0:
                     Fb = F.copy()
                     Fb[:3, 3] = F[:3, 3] - F[:3, 0] * 0.07 * s
-                    _cone(c, Fb, 0.045, 0.02, hgt * 0.55, lean=(0.6, 0.0), tip=0)
+                    _cone(c, Fb, 0.06, 0.028, hgt * 0.5, lean=(0.6, 0.0), tip=0, k=0.03)
         out += [c for c in comps.values() if c.prims] + [t for t in tips.values() if t.prims]
         # coals glowing low on the skirt, a pair to a band
         gl = {}
@@ -690,9 +704,7 @@ class Ironclad(Vinyl):
     name = 'ironclad'
     title = 'Ironclad'
     blurb = 'From the Iron Roads: riveted dark iron bands with polished rims, a slotted iron visor and a brass headlamp.'
-    lip_h = 0.014
-    lip_w = 0.06
-    MATS = _std((112, 118, 130), (62, 64, 74), (84, 88, 98), (34, 34, 40), (60, 60, 68), rough=0.38)
+    MATS = _std((118, 124, 138), (58, 58, 68), (104, 108, 120), (40, 40, 48), (66, 66, 74), rough=0.38)
     for _k in ('shell', 'shell2', 'visor'):
         MATS[_k]['metal'] = 0.75
     MATS['shell']['rough'], MATS['shell2']['rough'], MATS['visor']['rough'] = 0.34, 0.38, 0.3
@@ -702,21 +714,29 @@ class Ironclad(Vinyl):
     MATS['lens'] = dict(ramp=[(200, 170, 90), (240, 214, 130), (255, 240, 180), (255, 252, 230)], base=(1.0, 0.9, 0.6),
                         rough=0.1, metal=0.0, emit=(1.0, 0.86, 0.5), emit_k=2.0)
 
-    def plate(self, j, nm):
-        out = super().plate(j, nm)
-        if j < len(self.body.names) - 1:               # the polished rim along each band's back edge
-            b = self.body
-            yc, tilt = self.cuts[j]
-            sx = self.sx()
-            cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
-            rim = Comp(f'{nm}_rim', nm, 'rim', step=0.005)
-            x0 = (b.xc[j] - b.w[j] / 2 + 0.035) * sx
-            rim.plate(np.eye(4), b.R[j] + 0.005, b.W[j] + 0.005, 0.03 * sx, yc, 0.02, xoff=x0, tilt=tilt,
-                      flare=self.flare * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
-                      skew=self.skew * (1 - cu), bulge=self.bulge * (1 + (self.bulge_ball - 1) * cu),
-                      bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx)
-            out.append(rim)
-        return out
+    def polish(self, node, L):
+        """1 on the polished back edge of each band, 0 elsewhere."""
+        j = self.body.names.index(node)
+        u, ang, h, rho = self.plate_coords(j, L)
+        return smoothstep(-0.55, -0.85, u) * (j < len(self.body.names) - 1)
+
+    def px_paint(self, S):
+        super().px_paint(S)
+        mi = self.mat_names.index
+        mat = S['mat']
+        for nm in self.body.names:
+            sel = S['hit'] & (S['nodename'] == nm) & np.isin(mat, [mi('shell'), mi('shell2')])
+            if sel.any():
+                pm = np.zeros(mat.shape)
+                pm[sel] = self.polish(nm, S['L'][sel])
+                mat[sel & (pm > 0.5)] = mi('rim')
+
+    def col3d(self, comp, L, N):
+        base = super().col3d(comp, L, N)
+        if comp.mat == 'shell' and comp.node in self.body.names:
+            t = self.polish(comp.node, L)[:, None] * 0.7
+            base = base * (1 - t) + np.asarray(self.MATS['rim']['base']) * t
+        return base
 
     def head(self):
         out = super().head()
@@ -746,11 +766,11 @@ class Ironclad(Vinyl):
         d = _n(up * 0.45 + fw)
         Rl = frame_from(_n(np.cross(d, F[:3, 2])), d)
         br = Comp('lamp', 't1', 'brass', step=0.0035)
-        br.ell(p - up * 0.01, (0.085, 0.05, 0.085), R=F[:3, :3], k=0.02)
-        br.cap(p, p + d * 0.06, 0.07, 0.068, k=0.02)
-        br.tor(p + d * 0.065, 0.058, 0.016, R=Rl)
+        br.ell(p - up * 0.01, (0.11, 0.06, 0.11), R=F[:3, :3], k=0.02)
+        br.cap(p, p + d * 0.08, 0.09, 0.088, k=0.02)
+        br.tor(p + d * 0.085, 0.075, 0.02, R=Rl)
         ln = Comp('lens', 't1', 'lens', step=0.003)
-        ln.ell(p + d * 0.06, (0.056, 0.03, 0.056), R=Rl)
+        ln.ell(p + d * 0.08, (0.072, 0.036, 0.072), R=Rl)
         out += [br, ln]
         return out
 
@@ -766,7 +786,7 @@ class SilenceRoot(Vinyl):
     name = 'silence_root'
     title = 'Silence Root'
     blurb = 'Bone-white and knobbly, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.'
-    MATS = _std((228, 220, 200), (150, 162, 184), (196, 188, 172), (120, 126, 144), (176, 170, 160), skirt=(206, 210, 216))
+    MATS = _std((228, 220, 200), (150, 162, 184), (184, 178, 166), (118, 124, 142), (176, 170, 160), skirt=(206, 210, 216))
     MATS['knob'] = vinyl((236, 230, 214), 0.6)
     MATS['root'] = vinyl((214, 204, 184), 0.62)
     KNOBS = ((0, -0.1, 0.55, 0.075), (0, -0.12, -0.6, 0.065), (1, 0.0, 0.0, 0.07), (2, 0.0, 0.95, 0.06),
@@ -783,26 +803,26 @@ class SilenceRoot(Vinyl):
             _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.8, k=0.03, sink=0.012)
         out += list(kc.values())
         # three thick roots curling off its sides
-        for (j, s, a, seed, L) in ((2, 1, 1.45, 0, 0.62), (5, 1, 1.35, 1, 0.5), (4, -1, 1.5, 2, 0.58)):
+        for (j, s, a, seed, L) in ((2, 1, 1.25, 0, 0.5), (5, 1, 1.2, 1, 0.42), (4, -1, 1.3, 2, 0.46)):
             nm = b.names[j]
             F = self.surf_frame(j, 0.0, s * a, -0.03)
             p = F[:3, 3].copy()
             c = Comp(f'root{seed}', nm, 'root', step=0.004)
             n = 16
-            d = _n(F[:3, 1] + np.array((-0.2, 0.25, 0)))
+            d = _n(F[:3, 1] + np.array((-0.25, 0.5, 0)))
             axis = _n(np.array((1.0, 0.1 * (seed - 1), 0.0)))
             pts = [p]
             for k in range(1, n + 1):
                 t = k / n
-                ang = s * (1.5 + 7.5 * t ** 1.6) * (L / n)
+                ang = s * (2.5 + 14.0 * t ** 1.4) * (L / n)
                 K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
                 Rk = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
                 d = _n(Rk @ d)
                 pts.append(pts[-1] + d * L / n)
-            r0 = 0.05
+            r0 = 0.07
             for k in range(n):
-                c.cap(pts[k], pts[k + 1], r0 * (1 - 0.6 * k / n), r0 * (1 - 0.6 * (k + 1) / n), k=0.015)
-            c.ell(pts[-1], (r0 * 0.45,) * 3, k=0.01)
+                c.cap(pts[k], pts[k + 1], r0 * (1 - 0.55 * k / n), r0 * (1 - 0.55 * (k + 1) / n), k=0.02)
+            c.ell(pts[-1], (r0 * 0.5,) * 3, k=0.01)
             out.append(c)
         return out
 
@@ -815,7 +835,7 @@ class Amanita(Vinyl):
     blurb = 'A red amanita cap of a shell with big white warts and a pink gilled skirt, dark red hair for a visor, gold on its antenna and round its middle.'
     flare = 0.13
     skirt_h = 0.15
-    MATS = _std((214, 44, 38), (168, 26, 40), (112, 30, 42), (74, 22, 32), (238, 214, 200), belly=(240, 228, 214),
+    MATS = _std((214, 44, 38), (168, 26, 40), (132, 34, 46), (80, 24, 34), (238, 214, 200), belly=(240, 228, 214),
                 skirt=(238, 158, 160))
     MATS['wart'] = vinyl((246, 242, 232), 0.7)
     MATS['gill'] = vinyl((206, 116, 126), 0.7)
