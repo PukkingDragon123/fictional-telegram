@@ -78,30 +78,33 @@ def plank_wall(P, rng, x0, x1, y0, y1, seed=0.0, spans=None):
 
 
 def _peel(P, rng, x, y, w, h, ramp_under='paper', clip=None):
-    """Lacquer peeled to silvered wood: shadow under the paint lip at the top-left of the hole,
-    the paint's lit edge at its bottom-right, a curl or two."""
-    m = np.zeros((SH, SW), bool)
-    b = blob(rng, w, h, n=5, rmin=0.22, rmax=0.48, squash=0.55)
-    hh, ww = b.shape
-    m[y:y + hh, x:x + ww] = b[:max(0, min(hh, SH - y)), :max(0, min(ww, SW - x))]
+    """Lacquer flaked off a board in ragged strips along the grain, showing silvered wood: the
+    paint's edge throws a shadow into the top-left of each bare patch, and its broken edge catches
+    the light along the bottom-right. Returns the bare mask."""
+    sd = rng.uniform(0, 100)
+    ex = ((XX - x - w / 2) / (w / 2)) ** 2 + ((YY - y - h / 2) / (h / 2)) ** 2
+    n = 0.6 * vnoise(XX / 2.2, YY / 9.0, sd) + 0.4 * vnoise(XX / 1.3, YY / 3.0, sd + 3)
+    m = (n > 0.38 + 0.55 * ex) & (ex < 1)
     if clip is not None:
         m &= clip
+    m = shrink(grow(m)) | (m & shrink(m))                  # close pinholes, drop lone specks
+    m &= grow(shrink(m)) | (sh(m, 1, 0) & sh(m, -1, 0))
     if not m.any():
         return m
-    lip = m & ~sh(m, 1, 1) & ~sh(m, 1, 0)
     P.fill(m, ramp_under, 0 if ramp_under == 'paper' else 3)
     lv = _grain(YY * 1.0, XX * 1.0, x * 0.3, 6, ring=2.6, knots=False)
-    P.add(m & (lv <= -2), -1)
-    P.add(m & (lv == 1), 1)
-    P.fill(lip | (m & ~sh(m, 0, 1)), 'wood', 1)            # shadow under the paint's edge
-    rim = (sh(m, -1, 0) | sh(m, 0, -1)) & ~m               # paint below / right of the hole
+    P.add(m & (lv >= 1) & (hashf(np.floor(YY / 3), XX) < 0.6), 1)
+    P.fill(m & ((lv <= -2)), 'wood', 2)
+    P.fill(m & (~sh(m, 1, 0) | ~sh(m, 0, 1)), 'wood', 1)   # shadow under the paint's edge
+    rim = (sh(m, -1, 0) | sh(m, 0, -1)) & ~m               # the paint's broken edge, lit
     if clip is not None:
         rim &= clip
     P.add(rim, 1)
     ys, xs = np.nonzero(rim & (YY > y + h * 0.5))
-    if len(ys):                                             # one curl of paint lifting off
-        i = rng.randrange(len(ys))
-        P.add((XX == xs[i]) & (YY == ys[i]), 2)
+    for _ in range(2):                                      # flakes lifting off
+        if len(ys):
+            i = rng.randrange(len(ys))
+            P.add((XX == xs[i]) & (YY == ys[i]), 1)
     return m
 
 
@@ -149,10 +152,10 @@ def plank_age(P, rng, spans, y0, y1, plank_clip, holes=1, patch=True, seed=0):
     # peeled lacquer, mostly low down and on the older boards
     for _ in range(max(2, len(spans) // 5)):
         x, w, k = rng.choice(painted)
-        pw, ph = rng.randint(7, min(14, w)), rng.randint(16, 44)
-        py = rng.randint(y0 + 20, y1 - ph - 4) if rng.random() < 0.4 else rng.randint(y1 - 70, y1 - ph - 3)
-        _peel(P, rng, x + rng.randint(1, max(1, w - pw - 1)), py, pw, ph,
-              clip=plank_clip & _rect(x + 1, y0, x + w, y1))
+        pw, ph = rng.randint(8, 16), rng.randint(18, 50)
+        py = rng.randint(y0 + 14, y1 - ph - 4) if rng.random() < 0.35 else rng.randint(y1 - 76, y1 - ph - 2)
+        _peel(P, rng, x + rng.randint(-3, max(-2, w - pw + 3)), py, pw, ph,
+              clip=plank_clip & _rect(x + 2, y0, x + w + (6 if rng.random() < 0.4 else 0), y1))
     # rain run off the girder
     for _ in range(max(2, len(spans) // 6)):
         x, w, k = rng.choice(spans)
@@ -185,14 +188,15 @@ def plank_age(P, rng, spans, y0, y1, plank_clip, holes=1, patch=True, seed=0):
     # a short board nailed across an old hole
     if patch:
         x0 = spans[len(spans) // 3][0] + rng.randint(-6, 6)
-        bw, by = rng.randint(34, 50), rng.randint(y0 + 40, y1 - 40)
-        b = _rect(x0, by, x0 + bw, by + 7)
-        sh_ = (_rect(x0 + 1, by + 7, x0 + bw + 1, by + 9) | _rect(x0 + bw, by + 1, x0 + bw + 1, by + 9)) & plank_clip
+        bw, by = rng.randint(46, 62), rng.randint(y0 + 50, y1 - 44)
+        b = _rect(x0, by, x0 + bw, by + 8) & ~((YY == by) & ((XX == x0) | (XX == x0 + bw - 1)))
+        sh_ = (_rect(x0 + 1, by + 8, x0 + bw + 1, by + 10) | _rect(x0 + bw, by + 1, x0 + bw + 2, by + 10)) & plank_clip
         P.add(sh_, -1)
         P.fill(b, 'wood', 3)
-        P.add(b, np.clip(_grain(XX * 1.0, YY - by, 5.1 + seed, 7, ring=2.8), -2, 1))
+        P.add(b, np.clip(_grain(XX * 1.0, YY - by, 5.1 + seed, 8, ring=2.8), -2, 1))
         P.fill(b & (YY == by), 'wood', 4)
-        P.fill(b & (YY == by + 6), 'wood', 1)
+        P.fill(b & (YY == by + 1), 'wood', 4)
+        P.fill(b & (YY == by + 7), 'wood', 1)
         P.fill(b & (XX == x0 + bw - 1), 'wood', 2)
         P.fill(b & (XX == x0), 'wood', 4)
         for nx in (x0 + 3, x0 + bw - 5):
@@ -320,7 +324,7 @@ def brick_wall(P, rng, x0, x1, y0, y1, plume_cx, seed=0.0):
             m = _rect(xa, ya, xb, yb)
             h = rng.random()
             ramp, base = (('red', 2) if h < 0.42 else ('red', 1) if h < 0.68 else ('copper', 1) if h < 0.86
-                          else ('copper', 2) if h < 0.95 else ('wood', 1))
+                          else ('copper', 2) if h < 0.95 else ('red', 0))
             P.fill(m, ramp, base)
             P.fill(m & (YY == ya), ramp, base + 1)                     # lit top arris
             P.fill(m & (XX == xa) & (YY > ya), ramp, base + 1) if xa == xx else None

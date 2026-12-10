@@ -17,44 +17,69 @@ NOTE_SPOTS = [(10, 6, 18, 40), (50, 8, 34, 40), (100, 6, 28, 46), (148, 8, 38, 3
               (26, 68, 30, 40), (114, 70, 14, 48), (178, 66, 36, 30)]      # where the notes hung (board coords)
 
 
+def grain_lines(cv, sel, along, rng, c='wood3', every=3, seg=(6, 22), gap=(2, 9), amp=0.7, period=17.0, light=None):
+    """Hand-drawn grain on a flat face: long wavering 1 px lines along the board,
+    broken into strokes, with now and then a lighter streak beside one."""
+    H, W = sel.shape
+    ys, xs = np.nonzero(sel)
+    if not len(ys):
+        return
+    if along == 'h':
+        lo, hi, a0, a1 = ys.min(), ys.max(), xs.min(), xs.max()
+    else:
+        lo, hi, a0, a1 = xs.min(), xs.max(), ys.min(), ys.max()
+    for k, base in enumerate(range(lo + rng.randint(0, every - 1), hi + 1, every)):
+        ph = rng.uniform(0, 6.3)
+        t = a0 + rng.randint(0, 6)
+        while t <= a1:
+            ln = rng.randint(*seg)
+            for s in range(t, min(a1 + 1, t + ln)):
+                off = int(round(amp * math.sin(s / period + ph)))
+                x, y = (s, base + off) if along == 'h' else (base + off, s)
+                if 0 <= x < W and 0 <= y < H and sel[y, x]:
+                    cv.px(x, y, c)
+                    if light and (s - t) % 5 == 2:
+                        x2, y2 = (x, y - 1) if along == 'h' else (x - 1, y)
+                        if 0 <= x2 < W and 0 <= y2 < H and sel[y2, x2]:
+                            cv.px(x2, y2, light)
+            t += ln + rng.randint(*gap)
+
+
 def _frame(cv, x0, y0, x1, y1, fw, rng):
-    """A bevelled wooden frame with mitred corners: each member lit by the side it
-    faces, grain along its length, the joints showing, nails at the corners."""
+    """A bevelled wooden frame with mitred corners: every member has the same flat face
+    with grain along it; the bevels are lit or shaded by the way they face; the joints
+    show, one has opened, nails pin the corners."""
     H, W = cv.a.shape[:2]
     yy, xx = K.grid(H, W)
     inside = (xx >= x0) & (xx <= x1) & (yy >= y0) & (yy <= y1)
     hole = (xx >= x0 + fw) & (xx <= x1 - fw) & (yy >= y0 + fw) & (yy <= y1 - fw)
     fr = inside & ~hole
-    # which member a pixel belongs to (mitred: split along the corner diagonals)
     dl, dr, dt, db = xx - x0, x1 - xx, yy - y0, y1 - yy
     dmin = np.minimum(np.minimum(dl, dr), np.minimum(dt, db))
     member = np.where(dt == dmin, 0, np.where(db == dmin, 1, np.where(dl == dmin, 2, 3)))     # top, bottom, left, right
-    # grain per member
-    for k, (along, base) in enumerate((('h', 4), ('h', 3), ('v', 4), ('v', 3))):
-        tmp = Canvas(W, H)
-        WG.board(tmp, 0, 0, W, H, 'wood', base, 11.3 + k * 3.7, along, ring=2.6)
-        sel = fr & (member == k)
-        cv.a[sel] = tmp.a[sel]
-    # the profile across each member: outer edge, outer bevel, flat face, inner bevel, inner lip
-    prof = {0: ('wood1', 'wood5', None, None, None, 'wood2', 'wood1'),       # top: outer bevel lit, inner in shade
-            1: ('wood0', 'wood2', None, None, None, 'wood5', 'wood4'),       # bottom: inner bevel faces up, lit
-            2: ('wood1', 'wood5', None, None, None, 'wood2', 'wood1'),
-            3: ('wood0', 'wood2', None, None, None, 'wood5', 'wood4')}
+    # profile from the outer edge in: rounded outer edge, the flat face, the inner bevel, the lip
+    prof = {0: ['wood5', 'wood4', 'wood4', 'wood4', 'wood3', 'wood2', 'wood1'],
+            2: ['wood5', 'wood4', 'wood4', 'wood4', 'wood3', 'wood2', 'wood1'],
+            1: ['wood2', 'wood3', 'wood4', 'wood4', 'wood4', 'wood5', 'wood3'],
+            3: ['wood2', 'wood3', 'wood4', 'wood4', 'wood4', 'wood5', 'wood3']}
     for k in range(4):
         for i, c in enumerate(prof[k]):
-            if c is None:
-                continue
-            sel = fr & (member == k) & (dmin == i)
-            K.put(cv, sel, c)
-    # the mitre joints: a dark seam on each corner diagonal, opened a little at the bottom right
+            K.put(cv, fr & (member == k) & (dmin == i), c)
+    face = fr & (dmin >= 1) & (dmin <= 3)
+    for k, along in ((0, 'h'), (1, 'h'), (2, 'v'), (3, 'v')):
+        grain_lines(cv, face & (member == k) & (dmin >= 2 if k in (0, 2) else dmin <= 3), along, rng,
+                    'wood3', every=2, seg=(5, 26), gap=(3, 12), light='wood5' if k in (0, 2) else None)
+    # a knot on the top member and the right member
+    for (kx, ky) in ((70, y0 + 3), (x1 - 3, 40)):
+        cv.px(kx, ky, 'wood2'); cv.px(kx + 1, ky, 'wood1'); cv.px(kx - 1, ky, 'wood3'); cv.px(kx + 2, ky, 'wood3')
+    # mitre seams on the corner diagonals; the bottom-right joint has opened
     for (cx_, cy_, sx, sy) in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
         for k in range(1, fw - 1):
-            cv.px(cx_ + sx * k, cy_ + sy * k, 'wood1')
-    for k in range(1, fw - 1):
-        cv.px(x1 - k - 1, y1 - k, 'wood0')                                      # the open joint
-    # nails pinning the mitres
-    for (nx, ny) in ((x0 + 3, y0 + 3), (x1 - 3, y0 + 3), (x0 + 3, y1 - 3), (x1 - 3, y1 - 3)):
-        cv.px(nx, ny, 'stone1'); cv.px(nx - 1, ny - 1, 'stone3'); cv.px(nx + 1, ny + 1, 'wood1')
+            cv.px(cx_ + sx * k, cy_ + sy * k, 'wood2')
+    for k in range(1, fw):
+        cv.px(x1 - k, y1 - k, 'wood0'); cv.px(x1 - k - 1, y1 - k, 'wood1')
+    for (nx, ny) in ((x0 + 3, y0 + 4), (x1 - 4, y0 + 3), (x0 + 4, y1 - 3), (x1 - 3, y1 - 4)):
+        cv.px(nx, ny, 'stone1'); cv.px(nx - 1, ny - 1, 'stone3'); cv.px(nx + 1, ny + 1, 'wood2')
     return fr
 
 
@@ -69,33 +94,36 @@ def corkboard_art():
     yy, xx = K.grid(H, W)
     x0, y0, x1, y1, fw = 1, 1, W - 2, H - 2, 7
     cork = (xx >= x0 + fw) & (xx <= x1 - fw) & (yy >= y0 + fw) & (yy <= y1 - fw)
-    # cork: a base tone, broad mottling (soft patches, not noise), then granules
-    from remake_props_room3_kit import grid
-    n1 = WG.noise2(xx / 9.0, yy / 7.0, 3.0) * 0.65 + WG.noise2(xx / 3.5, yy / 3.0, 7.0) * 0.35
+    # cork: a base tone, a few soft lighter drifts, then granules in clusters
+    n1 = WG.noise2(xx / 14.0, yy / 9.0, 3.0) * 0.7 + WG.noise2(xx / 5.0, yy / 4.0, 7.0) * 0.3
     K.put(cv, cork, 'wood4')
-    K.put(cv, cork & (n1 > 0.64), 'wood5')
-    K.put(cv, cork & (n1 < 0.3), 'wood3')
-    # granules: little lumps on a jittered grid, each lit top-left with a dark underside
-    for gy in range(y0 + fw, y1 - fw + 1, 3):
-        for gx in range(x0 + fw + (gy % 2) * 2, x1 - fw + 1, 4):
-            if rng.random() < 0.42:
-                continue
-            x = gx + rng.randint(0, 2)
-            y = gy + rng.randint(0, 1)
-            if not cork[y, x] or not cork[min(H - 1, y + 1), min(W - 1, x + 1)]:
+    dens = 0.5 + 0.35 * (n1 - 0.5)
+    for gy in range(y0 + fw, y1 - fw + 1, 2):
+        for gx in range(x0 + fw + (gy % 4) // 2 * 2, x1 - fw + 1, 3):
+            x = gx + rng.randint(0, 1)
+            y = gy
+            if not cork[y, x] or rng.random() > dens[y, x]:
                 continue
             kind = rng.random()
-            if kind < 0.45:
-                cv.px(x, y, 'wood5'); cv.px(x + 1, y + 1, 'wood3')
-            elif kind < 0.75:
-                cv.px(x, y, 'gold1'); cv.px(x + 1, y, 'wood5')
+            x2 = min(W - 1, x + 1)
+            if kind < 0.42:
+                cv.px(x, y, 'wood5')
+                if cork[y, x2] and rng.random() < 0.5:
+                    cv.px(x2, y, 'wood5')
+            elif kind < 0.62:
+                cv.px(x, y, 'gold1')
+            elif kind < 0.92:
+                cv.px(x, y, 'wood3')
+                if cork[y, x2] and rng.random() < 0.4:
+                    cv.px(x2, y, 'wood3')
             else:
-                cv.px(x, y, 'wood3'); cv.px(x + 1, y, 'wood3')
+                cv.px(x, y, 'wood6')
     # pale squares where the notes hung (the cork round them has darkened), pin holes at their tops
     for (nx, ny, nw, nh) in NOTE_SPOTS:
         sq = (xx >= x0 + nx) & (xx < x0 + nx + nw) & (yy >= y0 + ny + 2) & (yy < y0 + ny + nh) & cork
-        K.shift(cv, sq & (n1 > 0.3), 1, only=('wood', 'gold'))
-        K.shift(cv, sq & ~K.sh(sq, -1, 0) & (yy > y0 + ny + 3), -1, only=('wood', 'gold'))   # a grime line on its right
+        base4 = sq & np.all(cv.a[..., :3] == np.array(PAL['wood4'], np.uint8), axis=-1)
+        K.put(cv, base4, 'wood5')
+        K.put(cv, sq & ~K.sh(sq, -1, 0) & (yy > y0 + ny + 3) & base4, 'wood4')
         hx, hy = x0 + nx + nw // 2, y0 + ny + 2
         for (dx, dy) in ((0, 0), (3, 1), (-2, 2)):
             if cork[hy + dy, hx + dx]:
@@ -109,7 +137,6 @@ def corkboard_art():
     shade2 = cork & ((yy == y0 + fw) | (xx == x0 + fw))
     K.shift(cv, shade1, -1)
     K.shift(cv, shade2, -1)
-    K.shift(cv, cork & ((yy >= y1 - fw - 1) & (xx >= x1 - fw - 30)), -1, only=('wood',))
     fr = _frame(cv, x0, y0, x1, y1, fw, rng)
     # wear on the frame: chips to the bare pale wood, a crack along the bottom member, scuffs
     for (cx_, cy_, w_, h_) in ((92, y1 - 5, 7, 3), (160, y0 + 2, 5, 2), (x0 + 2, 60, 2, 6), (x1 - 3, 96, 2, 4)):

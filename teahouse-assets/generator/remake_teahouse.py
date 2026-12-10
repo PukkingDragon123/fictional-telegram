@@ -314,14 +314,16 @@ def nail(cv, x, y, rust=0, keep=None):
 
 
 def peel(cv, rng, x, y, w, h, keep=None, grey=('stone1', 'stone2', 'stone3')):
-    """Lacquer peeled back to the silver-grey wood under it: the hole's upper-left lip is
-    in the paint's shadow, its lower-right lip catches the light, a flake curls off the top."""
-    m = blob_mask(rng, w, h, n=rng.randint(3, 5), rmin=0.9, rmax=max(1.1, min(w, h) * 0.55))
-    m = ndimage.binary_opening(m, np.ones((2, 1), bool)) | (m & ndimage.binary_erosion(m))
-    if m.sum() < 3:
+    """Lacquer flaked off in a sheet, down to the silver-grey wood: a compact patch with a stair-step
+    edge; the paint's shadow lies along its upper-left lip, the paint's broken edge catches the light
+    along its lower-right lip, the dry grain shows as a broken line; a flake curls off the top."""
+    m = blob_mask(rng, w, h, n=rng.randint(2, 4), rmin=max(1.0, min(w, h) * 0.4), rmax=max(1.3, min(w, h) * 0.7))
+    m = ndimage.binary_opening(m, np.ones((2, 2), bool))
+    if m.sum() < 4:
         return
     g0, g1, g2 = grey
     H_, W_ = cv.h, cv.w
+    gx = rng.randint(1, max(1, w - 2))                       # the grain line's column
     pts = []
     for yy in range(h):
         for xx in range(w):
@@ -332,12 +334,16 @@ def peel(cv, rng, x, y, w, h, keep=None, grey=('stone1', 'stone2', 'stone3')):
                 continue
             up = yy == 0 or not m[yy - 1, xx]
             lf = xx == 0 or not m[yy, xx - 1]
-            if up or lf:
+            dn = yy == h - 1 or not m[yy + 1, xx]
+            c = g1
+            if xx == gx and (yy // 2) % 3 != 2:
                 c = g0
-            else:
-                c = g2 if ((X * 5 + (Y // 4)) % 4 == 0) else g1
-                if (X * 3) % 4 == 1 and (Y // 2 + X) % 5 < 2:
-                    c = g0                                    # a grain line opening in the dry wood
+            elif dn or (xx > w // 2 and yy > h // 2):
+                c = g2
+            if up:
+                c = 'red0'
+            elif lf:
+                c = g0
             cv.px(X, Y, c)
             pts.append((X, Y))
     for yy in range(h + 1):
@@ -350,12 +356,12 @@ def peel(cv, rng, x, y, w, h, keep=None, grey=('stone1', 'stone2', 'stone3')):
             if (below or right) and (keep is None or keep(X, Y)):
                 p = cv.get(X, Y)
                 if p[3] and LOOKUP.get(p[:3], ('',))[0] == 'red':
-                    cv.shift(X, Y, 1)
-    if pts and rng.random() < 0.6:                            # a curl of paint lifting off the top
-        X, Y = min(pts, key=lambda p: (p[1], p[0]))
-        if keep is None or keep(X + 1, Y):
-            cv.px(X + 1, Y, 'red4')
-            cv.px(X + 1, Y + 1, 'red1')
+                    cv.shift(X, Y, 2 if below else 1)
+    if pts and rng.random() < 0.7:                            # a curl of paint lifting off the top
+        X, Y = min(pts, key=lambda p: (p[1], -p[0]))
+        if keep is None or keep(X, Y):
+            cv.px(X, Y, 'red4')
+            cv.px(X, Y + 1, 'red1')
 
 
 def streaks(cv, rng, x0, x1, y0, n, ln=(8, 30), keep=None):
@@ -400,9 +406,6 @@ def lacquer_boards(cv, rng, x0, x1, y0, y1, tones, widths, seed, lit_edge=True):
         x += pw
     for (x, pw, b) in boards:
         WG.grain_pass(cv, x + 1, y0, x + pw, y1, 'v', seed=seed + x * 0.37, board=pw, contrast=0.5, ramps=('red',))
-        if pw >= 4:
-            for yy in range(y0, y1):
-                cv.shift(x + pw - 1, yy, -1)
         if lit_edge and pw >= 5:
             for yy in range(y0, y1):
                 cv.shift(x + 1, yy, 1)
@@ -452,13 +455,15 @@ def tin_patch(cv, x, y, w, h):
     """A square of tin nailed over a hole: lit top-left edge, dark lower-right, rust from below."""
     for Y in range(y, y + h):
         for X in range(x, x + w):
-            c = 'fgrey2'
+            c = 'fgrey1'
             if Y == y or X == x:
-                c = 'fgrey3'
+                c = 'fgrey2'
             if Y == y + h - 1 or X == x + w - 1:
-                c = 'fgrey1'
+                c = 'fgrey0'
+            if (X + Y) % 5 == 0 and 0 < X - x < w - 1 and 0 < Y - y < h - 1:
+                c = 'copper1'
             cv.px(X, Y, c)
-    cv.px(x + 2, y + 2, 'fgrey4')
+    cv.px(x + 1, y + 1, 'fgrey3')
     cv.px(x + w - 2, y + h - 2, 'copper1')
     for (X, Y) in ((x + 1, y + 1), (x + w - 2, y + 1), (x + 1, y + h - 2), (x + w - 2, y + h - 2)):
         cv.px(X, Y, 'fgrey0')
@@ -700,8 +705,7 @@ def inside(cv, x0, y0, x1, y1):
                 d = math.hypot((xx - lx) / 1.3, yy - ly - sf(2))
                 g = max(g, 1.0 - d / sf(12.0))
             t = (yy - y0) / max(1, h - 1)
-            v = 0.3 + 0.75 * g + 0.15 * t
-            v = round(v * 6) / 6                         # stepped glow rings, not a dither
+            v = 0.3 + 0.75 * g + 0.15 * t + (BAYER4[yy % 4][xx % 4] / 16 - 0.5) * 0.16
             c = ('wood0' if v < 0.36 else 'red0' if v < 0.48 else 'red1' if v < 0.6 else 'copper2' if v < 0.74
                  else 'copper3' if v < 0.88 else 'gold3')
             cv.px(xx, yy, c)
@@ -1042,10 +1046,11 @@ def _moss(names, m, U, Vc, k, r, qi, salt, blobs, band=1.0, chan=0.3):
     n = WG.noise2(U / 7.0, Vc / 3.0, 3.0 + salt)
     dens = np.full(m.shape, -1.0)
     if band > 0:
-        dens = np.maximum(dens, n * 0.9 + band * 0.75 - 0.35 * qi - 0.55)
+        dens = np.maximum(dens, n * 0.9 + band * 0.55 - 0.62 * qi - 0.4)
     if chan > 0:
         ch_h = _hash2(np.floor(U / CH).astype(int), 3, salt + 5)
-        climb = (ch_h < chan) & (k >= 3) & (qi <= (ch_h * 14).astype(int) + 1)
+        seg = WG.noise2(U / 3.0, Vc / 2.5, 21.0 + salt)
+        climb = (ch_h < chan) & (k >= 3) & (qi <= (ch_h / chan * 4).astype(int) + 1) & (seg > 0.35)
         dens = np.where(climb, np.maximum(dens, 0.2), dens)
     for (bu, bv, ru, rv) in blobs:
         dd = np.hypot((U - bu) / ru, (Vc - bv) / rv)
@@ -1114,7 +1119,7 @@ def shade_roof(s, f, p, rng):
     idx = np.where((tone < -0.32) & (k < 3) & (r > 0), idx - 1, idx)
     put_idx(m, idx, TILE)
     _damage(names, m, ci, qi, k, r, 1, **DAMAGE_FRONT)
-    _moss(names, m, X, Z, k, r, qi, 1, MOSS_FRONT)
+    _moss(names, m, X, Z, k, r, qi, 1, MOSS_FRONT, band=1.0, chan=0.2)
     # the left hip: lit by the sun
     m = f == F_HIP
     d = X - EX0
@@ -1129,7 +1134,7 @@ def shade_roof(s, f, p, rng):
     idx = _weather(idx, ci, qi, k, 2)
     put_idx(m, idx, TILE)
     _damage(names, m, ci, qi, k, r, 2, **DAMAGE_HIP)
-    _moss(names, m, Z * 0.7, X * 1.4, k, r, qi, 2, MOSS_HIP, chan=0.2)
+    _moss(names, m, Z * 0.7, X * 1.4, k, r, qi, 2, MOSS_HIP, band=0.7, chan=0.12)
     # the eave fascias: round tile ends, the dark under them, the fascia board, a bold course of
     # rafter ends with black gaps between
     for face, along, lit in ((F_FASCIA, X - EX0, 0), (F_SFASCIA, (EZ1 - Z) / (CHZ / CH), 1), (F_RFASCIA, X, -1)):
@@ -1239,8 +1244,9 @@ def shade_roof(s, f, p, rng):
         names[m & (t >= 2.0) & (t < 2.6)] = 'teal1'
         # a stretch of the cap has rotted through: the noshi show, darker, under a broken lip
         gone = m & (X > sf(70)) & (X < sf(78)) & (t < 2.6)
-        names[gone & (t < 1.2)] = 'ink'
+        names[gone & (t < 1.2)] = 'fgrey2'
         names[gone & (t >= 1.2)] = 'fgrey1'
+        names[gone & (t >= 1.2) & (np.mod(X, 3.0) < 1.0)] = 'fgrey0'
         names[m & (np.abs(X - sf(70)) < 0.6) & (t < 2.6)] = 'teal3'
         names[end & (t >= 2.0)] = 'fgrey2'
         names[end & (t >= 2.0) & (np.mod(t, 3.0) < 0.9)] = 'fgrey3'

@@ -149,7 +149,7 @@ def _structure(P, R, ri, rng):
     lab, face, xb, yb, D = R['lab'], R['face'], R['xb'], R['yb'], R['D']
     el, er, eu, ed = edges(lab)
     raf = (lab >= 20) & (lab < 40)
-    _box_wood(P, R, list(range(20, 40)), base={FD: 2, FL: 3, FR: 1}, along='D', seed=ri * 3.0)
+    _box_wood(P, R, list(range(20, 40)), base={FD: 3, FL: 4, FR: 1}, along='D', seed=ri * 3.0)
     # the arris between a rafter's underside and its lit side catches the light
     fdm = raf & (face == FD)
     fl_ = raf & (face == FL)
@@ -184,7 +184,7 @@ def _structure(P, R, ri, rng):
         ty0, ty1 = TIE[ri]['y']
         sagv = _sag(ri)[17](xb)
         tt = np.clip((yb - ty0 - sagv) / (ty1 - ty0), 0, 1)
-        b0 = 1 if ri == 0 else 2
+        b0 = 2 if ri == 0 else 3
         prof = np.select([tt < 0.12, tt < 0.3, tt < 0.62, tt < 0.86], [b0 - 1, b0, b0 + 1, b0], b0 - 1)
         P.fill(tf, 'wood', prof)
         lv = WG.levels(xb * 1.1, yb - ty0, 17.0 + ri, 14, ring=3.6, knots=True)
@@ -281,8 +281,9 @@ def _side_planks(P, R, m, ri, dDx):
     fr = np.mod(yb + hashf(pl, 3.0) * 40, 34) / 34
     bare = m & (hashf(pl * 31 + seg, 21.0 + ri) < 0.18) & (fr > 0.2) & (fr < 0.8) & \
         (np.mod(D + 5 + ri * 7, 16) > 3) & (np.mod(D + 5 + ri * 7, 16) < 13)
-    P.fill(bare, 'paper', 1)
-    P.add(bare & ~sh(bare, 1, 0), -1)
+    bare &= vnoise(D / 3.0, yb / 7.0, 5.0 + ri) > 0.35
+    P.fill(bare, 'paper', 0)
+    P.fill(bare & ~sh(bare, 1, 0), 'wood', 1)
     P.add(sh(bare, -1, 0) & m & ~bare, 1)
     seam = m & (sh(pl, 0, 1) != pl)
     P.fill(seam, 'red', 0)
@@ -819,12 +820,8 @@ def _webs(cv, rng):
         ox = ri * SW
         cobweb(a, ox + BX + 9, WALL_TOP + 1, 17, 'tl')
         cobweb(a, ox + SW - BX - 10, WALL_TOP + 1, 13, 'tr')
-        for c in (2, 5, 9, 12) if ri != 1 else (3, 11):                # webs between rafters at the girder
-            gx = ox + SW // 2 + RAFTER * (c - 7) + 5
-            if rng.random() < 0.6:
-                cobweb(a, gx, CEIL_Y + 1, rng.randint(7, 10), 'tl', seed=gx)
-        cobweb(a, ox + 14, 24, 12, 'tl')                               # high in the front corners
-        cobweb(a, ox + SW - 15, 30, 10, 'tr')
+        cobweb(a, ox + 14, 21, 22, 'tl', seed=ri)                      # high in the front corners
+        cobweb(a, ox + SW - 15, 21, 16, 'tr', seed=ri + 9)
     wx, wy = WIN_MAIN['x'], WIN_MAIN['y']
     cobweb(a, wx - 7, wy - 7, 9, 'tl')
     cobweb(a, WIN_ROUND['cx'] - 50, WIN_ROUND['cy'] - 30, 7, 'tl')
