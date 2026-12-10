@@ -390,3 +390,68 @@ def previews(planes, order, out_dir, seconds=30, fps=30, pan=34.0, cams=(0, 420,
     q = [g.quantize(palette=pal, dither=Image.Dither.NONE) for g in gif]
     q[0].save(os.path.join(P, 'ashwood_scroll.gif'), save_all=True, append_images=q[1:], duration=100, loop=0,
               optimize=True)
+
+
+# ---------------------------------------------------------------- grounding: cast shadows and occlusion
+SHADOW = (24, 20, 30)
+
+
+def cast_shadow(frame, anchor, length=0.32, shear=0.55, strength=0.55, blur=2):
+    """The shadow a sprite throws on the floor, the sun being up and to the left: its silhouette squashed
+    onto the ground (length = how tall the shadow is against the sprite) and sheared away to the right,
+    softer and fainter further from the foot, plus a dark contact patch under the foot. Returns
+    (rgba, ox, oy): draw it at the sprite's anchor + (ox, oy). Stepped alpha, ordered dither."""
+    al = frame[..., 3] > 0
+    h, w = al.shape
+    ax, ay = anchor
+    ys, xs = np.nonzero(al)
+    if not len(ys):
+        return np.zeros((1, 1, 4), np.uint8), 0, 0
+    top = ys.min()
+    hgt = max(1, ay - top)
+    sh_h = int(hgt * length) + 4
+    sh_w = int(w + hgt * shear * length * 2) + 8
+    out = np.zeros((sh_h + 4, sh_w + 8), np.float32)
+    for y, x in zip(ys, xs):
+        up = ay - y                                    # height above the foot
+        if up < 0:
+            continue
+        gy = int(up * length)                          # squashed onto the ground, going back (down the screen)
+        gx = int(x - ax + up * shear * length * 2)
+        fade = 1 - up / (hgt + 1) * 0.55
+        yy, xx = gy + 2, gx + 4 + (w // 2)
+        if 0 <= yy < out.shape[0] and 0 <= xx < out.shape[1]:
+            out[yy, xx] = max(out[yy, xx], fade)
+    # soften
+    from scipy.ndimage import uniform_filter, binary_dilation
+    out = uniform_filter(out, size=1 + 2 * blur)
+    # the contact patch: an ellipse under the foot
+    foot = al[max(0, ay - 3):ay + 1].any(0)
+    fx = np.nonzero(foot)[0]
+    if len(fx):
+        cx = (fx.min() + fx.max()) / 2 - ax + 4 + w // 2
+        rx = (fx.max() - fx.min()) / 2 + 3
+        yy, xx = np.mgrid[0:out.shape[0], 0:out.shape[1]]
+        e = ((xx - cx) / rx) ** 2 + ((yy - 2) / 2.2) ** 2
+        out = np.maximum(out, np.clip(1.2 - e, 0, 1))
+    yy, xx = np.mgrid[0:out.shape[0], 0:out.shape[1]]
+    q = np.floor(np.clip(out, 0, 1) * 3 + BAYER[yy % 4, xx % 4] * 0.999) / 3
+    a = np.zeros(out.shape + (4,), np.uint8)
+    a[..., :3] = SHADOW
+    a[..., 3] = np.clip(q * strength * 255, 0, 255).astype(np.uint8)
+    return a, -(4 + w // 2), -2
+
+
+def place_with_shadow(tile, shadow_tile, spr, foot_x, foot_y, f=0, **kw):
+    """Place a sprite by its anchor (its foot) at (foot_x, foot_y); its cast shadow goes into shadow_tile
+    (the plane it stands on), which may be the same tile."""
+    a = spr['frames'][f % len(spr['frames'])]
+    ax, ay = spr['meta'].get('anchor', spr['meta'].get('ground_centre', [a.shape[1] // 2, a.shape[0] - 1]))
+    if shadow_tile is not None:
+        key = id(spr)
+        sh = spr.setdefault('_shadow', {})
+        if key not in sh:
+            sh[key] = cast_shadow(spr['frames'][0], (int(ax), int(ay)), **kw)
+        s, ox, oy = sh[key]
+        place(shadow_tile, s, foot_x + ox, foot_y + oy)
+    place(tile, a, foot_x - ax, foot_y - ay)
