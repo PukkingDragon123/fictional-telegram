@@ -2712,7 +2712,7 @@ def fish_frame(anim, f):
 T_THIN = (T_STRAND, T_CLAW, T_ROPE)
 TW, TH, TOX, TOY = 120, 104, 60, 80        # render frame, and where the water line under the shell sits
 T_CROP = (12, 0, 109, 96)                  # the published frame: 97 x 96, anchor (48, 80)
-SH_L, SH_W, SH_H = 29.0, 22.5, 14.0        # carapace half-length, half-width, dome height above the rim
+SH_L, SH_W, SH_H = 28.0, 22.0, 16.5        # carapace half-length, half-width, dome height above the rim
 SHELL_Y = 1.6                              # the rim rides just above the water
 TURTLE_RAMPS = {
     # carapace horn: near-black olive in the seams, warm olive-brown, worn tan where the top is polished
@@ -2839,8 +2839,8 @@ def build_turtle(p, zoom=1.0):
     # ---- the neck: thick, folded, coming out from under the front of the shell
     ext = p['neck']
     hp = p['head_pitch']
-    n0 = np.array([SH_L * 0.78, SHELL_Y + 0.5, 0.0])
-    n1 = n0 + np.array([6.5 + 3.5 * ext, 2.2 + 3.5 * ext - 2.5 * max(0.0, -hp), 0.0])
+    n0 = np.array([SH_L * 0.76, SHELL_Y + 1.0, 0.0])
+    n1 = n0 + np.array([6.0 + 3.5 * ext, 4.6 + 3.0 * ext - 3.0 * max(0.0, -hp), 0.0])
     hd = np.array([math.cos(hp), math.sin(hp), 0.0])
     up_h = np.array([-math.sin(hp), math.cos(hp), 0.0])
     n2 = n1 + hd * 3.0
@@ -2850,12 +2850,12 @@ def build_turtle(p, zoom=1.0):
     nr = np.linspace(7.2, 5.6, nn) + thr * 0.7 * np.exp(-((np.linspace(0, 1, nn) - 0.75) / 0.15) ** 2)
     tube(cl, W_(neck_c), nr, np.tile(Wn(np.array([0, 1.0, 0])), (nn, 1)), T_NECK, zoom, flat=np.full(nn, 1.08))
     # ---- the head: broad behind the eyes, tapering to a hooked horn beak
-    hx_ = np.array([-2.0, 3.0, 7.0, 10.5, 13.0, 15.0, 16.2])
-    hpts = [n2 + hd * a_ - up_h * (0.0 if a_ < 12 else 0.35 * (a_ - 12) ** 1.4) for a_ in hx_]
+    hx_ = np.array([-1.5, 2.0, 5.0, 7.5, 9.5, 11.0, 12.2])
+    hpts = [n2 + hd * a_ - up_h * (0.0 if a_ < 9 else 0.4 * (a_ - 9) ** 1.4) for a_ in hx_]
     hc = catmull(hpts, 8)
     nh = len(hc)
     tt = np.linspace(0, 1, nh)
-    hr = np.interp(tt, np.linspace(0, 1, 7), [5.9, 6.1, 5.6, 4.7, 3.6, 2.4, 1.1])
+    hr = np.interp(tt, np.linspace(0, 1, 7), [5.2, 5.5, 5.0, 4.1, 3.1, 2.1, 1.0])
     tube(cl, W_(hc), hr, np.tile(Wn(up_h), (nh, 1)), T_HEAD, zoom, flat=np.interp(tt, [0, 0.6, 1], [1.12, 1.05, 0.9]))
     lat = np.array([0, 0, 1.0])
     # ---- limbs: front limbs paddling slowly under the surface, back limbs, the tail
@@ -2863,9 +2863,9 @@ def build_turtle(p, zoom=1.0):
     for side in (1, -1):
         ph = 2 * math.pi * (pa + (0.0 if side > 0 else 0.5))
         sw = math.sin(ph)
-        b0 = np.array([SH_L * 0.5, SHELL_Y - 2.0, side * SH_W * 0.8])
-        a0 = 0.55 + 0.42 * sw                                      # swept forward .. back
-        d1 = _norm(np.array([math.cos(a0) * 0.8, -0.42 - 0.12 * math.cos(ph), side * math.sin(a0) + side * 0.35]))
+        b0 = np.array([SH_L * 0.52, SHELL_Y - 2.2, side * SH_W * 0.84])
+        a0 = 0.75 + 0.45 * sw                                      # swept forward .. back
+        d1 = _norm(np.array([math.cos(a0) * 0.8, -0.24 - 0.1 * math.cos(ph), side * math.sin(a0) + side * 0.3]))
         elbow = b0 + d1 * 7.0
         d2 = _norm(d1 + np.array([-0.35 - 0.25 * sw, -0.25, side * 0.15]))
         wrist = elbow + d2 * 6.5
@@ -2910,9 +2910,9 @@ def build_turtle(p, zoom=1.0):
         strand(cl, [W_(np.array([a1, b1, c1])) for a1, b1, c1 in zip(xs2, ys2, zs2)], 0.6, 0.6, T_ROPE, zoom)
     sx_, sz_ = shell_xz(np.array(sxr), np.array(0.0))
     top = np.array([float(sx_), float(shell_y(np.array(sxr), np.array(0.0))) + 0.4, float(sz_)])
-    eye_c = n2 + hd * 9.6 + up_h * 2.9
-    eyes = [W_(eye_c + lat * 4.3), W_(eye_c - lat * 4.3)]
-    nost = [W_(n2 + hd * 15.6 + up_h * 0.9 + lat * 0.9), W_(n2 + hd * 15.6 + up_h * 0.9 - lat * 0.9)]
+    eye_c = n2 + hd * 6.6 + up_h * 2.5
+    eyes = [W_(eye_c + lat * 3.9), W_(eye_c - lat * 3.9)]
+    nost = [W_(n2 + hd * 11.5 + up_h * 0.5 + lat * 0.8), W_(n2 + hd * 11.5 + up_h * 0.5 - lat * 0.8)]
     return cl, dict(eyes=eyes, eye_n=[Wn(_norm(up_h * 0.5 + lat)), Wn(_norm(up_h * 0.5 - lat))], nost=nost,
                     top=W_(top), Ry=Ry, off=off, n2=W_(n2), hd=Wn(hd), up_h=Wn(up_h), lat=Wn(lat))
 
@@ -2944,7 +2944,7 @@ def paint_turtle(b, p, info):
         k2 = shifted(key, dy, dx, -999)
         s2 = shifted(shell, dy, dx, False)
         seam |= shell & s2 & (k2 != key)
-    img.ramp(seam, 'carapace', np.clip(si - 2, 0, 3))
+    img.ramp(seam, 'carapace', np.clip(si - 2 + 1 * (~is_m & (v > 0.6)), 0, 4))
     up_lit = shifted(seam, -1, 0, False) & shell & ~seam & (v > 0.5) & ~sh
     img.ramp(up_lit, 'carapace', np.clip(si + 1, 0, 7))                           # the lip of the plate below
     # the rear marginals: worn edge teeth catch light, the rim's underside is dark
@@ -2954,7 +2954,7 @@ def paint_turtle(b, p, info):
     # algae: streaks running back over the lower costals and the marginals, a film in the seams
     r_ = np.sqrt(X * X + Z * Z)
     streak = fbm(X * 1.6, Z * 9.0 + 0.6 * np.sin(X * 4), 33.0) + 0.45 * smooth01((r_ - 0.45) / 0.4) - 0.25 * (X > 0.5)
-    alg = shell & (streak > 0.78)
+    alg = shell & (streak > 0.84)
     img.ramp(alg, 'algae', np.clip(quant(vmix, 7, 1, 4) - 2 * sh - aoi, 0, 5))
     img.ramp(shell & seam & (streak > 0.6), 'algae', 1)
     # two old scars: a long pale gouge over a front costal, a nick in a marginal
@@ -2977,7 +2977,7 @@ def paint_turtle(b, p, info):
     hd, up_h, lat = info["hd"], info["up_h"], info["lat"]
     skin = np.isin(part, (T_HEAD, T_NECK, T_LEG, T_TAIL))
     under = skin & (b.N[..., 1] < -0.25) & np.isin(part, (T_HEAD, T_NECK))
-    ki = quant(v, 7, 1, 5) - 2 * sh - aoi
+    ki = quant(v, 7, 1, 4) + 1 * (v > 0.85) - 2 * sh - aoi
     neck = part == T_NECK
     fold = neck & (np.sin(b.u * 1.25 + 0.9 * np.sin(b.v * 2.0)) > 0.72)                 # loose folds round the neck
     tub_d1, tub_d2, _ = worley(b.u * 0.55, b.v * 2.2, 8.0)
@@ -2990,17 +2990,17 @@ def paint_turtle(b, p, info):
     d_ = b.P - info['n2']
     lx, ly, lz = d_ @ hd, d_ @ up_h, d_ @ lat
     h1, h2, _ = worley(lx * 0.9, lz * 0.9 + ly * 0.5, 12.0)
-    ki = ki - 1 * (head & (h2 - h1 < 0.1) & (ly > 0.5) & (lx < 12))
+    ki = ki - 1 * (head & (h2 - h1 < 0.1) & (ly > 0.5) & (lx < 8.5))
     img.ramp(skin & ~under, 'tskin', ki)
     img.ramp(under, 'tbelly', np.clip(quant(v, 6, 1, 4) - 1 * fold - sh - aoi, 0, 5))
     # faint pale stripes along the neck and the side of the head (an old cooter's markings)
-    stripe = (neck & (np.abs(np.abs(b.v) - 1.25) < 0.09)) | (head & (np.abs(ly + 0.9 - 0.08 * lx) < 0.32) & (lx < 9.5)
+    stripe = (neck & (np.abs(np.abs(b.v) - 1.25) < 0.09)) | (head & (np.abs(ly + 0.6 - 0.1 * lx) < 0.3) & (lx < 6.0)
                                                               & (np.abs(lz) > 3.0))
     img.ramp(stripe & ~sh & ~under, 'tbelly', np.clip(quant(v, 6, 1, 3), 0, 5))
     # the beak: horn, a pale cutting edge, the mouth line curving down and back
-    mouth_y = -0.9 - 0.05 * np.clip(15.5 - lx, 0, None) ** 1.35
-    mline = head & (np.abs(ly - mouth_y) < 0.42) & (lx > 6.0)
-    beak = head & (lx > 12.6) & ~mline
+    mouth_y = -1.0 - 0.07 * np.clip(11.8 - lx, 0, None) ** 1.35 - 0.45 * np.clip(lx - 10.4, 0, None)
+    mline = head & (np.abs(ly - mouth_y) < 0.42) & (lx > 3.5)
+    beak = head & (lx > 8.9) & ~mline
     img.ramp(beak, 'carapace', np.clip(quant(v, 8, 1, 5) - 2 * sh, 0, 7))
     img.ramp(beak & (np.abs(ly - mouth_y) < 0.9) & (ly > mouth_y), 'tbelly', np.clip(quant(v, 6, 2, 4) - sh, 0, 5))
     img.ramp(mline, 'tskin', 0)
@@ -3154,10 +3154,10 @@ def draw_shrine(W, H, sx, sy, f, flare=0.0, flicker=0.5):
         px(x, y, moss[4 if x < sx else 3])
     for x in range(sx - 4, sx + 3):                                # straw rope and two paper streamers
         px(x, sy - 7, R('cord')[4 if (x + f) % 2 else 3], True)
-    for k_, x0 in enumerate((sx - 3, sx + 1)):
+    for k_, x0 in enumerate((sx - 5, sx + 3)):                    # paper streamers at the corners
         fl = (f + k_) % 4 < 2
-        for j, (dx, dy) in enumerate(((0, 1), (1, 2), (0, 3)) if fl else ((0, 1), (-1, 2), (0, 3))):
-            px(x0 + dx, sy - 7 + dy, paper[1 if j % 2 == 0 else 0], True)
+        for j, (dx, dy) in enumerate(((0, 0), (0, 1), (1 if fl else -1, 2), (0, 3))):
+            px(x0 + dx, sy - 8 + dy, paper[1 if j % 2 == 0 else 0], True)
     cx, cy = sx - 6, sy - 2                                        # the candle on its dish
     px(cx - 1, cy, R('gold')[2]); px(cx, cy, R('gold')[2]); px(cx + 1, cy, R('gold')[1])
     for y in range(cy - 3, cy):
@@ -3221,7 +3221,7 @@ def draw_turtle(p, f):
     img = paint_turtle(b, p, info)
     turtle_eyes(img, b, p, info, TOX, TOY)
     inner_lines(img, b, thr=2.6, skip=T_THIN)
-    below, uw = split_water(img, b, 1.0, depths=(2.5, 6.0, 12.0), alphas=(196, 132, 70))
+    below, uw = split_water(img, b, 1.0, depths=(3.5, 8.0, 14.0), alphas=(200, 150, 90))
     a = img.rgba()
     keep = img.keep.copy()
     d = AP.despeckle(a)

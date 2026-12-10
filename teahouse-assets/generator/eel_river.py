@@ -1051,6 +1051,8 @@ def leaf_cells(kind, ang=0.0, flip=False, sx=1.0):
             M, V = m, v
         else:
             M = _turn(m, a_, sxq)
+            if M.sum() < 3:                                     # edge-on and thin: keep a sliver
+                M = _turn(m, a_, sxq, thr=0.2)
             V = _turn(v, a_, sxq, thr=0.3) & M
     ys, xs = np.nonzero(M)
     cy, cx = ys.mean(), xs.mean()
@@ -2307,10 +2309,13 @@ def shore_plants(a, seed=63, top=None, bot=H, density=1.0, avoid=()):
     spots.sort()
     for y, x in spots:
         r = rng.random()
-        if r < 0.45:
-            t = tuft(rng.randint(6, 12), rng.randrange(10 ** 6), tone=rng.randint(2, 4))
+        wet = y - edge[int(x) % TW] < 16
+        if wet and r < 0.3:
+            t = reeds(rng.randint(14, 24), rng.randrange(10 ** 6), iris=0.25)
+        elif r < 0.45:
+            t = tuft(rng.randint(7, 13), rng.randrange(10 ** 6), tone=rng.randint(2, 4))
         elif r < 0.62:
-            t = fern(rng.randint(8, 14), rng.randrange(10 ** 6))
+            t = fern(rng.randint(9, 15), rng.randrange(10 ** 6))
         else:
             continue
         paste(a, t, x - t.shape[1] / 2, y - t.shape[0] + 2)
@@ -2973,6 +2978,9 @@ def front_plane(seed=97):
         for k in range(rng.randint(3, 6)):
             t = tuft(rng.randint(12, 22), seed + 20 * gi + k, tone=2)
             paste(a, t, x + rng.uniform(-rx * 1.5, rx * 1.5) - t.shape[1] / 2, H - t.shape[0] + 3)
+        for k in range(rng.randint(1, 2)):
+            t = reeds(rng.randint(26, 40), seed + 30 * gi + k, dark=1, iris=0.2)
+            paste(a, t, x + rng.uniform(-rx * 1.4, rx * 1.4) - t.shape[1] / 2, H - t.shape[0] + 6)
     return a
 
 
@@ -3124,29 +3132,135 @@ def dragonflies(seed=103):
     return frames
 
 
+_SPR = {}
+
+
+def leaf_sprite(kind, ramp, ang, sx, tone):
+    """A loose leaf as a little sprite with its own outline: turned by ang, tilted by sx (cos of its tumble;
+    below zero it shows its paler underside, near zero it is edge-on, a sliver). Returns (rgba, cx, cy)."""
+    back = sx < 0
+    sq = max(0.2, min(1.0, abs(sx)))
+    key = (kind, ramp, int(round(ang / (math.pi / 16))) % 32, round(sq * 6), back, round(tone * 2))
+    if key in _SPR:
+        return _SPR[key]
+    cells = leaf_cells(kind, ang, flip=back, sx=sq)
+    xs = [c[0] for c in cells]
+    ys = [c[1] for c in cells]
+    x0, y0 = min(xs), min(ys)
+    a = blank(max(ys) - y0 + 3, max(xs) - x0 + 3)
+    rr = R(ramp)
+    draw_leaf(a, 1 - x0, 1 - y0, cells, tone - (0.6 if sq < 0.4 else 0), rr, back=back)
+    a = outline(a, steps=2, lit_steps=1)
+    _SPR[key] = (a, 1 - x0, 1 - y0)
+    return _SPR[key]
+
+
+FALLERS = [('maple9', 'ermaple', 4.0), ('maple9', 'ermaple', 3.0), ('maple7', 'ermaple', 4.5), ('maple7', 'eramber', 2.6),
+           ('maple9', 'eramber', 2.4), ('willow', 'sage', 4.2), ('willow', 'erleaf', 5.0), ('maple7', 'erleaf', 4.6),
+           ('willow', 'eryellow', 1.6)]
+
+
 def leaves_plane(seed=105):
-    """Maple leaves and a few green ones gliding on the breeze (they ride the plane's drift), tumbling
-    as they go: a full leaf, then edge-on, then turned over."""
+    """Leaves gliding on the breeze (they ride the plane's drift): red and gold maple leaves, five-pointed,
+    and slim willow leaves, 6-9 px with their stalks, each turning round as it goes and tumbling - face
+    on, edge on, its pale underside, face on again - in a lazy loop of sway and bob."""
     rng = random.Random(seed)
     frames = [blank(H, TW) for _ in range(N)]
-    shapes = [['.a.', 'aba', '.c.'], ['ab', 'ca'], ['a'], ['ba', 'ac']]
-    for i in range(30):
-        x0, y0 = rng.uniform(0, TW), rng.uniform(40, 300)
-        ramp = 'ermaple' if rng.random() < 0.75 else ('eryellow' if rng.random() < 0.5 else 'erleaf')
-        rr = R(ramp)
-        ph = rng.uniform(0, 6.3)
-        spin = rng.choice((1, 2))
+    for i in range(34):
+        x0, y0 = rng.uniform(0, TW), rng.uniform(30, 300)
+        kind, ramp, tone = FALLERS[rng.randrange(len(FALLERS))] if i % 3 else FALLERS[i % 2]
+        ph, ph2 = rng.uniform(0, 6.3), rng.uniform(0, 6.3)
+        spin = rng.choice((-1, 1)) * rng.choice((1, 1, 2))
+        flips = rng.choice((1, 2))
+        th0 = rng.uniform(0, 6.3)
+        A, B = rng.uniform(4, 9), rng.uniform(2, 4)
         for f in range(N):
             t = 2 * math.pi * f / N
-            x = x0 + 5 * math.sin(t + ph)
-            y = y0 + 6 * math.sin(t * 2 + ph) * 0.6 + 3 * math.cos(t + ph)
-            sh = shapes[(f * spin // 4 + i) % 4]
-            for r_, row in enumerate(sh):
-                for c_, ch in enumerate(row):
-                    if ch == '.':
-                        continue
-                    col = rr[{'a': 4, 'b': 5, 'c': 2}[ch] if len(rr) > 5 else {'a': 2, 'b': 3, 'c': 1}[ch]]
-                    putw(frames[f], x + c_, y + r_, col)
+            x = x0 + A * math.sin(t + ph)
+            y = y0 + B * math.sin(2 * t + ph2) + 2 * math.cos(t + ph)
+            spr, cx, cy = leaf_sprite(kind, ramp, th0 + spin * t, math.cos(flips * t + ph2), tone)
+            paste(frames[f], spr, x - cx, y - cy)
+    return frames
+
+
+FLOAT_BOX = (248, 150, 200, 96)         # the floaters' sprite: x, y, w, h in the river's plane
+FLOAT_T = 192                           # their loop: 12 s
+
+
+def floaters(F, bank, rocks, seed=109):
+    """Willow leaves letting go of the strands that hang over the water: each flutters down, lands with a
+    ring, and rides the current down its own streamline at the water's speed - turning slowly, quickening
+    into the rapids - until it slips behind a rock or is pulled under the white water; then it hangs on its
+    strand again. A sprite layer on the river's plane looping every FLOAT_T frames, so a leaf is only ever
+    in one place."""
+    rng = random.Random(seed)
+    bx0, by0, bw, bh = FLOAT_BOX
+    frames = [blank(bh, bw) for _ in range(FLOAT_T)]
+    psi, tau, wet = F['psi'], F['tau'], F['wet']
+    sage = {tuple(c) for c in pixel.RAMPS['sage']}
+    spots = [(x, y) for x in range(392, 430) for y in range(172, 192)
+             if bank[y, x, 3] and tuple(int(v) for v in bank[y, x, :3]) in sage and not rocks[y, x, 3]]
+    rng.shuffle(spots)
+    for i in range(5):
+        if not spots:
+            break
+        ax, ay = spots[i * 7 % len(spots)]
+        kind, ramp, tone = ('willow', 'sage', 4.4) if i % 3 else ('willow', 'eryellow', 1.6)
+        start = (i * FLOAT_T) // 5 + rng.randrange(-6, 6)
+        # the fall: down to the water a little out from the bank, fluttering
+        lx = ax - rng.uniform(2, 10)
+        ly = far_y(lx) + rng.uniform(4, 10)
+        nf = int((ly - ay) * 1.4) + 8
+        path = []
+        for k in range(nf):
+            u = k / nf
+            path.append((ax + (lx - ax) * u + 2.5 * math.sin(u * 9 + i), ay + (ly - ay) * u ** 1.2,
+                         0.5 * math.sin(u * 7) + 2.6 * u, math.cos(u * 11 + i), 'air'))
+        # the ride: down the streamline through (lx, ly)
+        yi, xi = int(round(ly)) - Y0, int(round(lx))
+        pl = psi[yi, xi]
+        t_land = tau[yi, xi]
+        pts = []
+        y = yi
+        for x in range(xi, bx0 + 2, -1):
+            lo, hi = max(0, y - 6), min(psi.shape[0], y + 7)
+            col = np.where(wet[lo:hi, x], np.abs(psi[lo:hi, x] - pl), 9.0)
+            y = lo + int(col.argmin())
+            pts.append((x, y + Y0, tau[y, x]))
+        ride = []
+        r = 0
+        while len(ride) < 150:
+            tt = t_land + r
+            k = next((j for j, q in enumerate(pts) if q[2] >= tt), None)
+            if k is None:
+                break
+            x, y, _ = pts[k]
+            if rocks[int(y), int(x), 3]:                           # behind a rock: gone
+                break
+            ride.append((x, y, 2.6 + 0.04 * r, 1.0, 'water'))
+            r += 1
+        sink = 8 if len(ride) >= 150 or not ride or ride[-1][0] <= bx0 + 4 else 0
+        life = path + ride
+        for k, (x, y, ang, sx, where) in enumerate(life):
+            f = (start + k) % FLOAT_T
+            spr, cx, cy = leaf_sprite(kind, ramp, ang, sx, tone - (0.6 if where == 'water' else 0))
+            if sink and k >= len(life) - sink:
+                spr = spr.copy()
+                keep = (hgrid(np.arange(spr.shape[1])[None, :], np.arange(spr.shape[0])[:, None], k) <
+                        (len(life) - k) / sink)
+                spr[~keep] = 0
+            paste(frames[f], spr, x - cx - bx0, y - cy - by0, wrap=False)
+            if where == 'water' and k - len(path) < 10:                # the ring where it landed
+                rad = 1.5 + (k - len(path)) * 0.6
+                for q in range(24):
+                    th = 2 * math.pi * q / 24
+                    X, Y = int(round(lx + rad * math.cos(th) - bx0)), int(round(ly + rad * 0.45 * math.sin(th) - by0))
+                    if 0 <= Y < bh and 0 <= X < bw and not frames[f][Y, X, 3] and wet[Y + by0 - Y0, X + bx0]:
+                        put(frames[f], X, Y, C('erwater', 8 if k - len(path) < 5 else 7))
+        for k in range(len(life), FLOAT_T):                           # back on its strand
+            f = (start + k) % FLOAT_T
+            spr, cx, cy = leaf_sprite(kind, ramp, 2.9, 1.0, tone)
+            paste(frames[f], spr, ax - cx - bx0, ay - cy - by0, wrap=False)
     return frames
 
 
@@ -3338,6 +3452,8 @@ def build_planes(verbose=True):
     log('river')
     rocks = rocks_plane()
     log('rocks')
+    floats = floaters(F, bank, rocks)
+    log('floaters')
     spray = spray_plane(F)
     log('spray')
     planes = dict(
@@ -3349,6 +3465,7 @@ def build_planes(verbose=True):
         mist_mid=dict(frames=[mist_band(196, 10, 9, alpha=0.8, ramp_lo=2, ramp_hi=4)]),
         bank=dict(frames=[bank]),
         river=dict(frames=river),
+        floaters=dict(frames=floats, sprite=FLOAT_BOX[:2], step=1),
         rocks=dict(frames=[rocks]),
         spray=dict(frames=spray),
         life=dict(frames=dragonflies()),
@@ -3408,8 +3525,8 @@ def creature_planes():
         fish=dict(frames=fish, sprite=(fx, fy), step=1))
 
 
-ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'rocks', 'fish', 'spray', 'guardian',
-         'mossback', 'life', 'mist_low', 'front', 'leaves', 'shafts']
+ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'floaters', 'rocks', 'fish', 'spray',
+         'guardian', 'mossback', 'life', 'mist_low', 'front', 'leaves', 'shafts']
 LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
             light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
 
