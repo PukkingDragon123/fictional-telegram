@@ -126,19 +126,26 @@ def room1():
     for i, (spr, x) in enumerate(items):
         add(f'workshop_shelf_{i}', R, 'wall', x, on(79, spr), spr, 'On the workshop shelf: oil, pegs, a whetstone, a spare blade')
     # the lantern over the bench
-    add('paper_lantern_a', R, 'ceiling', 440, 50,
+    add('paper_lantern_a', R, 'ceiling', 300, 40,
         [HP.paper_lantern(26, 0.88 + 0.12 * math.sin(2 * math.pi * f / 8) * math.sin(4 * math.pi * f / 8 + 1)) for f in range(8)],
         'An ash-paper lantern over the workbench, the candle in it flickering (8 frames)', fps=6)
+    cs = HP.crosscut_saw(190)
+    add('crosscut_saw', R, 'wall', 350, 178, cs, 'A long crosscut saw hung on two pegs, for the felling crew')
+    chr_ = HP.chisel_rack(46, 1)
+    add('chisel_rack', R, 'wall', 470, 214, chr_, 'A rack of chisels and gouges over the bench')
+    tb2 = HP.drying_tray(54, 'lantern_cap', 3)
+    add('drying_tray_workshop', R, 'wall', 262, 140, tb2, 'Lantern caps laid on a twine tray to dry by the chimney warmth',
+        item='lantern_cap')
     # on the workbench (TABLE_Y 284)
     ty = LY.TABLE_Y
-    hb = HP.half_bowl(36, 1)
+    hb = HP.half_bowl(46, 1)
     add('half_carved_bowl', R, 'counter', 300, on(ty, hb), hb, 'A bowl half carved out of a split round of ash', item='carved_bowl')
-    sv = HP.shavings(60, 14, 2)
-    add('shavings_bench', R, 'counter', 336, on(ty + 2, sv), sv, 'Curls of shaving round the bowl', draggable=False)
+    sv = HP.shavings(70, 16, 2)
+    add('shavings_bench', R, 'counter', 342, on(ty + 2, sv), sv, 'Curls of shaving round the bowl', draggable=False)
     add('carving_knife', R, 'counter', 396, on(ty, HP.carving_knife(22)), HP.carving_knife(22), 'A hooked carving knife')
     ws = HP.whetstone(20)
     add('whetstone', R, 'counter', 424, on(ty, ws), ws, 'A whetstone, hollowed with years of honing')
-    pl = HP.plane_tool(26)
+    pl = HP.plane_tool(32)
     add('smoothing_plane', R, 'counter', 452, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still in its mouth')
     blanks = Canvas(30, 10)
     for i in range(3):
@@ -149,8 +156,12 @@ def room1():
     add('spoon_blanks', R, 'counter', 490, on(ty, blanks), blanks, 'Spoon blanks roughed out with the axe', item='carved_bowl')
     cd = [HP.candle(16, 0.85 + 0.15 * math.sin(2 * math.pi * f / 8 * 3), f) for f in range(8)]
     add('candle', R, 'counter', 540, on(ty, cd), cd, 'A tallow candle on a clay dish (8 frames)', fps=8)
-    pot = HP.crock(14, 'ashsoil')
+    pot = HP.crock(16, 'ashsoil')
     add('oil_pot', R, 'counter', 566, on(ty, pot), pot, 'A pot of linseed oil for the finished bowls')
+    mg = HP.mug(12)
+    add('mug', R, 'counter', 520, on(ty, mg), mg, 'A mug of strong tea gone cold')
+    sp2 = HP.spoon_pile(40, 4)
+    add('finished_spoons', R, 'counter', 410, on(ty + 3, sp2), sp2, 'Finished spoons, oiled and drying', item='carved_bowl')
     # under the bench (shelf at TABLE_SHELF_Y 336)
     kb = HP.kindling_basket(40, 1)
     add('kindling_basket', R, 'counter', 296, on(LY.TABLE_SHELF_Y, kb), kb, 'A basket of kindling under the bench',
@@ -254,22 +265,27 @@ def room2():
     ct = cash_tin_big(22)
     add('cash_tin', R, 'counter', ox + 116, on(cy, ct), ct, 'The cash tin, its lid propped, a few coins')
     add('coins', R, 'counter', ox + 142, on(cy, HP.coins(6, 2)), HP.coins(6, 2), 'Coins on the counter')
-    lg = HP.ledger(56, 3)
+    lg = HP.ledger(64, 3)
     add('ledger_quill', R, 'counter', ox + 250, on(cy, lg), lg, 'The open ledger with a quill in its ink pot')
     for i, (w, h) in enumerate(((24, 16), (18, 12), (20, 14))):
         pc = HP.parcel(w, h, i)
         add(f'parcel_{i}', R, 'counter', ox + 330 + i * 22, on(cy - (i == 2) * 10, pc), pc,
             'A parcel wrapped in bark paper and tied with twine')
-    bk = PR.basket(36, 18, fill=PR.fill_berries)
-    add('basket_mistberries', R, 'counter', ox + 186, on(cy, bk), bk, 'A basket of mistberries', item='mistberry')
+    bk = PR.basket(46, 22, fill=PR.fill_berries)
+    add('basket_mistberries', R, 'counter', ox + 180, on(cy, bk), bk, 'A basket of mistberries', item='mistberry')
     sr = PR.silence_root(36, 18, 6)
     add('silence_root_counter', R, 'counter', ox + 412, on(cy, sr), sr, 'A bundle of silence root, fresh dug', item='silence_root')
     sj = PR.syrup_jar(20, 7)
     add('syrup_jar_counter', R, 'counter', ox + 460, on(cy, sj), sj, 'A jar of syrup to taste from', item='ash_syrup_jar')
     bl = HP.service_bell(12)
     add('service_bell', R, 'counter', ox + 500, on(cy, bl), bl, 'A brass bell to ring for the woodcutter')
-    bb = PR.bark_bundle(34, 16, 'ash', 20)
+    bb = PR.bark_bundle(40, 20, 'ash', 20)
     add('bark_bundle_counter', R, 'counter', ox + 530, on(cy, bb), bb, 'A bundle of ashwood bark', item='ash_bark')
+    spc = Canvas(30, 40)
+    for i in range(4):
+        spc.blit(HP.spoon(24, i + 9), 2 + i * 6, (i % 2) * 2)
+    spc.blit(HP.crock(22, 'copper'), 3, 18)
+    add('spoons_crock_counter', R, 'counter', ox + 582, on(cy, spc), spc, 'Carved spoons for sale in a crock', item='carved_bowl')
     # in front of the counter
     cr = PR.crate(52, 34, fill=PR.fill_mushrooms('lantern_cap'))
     add('crate_lantern_caps', R, 'front', ox + 20, 326, cr, 'A crate of lantern caps', item='lantern_cap')
@@ -314,7 +330,7 @@ def room3():
         item = ('violet_ear', 'ghostgill', None, None, None, 'ashpuff', None)[i]
         add(f'store_shelf_{i}', R, 'wall', x, on(145, spr), spr, 'On the storage shelf: jars in brine, a spare axe head', item=item)
         x += spr.w + 3
-    add('crow_on_perch', R, 'wall', ox + 330, 96, HP.crow_frames(8), 'The woodcutter\'s crow asleep on its perch (8 frames)', fps=4)
+    add('crow_on_perch', R, 'wall', ox + 326, 84, HP.crow_frames2(8), 'The woodcutter\'s crow asleep on its perch, breathing (8 frames)', fps=4)
     for i, x in enumerate((ox + 60, ox + 600)):
         sb = HP.silence_bundle(30, i + 5)
         add(f'silence_bundle_store_{i}', R, 'ceiling', x, 44, HP.swing(sb, 8, 1.1, i), 'Silence root drying (8 frames)', fps=6,
@@ -324,8 +340,24 @@ def room3():
     add('red_lantern', R, 'ceiling', ox + 330, 46,
         [HP.paper_lantern(24, 0.86 + 0.14 * math.sin(2 * math.pi * f / 8 + 2.2)) for f in range(8)],
         'An ash-paper lantern in the storage (8 frames)', fps=6)
+    dt = HP.drying_tray(70, 'violet_ear', 5)
+    add('drying_tray_store', R, 'wall', ox + 172, 170, dt, 'Violet ears drying on a twine tray', item='violet_ear')
+    hb = HP.hanging_basket(36, PR.fill_mushrooms('ghostgill'), 2)
+    add('hanging_basket', R, 'wall', ox + 262, 176, hb, 'A basket of ghostgills hung on a peg', item='ghostgill')
+    for i, x in enumerate((ox + 314, ox + 350)):
+        bs = HP.bark_strips(64 + i * 10, n=4, seed=20 + i)
+        add(f'bark_strips_peg_{i + 2}', R, 'wall', x, 170, HP.swing(bs, 8, 0.8, i + 2), 'Bark strips drying on a peg (8 frames)',
+            fps=6, item='charred_bark' if i else 'ash_bark')
+    sb2 = HP.silence_bundle(36, 9)
+    add('silence_bundle_wall', R, 'wall', ox + 394, 178, HP.swing(sb2, 8, 0.8, 1.5), 'Silence root drying on a nail (8 frames)',
+        fps=6, item='silence_root')
     # on the sorting bench
     cy = LY.COUNTER_Y
+    cs = HP.crate_stack(60, 70, 3)
+    add('crate_stack_bench', R, 'counter', ox + 560, on(cy, cs), cs, 'Crates stacked at the end of the bench, bark curls in the top one',
+        item='ash_bark')
+    sk = PR.sack(36, 40, ramp=['ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4', 'ashsoil5'], fill=PR.fill_roots)
+    add('sack_bench', R, 'counter', ox + 500, on(cy, sk), sk, 'A sack of silence root waiting to be sorted', item='silence_root')
     pile = Canvas(60, 16)
     for i in range(6):
         c = PR.bark_curl(22, 7, ('ash', 'ash', 'char', 'ash', 'heart', 'ash')[i], i)

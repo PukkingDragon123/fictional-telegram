@@ -1393,7 +1393,7 @@ def plant_trees(M, P):
     sites = site_mask(M)
     M['sites'] = sites
     forbid = (M['water'] | dilate(M['road'], 1) | M['fields'] | dilate(M['city'], 3) | M['beach']
-              | (M['rail_d'] < 5) | sites | dilate(M['water'], 1) | M['cliff'])
+              | (M['rail_d'] < 10) | sites | dilate(M['water'], 1) | M['cliff'])
     forbid |= M['volcano_r'] < VOLCANO['R'] * 0.86
     M['forbid'] = forbid
     n1 = noise((H, W), 16, 61)
@@ -2524,7 +2524,7 @@ def place_landmarks(M, P):
     pole = art(["kpk", ".p.", ".p.", ".p.", ".p."])
     pts, tang, nrm, t = _along(RAIL, 22.0)
     for (x, y), (nx, ny) in zip(pts[1:], nrm[1:]):
-        P.add(pole, 1, 4, x + nx * 5 if nx > 0 else x - nx * 5, y + ny * 5, shadow=(0.6, 0.6, 2.5, 0, 1))
+        P.add(pole, 1, 4, x - abs(nx) * 10, y + ny * 10 * np.sign(nx), shadow=(0.6, 0.6, 2.5, 0, 1))
     # the log depot: a long shed over the iron road where the trains are loaded
     dx_, dy0, _, dy1 = DEPOT
     L = dy1 - dy0
@@ -2544,7 +2544,7 @@ def place_landmarks(M, P):
     sx, sy = LOGGING
     place_art(P, SAWMILL_ART, sx, sy)
     smoke.append((sx - 6, sy - 10, 'stack'))
-    logs = art(["kkkkkkk", "kAaAaAk", "ksSsSsk", "kAaAaAk", "kkkkkkk"])
+    logs = art([".kkkkkkkk.", "kHaaaaaask", "kkkkkkkkkk", "kHaaaaaask", "kIaaaaaask", "kkkkkkkkkk"])
     for (x, y) in ((1136, 308), (1162, 312), (1144, 290), (1170, 296)):
         P.add(logs, 3, 4, x, y, shadow=(3.5, 1, 3, 0, 1))
     # the Ashwood tribe's camp: hide huts round a fire, lanterns, and protest banners at the edge
@@ -2552,9 +2552,10 @@ def place_landmarks(M, P):
     for (x, y) in ((cx - 10, cy - 4), (cx + 9, cy - 6), (cx - 6, cy + 8), (cx + 8, cy + 7), (cx, cy - 11)):
         place_art(P, TENT_ART, x, y)
     life['campfire'] = (cx, cy)
-    banner = art(["kXXk", "kZXk", "kXXk", ".p..", ".p..", ".p.."])
-    for (x, y) in ((1176, 290), (1182, 318), (1178, 344), (1186, 268)):
-        P.add(banner, 1, 5, x, y, shadow=(0.8, 0.6, 2, 0, 1))
+    banner = art(["pkkkkkkkp", "pXXXXXXwp", "pXZXZZXwp", "pXXXXXXwp", "pkkkkkkkp", "p.......p",
+                  "p.......p"])
+    for (x, y) in ((1170, 288), (1176, 322), (1168, 352), (1178, 262)):
+        P.add(banner, 4, 6, x, y, shadow=(4, 0.8, 4, 0, 1))
     life['glints'] = []
 
 

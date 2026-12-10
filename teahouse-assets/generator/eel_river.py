@@ -1294,7 +1294,9 @@ def falls_frames(seed=51):
         x_hi = int(max(xr(y) for y in range(yt, yb))) + 3
         ncol = x_hi - x_lo
         # strands: a still pattern of brighter and darker columns
-        strand = np.array([h2(seed + ti, x // 2) * 0.6 + h2(seed + ti + 5, x // 5) * 0.4 for x in range(ncol)])
+        strand = np.array([h2(seed + ti, x // 2) * 0.45 + h2(seed + ti + 5, x // 4) * 0.35 + h2(seed + ti + 9, x) * 0.2
+                           for x in range(ncol)])
+        strand = (strand - strand.min()) / (strand.max() - strand.min())
         lut = np.zeros((ncol, N * res), np.int8)
         for c in range(ncol):
             p = rng.randrange(N * res)
@@ -1341,9 +1343,9 @@ def falls_frames(seed=51):
                         if code == 1 and top_rows > 2:
                             col = FR[2]
                     else:
-                        bright = 0.08 + 0.6 * v + min(0.32, spd / 12.0)
-                        if edge < 3:
-                            bright -= 0.25
+                        bright = -0.05 + 0.8 * v + min(0.3, spd / 12.0)
+                        if edge < 4:
+                            bright -= 0.32 * (4 - edge) / 4
                         if code == 1:
                             bright += 0.35
                         elif code == 3:
@@ -1354,10 +1356,12 @@ def falls_frames(seed=51):
                             col = FR[3]
                         elif bright > 0.38:
                             col = FR[2]
-                        elif bright > 0.2:
+                        elif bright > 0.26:
                             col = FR[1]
-                        else:
+                        elif bright > 0.12:
                             col = WRc[6]
+                        else:
+                            col = WRc[4]
                     a[y, x % TW, :3] = col
                     a[y, x % TW, 3] = 255
             # drops falling off the edges
@@ -1371,32 +1375,38 @@ def falls_frames(seed=51):
                 xe = (xr(y) + 1.5 + t * 2.5) if side > 0 else (xl(y) - 1.5 - t * 2.5)
                 putw(a, xe, y, FR[3] if t < 0.6 else FR[2])
                 putw(a, xe, y - 1, FR[2])
-    # the burst on the shelf and the boil in the pool
+    # the burst on the shelf and the boil in the pool: lumpy, churning, a crown of splash where it lands
     for f in range(N):
         a = frames[f]
-        for (cx, cy, rx, ry, k0) in ((652, FALLS_LEDGE + 3, 30, 4.5, 0), (653, POOL_BACK + 3, 58, 9.5, 1)):
-            for y in range(int(cy - ry * 1.6), int(cy + ry) + 2):
-                for x in range(int(cx - rx) - 2, int(cx + rx) + 3):
+        ph = 2 * math.pi * f / N
+        for (cx, cy, rx, ry, k0) in ((652, FALLS_LEDGE + 3, 30, 4.5, 0), (653, POOL_BACK + 3, 60, 10.0, 1)):
+            for y in range(int(cy - ry * 1.7), int(cy + ry) + 3):
+                for x in range(int(cx - rx) - 4, int(cx + rx) + 5):
                     u, v = (x - cx) / rx, (y - cy) / ry
-                    rr = u * u + v * v
-                    if v < 0:
-                        rr = u * u + (v / 1.6) ** 2
-                    if rr > 1.15:
-                        continue
                     ang = math.atan2(v, u)
-                    # foam bubbling outward from where the water lands
-                    ph = (math.sqrt(rr) * 3.0 - f / N * 3.0) % 1.0
-                    blob = h2(int((ang + 4) * 7), int(math.sqrt(rr) * 3.0 - f / N * 3.0 + 50), k0)
-                    fill = 1.0 - rr * 0.75 + 0.35 * (blob - 0.5) + 0.12 * math.sin(ang * 9 + f * 0.8)
-                    if fill < 0.3:
+                    wob = 1 + 0.14 * math.sin(ang * 5 + ph * 2 + k0) + 0.09 * math.sin(ang * 11 - ph * 3)
+                    rr = (u * u + (v if v > 0 else v / 1.5) ** 2) / (wob * wob)
+                    if rr > 1.0:
                         continue
-                    col = FR[4] if fill > 0.62 else (FR[3] if fill > 0.45 else FR[2])
-                    if ph < 0.18 and fill < 0.8:
-                        col = FR[2]
-                    if v > 0.55 and fill < 0.6:
+                    r1 = math.sqrt(rr)
+                    churn = math.cos(ang * 7 + ph * 2 + k0) * math.cos(r1 * 11 - ph * 2) + \
+                        0.6 * math.cos(ang * 13 - ph * 3) * math.cos(r1 * 17 - ph * 4 + 1)
+                    fill = 1.05 - rr * 0.7 + 0.22 * churn
+                    if fill < 0.4:
+                        continue
+                    col = FR[4] if fill > 0.78 else (FR[3] if fill > 0.6 else (FR[2] if fill > 0.48 else FR[1]))
+                    if v > 0.6 and fill < 0.7:
                         col = FR[1]
                     a[y, x % TW, :3] = col
                     a[y, x % TW, 3] = 255
+            # the crown: splash thrown up along the line where the sheet hits
+            for x in range(int(cx - rx * 0.7), int(cx + rx * 0.7)):
+                hh = 1.5 + 4.0 * max(0.0, math.sin(x * 0.61 + ph * 3 + k0)) * max(0.0, math.sin(x * 0.23 - ph * 2))
+                hh *= 1 - abs(x - cx) / (rx * 0.8)
+                for k in range(int(hh)):
+                    Y = int(cy - ry * 0.9) - k
+                    a[Y, x % TW, :3] = FR[4] if k < hh - 1 else FR[3]
+                    a[Y, x % TW, 3] = 255
     return frames
 
 
@@ -1433,7 +1443,7 @@ def pool_fx(frames, F, bank, falls, seed=53):
         sx = (X + dx) % TW
         refl = src[sy, sx]
         has = refl[:, 3] > 0
-        k = np.clip(0.72 - d / 120.0, 0.12, 0.72) * pk[ys, xs]
+        k = np.clip(0.72 - d / 120.0, 0.12, 0.72) * pk[ys, xs] * np.clip((rdist - 40) / 70.0, 0.3, 1.0)
         k = np.where(has, k, 0)
         cur = a[ys, xs, :3].astype(np.float32)
         r3 = refl[:, :3].astype(np.float32) * np.array([0.78, 0.92, 0.95])
