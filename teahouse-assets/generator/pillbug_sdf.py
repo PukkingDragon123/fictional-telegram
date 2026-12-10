@@ -270,9 +270,10 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     else:
         d = _ell(qx, qy, qz, Rx, R0, W1)
     if e[0] > 0:                                   # each band swells between its creases: broad and
-        ux = (qx - e[4]) / e[5]                    # smooth on top, dropping into a narrow crease
-        u2 = ux * ux
-        d = d + e[0] * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
+        ux = (qx - e[4]) / e[5]                    # smooth on top, dropping into a narrow crease;
+        u2 = ux * ux                               # deeper low down, so the band's end stands as a lobe
+        lo = min(1.0, max(0.0, hcut / (2.2 * e[1])))
+        d = d + e[0] * (1.0 + 1.6 * (1.0 - lo) * (1.0 - lo)) * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
     rho = math.sqrt(qx * qx + qy * qy) / R0

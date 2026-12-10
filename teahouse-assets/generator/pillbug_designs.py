@@ -85,25 +85,25 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.7, 0.5           # roll radius, half width (before the skirt flares)
-    drop = 0.24                 # the belly line, below the roll axis
-    stretch = 1.12              # walking, the loaf is this much longer than it is round
-    square = 2.15               # how square the loaf is (2: a ball, more: a loaf with upright sides)
+    R0, W0 = 0.7, 0.57          # roll radius, half width (before the skirt flares)
+    drop = 0.36                 # the belly line, below the roll axis
+    stretch = 1.06              # walking, the loaf is this much longer than it is round
+    square = 2.2                # how square the loaf is (2: a ball, more: a loaf with upright sides)
     clearance = 0.004
     head_pitch = 0.0
-    bulge = 0.036               # how deep the soft creases between the bands are
+    bulge = 0.034               # how deep the soft creases between the bands are
     bulge_ball = 0.3            # ... and how much of that is left in the ball
     rim_w = 0.14
     head_tuck = 0.0
-    head_at = (0.49, -0.09)     # the head's pivot, forward of and below the roll axis (walking)
-    scoop = dict(c=(0.74, -0.24), r=(0.22, 0.47, 0.37), rnd=0.15, k=0.04)  # the cave under the hood's brim
+    head_at = (0.47, -0.21)     # the head's pivot, forward of and below the roll axis (walking)
+    scoop = dict(c=(0.72, -0.36), r=(0.22, 0.47, 0.41), rnd=0.15, k=0.04)  # the cave under the hood's brim
     ant_spread, ant_raise, ant_bend = 0.55, -0.3, 0.3
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
-    eye_r = 0.1                 # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.14, 0.0, 0.205)
-    visor = dict(c=(0.14, 0.15), r=(0.065, 0.145, 0.31), tilt=0.2, rnd=0.07)
+    eye_r = 0.085               # the eyes: big glossy ovals tucked under the visor's corners
+    eye_at = (0.17, -0.005, 0.225)
+    visor = dict(c=(0.18, 0.15), r=(0.07, 0.15, 0.35), tilt=0.28, rnd=0.07)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
