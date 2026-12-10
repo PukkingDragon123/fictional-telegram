@@ -69,7 +69,7 @@ PITCH = 0.62
 RIDGE_Z = (EZ0 + EZ1) / 2
 RIDGE_Y = EAVE + PITCH * (RIDGE_Z - EZ0)
 RIDGE_R = 3.0
-SAG = 3.2                    # the ridge has sagged in the middle with the years
+SAG = 6.0                    # the ridge has sagged in the middle with the years
 CHIM = (-24.0, -8.0, 22.0, 38.0, 140.0)    # outside stone chimney: x0, x1, z0, z1, top
 VZ0 = -26                    # porch front edge
 VX0, VX1 = -6, 228
@@ -613,12 +613,12 @@ def shade_roof(f, p, rng):
         ny = (Y - rtop) / RIDGE_R
         nz = (Z - RIDGE_Z) / RIDGE_R
         lam = np.clip(ny * 0.75 - nz * 0.55 + 0.25, -1, 1)
-        idx = np.where(lam > 0.75, 7, np.where(lam > 0.35, 6, np.where(lam > -0.05, 5, np.where(lam > -0.45, 4, 3))))
-        put(m, idx, 'ash')
+        idx = np.where(lam > 0.75, 5, np.where(lam > 0.35, 4, np.where(lam > -0.05, 3, np.where(lam > -0.45, 2, 1))))
+        put(m, idx, 'ash')                                  # weathered grey, not the peeled white it was
         bx = np.mod(X - 6.0, 26.0)
         band = m & (bx < 3.0)
-        names[band] = np.where(lam[band] > 0.3, 'paper3', np.where(lam[band] > -0.2, 'paper2', 'paper1'))
-        names[band & (bx >= 2.0)] = 'paper1'
+        names[band] = np.where(lam[band] > 0.3, 'paper2', 'paper1')
+        names[band & (bx >= 2.0)] = 'paper0'
         end = f == F_RIDGE_END
         rrr = np.hypot(ny, nz)
         names[end] = 'ash6'
