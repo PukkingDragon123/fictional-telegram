@@ -747,12 +747,13 @@ CROW_FAN = dict(up=(1.72, 1, 1.0, 1), upmid=(2.2, 1, 0.95, 1), mid=(3.3, -1, 0.5
                 down=(4.45, -1, 1.0, 0), lift=(1.5, 1, 0.95, 1), brake=(1.2, 1, 0.95, 1), half=(2.3, 1, 0.65, 0))
 
 
-def _crow_fan(a, sx, sy, pose, near=True):
+def _crow_fan(a, sx, sy, pose, near=True, size=1.0):
     """A spread wing as one clean shape: leading edge from shoulder to wrist, five primaries splayed into
     fingers (notched between), the secondaries' tips along the trailing edge. Feather lines run from the wrist
     to each notch; coverts and a band of violet-blue sheen lie along the leading edge. Raised, it shows the
     paler grey underside of the flight feathers."""
     arm, sgn, sc, under = CROW_FAN[pose]
+    sc *= size
     H, W = a.shape[:2]
 
     def at(x, y, ang, ln):
@@ -1653,7 +1654,7 @@ def _crow3_paint(sq=0, fluff=0.0, ruffle=0, wing=True):
     return a, part
 
 
-def _crow3_head(a, part, eye='open', beak=0, dx=0, dy=0, beak_down=False):
+def _crow3_head(a, part, eye='open', beak=0, dx=0, dy=0, beak_down=False, face=1, nobeak=False):
     """The head from the map, moved by (dx, dy), with the golden eye and the strong beak."""
     ox, oy = 2, 2
     mh = part == 'h'
@@ -1671,10 +1672,20 @@ def _crow3_head(a, part, eye='open', beak=0, dx=0, dy=0, beak_down=False):
     for (x_, y_, c) in ((34, 1, 'ash3'), (32, 1, 'ash2'), (33, 2, 'ash3'), (36, 2, 'ash2')):
         px(lay, ox + x_, oy + y_, c)                       # the little crest
     stamp(lay, CROW3_EYE[eye], CROW3_EYE_PAL, ox + 33, oy + 5)
-    if beak_down:
+    if nobeak:
+        pass
+    elif beak_down:
         stamp(lay, CROW3_BEAK_DOWN, CROW3_BEAK_PAL, ox + 39, oy + 7)
     else:
         stamp(lay, CROW3_BEAK[beak], CROW3_BEAK_PAL, ox + 40, oy + 6)
+    if face < 0:                                           # turned back over the shoulder (preening)
+        c = ox + 35
+        mir = np.zeros_like(lay)
+        for x_ in range(lay.shape[1]):
+            x2 = 2 * c - x_
+            if 0 <= x2 < lay.shape[1]:
+                mir[:, x2] = lay[:, x_]
+        lay = mir
     shifted = np.zeros_like(lay)
     h, w = lay.shape[:2]
     shifted[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = lay[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
@@ -1714,37 +1725,91 @@ ss....
 CROW3_PIPE_HOT = [r.replace('e', 'E') for r in CROW3_PIPE]
 
 
+def _squash_rows(a, k, y0, y1):
+    """Squash (k > 0: drop k rows between y0 and y1, the top comes down) or stretch (k < 0: repeat rows);
+    the feet stay where they are."""
+    if k == 0:
+        return a
+    rows = list(range(a.shape[0]))
+    band = list(range(y0, y1))
+    if k > 0:
+        drop = set(band[len(band) // (k + 1)::max(1, len(band) // (k + 1))][:k])
+        keep = [r for r in rows if r not in drop]
+        out = np.zeros_like(a)
+        src_rows = keep
+        out[a.shape[0] - len(src_rows):] = a[src_rows]
+        return out
+    k = -k
+    dup = band[len(band) // (k + 1)::max(1, len(band) // (k + 1))][:k]
+    src_rows = []
+    for r in rows:
+        src_rows.append(r)
+        if r in dup:
+            src_rows.append(r)
+    src_rows = src_rows[k:]                               # the top rises; bottom rows stay aligned
+    return a[src_rows]
+
+
 def crow3(p):
-    """One far pose of the traced crow. Keys: eye, beak, hdx, hdy, beak_down, fluff, breath (0/1: the collar
-    and belly swell a pixel), step, lift (legs), pipe ('beak'/'none'), ember, smoke (phase or None), ring."""
-    q = dict(eye='open', beak=0, hdx=0, hdy=0, beak_down=False, fluff=0.0, breath=0, step=0, lift=0, pipe='beak',
-             ember=False, smoke=0.0, ring=None, dy=0)
+    """One far pose of the traced crow. Keys: eye, beak, hdx, hdy, beak_down, face (-1 = head turned back),
+    tuck (asleep), fluff, breath, squash (+ squashed, - stretched, in px), step, lift (legs: feet lifted),
+    air (legs dangle), wing ('fold' or an open-wing key), pipe ('beak'/'none'), ember, smoke, ring, dy, pad."""
+    q = dict(eye='open', beak=0, hdx=0, hdy=0, beak_down=False, face=1, tuck=False, fluff=0.0, breath=0,
+             squash=0, step=0, lift=0, air=False, wing='fold', pipe='beak', ember=False, smoke=0.0, ring=None,
+             dy=0, pad=0)
     q.update(p)
-    q['dy'] += 8                                           # headroom for the smoke
+    q['dy'] += 8 + q['pad']
     a, part = _crow3_paint(fluff=q['fluff'] + 0.5 * q['breath'])
+    if q['pad']:
+        a = np.concatenate([a, np.zeros((q['pad'], a.shape[1], 4), np.uint8)], 0)
+        part = np.concatenate([part, np.full((q['pad'], part.shape[1]), '.', dtype='<U1')], 0)
+    fanw = q['wing'] != 'fold'
+    if fanw:                                               # wings open: the folded wing becomes back and flank
+        mw = part == 'w'
+        a[mw, :3] = PAL['ash1']
+        a[mw & (np.mgrid[0:part.shape[0], 0:part.shape[1]][0] < 14), :3] = PAL['ash2']
+        a[mw & (np.mgrid[0:part.shape[0], 0:part.shape[1]][1] < 12), :3] = PAL['char2']
+        far = new(a.shape[1], a.shape[0])
+        _crow_fan(far, 2 + 25, 2 + 9, q['wing'], near=False, size=1.45)
+        m = (far[..., 3] > 0) & (a[..., 3] == 0)
+        a[m] = far[m]
     if q['breath']:                                        # breathing: the breast swells forward a pixel
         mb = (part == 'b') | (part == 'r')
-        cols_ = [x_ for x_ in range(part.shape[1]) if mb[:, x_].any()]
         for y_ in range(part.shape[0]):
             xs_ = np.nonzero(mb[y_])[0]
             if len(xs_) and 12 < y_ < 36:
                 x1 = xs_.max()
                 a[y_, x1 + 1] = a[y_, x1]
-    _crow3_legs(a, step=q['step'], lift=q['lift'])
-    _crow3_head(a, part, eye=q['eye'], beak=q['beak'], dx=q['hdx'], dy=q['hdy'], beak_down=q['beak_down'])
+    if not q['air']:
+        _crow3_legs(a, step=q['step'], lift=q['lift'])
+    else:                                                  # in the air: feet drawn up under the belly
+        for (x0, c) in ((22, 'char1'), (23, 'ash2'), (25, 'char1'), (26, 'ash2')):
+            px(a, 2 + x0, 2 + 37, c)
+    if fanw:
+        _crow_fan(a, 2 + 28, 2 + 10, q['wing'], near=True, size=1.45)
+    if q['tuck']:
+        _crow3_head(a, part, eye='closed', dx=-3, dy=4, nobeak=True)
+        stamp(a, G("""
+..nB
+.nkk
+nkK.
+"""), CROW3_BEAK_PAL, 2 + 26, 2 + 12)                    # the beak tucked into the shoulder
+    else:
+        _crow3_head(a, part, eye=q['eye'], beak=q['beak'], dx=q['hdx'], dy=q['hdy'], beak_down=q['beak_down'],
+                    face=q['face'])
     ember = None
-    if q['pipe'] == 'beak' and not q['beak_down']:
+    if q['pipe'] == 'beak' and not q['beak_down'] and not q['tuck'] and q['face'] > 0:
         x0, y0 = 2 + 43 + q['hdx'], 2 + 9 + q['hdy'] + (1 if q['beak'] else 0)
         stamp(a, CROW3_PIPE_HOT if q['ember'] else CROW3_PIPE, PIPE_PAL, x0, y0)
         ember = (x0 + 5, y0 + 1)
-    if q['dy']:
-        a = np.roll(a, q['dy'], 0)
+    a = _squash_rows(a, q['squash'], 14, 36)
+    a = np.roll(a, q['dy'], 0)
     a = outline(a)
     if ember is not None and q['smoke'] is not None:
-        _smoke(a, ember[0], ember[1] + q['dy'], q['smoke'], n=6)
+        _smoke(a, ember[0], ember[1] + q['dy'] + q['squash'], q['smoke'], n=6)
     if q['ring'] is not None:
         k = q['ring']
-        _smoke_ring(a, 2 + 47 + k * 0.8, 2 + 8 - k * 2.4 + q['dy'], 1.4 + k * 0.5)
+        _smoke_ring(a, 2 + 47 + k * 0.8, 2 + 8 - k * 2.4 + q['dy'] + q['squash'], 1.4 + k * 0.5)
     return a
 
 
@@ -1761,6 +1826,90 @@ def crow3_idle():
         frames.append(crow3(dict(eye=eye, breath=1 if (f // 6) % 2 else 0, smoke=f / n, ember=f in (3, 4, 5),
                                  fluff={16: 0.6, 17: 1.0, 18: 1.0, 19: 0.6}.get(f, 0.0), hdy=1 if f in (17, 18) else 0)))
     record('crow', 'crow', 'idle', frames, 8, CROW3_ANCHOR, 'right', extra=CROW_SP)
+
+
+def crow3_all():
+    """Every far-view animation of the crow (traced rig). Facing right; hop also mirrored to the left."""
+    sp = CROW_SP
+    A = CROW3_ANCHOR
+
+    def rec(name, poses, fps, loop=True, anchor=A, note=None):
+        record('crow', 'crow', name, [crow3(p) for p in poses], fps, anchor, 'right', extra=sp, loop=loop, note=note)
+    crow3_idle()
+    # talk: the pipe set aside, the beak working in uneven syllables, the head nodding on the stresses
+    beak = [0, 1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 2, 1, 0, 0]
+    bob = [0, 0, -1, -1, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 0, 0]
+    rec('talk', [dict(beak=min(beak[f], 2), hdy=bob[f], hdx=1 if beak[f] == 3 else 0, pipe='none', breath=(f // 4) % 2,
+                      eye='half' if f == 14 else 'open') for f in range(16)], 12)
+    rec('talk_pipe', [dict(beak=[0, 1, 0, 1, 1, 0, 0, 1][f % 8], hdy=bob[f], smoke=f / 16, breath=(f // 4) % 2)
+                      for f in range(16)], 12, note='mumbling round the pipe stem')
+    rec('smoke_ring', [dict(), dict(ember=True, breath=1), dict(ember=True, breath=1, fluff=0.4),
+                       dict(ember=True, breath=1, fluff=0.6), dict(beak=1, ring=0), dict(beak=1, ring=1), dict(ring=2),
+                       dict(ring=3, eye='smug'), dict(ring=4, eye='smug'), dict(ring=5, eye='smug'), dict(ring=6),
+                       dict()], 8)
+    rec('smug', [dict(eye='smug', hdy=-1, breath=1, fluff=0.4, ember=f in (2, 3), smoke=f / 8) for f in range(8)], 8)
+    rec('surprised', [dict(eye='wide', squash=-2 if f < 2 else -1, fluff=1.2, beak=2 if f < 3 else 1, pipe='none',
+                           hdy=-1) for f in range(8)], 8)
+    rec('laugh', [dict(eye='happy', beak=[3, 2, 3, 1, 3, 2, 3, 1][f], hdy=-1 + (f % 2), squash=f % 2, pipe='none',
+                       fluff=0.5) for f in range(8)], 10)
+    rec('annoyed', [dict(eye='annoyed', hdy=1, squash=1, fluff=0.8, ember=f in (3, 4), smoke=f / 8) for f in range(8)], 8)
+    rec('sleepy', [dict(eye=['sleepy', 'sleepy', 'sleepy', 'closed', 'closed', 'closed', 'half', 'sleepy'][f],
+                        hdy=[1, 1, 1, 2, 2, 2, 1, 1][f], fluff=0.6, breath=f // 4, smoke=f / 8) for f in range(8)], 6)
+    rec('head_tilt', [dict(hdy=h, hdx=x, eye='wide' if h < 0 else 'open', smoke=i / 10)
+                      for i, (x, h) in enumerate([(0, 0), (1, -1), (1, -2), (1, -2), (1, -2), (1, -1), (0, 0), (0, 1),
+                                                  (0, 1), (0, 0)])], 8)
+    hop = [dict(squash=2), dict(squash=-2, lift=0, dy=-2), dict(dy=-6, air=True), dict(dy=-8, air=True, wing='half'),
+           dict(dy=-6, air=True), dict(dy=-2, squash=-1), dict(squash=3), dict(squash=1)]
+    for k_, p_ in enumerate(hop):
+        p_['smoke'] = k_ / 8
+    rec('hop_right', hop, 10, note='move him about 10 px right over the loop')
+    r_ = RECORDS[-1]
+    W_ = r_['frames'][0].shape[1]
+    record('crow', 'crow', 'hop_left', [flip(f) for f in r_['frames']], 10, (W_ - 1 - A[0], A[1]), 'left', extra=sp,
+           note='move him about 10 px left over the loop')
+    st = [1, 1, 0, -1, -1, -1, 0, 1]
+    rec('walk', [dict(step=st[f], lift=1 if f in (2, 6) else 0, dy=[0, -1, 0, 0, 0, -1, 0, 0][f],
+                      hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8) for f in range(8)], 10,
+        note='a waddle; move him about 6 px per loop')
+    wings = ['fold', 'half', 'lift', 'lift', 'up', 'mid', 'downmid', 'up', 'mid', 'downmid', 'half', 'fold']
+    rec('stretch', [dict(wing=w, pad=14, squash=-1 if w in ('lift', 'up') else 0, fluff=1.0 if f >= 10 else 0.2,
+                         pipe='none', hdy=-1 if w == 'lift' else 0) for f, w in enumerate(wings)], 10,
+        anchor=(A[0], A[1] + 14))
+    keys = [0, 1, 2, 3, 2, 3, 2, 1, 0, 0]
+    ps = []
+    for k_ in keys:
+        if k_ == 0:
+            ps.append(dict(pipe='none'))
+        elif k_ == 1:
+            ps.append(dict(pipe='none', hdx=2, hdy=3, dy=1))
+        else:
+            ps.append(dict(pipe='none', hdx=4, hdy=7 + (k_ == 3), beak_down=True, dy=2, squash=1))
+    rec('peck', ps, 10)
+    rec('preen', [dict(pipe='none')] + [dict(pipe='none', face=-1, hdx=-9, hdy=4 + (f % 2), beak_down=True, fluff=0.6,
+                                             eye='half') for f in range(8)] + [dict(pipe='none', fluff=1.2),
+                                                                                dict(pipe='none', fluff=0.4)], 8)
+    rec('caw', [dict(pipe='none'), dict(pipe='none', squash=-1, hdy=-1), dict(pipe='none', squash=-2, hdy=-2, beak=1),
+                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.2),
+                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.3),
+                dict(pipe='none', squash=2, hdx=2, beak=3, eye='wide', fluff=1.1),
+                dict(pipe='none', squash=1, hdx=1, beak=2, fluff=0.5), dict(pipe='none', beak=1), dict(pipe='none'),
+                dict(pipe='none')], 10, note='the big call: beak wide, body squashed down, collar out')
+    rec('sleep', [dict(tuck=True, fluff=1.3, pipe='none', breath=(f // 4) % 2, squash=1) for f in range(16)], 6)
+    P = 22
+    cyc = ['up', 'upmid', 'mid', 'downmid', 'down', 'downmid', 'mid', 'upmid']
+    rec('fly', [dict(wing=w, air=True, pad=P, dy=-14 + (1 if w in ('down', 'downmid') else 0), smoke=f / 8)
+                for f, w in enumerate(cyc)], 12, anchor=(A[0], A[1] + P - 14 - 18),
+        note='flight loop in place; anchor = the body centre')
+    take = [dict(squash=3), dict(squash=-2, wing='lift', dy=-2), dict(wing='down', air=True, dy=-4),
+            dict(wing='up', air=True, dy=-7), dict(wing='mid', air=True, dy=-9), dict(wing='down', air=True, dy=-11),
+            dict(wing='up', air=True, dy=-13), dict(wing='mid', air=True, dy=-14)]
+    rec('takeoff', [dict(d, pad=P) for d in take], 12, loop=False, anchor=(A[0], A[1] + P),
+        note='one-shot: rises 14 px in the frame and ends where the fly loop holds him')
+    land = [dict(wing='up', air=True, dy=-14), dict(wing='brake', air=True, dy=-11), dict(wing='brake', dy=-7),
+            dict(wing='brake', dy=-3), dict(wing='lift', dy=-1), dict(squash=3, wing='half'),
+            dict(squash=1, wing='half', fluff=0.8), dict(fluff=0.4), dict()]
+    rec('land', [dict(d, pad=P) for d in land], 12, loop=False, anchor=(A[0], A[1] + P),
+        note='one-shot: starts at the fly loop height')
 
 
 def crow3_test():

@@ -26,6 +26,23 @@
   "desc": "The dark under the bed: a deep shadow between the legs, darkest under the quilt, fading toward the front"
  },
  {
+  "name": "black_axolotl",
+  "room": 4,
+  "layer": "floor",
+  "x": 2275,
+  "y": 265,
+  "w": 196,
+  "h": 57,
+  "draggable": true,
+  "placed_by_default": true,
+  "file": "remake/props/room4/black_axolotl.png",
+  "frames": 48,
+  "fps": 12,
+  "sheet": "remake/props/room4/black_axolotl_sheet.png",
+  "sheet_cols": 48,
+  "desc": "A black axolotl-frog living under the bed, drawn as a 3D creature: wet black skin with a soft shine, a broad head, frog-like golden eyes, feathery purple gills that sway, a tail fin, four legs stepping with splayed toes. It crawls a slow loop on the floor, turning in depth (side on, from behind, head on) and dimming as it goes deeper into the dark (48 frames, 12 fps)"
+ },
+ {
   "name": "silk_bed",
   "room": 4,
   "layer": "floor",

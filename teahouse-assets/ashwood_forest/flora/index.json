@@ -20,12 +20,12 @@
   "kind": "trees",
   "frames": 16,
   "fps": 8,
-  "w": 194,
-  "h": 254,
+  "w": 163,
+  "h": 249,
   "sheet_cols": 16,
   "anchor": [
-   76,
-   252
+   49,
+   247
   ],
   "path": "trees/wrungbark_ash"
  },
@@ -110,12 +110,12 @@
   "kind": "far_trees",
   "frames": 16,
   "fps": 8,
-  "w": 109,
-  "h": 133,
+  "w": 90,
+  "h": 131,
   "sheet_cols": 16,
   "anchor": [
-   41,
-   131
+   49,
+   129
   ],
   "path": "far_trees/far_wrungbark_ash"
  },
@@ -485,11 +485,11 @@
   "kind": "grass",
   "frames": 8,
   "fps": 6,
-  "w": 36,
+  "w": 37,
   "h": 25,
   "sheet_cols": 8,
   "anchor": [
-   16,
+   17,
    23
   ],
   "path": "grass/curlgrass_l"
@@ -1131,11 +1131,11 @@
   "frames": 1,
   "fps": 0,
   "w": 49,
-  "h": 32,
+  "h": 31,
   "sheet_cols": 1,
   "anchor": [
    25,
-   31
+   30
   ],
   "path": "rocks/mossy_stone_a"
  },

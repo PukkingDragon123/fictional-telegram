@@ -583,9 +583,11 @@ def _paste_max(hf, x0, y0, h):
 
 
 LAVA = [
-    # crater notch -> down the south-west face -> a lava field at the foot (world coords)
-    [(108, 206), (100, 226), (88, 250), (80, 276), (66, 300), (50, 322), (38, 340)],
-    [(126, 208), (134, 232), (130, 258), (140, 284), (152, 306), (160, 326)],
+    # from the crater rim down the cone (world coords): one long flow to the south-west, one short
+    # tongue down the front that cools before it reaches the foot
+    [(112, 204), (106, 222), (96, 244), (88, 266), (74, 290), (60, 312), (48, 330)],
+    [(128, 206), (133, 224), (130, 244), (138, 266), (146, 282)],
+    [(104, 202), (88, 212), (72, 226), (58, 246), (46, 262)],
 ]
 
 
@@ -948,6 +950,26 @@ def render_terrain(M, G):
     base[volc & (vr > VOLCANO['R'] * 0.80) & (nz2 > -0.25)] = ci('ashsoil4')
     m = base >= 0
     out[m] = stepi(base[m], stp[m])
+    # lava: glowing channels with a dark crust, the rock beside them lit red; the crater holds a pool
+    ld = _sample(M['lava_d'], D, xs)
+    lt = _sample(M['lava_t'], D, xs)
+    on_v = volc | ((vr < VOLCANO['R'] * 1.05) & (hs > 0.2))
+    glow_rock = on_v & (ld < 5.5) & (ld >= 2.2)
+    out[glow_rock] = stepi(ci('glow0'), np.where(ld[glow_rock] < 3.6, 1, 0).astype(np.int16))
+    crust = on_v & (ld < 2.2) & (ld >= 1.3)
+    out[crust] = ci('basalt1')
+    flow = on_v & (ld < 1.3)
+    hot = np.where(lt < 0.55, 5, np.where(lt < 0.8, 4, 3))
+    flow_c = np.where(ld < 0.6, hot, hot - 1)
+    out[flow] = stepi(ci('glow0'), flow_c[flow].astype(np.int16))
+    cr = VOLCANO['crater']
+    inner = on_v & (vr < cr)
+    out[inner] = stepi(ci('basalt2'), np.where(lam[inner] > 0.5, 1, -1).astype(np.int16))
+    pool = on_v & (vr < cr * 0.55)
+    out[pool] = ci('glow4')
+    out[on_v & (vr < cr * 0.32)] = ci('glow5')
+    rim = on_v & (vr >= cr) & (vr < cr + 1.6)
+    out[rim] = stepi(ci('basalt4'), np.where(lam[rim] > 0.4, 2, 0).astype(np.int16))
     # hills keep their grass / fields and only take a gentle light
     st2 = np.zeros((H, W), np.int16)
     st2[lam > 0.70] = 1

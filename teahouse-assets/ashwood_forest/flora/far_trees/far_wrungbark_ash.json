@@ -4,11 +4,11 @@
  "kind": "far_trees",
  "frames": 16,
  "fps": 8,
- "w": 109,
- "h": 133,
+ "w": 90,
+ "h": 131,
  "sheet_cols": 16,
  "anchor": [
-  41,
-  131
+  49,
+  129
  ]
 }

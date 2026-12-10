@@ -4,11 +4,11 @@
  "kind": "grass",
  "frames": 8,
  "fps": 6,
- "w": 36,
+ "w": 37,
  "h": 25,
  "sheet_cols": 8,
  "anchor": [
-  16,
+  17,
   23
  ]
 }
