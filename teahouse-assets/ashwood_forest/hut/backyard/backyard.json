@@ -1,0 +1,254 @@
+{
+ "scene": "backyard",
+ "w": 640,
+ "h": 360,
+ "frames": 96,
+ "fps": 12,
+ "layers": [
+  {
+   "name": "00_backdrop",
+   "x": 0,
+   "y": 0,
+   "w": 640,
+   "h": 360,
+   "frames": 1,
+   "file": "00_backdrop.png"
+  },
+  {
+   "name": "01_ground",
+   "x": 0,
+   "y": 223,
+   "w": 640,
+   "h": 137,
+   "frames": 1,
+   "file": "01_ground.png"
+  },
+  {
+   "name": "02_fence",
+   "x": 175,
+   "y": 211,
+   "w": 465,
+   "h": 26,
+   "frames": 1,
+   "file": "02_fence.png"
+  },
+  {
+   "name": "03_yard",
+   "x": 0,
+   "y": 62,
+   "w": 634,
+   "h": 290,
+   "frames": 1,
+   "file": "03_yard.png",
+   "note": "the hut's back, the lean-to, racks, cart, barrels, crates, beds"
+  },
+  {
+   "name": "04_door_lantern",
+   "x": 126,
+   "y": 92,
+   "w": 10,
+   "h": 22,
+   "frames": 96,
+   "file": "04_door_lantern_sheet.png",
+   "frame0": "04_door_lantern.png",
+   "fps": 12,
+   "sheet_cols": 96,
+   "sheet_rows": 1,
+   "loops": true
+  },
+  {
+   "name": "05_spores",
+   "x": 405,
+   "y": 226,
+   "w": 208,
+   "h": 100,
+   "frames": 96,
+   "file": "05_spores_sheet.png",
+   "frame0": "05_spores.png",
+   "fps": 12,
+   "sheet_cols": 19,
+   "sheet_rows": 6,
+   "loops": true,
+   "note": "ashpuffs puffing spores, motes off the lantern caps"
+  },
+  {
+   "name": "06_front",
+   "x": 0,
+   "y": 349,
+   "w": 625,
+   "h": 11,
+   "frames": 1,
+   "file": "06_front.png"
+  },
+  {
+   "name": "07_leaves",
+   "x": 262,
+   "y": 0,
+   "w": 358,
+   "h": 293,
+   "frames": 96,
+   "file": "07_leaves_sheet.png",
+   "frame0": "07_leaves.png",
+   "fps": 12,
+   "sheet_cols": 11,
+   "sheet_rows": 9,
+   "loops": true
+  }
+ ],
+ "draw_order": [
+  "00_backdrop",
+  "01_ground",
+  "02_fence",
+  "03_yard",
+  "04_door_lantern",
+  "05_spores",
+  "06_front",
+  "07_leaves"
+ ],
+ "preview": "backyard_preview_3x.png",
+ "gif": "backyard.gif",
+ "hotspot_rects": {
+  "violet_ear": [
+   [
+    546,
+    192,
+    60,
+    54
+   ]
+  ],
+  "charred_bark": [
+   [
+    424,
+    180,
+    86,
+    68
+   ],
+   [
+    112,
+    300,
+    38,
+    20
+   ]
+  ],
+  "ash_planks": [
+   [
+    214,
+    146,
+    202,
+    106
+   ]
+  ],
+  "ash_syrup_jar": [
+   [
+    134,
+    234,
+    28,
+    34
+   ],
+   [
+    158,
+    240,
+    26,
+    32
+   ]
+  ],
+  "firewood_bundle": [
+   [
+    352,
+    222,
+    98,
+    48
+   ]
+  ],
+  "lantern_cap": [
+   [
+    398,
+    276,
+    118,
+    38
+   ]
+  ],
+  "ash_bark": [
+   [
+    176,
+    276,
+    66,
+    42
+   ],
+   [
+    150,
+    322,
+    42,
+    22
+   ]
+  ],
+  "silence_root": [
+   [
+    246,
+    266,
+    46,
+    56
+   ],
+   [
+    214,
+    326,
+    44,
+    22
+   ]
+  ],
+  "mistberry": [
+   [
+    296,
+    284,
+    62,
+    40
+   ],
+   [
+    344,
+    320,
+    40,
+    22
+   ]
+  ],
+  "ashpuff": [
+   [
+    520,
+    292,
+    114,
+    38
+   ]
+  ],
+  "ghostgill": [
+   [
+    420,
+    318,
+    102,
+    34
+   ]
+  ]
+ },
+ "doors": [
+  {
+   "id": "back_door",
+   "to": "inside",
+   "rect": [
+    80,
+    196,
+    40,
+    64
+   ],
+   "label": "In by the back door"
+  },
+  {
+   "id": "round",
+   "to": "outside",
+   "rect": [
+    0,
+    300,
+    60,
+    60
+   ],
+   "label": "Round to the front"
+  }
+ ]
+}

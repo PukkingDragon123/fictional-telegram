@@ -1,0 +1,18 @@
+{
+ "name": "crow_close",
+ "anim": "idle",
+ "frames": 16,
+ "fps": 8,
+ "w": 176,
+ "h": 176,
+ "sheet_cols": 16,
+ "anchor": [
+  88,
+  175
+ ],
+ "facing": "front",
+ "species": "the crow (Ashwood smoking crow; pigeon-shaped, crow plumage)",
+ "loop": true,
+ "note": "close-up facing the viewer; anchor = bottom centre",
+ "sheet": "crow_close_idle_sheet.png"
+}

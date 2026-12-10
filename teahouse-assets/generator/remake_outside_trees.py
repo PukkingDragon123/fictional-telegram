@@ -335,10 +335,10 @@ class Tree:
                     if 0 <= yy < self.h and 0 <= xx < self.w:
                         P.tone[yy, xx] = max(1, tone - 1)
                         P.mat[yy, xx] = 10
-                    if k % 3 == 1:
-                        side = (k // 3 + int(ph * 3)) % 2
+                    if k % 2 == 1:
+                        side = (k // 2 + int(ph * 3)) % 2
                         lt = self.leaf_strand[side]
-                        P.stamp(lt, xx + (1 if side == 0 else -1), yy, tone, 10, n)
+                        P.stamp(lt, xx + (-1 if side == 0 else 1), yy, tone, 10, n)
 
         for i in back:
             paint_clump(i)

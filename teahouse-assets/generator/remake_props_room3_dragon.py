@@ -91,7 +91,7 @@ def _bell(press=0, wobble=0, rings=0):
             for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
                 if 1 <= xa < BW - 1 and 1 <= xb < BW - 1:
                     cv.line(xa, ya, xb, yb, 'paper4' if ri < 2 else 'gold3')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def bell_frames():

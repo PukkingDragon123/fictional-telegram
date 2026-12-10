@@ -470,12 +470,29 @@ def clean(cv, passes=1):
     return cv
 
 
-def finish(cv, despeckle=False, keep=None):
+def tidy(a):
+    """Despeckle, but only the low-contrast strays: a lone pixel one tone off the
+    colour most of its neighbours share (same ramp) joins them; strong accents -
+    glints, rivets, cast bumps, pits - are left where they were put."""
+    a = np.asarray(a).copy()
+    d = AP.despeckle(a)
+    ch = np.nonzero(np.any(d != a, axis=2))
+    for y, x in zip(*ch):
+        o = LOOKUP.get(tuple(int(v) for v in a[y, x, :3]))
+        nw = LOOKUP.get(tuple(int(v) for v in d[y, x, :3]))
+        if o and nw and o[0] == nw[0] and abs(o[1] - nw[1]) <= 1:
+            a[y, x] = d[y, x]
+    return a
+
+
+def finish(cv, despeckle='tidy', keep=None):
     """Despeckle stray pixels, then the selective outline (art must keep a
     1 px transparent margin). keep: (h, w) bool mask of pixels the despeckle
     must not touch (glints, rivets)."""
     a = cv.a.copy()
-    if despeckle:
+    if despeckle == 'tidy':
+        a = tidy(a)
+    elif despeckle:
         d = AP.despeckle(a)
         if keep is not None:
             d[keep] = a[keep]

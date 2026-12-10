@@ -1,0 +1,410 @@
+{
+ "items": [
+  {
+   "id": "ash_bark",
+   "name": "Ashwood Bark",
+   "price": 4,
+   "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+   "kind": "ingredient",
+   "sizes": {
+    "32": {
+     "icon": "ash_bark_32.png",
+     "sheet": "ash_bark_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ash_bark_64.png",
+     "sheet": "ash_bark_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "charred_bark",
+   "name": "Charred Bark",
+   "price": 6,
+   "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+   "kind": "bark",
+   "sizes": {
+    "32": {
+     "icon": "charred_bark_32.png",
+     "sheet": "charred_bark_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "charred_bark_64.png",
+     "sheet": "charred_bark_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "heartbark",
+   "name": "Violet Heartbark",
+   "price": 18,
+   "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+   "kind": "bark",
+   "sizes": {
+    "32": {
+     "icon": "heartbark_32.png",
+     "sheet": "heartbark_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "heartbark_64.png",
+     "sheet": "heartbark_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "ash_syrup_bottle",
+   "name": "Ash Syrup",
+   "price": 9,
+   "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+   "kind": "syrup",
+   "sizes": {
+    "32": {
+     "icon": "ash_syrup_bottle_32.png",
+     "sheet": "ash_syrup_bottle_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ash_syrup_bottle_64.png",
+     "sheet": "ash_syrup_bottle_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "ash_syrup_jar",
+   "name": "Jar of Ash Syrup",
+   "price": 14,
+   "desc": "A whole jar of it, thick enough to stand a spoon in.",
+   "kind": "syrup",
+   "sizes": {
+    "32": {
+     "icon": "ash_syrup_jar_32.png",
+     "sheet": "ash_syrup_jar_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ash_syrup_jar_64.png",
+     "sheet": "ash_syrup_jar_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "firewood_bundle",
+   "name": "Firewood Bundle",
+   "price": 3,
+   "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+   "kind": "wood",
+   "sizes": {
+    "32": {
+     "icon": "firewood_bundle_32.png",
+     "sheet": "firewood_bundle_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "firewood_bundle_64.png",
+     "sheet": "firewood_bundle_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "ash_planks",
+   "name": "Ash Planks",
+   "price": 7,
+   "desc": "Sawn and stacked a season to dry. Silver grain, straight and true.",
+   "kind": "wood",
+   "sizes": {
+    "32": {
+     "icon": "ash_planks_32.png",
+     "sheet": "ash_planks_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ash_planks_64.png",
+     "sheet": "ash_planks_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "carved_bowl",
+   "name": "Carved Ash Bowl",
+   "price": 12,
+   "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+   "kind": "carved",
+   "sizes": {
+    "32": {
+     "icon": "carved_bowl_32.png",
+     "sheet": "carved_bowl_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "carved_bowl_64.png",
+     "sheet": "carved_bowl_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "spirit_charm",
+   "name": "Spirit Charm",
+   "price": 10,
+   "desc": "A little forest spirit cut from ash, for the ones who left.",
+   "kind": "carved",
+   "sizes": {
+    "32": {
+     "icon": "spirit_charm_32.png",
+     "sheet": "spirit_charm_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "spirit_charm_64.png",
+     "sheet": "spirit_charm_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "lantern_cap",
+   "name": "Lantern Cap",
+   "price": 5,
+   "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+   "kind": "mushroom",
+   "sizes": {
+    "32": {
+     "icon": "lantern_cap_32.png",
+     "sheet": "lantern_cap_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "lantern_cap_64.png",
+     "sheet": "lantern_cap_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "ghostgill",
+   "name": "Ghostgill",
+   "price": 6,
+   "desc": "Pale as mist, gills you can see through. Mild and cool.",
+   "kind": "mushroom",
+   "sizes": {
+    "32": {
+     "icon": "ghostgill_32.png",
+     "sheet": "ghostgill_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ghostgill_64.png",
+     "sheet": "ghostgill_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "violet_ear",
+   "name": "Violet Ear",
+   "price": 8,
+   "desc": "Shelf fungus that only takes on wood the spirits touched.",
+   "kind": "mushroom",
+   "sizes": {
+    "32": {
+     "icon": "violet_ear_32.png",
+     "sheet": "violet_ear_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "violet_ear_64.png",
+     "sheet": "violet_ear_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "ashpuff",
+   "name": "Ashpuff",
+   "price": 4,
+   "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
+   "kind": "mushroom",
+   "sizes": {
+    "32": {
+     "icon": "ashpuff_32.png",
+     "sheet": "ashpuff_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "ashpuff_64.png",
+     "sheet": "ashpuff_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "silence_root",
+   "name": "Silence Root",
+   "price": 5,
+   "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+   "kind": "ingredient",
+   "sizes": {
+    "32": {
+     "icon": "silence_root_32.png",
+     "sheet": "silence_root_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "silence_root_64.png",
+     "sheet": "silence_root_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  },
+  {
+   "id": "mistberry",
+   "name": "Mistberry",
+   "price": 3,
+   "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+   "kind": "ingredient",
+   "sizes": {
+    "32": {
+     "icon": "mistberry_32.png",
+     "sheet": "mistberry_32_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 32,
+     "h": 32,
+     "sheet_cols": 8
+    },
+    "64": {
+     "icon": "mistberry_64.png",
+     "sheet": "mistberry_64_sheet.png",
+     "frames": 8,
+     "fps": 8,
+     "w": 64,
+     "h": 64,
+     "sheet_cols": 8
+    }
+   }
+  }
+ ],
+ "note": "Each icon is drawn at its own size (32 and 64), not scaled. *_sheet.png: 8 frames left to right at 8 fps, a bob and a glint; the plain PNG is frame 0 without the bob."
+}

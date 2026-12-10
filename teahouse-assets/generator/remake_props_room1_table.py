@@ -158,10 +158,10 @@ def cutting_board():
         t = (y - ty) / (fy - ty)
         inset = int(round((1 - t) * 1.5))
         for x in range(bx0 + inset, bx1 - inset):
-            g = K.WG.noise2(x / 9.0, y * 1.3, 1.0)
-            tone = 3 + (1 if g > 0.62 else 0) - (1 if g < 0.22 else 0)
-            if (x * 3 + y * 17) % 23 == 0:
-                tone -= 1
+            g = K.WG.noise2(x / 14.0, y * 0.9, 1.0)              # long straight hinoki grain along the board
+            tone = 3 + (1 if g > 0.6 else 0) - (1 if g < 0.24 else 0)
+            if y in (10, 13) and K.WG.noise2(x / 5.0, y, 3.0) > 0.45:
+                tone = 2                                         # a latewood line
             px(cv, x, y, T('hinoki', tone))
     for x in range(bx0 + 2, bx1 - 2):
         px(cv, x, ty, 'hinoki2')                                 # the far edge
@@ -174,9 +174,13 @@ def cutting_board():
     for y in range(fy, fy + 5):
         for x in range(bx0, bx1):
             tone = 2 if y < fy + 4 else 1
-            if (x * 5 + y) % 13 == 0:
-                tone -= 1
+            if y == fy + 2 and K.WG.noise2(x / 6.0, 2.0, 5.0) > 0.5:
+                tone = 1                                         # grain on the thick front edge
+            if y == fy + 1 and K.WG.noise2(x / 8.0, 4.0, 6.0) > 0.62:
+                tone = 3
             px(cv, x, y, T('hinoki', tone))
+    for x in (9, 10, 28, 51, 52, 53):
+        px(cv, x, fy + 1, 'hinoki1')                             # nicks knocked out of the edge
     for x in range(bx0, bx1):
         px(cv, x, fy, 'hinoki3')
     for y in range(fy, fy + 5):                                  # end grain rings at the right
@@ -735,15 +739,15 @@ def tsubo():
     def prof(t):
         return 6.5 + 10.8 * math.sin(math.pi * min(1.0, 0.13 + t * 0.94)) ** 0.7
     CLAY = ['wood0', 'wood1', 'copper1', 'copper2', 'copper3']
-    S = lathe(cv, cx, top, H - top, prof, CLAY, amb=0.2, refl=0.16, spec=0.03, spec_col='copper4',
-              cuts=[0.24, 0.4, 0.56, 0.7], wob=0.6, seed=9, vy=0.6)
+    S = lathe(cv, cx, top, H - top, prof, CLAY, amb=0.22, refl=0.16, spec=0.03, spec_col='copper4',
+              cuts=[0.24, 0.38, 0.56, 0.72], wob=0.6, seed=9, vy=0.4)
     # fire flashing: an orange blush on one side, kiln grit popping through
     for (y, x) in zip(*np.nonzero(S.m)):
         u, t = S.u[y, x], S.t[y, x]
         if -0.6 < u < 0.1 and 0.35 < t < 0.8 and K.WG.noise2(x / 5.0, y / 5.0, 2.0) > 0.55:
             sh(cv, x, y, 1)
-        if K.WG._hash(float(x), float(y), 8.0) > 0.975:
-            px(cv, x, y, 'paper3' if u < 0.3 else 'paper1')
+        if (x, y) in ((11, 27), (22, 33), (15, 36), (26, 24)):
+            px(cv, x, y, 'paper2' if u < 0.3 else 'paper1')     # feldspar grains popped through the clay
     # natural ash glaze: green-olive pooled on the shoulder, runs beading below
     for x in range(W):
         col = np.nonzero(S.m[:, x])[0]

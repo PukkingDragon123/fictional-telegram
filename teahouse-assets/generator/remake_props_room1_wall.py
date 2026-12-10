@@ -826,9 +826,9 @@ def _potted_basil(rng):
     # basil: a tidy dome of rounded, glossy leaves; outer leaves point outward, lit top left
     dcx, dcy, drx, dry = cx, 27.5, 21.0, 25.0
     lv = []
-    for k in range(70):
-        a = rng.uniform(math.pi * 1.04, math.pi * 1.96)
-        r = rng.uniform(0.15, 1.0) ** 0.5
+    for k in range(84):
+        a = rng.uniform(math.pi * 1.02, math.pi * 1.98)
+        r = rng.uniform(0.0, 1.0) ** 0.5
         x = dcx + math.cos(a) * r * (drx - 3)
         y = dcy + math.sin(a) * r * (dry - 3)
         lv.append((r, x, y, a + rng.uniform(-0.5, 0.5), rng.uniform(2.6, 3.6)))

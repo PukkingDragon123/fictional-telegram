@@ -723,8 +723,8 @@ def paint_ground(M):
     # meadow tones: big clean patches of sun and shade
     n1 = noise((H, W), 20, 21, 2)
     n2 = noise((H, W), 7, 22)
-    light = clean_mask((n1 + 0.22 * n2) > 0.36, 2)
-    dark = clean_mask((n1 + 0.22 * n2) < -0.55, 2)
+    light = clean_mask((n1 + 0.30 * n2) > 0.42, 2)
+    dark = clean_mask((n1 + 0.30 * n2) < -0.62, 2)
     G[light] = ci('leaf4')
     G[dark] = ci('leaf2')
     # drier sage grass toward the volcano and the Ashwood, ash soil in the forest itself
@@ -762,9 +762,9 @@ def paint_ground(M):
             ph = np.mod(u, 3)
             c = np.where(ph < 1, ci('wood2'), ci('wood3'))
         elif kind == 'paddy':       # flooded squares with green shoots
-            cell = (np.mod(xx, 9) == 0) | (np.mod(yy, 7) == 0)
-            shoot = (np.mod(xx, 2) == 0) & (np.mod(yy, 2) == 0)
-            c = np.where(cell, ci('leaf2'), np.where(shoot, ci('leaf4'), ci('teal2')))
+            cell = (np.mod(xx + (yy // 9) * 4, 13) == 0) | (np.mod(yy, 9) == 0)
+            shoot = (np.mod(xx, 3) == 0) & (np.mod(yy, 2) == 0)
+            c = np.where(cell, ci('leaf2'), np.where(shoot, ci('leaf4'), ci('teal3')))
         else:                       # cabbage rows: dots
             dots = (np.mod(xx, 3) == 0) & (np.mod(yy, 3) == 0)
             c = np.where(dots, ci('jade4'), ci('wood3'))
@@ -799,11 +799,13 @@ def paint_ground(M):
     # water bodies
     cd = M['coast_d']
     sea = M['sea']
-    band = cd + 3.5 * noise((H, W), 9, 41) + 2 * noise((H, W), 3, 42)
-    seac = np.where(band < 3, ci('teal3'), np.where(band < 9, ci('teal2'), np.where(band < 22, ci('water2'),
-                                                                                    np.where(band < 44, ci('water1'),
-                                                                                             ci('water0')))))
+    band = cd + 5.0 * noise((H, W), 13, 41) + 2.0 * noise((H, W), 4, 42)
+    seac = np.where(band < 4, ci('teal3'), np.where(band < 11, ci('teal2'), np.where(band < 26, ci('water2'),
+                                                                                     np.where(band < 52, ci('water1'),
+                                                                                              ci('water0')))))
+    seac = despeckle_idx(np.where(sea, seac, -1).astype(np.int16), passes=2)
     G[sea] = seac[sea]
+    M['sea_band'] = band
     riv = M['river'] | M['eel'] | M['stream']
     rcore = riv & (M['water_d'] >= 0)
     G[rcore] = ci('water1')
@@ -1450,3 +1452,119 @@ def plant_trees(M, P):
 STUMP = np.array([[-1, -1, -1, -1], [-1, 0, 0, -1], [-1, 0, 0, -1], [-1, -1, -1, -1]], np.int16)
 STUMP[1, 1], STUMP[1, 2] = ci('hinoki3'), ci('hinoki2')
 STUMP[2, 1], STUMP[2, 2] = ci('wood2'), ci('wood1')
+
+
+# ====================================================================== ground marks (world space)
+def mark(G, x, y, rows, legend, ok=None):
+    """Tiny hand stamp: legend maps a char to ('s', n) (step the ground n) or ('c', index)."""
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch not in legend:
+                continue
+            xx, yy = int(x) + i, int(y) + j
+            if not (0 <= xx < W and 0 <= yy < H) or (ok is not None and not ok[yy, xx]):
+                continue
+            kind, v = legend[ch]
+            G[yy, xx] = stepi(G[yy, xx], v) if kind == 's' else v
+
+
+TUFT_ROWS = [['#.#'], ['.+.', '#.#'], ['#.#.#'], ['+', '#'], ['.#', '#.'], ['#+#'], ['#..#']]
+TUFT_LEG = {'#': ('s', -1), '+': ('s', 1)}
+WAVE_ROWS = [['+..+', '.++.'], ['+...+', '.+++.'], ['+++'], ['+..+.', '.++..'], ['.++', '+..']]
+
+
+def ground_marks(M, G):
+    """Grass tufts, flower patches, pebbles, river flow lines, bank light, reeds, waves, lilies."""
+    yy, xx = M['yy'], M['xx']
+    rnd = random.Random(31)
+    h = M['h']
+    meadow = (M['land'] & ~M['road'] & ~M['fields'] & ~M['beach'] & ~M['city'] & (h < 1.5)
+              & ~dilate(M['water'], 1) & ~M['ash'] & (M['volcano_r'] > VOLCANO['R'] * 0.95))
+    n1 = noise((H, W), 18, 71)
+    # grass tufts: blue-noise spaced, thicker in some stretches, none in others
+    for (x, y) in poisson(meadow, 6.5, 72):
+        if n1[int(y), int(x)] < -0.25 and rnd.random() < 0.7:
+            continue
+        mark(G, x, y, rnd.choice(TUFT_ROWS), TUFT_LEG, meadow)
+    # flower patches: a few specks of one colour together, a darker pixel under each
+    flowers = meadow & (n1 > 0.05)
+    for (cx, cy) in poisson(flowers, 16, 73):
+        if rnd.random() < 0.35:
+            continue
+        col = ci(rnd.choice(FLOWER_COLS))
+        for _ in range(rnd.randint(3, 7)):
+            x, y = int(cx + rnd.gauss(0, 2.2)), int(cy + rnd.gauss(0, 1.5))
+            if 0 <= x < W and 0 <= y < H - 1 and flowers[y, x]:
+                G[y, x] = col
+                if flowers[y + 1, x] and rnd.random() < 0.6:
+                    G[y + 1, x] = stepi(G[y + 1, x], -1)
+    # the Ashwood floor: fallen grey leaves and sage tufts; dry grass round the volcano
+    ash = M['ash'] & M['land']
+    for (x, y) in poisson(ash, 5, 74):
+        mark(G, x, y, rnd.choice(TUFT_ROWS), {'#': ('s', -1), '+': ('s', 1)}, ash)
+    # beach pebbles and shells
+    for (x, y) in poisson(M['beach'], 9, 75):
+        if rnd.random() < 0.5:
+            put(G, x, y, ci(rnd.choice(('paper2', 'stone3', 'paper4', 'pink4'))))
+    # rivers: the shaded bank throws a dark edge on the water, the far side a light shallow
+    riv = M['river'] | M['eel'] | M['stream']
+    land = M['land']
+    from_ul = riv & (shifted(land, 1, 0) | shifted(land, 0, 1))       # land above / left
+    from_dr = riv & (shifted(land, -1, 0) | shifted(land, 0, -1)) & ~from_ul
+    G[from_ul] = ci('water0')
+    G[from_dr] = ci('teal3')
+    # flow lines: short light dashes riding the current
+    for line, wfun, mask in ((GREAT_RIVER, lambda t: interp_w(GR_WIDTH, t), M['river']),
+                             (EEL_RIVER, lambda t: interp_w(EEL_WIDTH, t), M['eel'])):
+        pts, ts = resample(catmull(line, per=20), 1.0)
+        i = 0
+        k = 0
+        while i < len(pts) - 6:
+            wv = wfun(ts[i])
+            dx, dy = pts[min(i + 3, len(pts) - 1)] - pts[i]
+            ln = math.hypot(dx, dy) + 1e-9
+            nx, ny = -dy / ln, dx / ln
+            off = (((k * 7) % 5) / 4 - 0.5) * wv * 0.45
+            L = rnd.randint(3, 6)
+            for j in range(L):
+                x, y = pts[i + j] + np.array([nx, ny]) * off
+                if 0 <= int(x) < W and 0 <= int(y) < H and mask[int(y), int(x)] and not from_ul[int(y), int(x)]:
+                    G[int(y), int(x)] = ci('water2')
+            i += rnd.randint(8, 14)
+            k += 1
+    # reeds on the banks: little clumps of upright blades with a brown head
+    bank = land & dilate(riv | M['lake'], 1) & ~riv & ~M['lake'] & ~M['road'] & ~M['city'] & ~M['sea']
+    for (x, y) in poisson(bank, 7, 76):
+        if rnd.random() < 0.45:
+            continue
+        for k in range(rnd.randint(2, 4)):
+            bx, by = int(x) + k - 1, int(y)
+            hgt = rnd.choice((2, 2, 3))
+            for j in range(hgt):
+                if 0 <= bx < W and 0 <= by - j < H:
+                    G[by - j, bx] = ci('leaf4') if j == hgt - 1 else ci('leaf2')
+            if rnd.random() < 0.4 and 0 <= by - hgt < H and 0 <= bx < W:
+                G[by - hgt, bx] = ci('wood3')
+    # lily pads and a few flowers on the tea house lake
+    lake = M['lake'] & erode(M['lake'], 2)
+    for (x, y) in poisson(lake & (xx < LAKE[0] + 10), 6, 77):
+        if rnd.random() < 0.5:
+            continue
+        mark(G, x, y, ['.##', '###', '##.'][:rnd.choice((2, 3))], {'#': ('c', ci('jade3'))}, lake)
+        put(G, x + 1, y, ci('jade4'))
+        if rnd.random() < 0.5:
+            put(G, x + 2, y + 1, ci('pink3'))
+    # waves on the open sea: little light swells, spaced out, sparser near the shore
+    sea = M['sea'] & (M['coast_d'] > 7)
+    band = M['sea_band']
+    for (x, y) in poisson(sea, 11, 78):
+        if band[int(y), int(x)] < 14 and rnd.random() < 0.6:
+            continue
+        mark(G, x, y, rnd.choice(WAVE_ROWS), {'+': ('s', 1)}, sea)
+    # foam: a broken white line just off the beach, with wet sand behind it
+    cd = M['coast_d']
+    fo = M['sea'] & (cd <= 1.5) & (noise((H, W), 3, 79) > -0.35) & ~M['cliff']
+    G[fo] = ci('cloud3')
+    fo2 = M['sea'] & (cd > 1.5) & (cd <= 2.5) & (noise((H, W), 2, 80) > 0.45)
+    G[fo2] = ci('cloud2')
+    return G

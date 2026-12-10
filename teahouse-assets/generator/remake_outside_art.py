@@ -193,12 +193,10 @@ D..D.
 # willow: long narrow leaves on hanging strands (drawn per strand, a leaf either side)
 WILLOW_LEAF = [_t('''
 L.
-LM
-.D
+.M
 '''), _t('''
 .L
-LM
-D.
+M.
 ''')]
 
 # far trees on the far shore and the back row: simple round crowns, a lit cap, shaded belly

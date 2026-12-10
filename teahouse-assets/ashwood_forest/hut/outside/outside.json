@@ -1,0 +1,309 @@
+{
+ "scene": "outside",
+ "w": 640,
+ "h": 360,
+ "frames": 96,
+ "fps": 12,
+ "layers": [
+  {
+   "name": "00_backdrop",
+   "x": 0,
+   "y": 0,
+   "w": 640,
+   "h": 360,
+   "frames": 1,
+   "file": "00_backdrop.png",
+   "note": "the misty forest behind the clearing"
+  },
+  {
+   "name": "01_ground",
+   "x": 0,
+   "y": 230,
+   "w": 640,
+   "h": 130,
+   "frames": 1,
+   "file": "01_ground.png"
+  },
+  {
+   "name": "02_sap_trees",
+   "x": 446,
+   "y": 75,
+   "w": 182,
+   "h": 200,
+   "frames": 1,
+   "file": "02_sap_trees.png"
+  },
+  {
+   "name": "03_drips",
+   "x": 483,
+   "y": 232,
+   "w": 120,
+   "h": 19,
+   "frames": 96,
+   "file": "03_drips_sheet.png",
+   "frame0": "03_drips.png",
+   "fps": 12,
+   "sheet_cols": 34,
+   "sheet_rows": 3,
+   "loops": true
+  },
+  {
+   "name": "04_hut",
+   "x": 148,
+   "y": 0,
+   "w": 361,
+   "h": 314,
+   "frames": 1,
+   "file": "04_hut.png",
+   "note": "the cabin and the Wrung Ash, dressed with leaves and moss"
+  },
+  {
+   "name": "05_window_glow",
+   "x": 208,
+   "y": 242,
+   "w": 150,
+   "h": 24,
+   "frames": 96,
+   "file": "05_window_glow_sheet.png",
+   "frame0": "05_window_glow.png",
+   "fps": 12,
+   "sheet_cols": 27,
+   "sheet_rows": 4,
+   "loops": true
+  },
+  {
+   "name": "06_scar_glow",
+   "x": 368,
+   "y": 93,
+   "w": 32,
+   "h": 42,
+   "frames": 96,
+   "file": "06_scar_glow_sheet.png",
+   "frame0": "06_scar_glow.png",
+   "fps": 12,
+   "sheet_cols": 96,
+   "sheet_rows": 1,
+   "loops": true
+  },
+  {
+   "name": "07_props",
+   "x": 24,
+   "y": 220,
+   "w": 584,
+   "h": 119,
+   "frames": 1,
+   "file": "07_props.png"
+  },
+  {
+   "name": "08_sign",
+   "x": 182,
+   "y": 226,
+   "w": 33,
+   "h": 25,
+   "frames": 96,
+   "file": "08_sign_sheet.png",
+   "frame0": "08_sign.png",
+   "fps": 12,
+   "sheet_cols": 96,
+   "sheet_rows": 1,
+   "loops": true
+  },
+  {
+   "name": "09_lanterns",
+   "x": 254,
+   "y": 228,
+   "w": 86,
+   "h": 20,
+   "frames": 96,
+   "file": "09_lanterns_sheet.png",
+   "frame0": "09_lanterns.png",
+   "fps": 12,
+   "sheet_cols": 47,
+   "sheet_rows": 3,
+   "loops": true
+  },
+  {
+   "name": "10_fire_steam",
+   "x": 516,
+   "y": 264,
+   "w": 15,
+   "h": 54,
+   "frames": 96,
+   "file": "10_fire_steam_sheet.png",
+   "frame0": "10_fire_steam.png",
+   "fps": 12,
+   "sheet_cols": 96,
+   "sheet_rows": 1,
+   "loops": true
+  },
+  {
+   "name": "11_smoke",
+   "x": 160,
+   "y": 47,
+   "w": 30,
+   "h": 104,
+   "frames": 96,
+   "file": "11_smoke_sheet.png",
+   "frame0": "11_smoke.png",
+   "fps": 12,
+   "sheet_cols": 96,
+   "sheet_rows": 1,
+   "loops": true,
+   "note": "semi-transparent (alpha 120 / 180 / 230)"
+  },
+  {
+   "name": "12_front",
+   "x": 0,
+   "y": 282,
+   "w": 637,
+   "h": 78,
+   "frames": 1,
+   "file": "12_front.png"
+  },
+  {
+   "name": "13_leaves",
+   "x": 209,
+   "y": 0,
+   "w": 286,
+   "h": 298,
+   "frames": 96,
+   "file": "13_leaves_sheet.png",
+   "frame0": "13_leaves.png",
+   "fps": 12,
+   "sheet_cols": 14,
+   "sheet_rows": 7,
+   "loops": true
+  }
+ ],
+ "draw_order": [
+  "00_backdrop",
+  "01_ground",
+  "02_sap_trees",
+  "03_drips",
+  "04_hut",
+  "05_window_glow",
+  "06_scar_glow",
+  "07_props",
+  "08_sign",
+  "09_lanterns",
+  "10_fire_steam",
+  "11_smoke",
+  "12_front",
+  "13_leaves"
+ ],
+ "preview": "outside_preview_3x.png",
+ "gif": "outside.gif",
+ "tree_species": "Wrung Ash (Fraxinus torta spiritus)",
+ "ground_centre": [
+  292,
+  310
+ ],
+ "door": [
+  271,
+  288
+ ],
+ "porch": [
+  [
+   216,
+   291
+  ],
+  [
+   242,
+   291
+  ],
+  [
+   312,
+   291
+  ],
+  [
+   352,
+   291
+  ]
+ ],
+ "steps": [
+  [
+   278,
+   299
+  ],
+  [
+   296,
+   299
+  ],
+  [
+   282,
+   305
+  ],
+  [
+   300,
+   305
+  ]
+ ],
+ "climb_wall": [
+  291,
+  230,
+  315,
+  285
+ ],
+ "hotspot_rects": {
+  "ash_syrup_bottle": [
+   480,
+   234,
+   128,
+   23
+  ],
+  "firewood_bundle": [
+   24,
+   220,
+   98,
+   48
+  ],
+  "ash_bark": [
+   200,
+   272,
+   34,
+   19
+  ],
+  "ash_planks": [
+   128,
+   290,
+   36,
+   16
+  ],
+  "ash_syrup_jar": [
+   513,
+   286,
+   20,
+   16
+  ],
+  "lantern_cap": [
+   306,
+   295,
+   48,
+   31
+  ]
+ },
+ "doors": [
+  {
+   "id": "door",
+   "to": "inside",
+   "rect": [
+    258,
+    240,
+    26,
+    48
+   ],
+   "label": "Go in"
+  },
+  {
+   "id": "yard",
+   "to": "backyard",
+   "rect": [
+    128,
+    232,
+    34,
+    34
+   ],
+   "label": "Round to the yard"
+  }
+ ]
+}

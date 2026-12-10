@@ -716,3 +716,145 @@ def travel_time(F, lanes=96, loop=N):
     F['foam'] = np.where(F['wet'], foam, 0)
     F['lanes'] = lanes
     return F
+
+
+def lane_tables(lanes, seed=5, loop=N, res=8):
+    """For each lane: what passes along it over one loop of travel time (res slots per frame).
+    Codes: 0 nothing, 1 a light current line, 2 a bright one, 3 a dark trough line, 4.. foam (the
+    code's tenths are the foam needed for it to show)."""
+    rng = random.Random(seed)
+    L = loop * res
+    lut = np.zeros((lanes, L), np.int16)
+    for j in range(lanes):
+        p = 0
+        while p < L:
+            gap = rng.randint(int(res * 0.5), int(res * 5.5))
+            p += gap
+            ln = rng.randint(int(res * 1.2), int(res * 5.0))
+            r = rng.random()
+            code = 1 if r < 0.38 else (2 if r < 0.52 else (3 if r < 0.7 else 40 + rng.randint(0, 9)))
+            for k in range(ln):
+                lut[j, (p + k) % L] = code
+            p += ln
+    return lut
+
+
+def water_base(F):
+    """The still colour of the water, as erwater indices: flowing bands that follow the streamlines,
+    dark under the far bank, glassy light where it mirrors the bright gorge, deep emerald in the pool,
+    light over the shallows by the near bank, pale in the rapids."""
+    psi, q, rk, pk = F['psi'], F['q'], F['rk'], F['pk']
+    yy, xx = F['yy'], F['xx']
+    fy = far_y(np.arange(TW))[None, :]
+    ny_ = near_y(np.arange(TW))[None, :]
+    dfar = yy - fy
+    dnear = ny_ - yy
+    band = 0.55 * np.sin(2 * np.pi * (psi * 7.0 + 0.18 * np.sin(xx * 0.012 + psi * 3)))
+    v = 4.3 + band
+    v += 1.5 * np.exp(-((psi - 0.12) / 0.11) ** 2) * (1 - pk)                 # the glassy far side
+    v += 1.3 * np.clip((q - 0.8) / 0.2, 0, 1)                                  # shallows
+    v += 1.1 * rk * np.clip(F['speed'] / 4.0, 0, 1)                            # aerated
+    v -= 2.2 * pk * np.clip(np.sin(np.pi * q) * 1.4, 0, 1)                     # the deep pool
+    v = np.where(dfar < 2.5, 2.0, np.where(dfar < 5, np.minimum(v, 3.0), v))  # shade under the far bank
+    return np.clip(np.floor(v + 0.5), 0, 9).astype(np.int32)
+
+
+def shallows_bed(F, seed=9):
+    """Stones on the bed, seen through the shallow water by the near bank: (mask_dark, mask_light)."""
+    rng = random.Random(seed)
+    yy, xx = F['yy'], F['xx']
+    ny_ = near_y(np.arange(TW))
+    dk = np.zeros(F['psi'].shape, bool)
+    lt = np.zeros_like(dk)
+    for _ in range(520):
+        x = rng.uniform(0, TW)
+        d = rng.uniform(1, 16) ** 1.0
+        y = ny_[int(x) % TW] - d
+        rx = rng.uniform(1.5, 4.5) * (0.6 + 0.4 * (1 - d / 16))
+        ry = rx * 0.5
+        y0, y1 = int(y - ry - 1), int(y + ry + 2)
+        x0, x1 = int(x - rx - 1), int(x + rx + 2)
+        for Y in range(y0, y1):
+            for X in range(x0, x1):
+                e = ((X + 0.5 - x) / rx) ** 2 + ((Y + 0.5 - y) / ry) ** 2
+                if e <= 1 and Y0 <= Y < Y1:
+                    xi = X % TW
+                    if (Y + 0.5 - y) / ry < -0.3 and (X + 0.5 - x) / rx < 0.3:
+                        lt[Y - Y0, xi] = True
+                    else:
+                        dk[Y - Y0, xi] = True
+    return dk & F['wet'], lt & F['wet'] & ~dk
+
+
+def water_frames(F, seed=11):
+    """The river, N frames: still bands, then current lines and foam that ride down the streamlines at
+    the water's own speed, standing waves in the rapids, pillows of foam where the water piles against
+    the rocks, dark holes and curling eddies behind them, lapping lines at the banks, caustics over the
+    shallow bed. Returns RGBA frames over rows Y0..Y1 (tile width)."""
+    psi, tau, speed, foam = F['psi'], F['tau'], F['speed'], F['foam']
+    wet, rk, pk = F['wet'], F['rk'], F['pk']
+    yy, xx = F['yy'], F['xx']
+    lanes = 96
+    lut = lane_tables(lanes, seed)
+    res = 8
+    WR = R('erwater').astype(np.int32)
+    FR = R('erfoam')
+    base = water_base(F)
+    bed_dk, bed_lt = shallows_bed(F)
+    base = np.where(bed_dk, np.maximum(base - 1, 2), base)
+    base = np.where(bed_lt, np.minimum(base + 1, 8), base)
+    lane = np.clip((psi * lanes).astype(int), 0, lanes - 1)
+    gpsi = np.abs(np.gradient(psi, axis=0)) + 1e-6
+    dist = np.abs(psi - (lane + 0.5) / lanes) / gpsi                       # px from the lane's centre line
+    thin = dist < 0.5
+    thick = dist < 1.0
+    fy = far_y(np.arange(TW))[None, :]
+    ny_ = near_y(np.arange(TW))[None, :]
+    dfar = yy - fy
+    dnear = ny_ - yy
+    foamk = np.clip(np.maximum(foam * 0.95, rk * np.clip((speed - 2.4) / 2.5, 0, 1) * 0.9), 0, 1)
+    # standing waves: crests fixed in space, in short staggered trains across the rapids
+    grp = lane // 6
+    off = np.array([h2(seed, g) for g in range(lanes)])[grp] * 7.0
+    Sw = 5.0
+    ph = ((tau + off) % Sw) / Sw
+    sw_on = (rk > 0.35) & (speed > 2.6) & wet & (np.array([h2(seed + 1, g) for g in range(lanes)])[grp] > 0.25)
+    crest_w = np.clip(1.1 / (Sw * np.maximum(speed, 0.5)), 0.04, 0.5)
+    crest = sw_on & (ph < crest_w)
+    back = sw_on & (ph >= 1 - crest_w * 1.6)
+    trough = sw_on & (ph >= crest_w) & (ph < crest_w * 2.2)
+    frames = []
+    for f in range(N):
+        idx = base.copy()
+        idx = np.where(back, np.minimum(idx + 1, 8), idx)
+        idx = np.where(trough, np.maximum(idx - 1, 1), idx)
+        idx = np.where(crest, np.minimum(idx + 2, 9), idx)
+        slot = (((tau - f) % N) * res).astype(int) % (N * res)
+        code = lut[lane, slot]
+        fast = speed > 1.6
+        idx = np.where(thin & (code == 1), np.minimum(idx + 1, 9), idx)
+        idx = np.where(thin & (code == 2), np.minimum(idx + (2 if True else 1), 9), idx)
+        idx = np.where(thin & (code == 3) & fast, np.maximum(idx - 1, 1), idx)
+        rgb = WR[idx]
+        # foam riding the current: white where there is foam enough for this fleck
+        need = (code - 40) / 10.0
+        fm = (code >= 40) & thick & (foamk > need * 0.9 + 0.08)
+        fm |= (code >= 40) & thin & (foamk > 0.05) & (rk > 0.3)
+        # the caps of the standing waves break white, flickering
+        cap = crest & (foamk > 0.25) & (hgrid(xx // 2, yy, f // 2 + seed) < 0.3 + foamk * 0.6)
+        fm |= cap
+        foam_rgb = np.where((dist < 0.5)[..., None] | cap[..., None], FR[4], FR[3])
+        rgb = np.where(fm[..., None], foam_rgb, rgb)
+        # the foam's shaded underside
+        under = np.roll(fm, 1, 0) & ~fm & wet
+        rgb = np.where(under[..., None], FR[1], rgb)
+        # lapping lines along the banks
+        lap_f = (dfar >= 2.5) & (dfar < 3.5) & (((tau - f) % 6) < 3.2)
+        lap_n = (dnear >= 0) & (dnear < 1.2) & ((((tau - f) * 0.7) % 5) < 2.6)
+        rgb = np.where(lap_f[..., None], WR[6], rgb)
+        rgb = np.where(lap_n[..., None], FR[3], rgb)
+        a = np.zeros(psi.shape + (4,), np.uint8)
+        a[..., :3] = rgb
+        a[..., 3] = np.where(F['water'], 255, 0)
+        frames.append(a)
+    return frames

@@ -4,11 +4,11 @@
  "kind": "trees",
  "frames": 16,
  "fps": 8,
- "w": 348,
+ "w": 338,
  "h": 375,
- "sheet_cols": 11,
+ "sheet_cols": 12,
  "anchor": [
-  182,
+  171,
   373
  ]
 }

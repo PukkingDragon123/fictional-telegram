@@ -1207,14 +1207,14 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
         a[y_, x_, :3] = PAL[['char0', 'char1', 'char2', 'ash1'][ridx[y_, x_]]]
         a[y_, x_, 3] = 255
     oc = (rcx, rcy - 16)                                     # strands radiate from about the throat
-    layers = [1.0, 0.89, 0.78, 0.67, 0.56, 0.46, 0.37]
+    layers = [1.0, 0.89, 0.78, 0.67, 0.56, 0.46, 0.37, 0.29, 0.22]
     for k, f_ in enumerate(layers):
         per = 2 * math.pi * f_ * (rrx + rry) / 2
         n = int(per / 2.2)
         for j in range(n):
             th_ = 2 * math.pi * (j + 0.5 * (k % 2)) / n
-            if math.sin(th_) < -0.55 and f_ < 0.7:
-                continue                                     # behind the head
+            if math.sin(th_) < -0.55 and f_ < 0.45:
+                continue                                     # hidden behind the head
             seed = _hash(k, j)
             ex_ = math.cos(th_) * rrx
             ey_ = math.sin(th_) * rry
@@ -1248,7 +1248,7 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
                 a[y_, x_, :3] = PAL[ramp[max(0, min(4, i_))]]
                 a[y_, x_, 3] = 255
     # the tiny head
-    mh, sh, th = _ell(W, H, hcx, hcy, 23, 21)
+    mh, sh, th = _ell(W, H, hcx, hcy, 26, 23)
     hidx = _bands(sh, th, [-0.4, 0.0, 0.42], [1, 2, 3, 4], scallop=0.05)
     _paint(a, mh, 'ash', hidx)
 
@@ -1258,12 +1258,18 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
     # bead eyes: black, glossy, a catchlight; brows and lids by expression
     br, bt = E['brow']
     for side in (-1, 1):
-        ex, ey = hcx + side * 13, hcy - 2
+        ex, ey = hcx + side * 14, hcy - 3
         d = np.hypot(xx + 0.5 - ex, yy + 0.5 - ey)
-        ringm = d <= 4.4 + 0.5 * (E['ring'] - 1)
-        a[ringm, :3] = PAL['char2']
-        bead = d <= 3.6
-        a[bead, :3] = PAL['ink0']
+        feath = d <= 6.2 + 0.4 * (E['ring'] - 1)
+        a[feath & mh, :3] = PAL['char1']                   # dark feathering round the eye
+        ringm = d <= 4.9 + 0.4 * (E['ring'] - 1)
+        a[ringm, :3] = PAL['gold3']                        # the golden iris
+        a[ringm & (yy + 0.5 > ey + 1.2), :3] = PAL['gold2']
+        a[ringm & (d > 4.0), :3] = PAL['gold1']
+        bead = d <= 2.4 + (0.3 if expr == 'surprised' else 0)
+        a[bead, :3] = PAL['ink0']                          # the round black pupil
+        cl = np.hypot(xx + 0.5 - (ex - 1.6), yy + 0.5 - (ey - 1.6)) <= 1.0
+        a[cl, :3] = PAL['ash8']                            # a small catchlight
         lid = 1.0 if blink else E['lid']
         if lid == 'happy':
             a[ringm, :3] = np.array(pixel.RAMPS['ash'], np.uint8)[hidx[ringm]]
@@ -1289,29 +1295,29 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
     # the lower mandible drops to talk
     op = beak * 5
     if op > 0.5:
-        mm = _poly_mask(W, H, [(hcx - 5, hcy + 13), (hcx + 5, hcy + 13), (hcx + 2, hcy + 20 + op), (hcx - 2, hcy + 20 + op)])
+        mm = _poly_mask(W, H, [(hcx - 5, hcy + 15), (hcx + 5, hcy + 15), (hcx + 2, hcy + 27 + op), (hcx - 2, hcy + 27 + op)])
         a[mm, :3] = PAL['bark0']
         a[mm, 3] = 255
         a[mm & (yy + 0.5 > hcy + 17 + op * 0.6), :3] = PAL['bark2']
-    lo = _poly_mask(W, H, [(hcx - 4.5, hcy + 15 + op * 0.4), (hcx + 4.5, hcy + 15 + op * 0.4), (hcx + 1, hcy + 22 + op),
-                           (hcx - 1, hcy + 22 + op)])
+    lo = _poly_mask(W, H, [(hcx - 5, hcy + 17 + op * 0.4), (hcx + 5, hcy + 17 + op * 0.4), (hcx + 1, hcy + 29 + op),
+                           (hcx - 1, hcy + 29 + op)])
     a[lo, :3] = PAL['char0']
     a[lo, 3] = 255
-    up = _poly_mask(W, H, [(hcx - 6, hcy + 7), (hcx + 6, hcy + 7), (hcx + 5, hcy + 13), (hcx + 1.5, hcy + 23),
-                           (hcx - 1.5, hcy + 23), (hcx - 5, hcy + 13)])
+    up = _poly_mask(W, H, [(hcx - 7, hcy + 6), (hcx + 7, hcy + 6), (hcx + 6, hcy + 14), (hcx + 2, hcy + 29),
+                           (hcx, hcy + 31), (hcx - 2, hcy + 29), (hcx - 6, hcy + 14)])
     a[up, :3] = PAL['char1']
     a[up, 3] = 255
-    a[up & (xx + 0.5 < hcx - 1.5) & (yy + 0.5 < hcy + 17), :3] = PAL['ash1']             # the lit side
-    a[_line_mask(W, H, (hcx - 0.5, hcy + 8), (hcx - 0.5, hcy + 21)) & up, :3] = PAL['ash2']   # the ridge
-    a[_line_mask(W, H, (hcx - 1, hcy + 21), (hcx + 1, hcy + 22)) & up, :3] = PAL['ash4']       # worn tip
+    a[up & (xx + 0.5 < hcx - 1.5) & (yy + 0.5 < hcy + 22), :3] = PAL['ash1']             # the lit side
+    a[_line_mask(W, H, (hcx - 0.5, hcy + 7), (hcx - 0.5, hcy + 28)) & up, :3] = PAL['ash2']   # the ridge
+    a[_line_mask(W, H, (hcx - 1, hcy + 29), (hcx + 1, hcy + 30)) & up, :3] = PAL['ash4']       # worn tip
     for k in range(-5, 6):                                   # nasal bristles combed down over the base
         x0 = hcx + k
         for t in range(5):
             px(a, x0 + (k > 0) * (t // 3) - (k < 0) * (t // 3), hcy + 5 + t, 'char2' if t < 3 else 'ash1')
     # the pipe, from the corner of the beak to a carved bowl, the ember glowing violet
     tilt = E['pipe']
-    p0 = (hcx + 4, hcy + 18 + op * 0.3)
-    bowl = (hcx + 30, hcy + 30 + 10 * tilt)
+    p0 = (hcx + 5, hcy + 22 + op * 0.3)
+    bowl = (hcx + 32, hcy + 36 + 10 * tilt)
     stem = _seg_mask(W, H, p0, bowl, 1.6, 2.0)
     a[stem, :3] = PAL['ash5']
     a[stem, 3] = 255
@@ -1714,6 +1720,7 @@ def crow3(p):
     q = dict(eye='open', beak=0, hdx=0, hdy=0, beak_down=False, fluff=0.0, breath=0, step=0, lift=0, pipe='beak',
              ember=False, smoke=0.0, ring=None, dy=0)
     q.update(p)
+    q['dy'] += 8                                           # headroom for the smoke
     a, part = _crow3_paint(fluff=q['fluff'] + 0.5 * q['breath'])
     if q['breath']:                                        # breathing: the breast swells forward a pixel
         mb = (part == 'b') | (part == 'r')
@@ -1741,7 +1748,19 @@ def crow3(p):
     return a
 
 
-CROW3_ANCHOR = (26, 42)
+CROW3_ANCHOR = (26, 50)
+
+
+def crow3_idle():
+    """Far view idle: slow breathing (the breast swells), a blink, a draw on the pipe (the ember glows), the
+    collar fluffing up and settling, smoke curling all the while."""
+    n = 24
+    frames = []
+    for f in range(n):
+        eye = {9: 'half', 10: 'closed', 11: 'half'}.get(f, 'open')
+        frames.append(crow3(dict(eye=eye, breath=1 if (f // 6) % 2 else 0, smoke=f / n, ember=f in (3, 4, 5),
+                                 fluff={16: 0.6, 17: 1.0, 18: 1.0, 19: 0.6}.get(f, 0.0), hdy=1 if f in (17, 18) else 0)))
+    record('crow', 'crow', 'idle', frames, 8, CROW3_ANCHOR, 'right', extra=CROW_SP)
 
 
 def crow3_test():
@@ -1751,7 +1770,7 @@ def crow3_test():
 
 
 def crow_test():
-    frames = [crow_close('neutral'), crow_close('surprised', beak=1.0), crow_close('laugh', beak=0.6),
+    frames = [crow_close('neutral'), crow_close('surprised', beak=1.0), crow_close('smug', beak=0.6),
               crow_close('annoyed', ember=True)]
     record('crow', 'crow', 'test', frames, 8, CROW_ANCHOR, 'right')
 

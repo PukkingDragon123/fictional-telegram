@@ -175,7 +175,7 @@ def corkboard_art():
     K.moss(cv, random.Random(9), x1 - 22, y1 - 1, 21, 9, stalks=2)
     K.moss(cv, random.Random(10), x1 - 13, y1 - 7, 12, 7)
     K.moss(cv, random.Random(11), x1 - 7, y1 - 14, 6, 6)
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('corkboard', 'drop', 'Old corkboard, empty: clustered cork, paler squares and pin holes where notes used to '
@@ -554,7 +554,7 @@ def scroll_art():
         K.put(cv, knob & (Y == ry0 - 1) & (X > kx) & (X < kx + 3), 'paper3')
     # the mount's shadow under the rod and the roller's shadow above
     K.shift(cv, mount & (Y == 15), -1, only=('jade', 'gold'))
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('kakejiku_scroll', 'drop', 'Hanging scroll: CHAI TEA brushed down it, a red seal, futai strips, a jade brocade '
@@ -640,14 +640,14 @@ def cabinet_art():
             jx = x + 9 + k * 22
             ramp, lid = glazes[(k + i * 2) % 4] if i == 0 else (['jade0', 'jade1', 'jade2', 'jade3'], ('wood1', 'wood2'))
             j = jar(16, 20, ramp, lid=lid if (k + i) % 2 == 0 else None, seed=k)
-            K.outline(j, 2, 1)
+            K.outline(j)
             cv.blit(j, jx + o, 19 + o)
             cup = Canvas(14, 11)
             m_, v_, u_ = K.vessel(11, 14, 7, 2.6, 8.4, lambda t: 5.6 - 1.2 * t ** 2, 1.6)
             K.snap(cup, m_, v_, ['paper0', 'paper1', 'paper2', 'paper3', 'paper4'], [0.3, 0.5, 0.72, 0.95])
             K.put(cup, K.ell(11, 14, 7, 2.6, 5.6, 1.6), 'paper4')
             K.put(cup, K.ell(11, 14, 7.2, 2.8, 4.4, 1.0), 'paper1')
-            K.outline(cup, 2, 1)
+            K.outline(cup)
             cv.blit(cup, jx + 1 + o, 55 + o)
         # the inside darkens toward the back corners and under the shelves
         K.shift(cv, ins & ((Y < 14) | (X < x + 6)), -1)
@@ -747,7 +747,7 @@ def cabinet_art():
     cobweb(web, w - 3 + o, 9 + o, 16, 'stone3', 'stone2', 'tr')
     wm = (web.a[..., 3] > 0)
     cv.a[wm] = web.a[wm]
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('glazed_cabinet', 'drop', 'Jade storage cabinet: glazed lattice doors over teaware, one door hanging open with a '
@@ -798,7 +798,7 @@ def shelf_art():
         cv.px(nx + o, 4 + o, 'stone1'); cv.px(nx - 1 + o, 3 + o, 'stone3')
     # a little moss in the corner of the right bracket
     K.moss(cv, random.Random(33), w - 19 + o, 8 + o, 5, 3)
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('teaware_shelf', 'drop', 'Open shelf for teaware: worn dusty top, split front edge, three nailed brackets')
@@ -861,7 +861,7 @@ def teapot_celadon_art():
     K.put(cv, K.ell(H, W, cx, 8.4, 7.6, 1.2) & ~K.ell(H, W, cx, 7.0, 7.4, 2.0), 'jade0')    # the seam
     km = K.ell(H, W, cx, 4.2, 2.2, 1.8)
     K.put(cv, km, 'jade3'); cv.px(int(cx - 1), 3, 'jade5'); cv.px(int(cx + 1), 5, 'jade1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def cup_stack_art():
@@ -881,7 +881,7 @@ def cup_stack_art():
         K.put(cv, rimm, 'paper4'); K.put(cv, rimm & (xx > 14), 'paper3')
         K.put(cv, K.ell(H, W, 10.2, y_top + 0.3, 6.8, 0.8), 'stone3' if i == 2 else 'paper1')
     cv.px(15, 2, None); cv.px(14, 2, 'stone2')                                    # a chip
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def honey_art():
@@ -922,7 +922,7 @@ def honey_art():
     for y in range(10, 15):
         cv.px(int(cx + 4), y, 'gold3' if y < 12 else 'gold2')
     cv.px(int(cx + 4), 15, 'gold4')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def daruma_art():
@@ -957,7 +957,7 @@ def daruma_art():
     cv.px(6, 3, 'red5'); cv.px(5, 4, 'red5'); cv.px(4, 6, 'red4'); cv.px(3, 8, 'red4')
     for (x, y) in ((9, 24), (10, 24), (14, 24), (7, 23)):
         cv.px(x, y, 'paper1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def tin_art():
@@ -984,7 +984,7 @@ def tin_art():
     for y in range(9, 20):
         if m[y, 5] and not band[y, 5]:
             cv.px(5, y, 'wood4')                                               # the highlight
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def bowls_art():
@@ -1007,7 +1007,7 @@ def bowls_art():
         cv.px(22, y, 'stone1')
     cv.px(22, 9, 'stone2')
     cv.px(7, 5, 'stone4'); cv.px(8, 5, 'stone4')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def whisk_stand_art():
@@ -1037,7 +1037,7 @@ def whisk_stand_art():
         cv.px(7, y, 'paper4'); cv.px(8, y, 'paper3'); cv.px(9, y, 'paper2'); cv.px(10, y, 'paper1')
     cv.hline(7, 10, 3, 'paper1'); cv.px(7, 3, 'paper3')                     # the node
     cv.hline(6, 11, 6, 'ink'); cv.hline(6, 11, 7, 'wood1')                  # the binding
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def incense_box_art():
@@ -1068,7 +1068,7 @@ def incense_box_art():
                       (17, 10, 'red3'), (19, 10, 'red3'), (18, 11, 'red2'), (18, 10, 'gold3')):
         cv.px(x, y, c)
     cv.px(24, 12, 'red1'); cv.px(23, 12, 'red0')                               # worn through at the corner
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 SHELF3 = [('teapot_celadon', teapot_celadon_art, 'Celadon teapot with a fine crackle in its glaze and a chipped spout'),

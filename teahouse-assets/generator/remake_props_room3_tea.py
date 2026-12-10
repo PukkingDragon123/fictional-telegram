@@ -130,7 +130,7 @@ def yunomi_art(kind='matcha', seed=0):
         cv.px(int(cx + 5), int(ybot + 2), None)
         cv.px(int(cx + 4), int(ybot + 2), 'copper1')
     rim(cv, cx, ytop, hw(0) + 0.3, ry, TEA[kind], kind, depth=0.9, thick=1.3)
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 for _i, _t in enumerate(('matcha', 'hojicha', 'sencha', 'water')):
@@ -221,7 +221,7 @@ def chawan_art():
         x, y = cx + 0.5 + math.cos(a) * (1.5 + k * 0.75), ytop + 2.2 + math.sin(a) * (0.4 + k * 0.16)
         if froth[int(y), int(x)]:
             cv.px(int(x), int(y), 'leaf3')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('chawan_matcha', 'contact', 'Black raku tea bowl of frothy matcha: hand-pinched rim, glossy glaze with a run, '
@@ -322,7 +322,7 @@ def kyusu_art():
     K.put(cv, cord & ~km, 'red2')
     K.put(cv, cord & ~km & (xx > 22), 'red3')
     cv.px(int(cx - 3), 10, 'red4'); cv.px(int(cx - 4), 11, 'red1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('kyusu_teapot', 'contact', 'Tokoname red-clay kyusu: squat burnished belly with a carved line, short spout, '
@@ -390,7 +390,7 @@ def natsume_art():
     # the gold is rubbed thin where thumbs go
     for (x, y) in ((18, 11), (15, 12)):
         cv.px(x, y, 'gold0')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('natsume_caddy', 'contact', 'Black lacquer natsume tea caddy with gold maki-e pine; the black is worn through '
@@ -457,7 +457,7 @@ def chasen_art():
     # a stain of matcha in the tines
     for (x, y) in ((13, 28), (14, 29), (12, 30), (15, 27)):
         cv.px(x, y, 'leaf2' if (x + y) % 2 else 'leaf1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('chasen_whisk', 'contact', 'Bamboo matcha whisk: node on the handle, thread binding, a bulb of fine tines curled '
@@ -500,7 +500,7 @@ def chashaku_art():
     cv.px(L + 3, ty, 'leaf4'); cv.px(L + 4, ty - 1, 'leaf3'); cv.px(L + 3, ty + 1, 'leaf2'); cv.px(L + 5, ty - 1, 'leaf4')
     cv.px(L + 7, ty - 3, 'white')
     cv.px(1, 6, 'paper1'); cv.px(1, 7, 'wood3')                               # the cut end of the handle
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('chashaku_scoop', 'contact', 'Bamboo tea scoop with its node, darker skin and bent tip dusted with matcha')
@@ -586,7 +586,7 @@ def runner_art():
                     yo = y + (1 if j > ln - 2 and k % 4 == 0 else 0)
                     if 0 < x < W - 1 and 0 < yo < H - 1:
                         cv.px(x, yo, 'indigo3' if j < ln - 1 else 'indigo2')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('tea_runner', 'none', 'Indigo cotton tea mat: sashiko seigaiha waves, hemmed edges, a worn pale patch, a '
@@ -651,7 +651,7 @@ def tray_art():
             if 0 <= Y < H and 0 <= X < W and top[Y, X] and y_ < 2:
                 cv.px(X, Y, 'red1')
         cv.blit(cup, x0, 0)
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('yunomi_tray', 'contact', 'Negoro lacquer tray (red over black, worn through on the edges) with four ribbed '
@@ -737,7 +737,7 @@ def incense_art(f):
             cv.px(xi, y, 'cloud1')
             if j > 14:
                 cv.px(xi + side, y, 'cloud0')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('incense_burner', 'contact', 'Bronze incense burner on three legs, green patina, ash in the bowl, a glowing stick '
@@ -803,7 +803,7 @@ def candle_art(f):
             else:
                 c = 'fire3' if t < 0.85 else 'fire2'
             cv.px(xi, y, c)
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('candle', 'contact', 'Melted candle stub in a brass dish: wax runs, a lit crater, a flickering flame (8 frames)')
@@ -856,7 +856,7 @@ def journal_closed_art():
     for y in range(8, 14):
         cv.px(32, y, 'jade3' if y < 11 else 'jade2'); cv.px(33, y, 'jade2' if y < 11 else 'jade1')
     cv.px(32, 13, 'jade1'); cv.px(34, 13, 'jade1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 def journal_open_art():
@@ -905,7 +905,7 @@ def journal_open_art():
     # a tea ring on the left page
     ring = K.ell(H, W, 23, 16, 4.0, 2.2) & ~K.ell(H, W, 23, 16, 3.0, 1.4)
     K.put(cv, ring & lp & ((xx + yy) % 5 != 0), 'paper2')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('journal_closed', 'contact', "Keeper's journal (closed): red cloth cover worn at the corners, gilt label, ribbon "
@@ -980,7 +980,7 @@ def drawer_art():
     for (x, y, c) in ((20, fy0, 'hinoki2'), (21, fy0, 'hinoki2'), (88, fy0, 'hinoki1'), (89, fy0 + 1, 'hinoki2')):
         cv.px(x, y, c)
     cv.px(6, fy0 + 4, 'stone1'); cv.px(W - 7, fy0 + 4, 'stone1')
-    return K.outline(cv, 2, 1)
+    return K.outline(cv)
 
 
 @remake('drawer_open', 'none', 'Drawer pulled open with the journal inside (a folded note, a coin, a pencil stub) - '

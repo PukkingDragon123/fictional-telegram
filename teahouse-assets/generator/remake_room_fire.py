@@ -80,28 +80,30 @@ LOGS = [dict(x0=MOUTH['x0'] + 2, y0=BED - 27, x1=MOUTH['cx'] + 14, y1=BED - 19, 
 
 
 def _log(img, L, f):
+    """A charred log lying across the bed: a cylinder of black char crazed with glowing cracks,
+    grey ash on its upper side, glowing underneath where it lies in the coals, its sawn end aglow."""
     ax, ay = L['x1'] - L['x0'], L['y1'] - L['y0']
     ln = math.hypot(ax, ay)
     ux, uy = ax / ln, ay / ln
-    s = (SX - L['x0']) * ux + (SY - L['y0']) * uy                     # along the log
-    t = (SX - L['x0']) * -uy + (SY - L['y0']) * ux                    # across it (+ = lower)
+    s_ = (SX - L['x0']) * ux + (SY - L['y0']) * uy                    # along the log
+    t = (SX - L['x0']) * -uy + (SY - L['y0']) * ux                   # across it (+ = lower)
     r = L['r']
-    m = (s >= 0) & (s <= ln) & (np.abs(t) <= r) & MOUTHM
-    # alligator char: blocks along the log, offset course by course across it
-    band = np.floor((t + r) / 3.4)
-    cell = np.floor((s + band * 3.1) / 6.5)
-    crack = (np.mod(s + band * 3.1, 6.5) < 1.0) | (np.mod(t + r, 3.4) < 0.8)
-    breathe = 0.5 + 0.5 * np.sin(2 * math.pi * f / NF + hashf(cell, band, L['ph']) * 6.28)
-    under = (t / r + 1) / 2                                          # 0 top .. 1 underside (on the coals)
-    idx = np.where(crack, 4 + np.round(breathe * 2 + under * 1.4), np.where(under > 0.82, 3, 1))
-    idx = np.where(~crack & (t < -r * 0.45) & (hashf(cell, band, 7.0) > 0.35), -1, idx)   # ash on top
-    endglow = (s < 2.5) | (s > ln - 2.5)
-    idx = np.where(endglow & m, np.where(np.abs(t) < r * 0.45, 7, 5) + (breathe > 0.6), idx)
-    _paint(img, m & (idx >= 0), np.maximum(idx, 0))
-    ashm = m & (idx < 0)
-    _put(img, ashm, 'stone2')
-    _put(img, ashm & (t < -r * 0.75), 'stone3')
-    _paint(img, m & ~sh(m, 1, 0) & ~ashm, 1)                         # the log's dark upper edge
+    m = (s_ >= 0) & (s_ <= ln) & (np.abs(t) <= r) & MOUTHM
+    tt = t / r                                                        # -1 top .. 1 underside
+    # crazed char: irregular cracks where a stretched noise field crosses its middle value
+    n = vnoise(s_ / 4.2, (tt + 1) * 1.6, L['ph'] * 10) * 0.65 + vnoise(s_ / 1.8, (tt + 1) * 3.0, L['ph'] * 10 + 4) * 0.35
+    crack = np.abs(n - 0.5) < 0.055
+    breathe = 0.5 + 0.5 * np.sin(2 * math.pi * f / NF + n * 9.0 + L['ph'])
+    idx = np.where(tt > 0.55, 4 + (tt > 0.8) + (breathe > 0.6), np.where(tt > 0.15, 1, 0))
+    idx = np.where(crack, np.where(tt > -0.3, 5 + np.round(breathe * 2), 4), idx)
+    ash = (tt < -0.35) & (n > 0.56) & ~crack
+    endc = (s_ < 3) | (s_ > ln - 3)
+    erad = np.abs(tt)
+    idx = np.where(endc, np.where(erad < 0.35, 7 + (breathe > 0.5), np.where(erad < 0.7, 5, 3)), idx)
+    _paint(img, m & ~ash, idx)
+    _put(img, m & ash, 'stone2')
+    _put(img, m & ash & (tt < -0.7), 'stone3')
+    _paint(img, m & ~sh(m, 1, 0) & ~ash, 0)                         # the dark upper edge
 
 
 # ---------------------------------------------------------------- coal
@@ -161,21 +163,22 @@ FLAMES = [(MOUTH['x0'] + 11, 26, 0.3, 1), (MOUTH['x0'] + 22, 19, 2.0, 2), (MOUTH
           (MOUTH['x0'] + 4, 14, 3.7, 2), (MOUTH['x1'] - 5, 15, 0.9, 2)]
 
 
-def _flame(img, x, base, hgt, f, ph, k):
-    """A tongue of flame: a hot core, an orange body, red tips that break off."""
-    h = hgt * (0.7 + 0.3 * abs(_t(f, k, ph)))
-    sway = _t(f, 1, ph) * 2.0
-    t = (base - SY) / h
-    cx = x + sway * np.clip(t, 0, 1) ** 2 + 0.8 * np.sin(t * 5 + 2 * math.pi * f / NF * k + ph)
-    w = (1 - np.clip(t, 0, 1)) ** 0.9 * (2.2 + hgt * 0.1) * np.where(t < 0.15, 0.7 + t * 2, 1)
-    d = np.abs(SX + 0.5 - cx) / np.maximum(0.6, w)
-    m = (t >= 0) & (t <= 1) & (d <= 1) & MOUTHM
-    idx = np.where((d < 0.35) & (t < 0.45), 8, np.where(d < 0.62, 7, np.where(t < 0.75, 6, 5)))
+def _flames(img, f, tongues, base_off):
+    """Licking flames as one field: each tongue a curved band of heat narrowing as it rises,
+    summed, then cut into a white core, yellow, orange, red and a dark-red fringe."""
+    F = np.zeros((FH, FW))
+    for (x, hgt, ph, k) in tongues:
+        h = hgt * (0.72 + 0.28 * abs(_t(f, k, ph)))
+        base = BED - base_off
+        t = (base - SY) / h
+        sway = _t(f, 1, ph) * 2.2 * np.clip(t, 0, 1) ** 1.5 + 1.1 * np.sin(t * 4.5 - 2 * math.pi * f * k / NF + ph)
+        w = (2.6 + hgt * 0.12) * (1 - np.clip(t, 0, 1)) ** 0.7
+        v = np.clip(1 - np.abs(SX + 0.5 - x - sway) / np.maximum(w, 0.4), 0, 1) * (1 - np.clip(t, 0, 1)) ** 0.45
+        F = np.maximum(F, np.where((t >= -0.1) & (t <= 1), v, 0))
+    F *= 0.88 + 0.12 * np.sin(SY * 0.8 + SX * 0.3 + 2 * math.pi * f * 2 / NF)
+    m = (F > 0.1) & MOUTHM
+    idx = np.digitize(F, [0.1, 0.22, 0.38, 0.56, 0.76]) + 3
     _paint(img, m, idx)
-    # a scrap of flame torn off above the tip
-    tip_y = base - h - 2 - (f * k + int(ph * 3)) % 4
-    tm = (np.abs(SY - tip_y) < 1) & (np.abs(SX - x - sway) < 1) & MOUTHM
-    _paint(img, tm, 5)
 
 
 def _sparks(img, f):
@@ -233,12 +236,10 @@ def _smoke(f):
 def fire_frame(f):
     img = np.zeros((FH, FW, 4), np.uint8)
     _firebox(img, f)
-    for (x, hgt, ph, k) in FLAMES[:4]:                        # flames behind the logs
-        _flame(img, x, BED - 22, hgt + 6, f, ph, k)
+    _flames(img, f, [(x, h + 8, ph, k) for (x, h, ph, k) in FLAMES[:4]], 24)     # behind the logs
     for L in LOGS:
         _log(img, L, f)
-    for (x, hgt, ph, k) in FLAMES:                            # and licking up in front of them
-        _flame(img, x, BED - 12, hgt, f, ph + 1.3, k)
+    _flames(img, f, [(x, h, ph + 1.3, k) for (x, h, ph, k) in FLAMES], 13)       # licking up in front
     for l in BACK_LUMPS:
         _lump(img, l, f, MOUTHM)
     _sparks(img, f)

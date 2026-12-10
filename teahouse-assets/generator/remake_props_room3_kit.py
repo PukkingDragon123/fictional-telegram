@@ -211,9 +211,10 @@ def despeckle(cv, passes=1):
     return cv
 
 
-def outline(cv, dark=2, lit=1):
-    """Selective outline in the 1 px margin: the touching colour, `dark` steps
-    darker on the shadow side and `lit` steps on the lit top-left."""
+def outline(cv, dark=9, lit=2):
+    """Selective outline in the 1 px margin: the darkest shade of the touching
+    colour's ramp on the shadow side (a bold, clear silhouette), only `lit` steps
+    darker on the lit top-left."""
     cv.a = AP.selout(cv.a, steps=dark, lit_steps=lit)
     return cv
 

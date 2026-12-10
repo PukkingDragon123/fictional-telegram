@@ -26,6 +26,23 @@
   "desc": "The dark under the bed: a deep shadow between the legs, darkest under the quilt, fading toward the front"
  },
  {
+  "name": "silk_bed",
+  "room": 4,
+  "layer": "floor",
+  "x": 2246,
+  "y": 185,
+  "w": 269,
+  "h": 132,
+  "draggable": true,
+  "placed_by_default": true,
+  "file": "remake/props/room4/silk_bed.png",
+  "frames": 12,
+  "fps": 6,
+  "sheet": "remake/props/room4/silk_bed_sheet.png",
+  "sheet_cols": 12,
+  "desc": "Low lacquered bed with a torii-style headboard and brass fittings: a crimson silk quilt embroidered with gold plum blossoms spills over the edge in glossy folds, its gold lining turned down over a cream silk sheet; the folds sway and the sheen slides across them (12 frames)"
+ },
+ {
   "name": "desk_messy",
   "room": 4,
   "layer": "floor",
