@@ -555,7 +555,7 @@ def _ao(geo, pack):
         zmin = ndimage.minimum_filter(Zs, size=int(sig * 3))
         front = zmin < Z - 4                        # something nearer the camera close by
         v = np.clip((w - 0.08) * 1.6, 0, 1) * s
-        m = front & ~solid | (front & solid & (own != ndimage.maximum_filter(own, size=3)))
+        m = front
         occ[m] = 1 - (1 - occ[m]) * (1 - v[m])
     # under things: occluders just above in the same column (the dark under a shelf, a desk, the bed)
     up = np.zeros((H, W), np.float32)
