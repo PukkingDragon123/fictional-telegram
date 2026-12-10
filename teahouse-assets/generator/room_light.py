@@ -88,20 +88,27 @@ FLAT = {'woven_rug', 'under_bed_dark', 'papers_scattered', 'tea_runner', 'black_
 NO_OCCLUDE = FLAT | {'drying_pole'}
 
 # how strong each light is (V = 1 is the art as painted)
-AMB_LEVEL = 0.84            # the cool fill everywhere, before occlusion
-SKY_POWER = 1.0             # the windows as area lights
-SUN_POWER = 1.1             # sun straight through the glass
+AMB_LEVEL = 1.0             # the cool fill everywhere, before occlusion
+SKY_POWER = 5.0             # the windows as area lights
+SUN_POWER = 4.5             # sun straight through the glass
 BOUNCE_GAIN = 2.0           # warm light thrown back off the sunlit pools
-FIRE_POWER = 26000.0        # the furnace
-FIRE_K = 1.05               # how far in front of the furnace face its glow is centred (x its depth)
-LANTERN_POWER = 900.0
+FIRE_POWER = 40000.0        # the furnace
+FIRE_FACE = 0.9             # the glow on the stones round its mouth
+FIRE_K = 1.08               # how far in front of the furnace face its glow is centred (x its depth)
+LANTERN_POWER = 1400.0
 CANDLE_POWER = 300.0
-ADD_GAIN = 1.15             # the add layer: surface colour x the light above 1
-BEAM_NORM, BEAM_GAIN = 34.0, 0.16      # the shafts in the air
+GI_SIGMA, GI_GAIN = 26.0, 0.45   # one bounce, blurred
+AMB_ROOM1 = 0.9
+CAST_WINDOW, CAST_FIRE = 0.55, 1.0     # cast shadow length per unit of height, from the window / the fire
+CAST_STRENGTH = 0.5
+ADD_GAIN = 1.0              # the add layer: surface colour x the light above 1
+BEAM_GAIN = 0.26
+BEAM_ROOM = {1: 1.0, 2: 0.9, 3: 1.1}   # per window                      # the shafts in the air
+TONE = 0.42                 # how hard bright light is rolled off (V tops out near 1 + 1/TONE)
 MOTES, MOTE_GAIN = 420, 0.6            # dust in them
 
 # per-room sun through the window glass: (dx, dy) per unit of travel toward the camera
-SUN = {1: (0.12, 0.30), 2: (0.10, 0.30), 3: (0.22, 0.55)}
+SUN = {1: (0.12, 0.52), 2: (0.08, 0.40), 3: (0.25, 0.5)}
 
 
 def _c(ramp, i):
@@ -110,6 +117,7 @@ def _c(ramp, i):
 
 # light colours, all from the ramps
 SUNLIGHT = _c('hinoki', 5)
+BEAMLIGHT = _c('gold', 4)
 SKY = _c('cloud', 2)
 FIRELIGHT = _c('fire', 3)
 LANTERN = {'paper_lantern_a': _c('copper', 4), 'paper_lantern_b': _c('copper', 4), 'red_lantern': _c('scarlet', 4)}
@@ -135,16 +143,21 @@ def _lum(a):
 
 
 # ---------------------------------------------------------------- reading the pack
-def _load(rel):
-    return np.asarray(Image.open(os.path.join(ROOT, rel)).convert('RGBA'), dtype=np.uint8)
+def _path(p, base=None):
+    """A path as given (absolute), or relative to `base` (default: teahouse-assets/)."""
+    return p if os.path.isabs(p) else os.path.join(base or ROOT, p)
 
 
-def _frames_of(rec, key='sheet'):
-    """All frames of a layer/prop record as a list of RGBA arrays."""
+def _load(path):
+    return np.asarray(Image.open(path).convert('RGBA'), dtype=np.uint8)
+
+
+def _frames_of(rec, resolve, key='sheet'):
+    """All frames of a layer/prop record as a list of RGBA arrays (resolve: record path -> file)."""
     n = rec.get('frames') or 1
     if n == 1 or key not in rec:
-        return [_load(rec['file'])]
-    sh = _load(rec[key])
+        return [_load(resolve(rec['file']))]
+    sh = _load(resolve(rec[key]))
     w, h = rec.get('w'), rec.get('h')
     cols = rec.get('sheet_columns', 1)
     if w is None:                                  # full-width layer: frames stacked top to bottom (or a grid)
@@ -153,6 +166,16 @@ def _frames_of(rec, key='sheet'):
     if 'tile_width' in rec:                        # a cropped outside band, stacked or in a grid
         return [sh[(i // cols) * h:(i // cols + 1) * h, (i % cols) * w:(i % cols + 1) * w] for i in range(n)]
     return [sh[:, i * w:(i + 1) * w] for i in range(n)]       # props: frames left to right
+
+
+def _layer_frames(room_dir, name):
+    """A full-width room layer: its _sheet.png (frames stacked top to bottom) or its single PNG."""
+    sheet = os.path.join(room_dir, name + '_sheet.png')
+    if os.path.exists(sheet):
+        sh = _load(sheet)
+        return [sh[i * H:(i + 1) * H] for i in range(sh.shape[0] // H)]
+    one = os.path.join(room_dir, name + '.png')
+    return [_load(one)] if os.path.exists(one) else None
 
 
 def _over(dst, src, x, y):
@@ -169,21 +192,43 @@ def _over(dst, src, x, y):
 
 
 class Pack:
-    """The pack as a game sees it: scene.json, the room layers and the placed props."""
+    """The pack as a game sees it: the room layers, the placed props and the view outside.
 
-    def __init__(self):
-        with open(os.path.join(ROOT, 'scene.json')) as fh:
+    scene:     scene.json (its outside layers, and its props unless `props` is given)
+    room_dir:  folder with 10_room_shell.png, 20_counter.png, 30_foreground[_sheet].png
+               (and, for the "before" previews, 40_light_overlay[_sheet].png)
+    props:     the prop records (a list, or a JSON file holding a list or {"props": [...]}),
+               each with name, layer, x, y, w, h, file (+ frames, fps, sheet); scene.json's format
+    props_dir: where the prop files are: a record path 'props/roomN/a.png' is read as
+               props_dir/roomN/a.png (default: as written, under teahouse-assets/)"""
+
+    def __init__(self, scene=None, room_dir=None, props=None, props_dir=None):
+        scene = _path(scene or 'scene.json')
+        with open(scene) as fh:
             self.scene = json.load(fh)
-        lay = {l['name']: l for l in self.scene['layers']}
+        base = os.path.dirname(scene)
+        room_dir = _path(room_dir or 'layers/room', base)
+        if props is None:
+            props = self.scene['props']
+        elif isinstance(props, str):
+            with open(_path(props)) as fh:
+                props = json.load(fh)
+            props = props['props'] if isinstance(props, dict) else props
+
+        def prop_path(p):
+            if props_dir is None:
+                return _path(p, base)
+            rel = p[len('props/'):] if p.startswith('props/') else p
+            return os.path.join(_path(props_dir), rel)
+
         self.outs = [l for l in self.scene['layers'] if l['file'].startswith('layers/outside/')]
-        self.out_frames = {l['name']: _frames_of(l) for l in self.outs}
-        self.shell = _load(lay['10_room_shell']['file'])
-        self.counter = _load(lay['20_counter']['file'])
-        self.fg = _frames_of(lay['30_foreground'])
-        self.old_light = _frames_of(lay['40_light_overlay'])
-        self.old_light_fps = lay['40_light_overlay'].get('fps', 6)
-        self.props = [p for p in self.scene['props'] if p.get('placed_by_default', True)]
-        self.prop_frames = {p['name']: _frames_of(p) for p in self.props}
+        self.out_frames = {l['name']: _frames_of(l, lambda p: _path(p, base)) for l in self.outs}
+        self.shell = _layer_frames(room_dir, '10_room_shell')[0]
+        self.counter = _layer_frames(room_dir, '20_counter')[0]
+        self.fg = _layer_frames(room_dir, '30_foreground') or [np.zeros((H, W, 4), np.uint8)]
+        self.old_light = _layer_frames(room_dir, '40_light_overlay') or [np.zeros((H, W, 4), np.uint8)]
+        self.props = [p for p in props if p.get('placed_by_default', True)]
+        self.prop_frames = {p['name']: _frames_of(p, prop_path) for p in self.props}
 
     @staticmethod
     def frame_at(frames, fps, t):
@@ -624,7 +669,7 @@ def _quant(V):
 def _tonemap(V):
     lum = np.maximum(_lum(V), 1e-4)
     ex = np.maximum(lum - 1, 0)
-    t = np.where(lum > 1, 1 + ex / (1 + 0.55 * ex), lum)
+    t = np.where(lum > 1, 1 + ex / (1 + TONE * ex), lum)
     return V * (t / lum)[..., None]
 
 
@@ -656,6 +701,7 @@ def _field(pack, geo, img0, wins, lights):
     ao = _ao(geo, pack)
     Vs = np.zeros((H, W, 3), np.float32)
     Vs[:] = AMBIENT * AMB_LEVEL
+    Vs[:, :SW] *= AMB_ROOM1                  # the cook room has no window: the fire carries it
     Vs *= ao[..., None]
     sunpool = np.zeros((H, W), np.float32)
     rooms = [slice(r * SW, (r + 1) * SW) for r in range(4)]
@@ -667,8 +713,10 @@ def _field(pack, geo, img0, wins, lights):
         m[:, sl] = rec[:, sl] & (kind[:, sl] != 8)
         ys, xs = np.nonzero(m)
         pts, wgt = _window_samples(win, 5)
-        lobe = lambda ox, oy, oz: np.clip(-oz, 0, 1)          # the glass faces the camera
-        E = _irradiance(geo, ys, xs, pts, wgt * SKY_POWER * len(pts) / math.pi, lobe=lobe, r0=12, wrap=0.35)
+        # the glass faces the camera; the sky lies above, so more of it goes down than up, and the
+        # reveals scatter a little onto the wall round the opening
+        lobe = lambda ox, oy, oz: np.maximum(np.clip(-oz, 0, 1) * (0.35 + 0.65 * np.clip(oy + 0.4, 0, 1)), 0.1)
+        E = _irradiance(geo, ys, xs, pts, wgt * SKY_POWER * len(pts) / math.pi, lobe=lobe, r0=30, wrap=0.35)
         vis_pts = pts[np.linspace(0, len(pts) - 1, 14).astype(int)]
         vis = np.zeros(len(ys), np.float32)
         for P in vis_pts:
@@ -709,10 +757,18 @@ def _field(pack, geo, img0, wins, lights):
         m[:, sl] = rec[:, sl] & (kind[:, sl] != 8)
         ys, xs = np.nonzero(m)
         lobe = None
-        if Lt['kind'] == 'fire':
-            lobe = lambda ox, oy, oz: 0.3 + 0.7 * np.clip(-oz * 1.2 + 0.3, 0, 1)
+        if Lt['kind'] == 'fire':                 # out of the mouth, toward the room
+            lobe = lambda ox, oy, oz: 0.35 + 0.65 * np.clip(-oz * 1.2 + 0.3, 0, 1)
+        elif Lt['kind'] == 'lantern':            # the caps keep the light off the beam above
+            lobe = lambda ox, oy, oz: 1 - 0.65 * np.clip(-oy, 0, 1) ** 2
         E = _irradiance(geo, ys, xs, Lt['samples'], Lt['power'], lobe=lobe,
-                        r0=dict(fire=26, lantern=14, candle=6)[Lt['kind']], wrap=0.3)
+                        r0=dict(fire=60, lantern=22, candle=7)[Lt['kind']], wrap=0.45)
+        if Lt['kind'] == 'fire':
+            # the furnace's own face only catches the glow round the rim of the mouth
+            face = (geo.own[ys, xs] == -3) & (xs < 262) & (geo.kind[ys, xs] == 6)
+            mouth = geo.emit & (geo.xx < 262)
+            rimd = ndimage.distance_transform_edt(~mouth)
+            E[face] = FIRE_FACE * np.exp(-rimd[ys[face], xs[face]] / 7.0)
         # shadows: a handful of the samples
         smp = Lt['samples'][np.linspace(0, len(Lt['samples']) - 1, min(8, len(Lt['samples']))).astype(int)]
         vis = np.zeros(len(ys), np.float32)
@@ -729,6 +785,13 @@ def _field(pack, geo, img0, wins, lights):
         else:
             flickering.append((field, flick['fire'] if Lt['kind'] == 'fire' else flick.get(Lt['name'], np.ones(FRAMES))))
     Vs += steady
+    # light thrown back off everything lit, in the colour of what it bounced off
+    alb = img0 / 255.0 * rec[..., None]
+
+    def gi(field):
+        return ndimage.gaussian_filter(_lum(field)[..., None] * alb, (GI_SIGMA, GI_SIGMA, 0)) * GI_GAIN * rec[..., None]
+    Vs = Vs + gi(np.maximum(Vs - AMBIENT * AMB_LEVEL, 0))
+    flickering = [(field + gi(field), fl) for field, fl in flickering]
     frames = []
     for f in range(FRAMES):
         V = Vs.copy()
@@ -738,7 +801,11 @@ def _field(pack, geo, img0, wins, lights):
     Vlo = Vs.copy()
     for field, fl in flickering:
         Vlo += field * fl.min()
+    cast = _cast_shadows(geo, pack, lights, wins)
+    Vlo = Vlo * (1 - cast)[..., None]
+    frames = [V * (1 - cast)[..., None] for V in frames]
     comp['ao'] = ao
+    comp['cast'] = cast
     return Vlo, frames, sunpool, comp
 
 
@@ -746,9 +813,10 @@ def _field(pack, geo, img0, wins, lights):
 def _shafts(geo, wins):
     """Sunbeams hanging in the air between each window and where it lands: per pixel the length
     of beam in front of whatever is seen there. Returns the beam field and the mote spawn points."""
-    acc = np.zeros((H, W), np.float32)
+    total = np.zeros((H, W), np.float32)
     spawn = []
     for win in wins:
+        acc = np.zeros((H, W), np.float32)
         r = win['room']
         sx, sy = SUN[r]
         d = np.array([sx, sy, -1.0], np.float32)
@@ -756,6 +824,9 @@ def _shafts(geo, wins):
         ys, xs = ys * 2 + 1.0, xs * 2 + 1.0
         vx = r * SW + SW / 2
         P = np.stack([(xs - vx) / K_GLASS, (ys - EYE) / K_GLASS, np.full(len(xs), Z0 / K_GLASS)], -1)
+        # dust hangs unevenly, so the light gathers into separate shafts
+        u = P[:, 0] * 0.95 - P[:, 1] * sx * 2.0
+        dens = 0.15 + 0.85 * np.clip(np.sin(u * 0.11 + r) * 0.6 + np.sin(u * 0.047 + 2 * r) * 0.5 + 0.25, 0, 1) ** 1.5
         alive = np.ones(len(P), bool)
         for t in np.arange(4, 420, 3.0):
             Q = P + t * d
@@ -772,12 +843,14 @@ def _shafts(geo, wins):
             alive &= ~land
             ok &= alive & (Q[:, 2] < zs - 1)
             fade = math.exp(-t / 260.0)
-            np.add.at(acc, (py[ok], px[ok]), fade)
+            np.add.at(acc, (py[ok], px[ok]), fade * dens[ok])
             if t % 24 < 3:
                 sel = np.nonzero(ok)[0][::7]
                 spawn += [(px[i], py[i], r) for i in sel]
-    acc = ndimage.gaussian_filter(acc, 1.0)
-    return acc, spawn
+        acc = ndimage.gaussian_filter(acc, 1.0)
+        if acc.max() > 0:                        # each window's beams on their own scale
+            total += acc / np.percentile(acc[acc > 0], 98) * BEAM_ROOM.get(r, 1.0)
+    return total, spawn
 
 
 def _motes(spawn, beam, f, rng_seed=31):
@@ -808,6 +881,74 @@ def _motes(spawn, beam, f, rng_seed=31):
     return out
 
 
+def _cast_shadows(geo, pack, lights, wins):
+    """The shadow each standing prop lays on the surface under it, stretched away from its room's
+    key light (the window, or the furnace in the cook room): its silhouette laid down slice by
+    slice, each slice further out, fainter and more blurred, so the shadow is crisp at the foot
+    and soft at its far end. Returns (H, W) darkness 0..1."""
+    key = {}
+    for w in wins:
+        ys, xs = np.nonzero(w['glass'])
+        key[w['room'] + 1] = (float(xs.mean()), float(ys.mean()), CAST_WINDOW)
+    for Lt in lights:
+        if Lt['kind'] == 'fire':
+            key[Lt['room']] = (Lt['screen'][0], Lt['screen'][1], CAST_FIRE)
+    out = np.zeros((H, W), np.float32)
+    for c in geo.cards:
+        if c['name'] in EMITTERS or c['name'] in FLAT or c['layer'] not in ('floor', 'counter'):
+            continue
+        if c['room'] not in key:
+            continue
+        p = pack.props[c['i']]
+        a = c['mask']
+        rows = np.nonzero(a.any(1))[0]
+        if len(rows) < 3:
+            continue
+        lx, ly, length = key[c['room']]
+        cols = np.nonzero(a[rows[-1] - min(3, len(rows) - 1):rows[-1] + 1].any(0))[0]
+        bx, by = p['x'] + cols.mean(), c['yb']
+        dx, dy = bx - lx, by - ly
+        n = math.hypot(dx, dy) + 1e-6
+        sx, sy = dx / n * length, dy / n * length * 0.42          # the ground recedes: its depth is foreshortened
+        hgt = rows[-1] + 1 - rows[0]
+        pad = int(hgt * (1 + length)) + 12
+        acc = np.zeros((a.shape[0] + 2 * pad, a.shape[1] + 2 * pad), np.float32)
+        step = 3
+        for h0 in range(0, hgt, step):
+            sl = np.zeros_like(a)
+            r1 = rows[-1] + 1 - h0
+            sl[max(0, r1 - step):r1] = a[max(0, r1 - step):r1]
+            if not sl.any():
+                continue
+            hm = h0 + step / 2
+            ox, oy = int(round(hm * sx)), int(round(hm * sy + hm))   # lay the slice down onto the ground
+            t = hm / max(hgt, 1)
+            layer = np.zeros_like(acc)
+            layer[pad + oy:pad + oy + a.shape[0], pad + ox:pad + ox + a.shape[1]] = sl
+            # widen it into a footprint (the thing has depth) and soften it with distance from the foot
+            layer = ndimage.grey_dilation(layer, size=(2, 1))
+            sig = 0.6 + hm * length * 0.09
+            layer = ndimage.gaussian_filter(layer, sig) * (1 - 0.55 * t)
+            acc = np.maximum(acc, layer)
+        acc = np.clip(acc * 1.25, 0, 1)
+        y0, x0 = p['y'] - pad, p['x'] - pad
+        ys, xs = np.nonzero(acc > 0.02)
+        Y, X = ys + y0, xs + x0
+        ok = (Y >= 0) & (Y < H) & (X >= 0) & (X < W)
+        ys, xs, Y, X = ys[ok], xs[ok], Y[ok], X[ok]
+        own = geo.own[Y, X]
+        kd = geo.kind[Y, X]
+        # it falls on the surface under the prop (and, from the low fire, up the wall behind)
+        recv = ((own == -2) | (own == -3)) & ((kd == 4) | (kd == 5) | ((kd == 1) & (c['room'] == 1)))
+        flat = np.isin(own, [k for k, p2 in enumerate(pack.props) if p2['name'] in FLAT])
+        recv |= flat | ((own >= 0) & (own != c['i']) & (geo.Z[Y, X] > c['Z'] + 2) & (geo.kind[Y, X] == 7))
+        recv &= Y >= by - hgt * 0.7 * (c['room'] == 1) - 3
+        v = acc[ys, xs] * recv * CAST_STRENGTH
+        out[Y, X] = np.maximum(out[Y, X], v)
+    return out
+
+
+
 def _rims(geo, pack, lights, wins, sunpool, own):
     """A one-pixel rim on the edge of each prop that faces a light, or that stands against the bright
     window behind it. Returns (H, W, 3) additive colour (0..1)."""
@@ -836,7 +977,7 @@ def _rims(geo, pack, lights, wins, sunpool, own):
             facing = (nx * dx + ny * dy) / d
             reach = dict(fire=260, lantern=120, candle=55)[Lt['kind']]
             s = np.clip(facing - 0.35, 0, 1) * np.clip(1 - d / reach, 0, 1) ** 1.5
-            s *= dict(fire=0.55, lantern=0.35, candle=0.45)[Lt['kind']]
+            s *= dict(fire=0.8, lantern=0.55, candle=0.6)[Lt['kind']]
             rim[ys, xs] += s[:, None] * Lt['colour'] / 255.0
         # backlit by the window: the outline next to the glass, and anything the sun reaches
         g = ndimage.binary_dilation(glass, iterations=2)
@@ -945,7 +1086,7 @@ def _layers(pack):
     S = np.where(rec, S, 1.0)
     shadow = _fit(S, SHADOW_TINTS, 'mul')
     beam, spawn = _shafts(geo, wins)
-    beam_n = np.clip(beam / BEAM_NORM, 0, 1.2) * (geo.kind > 0) * ~geo.emit
+    beam_n = np.clip(beam, 0, 1) * (geo.kind > 0) * ~geo.emit
     beam_b = _bands(beam_n, 0.2) * BEAM_GAIN
     rims = _rims(geo, pack, lights, wins, sunpool, own)
     rims = _bands(np.clip(_lum(rims), 0, 1), 0.12)[..., None] * rims / np.maximum(_lum(rims), 1e-4)[..., None]
@@ -961,7 +1102,7 @@ def _layers(pack):
         V = np.where(fg, AMBIENT * 0.86, Vf[f])
         ex = np.maximum(_quant(_tonemap(V)) - S, 0) * rec
         tgt = np.where(dyn[..., None], alb_soft, alb) * ex * ADD_GAIN
-        tgt = tgt + beam_b[..., None] * SUNLIGHT / 255.0 * (geo.kind != 8)[..., None]
+        tgt = tgt + beam_b[..., None] * BEAMLIGHT / 255.0 * (geo.kind != 8)[..., None]
         mo = _motes(spawn, beam_n, f)
         tgt = tgt + _bands(mo, 0.25)[..., None] * MOTE_GAIN * _c('paper', 4) / 255.0
         tgt = tgt + rims + sheen[..., None] * np.array([0.92, 0.96, 1.0], np.float32)
@@ -971,18 +1112,18 @@ def _layers(pack):
                 wins=wins, sunpool=sunpool, extra=extra, beam=beam_n, Vlo=Vlo, S=S)
 
 
-def _save(arr, *p):
-    path = os.path.join(OUT, *p)
+def _save(arr, out, name):
+    path = os.path.join(out, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     Image.fromarray(arr).save(path, optimize=True)
-    return os.path.relpath(path, ROOT)
+    return name
 
 
 def _u8(a):
     return np.clip(a + 0.5, 0, 255).astype(np.uint8)
 
 
-def _previews(pack, L, gifs=True):
+def _previews(pack, L, out, gifs=True):
     names = {1: 'cook', 2: 'seating', 3: 'ritual', 4: 'bedroom'}
     before = _old_light(L['img0'], pack.old_light[0])
     after = apply_layers(L['img0'], L['shadow'], L['light'][0], L['luts'])
@@ -991,9 +1132,9 @@ def _previews(pack, L, gifs=True):
         sl = slice(r * SW, (r + 1) * SW)
         pair = np.concatenate([before[:, sl], np.full((H, 4, 3), 20.0), after[:, sl]], 1)
         im = Image.fromarray(_u8(pair)).resize(((SW * 2 + 4) * 3, H * 3), Image.NEAREST)
-        im.save(os.path.join(OUT, 'preview', f'room{r + 1}_{names[r + 1]}_before_after_3x.png'), optimize=True)
+        im.save(os.path.join(out, 'preview', f'room{r + 1}_{names[r + 1]}_before_after_3x.png'), optimize=True)
         Image.fromarray(_u8(after[:, sl])).resize((SW * 3, H * 3), Image.NEAREST).save(
-            os.path.join(OUT, 'preview', f'room{r + 1}_{names[r + 1]}_lit_3x.png'), optimize=True)
+            os.path.join(out, 'preview', f'room{r + 1}_{names[r + 1]}_lit_3x.png'), optimize=True)
     # contact sheet: per room - before, shadow layer, light layer, after
     sh = L['shadow'].astype(np.float32) / 255
     sh_vis = 255 * (1 - sh[..., 3:4] + sh[..., 3:4] * sh[..., :3]) * np.ones(3)
@@ -1008,8 +1149,8 @@ def _previews(pack, L, gifs=True):
             row += [t, np.full((H, 4, 3), 12.0)]
         rows += [np.concatenate(row[:-1], 1), np.full((4, SW * 4 + 12, 3), 12.0)]
     sheet = np.concatenate(rows[:-1], 0)
-    Image.fromarray(_u8(sheet)).save(os.path.join(OUT, 'preview', 'contact_sheet.png'), optimize=True)
-    Image.fromarray(_u8(np.concatenate([flat, after], 0))).save(os.path.join(OUT, 'preview', 'panorama_flat_vs_lit.png'),
+    Image.fromarray(_u8(sheet)).save(os.path.join(out, 'preview', 'contact_sheet.png'), optimize=True)
+    Image.fromarray(_u8(np.concatenate([flat, after], 0))).save(os.path.join(out, 'preview', 'panorama_flat_vs_lit.png'),
                                                                 optimize=True)
     if not gifs:
         return
@@ -1026,11 +1167,11 @@ def _previews(pack, L, gifs=True):
             big.paste(im, (0, i * H * 2))
         pal = big.quantize(colors=255, method=Image.MEDIANCUT, dither=Image.NONE)
         frames = [im.quantize(palette=pal, dither=Image.NONE) for im in ims]
-        frames[0].save(os.path.join(OUT, 'preview', f'room{r + 1}_{names[r + 1]}_light.gif'), save_all=True,
+        frames[0].save(os.path.join(out, 'preview', f'room{r + 1}_{names[r + 1]}_light.gif'), save_all=True,
                        append_images=frames[1:], duration=int(1000 / FPS), loop=0, optimize=False)
 
 
-def _json(pack, L, files):
+def _json(pack, L, files, out):
     lights = []
     for Lt in L['lights']:
         lights.append(dict(name=Lt['name'], kind=Lt['kind'], room=Lt['room'], x=round(Lt['screen'][0], 1),
@@ -1081,22 +1222,35 @@ def _json(pack, L, files):
         seasons_note='made for the base (summer) scene; the seasonal 40_light_overlay files still work for the '
                      'other seasons',
     )
-    with open(os.path.join(OUT, 'lighting.json'), 'w') as fh:
+    with open(os.path.join(out, 'lighting.json'), 'w') as fh:
         json.dump(doc, fh, indent=1)
 
 
-def rebuild(gifs=True):
-    """Build the lighting set from the pack on disk and write teahouse-assets/lighting/."""
-    os.makedirs(os.path.join(OUT, 'preview'), exist_ok=True)
-    pack = Pack()
+def rebuild(room_dir=None, props=None, props_dir=None, out_dir=None, scene=None, gifs=True):
+    """Light the four rooms and write the lighting set.
+
+    With no arguments it lights the pack as it stands (scene.json, layers/room/, props/) into
+    teahouse-assets/lighting/. For a remade set of rooms in the same layout, point it at them:
+        rebuild(room_dir='remake/layers/room', props='remake/scene.json', props_dir='remake/props',
+                out_dir='remake/lighting')
+    room_dir: the 10_room_shell / 20_counter / 30_foreground PNGs; props: prop records (list or JSON
+    file, scene.json format); props_dir: replaces the 'props/' at the start of each record's file
+    paths; scene: the scene.json giving the outside view (and the props by default). Relative
+    paths are taken from teahouse-assets/. Returns the layers as arrays."""
+    out = _path(out_dir) if out_dir else OUT
+    os.makedirs(os.path.join(out, 'preview'), exist_ok=True)
+    pack = Pack(scene=scene, room_dir=room_dir, props=props, props_dir=props_dir)
     L = _layers(pack)
-    files = dict(shadow=_save(L['shadow'], '50_shadow_multiply.png'),
-                 light0=_save(L['light'][0], '60_light_add.png'),
-                 light_sheet=_save(np.concatenate(L['light'], 0), '60_light_add_sheet.png'),
-                 luts=[_save(L['luts'][r], f'grade_room{r + 1}.png') for r in range(4)])
-    _json(pack, L, files)
-    _previews(pack, L, gifs)
+    files = dict(shadow=_save(L['shadow'], out, '50_shadow_multiply.png'),
+                 light0=_save(L['light'][0], out, '60_light_add.png'),
+                 light_sheet=_save(np.concatenate(L['light'], 0), out, '60_light_add_sheet.png'),
+                 luts=[_save(L['luts'][r], out, f'grade_room{r + 1}.png') for r in range(4)])
+    _json(pack, L, files, out)
+    _previews(pack, L, out, gifs)
     return L
+
+
+build_lighting = rebuild           # the same call, under the name the lead asked for
 
 
 if __name__ == '__main__':

@@ -464,47 +464,39 @@ def peeled_pole(lift=0, ramp='ash'):
 # here pixel by pixel. Digits are steps of the stamp's ramp (1 dark .. 6 light), letters are named
 # colours from the legend. Lit from the upper left; a stamp's lower right edge is its own shade.
 STAMPS = {
-    # ashen leaves: a big clump, a small clump, a hanging ash leaf (a stalk with paired leaflets),
-    # a spray reaching right, a single leaf, and fallen leaves lying flat
-    'leaf_clump_a': [
-        "....56.......",
-        "..5665..54...",
-        ".56654.5664..",
-        "4665443665443",
-        ".4443.44543..",
-        "..332443332..",
-        ".32..3322.21.",
-        "..2...21..1..",
-        ".......1.....",
+    # ashen leaves: single lance-shaped leaflets (an ash leaf is a row of them); the clumps below are
+    # built from these by hand, leaflet by leaflet
+    'lf_dl': [                     # pointing down-left
+        "..566",
+        ".5654",
+        "5543.",
+        "43...",
     ],
-    'leaf_clump_b': [
-        "...56....",
-        ".4665.5..",
-        "4665446..",
-        ".4434354.",
-        "..33233..",
-        ".2..21.1.",
-        "....1....",
+    'lf_dr': [                     # pointing down-right
+        "665..",
+        "4565.",
+        ".3454",
+        "...34",
     ],
-    'leaf_hang': [
-        "...w...",
-        "..5w4..",
-        ".56w43.",
-        "54.w.32",
-        ".45w43.",
-        "45.w.32",
-        ".4.w.3.",
-        "..434..",
-        "...3...",
-        "...2...",
+    'lf_down': [                   # hanging straight down
+        ".6.",
+        "565",
+        "554",
+        "453",
+        ".4.",
+        ".3.",
     ],
-    'leaf_spray': [
-        "..56.........",
-        ".566..5.54...",
-        "...wwww.w564.",
-        ".45.4..ww.ww3",
-        "4.4..443.43..",
-        "....3..3..2..",
+    'lf_ul': [                     # reaching up-left
+        "6....",
+        "565..",
+        ".5543",
+        "..43.",
+    ],
+    'lf_ur': [                     # reaching up-right
+        "....6",
+        "..565",
+        "3455.",
+        ".34..",
     ],
     'leaf_one': [
         ".56",
@@ -534,7 +526,7 @@ STAMPS = {
         "2333221",
     ],
     'moss_c': [
-        ".......c.....",
+        ".......k.....",
         "....5..g..5..",
         "..45654.4554.",
         ".455544545443",
@@ -547,43 +539,73 @@ STAMPS = {
         "..3....2..",
         "..2.......",
     ],
-    # a fern: fronds arching out of the root, leaflets lit on top
+    # a fern: three fronds arching out of the root, leaflets lit on top, open between the fronds
     'fern': [
-        "......5........",
-        "....5.4.5..5...",
-        "..45..4..4.45..",
-        ".4.4.544.4.4.4.",
-        "4..3.4.4543..3.",
-        "..3..343.3...3.",
-        ".3...343..2..2.",
-        ".....3332......",
-        "......22.......",
+        ".......5.........",
+        "...5..545...5....",
+        "..454.4.4..545...",
+        ".4.4.4..4.4..44..",
+        "4..3.4..4.4...3..",
+        "..3..3..4.3....3.",
+        ".3..3...3..3...3.",
+        ".....3..3...3....",
+        "......3.3........",
+        ".......33........",
     ],
     'fern_small': [
-        "...5..5...",
-        ".45.4.4.5.",
-        "4.4.443.43",
-        "..3.343..3",
-        ".3..332..2",
-        "....22....",
+        "....5.....",
+        ".5..4..5..",
+        "4.4.4.4.4.",
+        "..3.4.3..3",
+        ".3..3.3...",
+        ".....3....",
     ],
-    # grass: two tufts of blades, a lit left edge on each blade
+    # grass: tufts of separate blades, each lit on its left edge, merging at the root
     'tuft_a': [
-        "..5..4.",
-        "..4.54.",
-        ".54.4..",
-        ".44.43.",
-        "3443432",
-        "2332221",
+        "...5.....",
+        "...5..5..",
+        ".5.4..4..",
+        ".4..4.4.5",
+        "..4.4.44.",
+        "..44343..",
+        ".3343332.",
     ],
     'tuft_b': [
-        "....5....",
-        ".5..4..5.",
-        ".4..4.54.",
-        "..4.443..",
-        ".34.4334.",
-        "334343343",
-        "223232221",
+        ".....5......",
+        "..5..5...5..",
+        "..4..4..54..",
+        "...4.44.4..5",
+        ".5.4.4.44.4.",
+        "..4.44434.4.",
+        "...4343343..",
+        "..33433433..",
+    ],
+    'tuft_c': [
+        "..5...",
+        "..4.5.",
+        "5.4.4.",
+        ".44.4.",
+        ".4343.",
+        "334332",
+    ],
+    # the sawn end of a log: end grain in rings, a rim of bark (front-facing, and seen from the side)
+    'logend_f': [
+        "..ccc..",
+        ".c777c.",
+        "c76667c",
+        "c76567c",
+        "c76665c",
+        ".c555c.",
+        "..ccc..",
+    ],
+    'logend_s': [
+        ".c.",
+        "c7c",
+        "c76",
+        "c65",
+        "c65",
+        "c5c",
+        ".c.",
     ],
     # mushrooms
     'shroom_lantern': [            # lantern caps: amber caps that glow, pale stems
@@ -621,9 +643,43 @@ STAMPS = {
     ],
 }
 
+# leaf clumps, built leaflet by leaflet (leaflet, dx, dy, tone shift): the back ones first and a
+# step darker, the front ones last and lit; each leaflet shades what it covers below and to its right
+CLUMPS = {
+    'clump_a': [('lf_dl', 0, 5, -1), ('lf_down', 6, 5, -2), ('lf_dr', 9, 4, -1), ('lf_ul', 2, 1, 0),
+                ('lf_ur', 8, 0, 0), ('lf_down', 4, 4, 0), ('lf_dl', 1, 4, 0), ('lf_dr', 7, 3, 1), ('lf_ul', 4, 0, 1)],
+    'clump_b': [('lf_down', 5, 3, -1), ('lf_dl', 0, 3, -1), ('lf_ur', 4, 0, 0), ('lf_dr', 4, 2, 0), ('lf_ul', 1, 0, 1)],
+    'clump_c': [('lf_dl', 0, 2, -1), ('lf_dr', 6, 2, -1), ('lf_down', 4, 3, 0), ('lf_ur', 5, 0, 0), ('lf_ul', 1, 0, 1)],
+    'spray_hang': [('lf_down', 2, 0, 0), ('lf_dl', 0, 3, -1), ('lf_dr', 3, 4, -1), ('lf_down', 2, 5, 0), ('lf_dl', 0, 8, -1),
+                   ('lf_dr', 3, 8, -2), ('lf_down', 2, 10, -1)],
+    'spray_right': [('lf_ur', 0, 1, 0), ('lf_dr', 2, 3, -1), ('lf_ur', 5, 0, 0), ('lf_dr', 7, 2, -1), ('lf_ur', 9, 1, -1),
+                    ('lf_dr', 11, 3, -2)],
+}
+
+
+def clump_canvas(name, ramp='ashleaf', shift=0):
+    parts = CLUMPS[name]
+    pad = 2
+    w = max(dx + len(STAMPS[lf][0]) for lf, dx, dy, s in parts) + pad
+    h = max(dy + len(STAMPS[lf]) for lf, dx, dy, s in parts) + pad
+    cv = Canvas(w, h)
+    for lf, dx, dy, s in parts:
+        sc = stamp_canvas(lf, ramp, shift + s)
+        m = sc.a[..., 3] > 0
+        # the leaflet's shade on what it covers: the pixels just below / right of its edge
+        sh = np.zeros_like(m)
+        sh[1:, :] |= m[:-1, :]
+        sh[:, 1:] |= m[:, :-1]
+        sh &= ~m
+        for yy, xx in zip(*np.nonzero(sh)):
+            cv.shift(dx + xx, dy + yy, -1)
+        cv.blit(sc, dx, dy)
+    return cv
+
+
 STAMP_LEGENDS = {
-    'leaf': {'w': 'ash3'},
-    'moss': {'c': 'copper3', 'g': 'gold2'},
+    'leaf': {'w': 'ash3', 'c': 'char1'},
+    'moss': {'k': 'copper3', 'g': 'gold2'},
     'shroom': {'L': 'lamp4', 'l': 'lamp5', 'm': 'lamp2', 'M': 'lamp3', 's': 'silroot3', 'S': 'silroot4',
                'G': 'silroot5', 'g': 'silroot4', 'f': 'silroot2', 'h': 'silroot3',
                'V': 'spirit3', 'v': 'spirit2',
@@ -677,3 +733,30 @@ def outlined(cv, pad=1, **kw):
     out.blit(cv, pad, pad)
     out.a = AP.selout(out.a, **kw)
     return out
+
+
+def depth_lines(sc, dz=3.0, n=-1, skip_parts=()):
+    """Contact lines: where a surface passes behind something nearer, its pixels along the edge go a
+    step darker, so every part reads cleanly against what is in front of it."""
+    al = sc.al > 0
+    z = np.where(al, sc.z, np.inf)
+    out = np.zeros(al.shape, bool)
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        zn = np.full(z.shape, np.inf)
+        h, w = z.shape
+        zn[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)] = z[max(0, dy):h - max(0, -dy) if dy < 0 else h,
+                                                                       max(0, dx):w - max(0, -dx) if dx < 0 else w][:h - abs(dy), :w - abs(dx)]
+        out |= al & (zn < z - dz)
+    for p in skip_parts:
+        out &= sc.part != p
+    ys, xs = np.nonzero(out)
+    for y, x in zip(ys, xs):
+        sc.rgb[y, x] = step(tuple(int(v) for v in sc.rgb[y, x]), n)
+    return out
+
+
+def to_canvas(sc):
+    cv = Canvas(sc.w, sc.h)
+    cv.a[..., :3] = sc.rgb
+    cv.a[..., 3] = sc.al
+    return cv

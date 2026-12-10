@@ -1308,7 +1308,7 @@ def far_swap(a):
     for i in range(3):
         lut[C(f'char{i}')] = C('mist0')
     for i in range(7):
-        lut[C(f'ashleaf{i}')] = C(('ashleaf2', 'ashleaf2', 'ashleaf3', 'ashleaf3', 'ashleaf4', 'ashleaf4', 'mist4')[i])
+        lut[C(f'ashleaf{i}')] = C(('ashleaf3', 'ashleaf3', 'ashleaf4', 'ashleaf4', 'ashleaf5', 'ashleaf5', 'mist5')[i])
     for i in range(6):
         lut[C(f'spirit{i}')] = C(('spirit2', 'spirit2', 'spirit3', 'spirit3', 'spirit4', 'spirit4')[i])
     for i in range(7):
@@ -1341,8 +1341,8 @@ def heartscar_ash(k=1.0, far=False):
     sparse ashen crown. Down its trunk runs the Heartscar: a split where the violet heartwood still glows,
     breathing. The tribe has sawn off one limb (a stub with a violet heart), another snapped in splinters;
     a hollow, an axe notch, peeling strips, lichen and moss."""
-    T = AshTree('heartscar_ash', 360, 384, (178, 377), seed=11, amp=2.6 if not far else 1.0, p_bare=0.3,
-                violet=0.04, k=k, far=far)
+    T = AshTree('heartscar_ash', 360, 384 + (24 if far else 0), (178, 377), seed=11, amp=2.6 if not far else 1.0,
+                p_bare=0.3, violet=0.04, k=k, far=far, off=(0, 24) if far else (0, 0))
     T.species = 'Heartscar Ash'
     rng = T.rng
     G = 377
@@ -1877,3 +1877,1216 @@ def far_tree(name, maker, k):
     T.name = name
     T.species = T.species + ' (far)'
     return T
+
+
+# ================================================================ stumps, logs, the root arch (single frames)
+def face(D, lid, c, rx, ry, rings=2.0, heart=None, checks=3, chops=False, rng=None, clear_above=True):
+    """A sawn or chopped end of ashwood seen from a little above: the bark lip, pale wood with growth
+    rings, radial checks, a violet heart where the spirit once lived; chops = axe marks across it."""
+    rng = rng or random.Random(lid)
+    B = D.B
+    cx, cy = c
+    if clear_above:                                 # the tube's round cap above the face goes
+        for y in range(int(cy - rx - 3), int(cy) + 1):
+            for x in range(int(cx - rx - 3), int(cx + rx + 4)):
+                if 0 <= x < D.T.w and 0 <= y < D.T.h and B.ID[y, x] == lid:
+                    if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 > 1.0:
+                        D.a[y, x] = 0
+                        B.ID[y, x] = -1
+    rays = [rng.uniform(0, 6.3) for _ in range(checks)]
+    for y in range(int(cy - ry - 2), int(cy + ry + 3)):
+        for x in range(int(cx - rx - 2), int(cx + rx + 3)):
+            u, v = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+            e = math.sqrt(u * u + v * v)
+            if e > 1.0:
+                continue
+            tw = -0.62 * u - 0.78 * v
+            th = math.atan2(v, u)
+            if e > 1.0 - 1.6 / ry:
+                col = 'ash6' if tw > 0.3 else ('ash4' if tw > -0.4 else 'ash3')          # bark lip
+            elif e > 1.0 - 2.6 / ry:
+                col = 'ash3' if tw < 0 else 'ash5'                                      # the cambium line
+            elif heart and e < heart:
+                col = 'spirit4' if e < heart * 0.45 else ('spirit3' if e < heart * 0.8 else 'spirit2')
+            else:
+                ring = (e * rx / rings) % 1.0
+                col = 'ash5' if ring < 0.28 else ('ash8' if tw > 0.35 else ('ash7' if tw > -0.35 else 'ash6'))
+                if chops and ((x * 2 + y * 3 + 7) % 9) in (0, 1) and e < 0.9:
+                    col = 'ash8' if (x * 2 + y * 3) % 9 == 0 else 'ash5'
+                if e > 0.2 and any(abs(adiff(th, r_)) < 0.55 / (e * rx + 1) for r_ in rays):
+                    col = 'char2' if e < 0.85 else 'ash3'
+            D.px(x, y, col, lid, over=True)
+
+
+def splinters(D, lid, c, rx, ry, rng, n=7, hmax=9, side=-1):
+    """the torn hinge on the back rim of an axe-felled stump: pale splinters standing up"""
+    cx, cy = c
+    for j in range(n):
+        t = (j + 0.5) / n
+        x0 = cx - rx * 0.8 + t * rx * 1.6
+        y0 = cy - ry * math.sqrt(max(0.0, 1 - ((x0 - cx) / rx) ** 2)) * 0.6
+        hh = rng.uniform(0.35, 1.0) * hmax * math.sin(math.pi * t) ** 0.5
+        wd = rng.uniform(1.0, 2.2)
+        for dy in range(int(hh) + 1):
+            half = wd * (1 - dy / max(hh, 1)) * 0.5
+            for dx in np.arange(-half, half + 0.01, 0.5):
+                x, y = int(x0 + dx + dy * rng.uniform(-0.1, 0.1)), int(y0 - dy)
+                col = 'ash8' if dx < 0 and dy > 1 else ('ash6' if dx < 0.5 else 'ash4')
+                D.px(x, y, col, lid, over=True)
+
+
+def shelf(D, lid, x, y, w, h, kind='tinder'):
+    """a shelf fungus: a half-moon bracket, lit along its top, its pored underside dark, a pale rim"""
+    cols = {'tinder': ('ashsoil1', 'ashsoil3', 'ashsoil4', 'ashsoil5', 'ashsoil6'),
+            'ghost': ('silroot0', 'silroot2', 'silroot3', 'silroot4', 'silroot5'),
+            'violet': ('spirit0', 'spirit1', 'spirit2', 'spirit3', 'spirit4')}[kind]
+    dk, md, bd, lt, hi = cols
+    for yy in range(int(y - h - 1), int(y + 2)):
+        for xx in range(int(x - w / 2 - 1), int(x + w / 2 + 2)):
+            u, v = (xx + 0.5 - x) / (w / 2), (yy + 0.5 - y) / h
+            if v > 0.35 or u * u + v * v > 1.0:
+                continue
+            if v > 0.0:
+                col = dk if v > 0.18 else md                                   # the underside
+            elif u * u + v * v > 0.72:
+                col = hi if (u < 0.2) else lt                                  # the growing rim
+            else:
+                band = int((math.sqrt(u * u + v * v)) * 4)                     # growth zones
+                col = (bd, lt, bd, md)[band % 4] if u < 0.5 else (md, bd, md, dk)[band % 4]
+            D.px(xx, yy, col, lid, over=True)
+
+
+def stump(kind):
+    """Three ashwood stumps the tribe left: 'sawn' (flat, ringed, a faint violet heart, a coppice shoot),
+    'axe' (chopped, axe marks, a torn hinge of splinters, chips round it), 'hollow' (old, rotted out,
+    jagged rim, moss and ashcaps, the violet glimmering deep inside)."""
+    w, h, G = 96, 84, 78
+    T = AshTree('stump_' + kind, w, h, (48, G), seed={'sawn': 81, 'axe': 82, 'hollow': 83}[kind], amp=0)
+    T.species = {'sawn': 'Sawn Ashwood Stump', 'axe': 'Axe-felled Ashwood Stump', 'hollow': 'Hollow Ashwood Stump'}[kind]
+    rng = T.rng
+    r, top = {'sawn': (17, 46), 'axe': (15, 40), 'hollow': (19, 36)}[kind]
+    body = T.hand([(48, G + 4, r + 3), (48, G - 6, r + 0.5), (48, top + 6, r), (48, top, r)], z=0, ground=G,
+                  gnarl=0.04)
+    for ctrl, z in (([(38, G - 6, 8), (26, G - 2, 6), (16, G + 2, 3.6)], 3), ([(58, G - 6, 8), (70, G - 2, 6), (80, G + 2, 3.6)], 3),
+                    ([(46, G - 2, 7), (42, G + 2, 5), (40, G + 5, 3.4)], 12), ([(52, G - 4, 6), (60, G + 2, 4)], -5)):
+        T.hand(ctrl, body, z=z, ground=G, gnarl=0.06)
+    shoot = None
+    if kind == 'sawn':
+        shoot = T.hand([(62, top + 10, 1.6), (66, top - 6, 1.1), (67, top - 24, 0.7)], body, z=6, leafy=1.0, end='bud')
+        T.hand([(64, top - 2, 0.9), (72, top - 10, 0.7), (76, top - 16, 0.6)], shoot, z=7, leafy=1.0)
+        place_leaves(T, rng, density=0.9, pairs=(1, 2), size='l', start=0.4)
+    T.finalize()
+    drng = random.Random(T.seed)
+    ry = r * 0.42
+
+    def deco(D):
+        bl = T.limbs[body]
+        if kind == 'sawn':
+            face(D, body, (48, top), r, ry, 1.9, heart=0.2, checks=3, rng=drng)
+            knot(D, body, bl.at_f(0.55), -0.4, 2.4, 1.8)
+            _lichens(D, T, drng, [body], 3)
+        elif kind == 'axe':
+            face(D, body, (48, top + 1), r, ry, 2.2, heart=None, checks=2, chops=True, rng=drng)
+            splinters(D, body, (48, top + 1), r, ry, drng, n=8, hmax=10)
+            notch(D, body, bl.at_f(0.75), -0.2, 4, 5)
+            for _ in range(7):                                          # chips on the soil
+                cx, cy = drng.choice((drng.uniform(6, 26), drng.uniform(70, 92))), G + drng.uniform(-1, 3)
+                for dx, dy, col in ((0, 0, 'ash7'), (1, 0, 'ash8'), (2, 0, 'ash6'), (1, 1, 'ash5')):
+                    if drng.random() < 0.85:
+                        D.px(cx + dx, cy + dy, col, body, 0, over=True)
+            _lichens(D, T, drng, [body], 2, kinds=('pale',))
+        else:
+            # the rotted rim: jagged, the inside a dark hollow with the violet deep in it
+            for y in range(int(top - r), int(top + ry + 2)):
+                for x in range(int(48 - r - 3), int(48 + r + 4)):
+                    u, v = (x + 0.5 - 48) / r, (y + 0.5 - top) / ry
+                    e = math.sqrt(u * u + v * v)
+                    if y < top and D.B.ID[y, x] == body:
+                        jag = 3 + 4 * abs(math.sin(x * 1.7)) + 3 * abs(math.sin(x * 0.53 + 1))
+                        if top - y > jag * math.sqrt(max(0, 1 - u * u)) or e > 1.05:
+                            D.a[y, x] = 0
+                            D.B.ID[y, x] = -1
+                            continue
+                    if e <= 0.8 and y >= top - 2:
+                        col = 'char0' if e > 0.22 else ('spirit3' if (x + y) % 3 else 'spirit2')
+                        if e > 0.62 and v > 0:
+                            col = 'ash2'
+                        if 0.3 < e < 0.45 and u > 0.1:
+                            col = 'spirit1'
+                        D.px(x, y, col, body, over=True)
+                    elif e <= 1.0 and y >= top - 2:
+                        D.px(x, y, 'ash6' if (-0.62 * u - 0.78 * v) > 0 else 'ash4', body, over=True)
+            hollow(D, body, bl.at_f(0.35), 0.45, 5, 3.4)
+            moss_top(D, body, 0, 40, drng, (2, 4))
+            for lid in range(1, 4):
+                moss_top(D, lid, 0, 20, drng, (2, 3))
+            _lichens(D, T, drng, [body], 3)
+            for (xx, yy, kk) in ((26, G - 8, 0), (31, G - 4, 1), (66, G - 14, 1)):
+                stamp_fungus(D, body, xx, yy, ASHCAP[kk])
+    T.decos.append(deco)
+    return T
+
+
+def log(kind):
+    """Two fallen ash logs. 'shelf': sawn at one end (rings, a violet heart), broken at the other, moss
+    along its back, tiers of tinder-shelf fungus. 'hollow': hollow end you could crawl into, ghost-shelf
+    fungi, a stub of a branch, lichen."""
+    w, h, G = 150, 56, 50
+    T = AshTree('log_' + kind, w, h, (75, G), seed={'shelf': 91, 'hollow': 92}[kind], amp=0)
+    T.species = {'shelf': 'Fallen Ashwood Log', 'hollow': 'Hollow Ashwood Log'}[kind]
+    rng = T.rng
+    r = 11 if kind == 'shelf' else 13
+    cy = G - r + 3
+    body = T.hand([(136, cy + 1, r * 0.95), (110, cy - 1, r), (74, cy, r * 1.02), (40, cy + 1, r), (16, cy, r)], z=0,
+                  ground=G, gnarl=0.05, end='cut', violet=(kind == 'shelf'))
+    T.limbs[body].z = np.full(len(T.limbs[body].pts), 0.0)
+    tail = T.hand([(135, cy + 1, r * 0.95), (138, cy + 1, r * 0.95)], body, z=-1, ground=G, end='broken')
+    stubb = T.hand([(96, cy - r * 0.6, 3.5), (100, cy - r - 8, 2.6), (102, cy - r - 12, 2.3)], body, z=4, end='cut')
+    T.finalize()
+    drng = random.Random(T.seed)
+
+    def deco(D):
+        bl = T.limbs[body]
+        moss_top(D, body, 10, 110, drng, (2, 4))
+        _lichens(D, T, drng, [body], 5)
+        knot(D, body, bl.at_f(0.3), 0.2, 2.2, 3.0)
+        if kind == 'shelf':
+            for (x, y, ww, hh) in ((50, cy + 2, 17, 5), (60, cy + 7, 13, 4), (44, cy + 8, 11, 4), (104, cy + 3, 15, 5),
+                                   (111, cy + 8, 10, 4)):
+                shelf(D, body, x, y, ww, hh, 'tinder')
+            peel(D, body, bl.at_f(0.55), 0.3, 18, 2.4)
+        else:
+            for (x, y, ww, hh) in ((70, cy + 4, 16, 5), (77, cy + 9, 12, 4), (122, cy + 2, 11, 4)):
+                shelf(D, body, x, y, ww, hh, 'ghost')
+            shelf(D, body, 40, cy + 5, 7, 3, 'violet')
+            # the hollow end: dark inside, a lit lower lip, the violet deep in it
+            ex, ey = bl.pts[-1]
+            for y in range(int(ey - r - 1), int(ey + r + 2)):
+                for x in range(int(ex - 2), int(ex + r)):
+                    u, v = (x + 0.5 - ex - 0.6) / (r * 0.7), (y + 0.5 - ey) / r
+                    e = math.sqrt(u * u + v * v)
+                    if e < 0.7:
+                        col = 'char0' if e > 0.18 else 'spirit2'
+                        if v > 0.35 and e > 0.45:
+                            col = 'ash3'
+                        D.px(x, y, col, body, over=True)
+    T.decos.append(deco)
+    return T
+
+
+def root_arch():
+    """Ashroot Arch: an old root heaved up out of the soil into an arch, a smaller root across it,
+    rootlets hanging in the gap, moss and lichen along its back."""
+    w, h, G = 150, 74, 68
+    T = AshTree('ashroot_arch', w, h, (75, G), seed=95, amp=0)
+    T.species = 'Ashroot Arch'
+    rng = T.rng
+    main = T.hand([(14, G + 6, 8.5), (24, G - 14, 8), (44, G - 36, 7.2), (70, G - 44, 6.8), (96, G - 38, 6.4),
+                   (116, G - 18, 6.6), (130, G + 6, 7.2)], z=0, ground=G, gnarl=0.1)
+    T.hand([(36, G + 6, 4.5), (46, G - 12, 4.0), (64, G - 22, 3.6), (84, G - 18, 3.2), (98, G - 4, 3.0),
+            (104, G + 6, 3.2)], main, z=5, ground=G, gnarl=0.1)
+    T.hand([(118, G - 4, 4), (136, G - 2, 3), (146, G + 4, 2.2)], main, z=-3, ground=G)
+    for (x0, y0, ln) in ((58, G - 38, 14), (74, G - 40, 22), (88, G - 36, 11), (66, G - 39, 8)):
+        T.hand([(x0, y0, 1.2), (x0 + 1, y0 + ln * 0.5, 0.9), (x0 - 1, y0 + ln, 0.6)], main, z=-2)
+    T.finalize()
+    drng = random.Random(96)
+
+    def deco(D):
+        moss_top(D, main, 20, 120, drng, (2, 4))
+        moss_top(D, 1, 10, 60, drng, (1, 3))
+        _lichens(D, T, drng, [main], 6, size=(1.8, 3.0))
+        knot(D, main, T.limbs[main].at_f(0.55), 0.1, 2.4, 1.8)
+        peel(D, main, T.limbs[main].at_f(0.25), -0.3, 10, 2.0)
+    T.decos.append(deco)
+    return T
+
+
+# ================================================================ undergrowth: hand-authored plants
+# Every tuft, fern, bramble and flower below is written out by hand: blades and stems as stroke
+# lists (root first, in px: x right, y up is negative), heads, bells, berries and caps as pixel
+# templates. The engine only renders them: each stroke is a tapering tube, shaded in three or four
+# clean tones (lit on the side toward the upper left, dark at the root, its tip catching the light),
+# a front blade parted from the ones behind by a dark edge; wind bends each stroke more toward its tip.
+def _rgb_key(c):
+    return (int(c[0]) << 16) | (int(c[1]) << 8) | int(c[2])
+
+
+def swap(a, mapping):
+    """recolour ramp to ramp, e.g. {'ash': 'silroot'} with index offsets {'ash': ('silroot', -2)}"""
+    out = a.copy()
+    key = (a[..., 0].astype(np.int32) << 16) | (a[..., 1].astype(np.int32) << 8) | a[..., 2]
+    for src, (dst, off) in mapping.items():
+        for i, c in enumerate(pixel.RAMPS[src]):
+            m = (key == _rgb_key(c)) & (a[..., 3] > 0)
+            out[m, :3] = rc(dst, i + off)
+    return out
+
+
+class Stroke:
+    """one hand-placed blade, stem or cane: control points (root first), root and tip half-widths,
+    a palette of five names (deep, dark, body, lit, hi), depth, how much the wind takes it"""
+
+    def __init__(self, ctrl, w0=1.0, w1=0.5, pal=None, z=0.0, sway=1.0, hi=True, tipcol=True):
+        self.ctrl = [tuple(p) for p in ctrl]
+        self.w0, self.w1 = w0, w1
+        self.pal = pal
+        self.z = z
+        self.sway = sway
+        self.hi = hi
+        self.tipcol = tipcol
+
+
+class Plant:
+    """A hand-authored plant: strokes, plus stamps hung on stroke points; frames() draws it in the wind."""
+
+    def __init__(self, name, species, kind='plants', w=64, h=64, root=None, amp=1.6, frames=F_PLANT, seed=0):
+        self.name, self.species, self.kind = name, species, kind
+        self.w, self.h = w, h
+        self.root = root or (w // 2, h - 3)
+        self.amp = amp
+        self.nf = frames
+        self.strokes = []
+        self.stamps = []         # (stroke index, fraction along, dx, dy, cells, z, swing)
+        self.extra = []          # callables (a, Z, f) for anything else
+        self.phase = random.Random(seed).uniform(0, 6.3)
+        self.seed = seed
+        self.ground = -1
+        self.zstroke = {}
+
+    def stroke(self, ctrl, *a, **kw):
+        s = Stroke([(self.root[0] + x, self.root[1] + y) for (x, y) in ctrl], *a, **kw)
+        self.strokes.append(s)
+        return len(self.strokes) - 1
+
+    def stamp(self, si, frac, cells, dx=0, dy=0, z=None, swing=0.0):
+        self.stamps.append((si, frac, dx, dy, cells, z, swing))
+
+    def bent(self, s, f):
+        """the stroke's control points on frame f: bent more toward the tip"""
+        if f is None or not self.amp:
+            return np.array(s.ctrl, float)
+        t = 2 * math.pi * f / self.nf + self.phase
+        P = np.array(s.ctrl, float)
+        hgt = np.maximum(0, self.root[1] - P[:, 1]) + np.hypot(P[:, 0] - P[0, 0], 0) * 0.5
+        k = (hgt / max(self.h * 0.8, 1)) ** 1.5
+        dx = self.amp * s.sway * k * (math.sin(t) + 0.25 * math.sin(2 * t + 1.3 + s.z))
+        dy = 0.25 * self.amp * s.sway * k * (1 - math.cos(t)) * 0.5
+        P[:, 0] += np.round(dx)
+        P[:, 1] += np.round(dy)
+        return P
+
+    def frame(self, f):
+        B = Buf(self.w, self.h)
+        tips = []
+        for i, s in enumerate(self.strokes):
+            P = self.bent(s, f)
+            pts = path([tuple(p) for p in P], 0.5) if len(P) > 1 else P
+            n = len(pts)
+            tt = np.linspace(0, 1, n)
+            r = s.w1 + (s.w0 - s.w1) * (1 - tt) ** 1.1
+            u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+            B.tube(pts, r, u, np.full(n, s.z), i, self.ground)
+            tips.append((pts, u))
+        a = shade_strokes(B, self.strokes, tips)
+        for (si, frac, dx, dy, cells, z, swing) in self.stamps:
+            pts, u = tips[si]
+            q = pts[int(np.clip(np.searchsorted(u, u[-1] * frac), 0, len(pts) - 1))]
+            sw = 0
+            if swing and f is not None:
+                sw = int(round(swing * math.sin(2 * math.pi * f / self.nf + self.phase + 0.8)))
+            zz = self.strokes[si].z + 0.5 if z is None else z
+            put_cells(a, B, int(math.floor(q[0])) + dx + sw, int(math.floor(q[1])) + dy, cells, zz)
+        for fn in self.extra:
+            fn(a, B, f)
+        return finish(a)
+
+    def frames(self):
+        return [self.frame(f) for f in range(self.nf)] if self.amp else [self.frame(None)]
+
+
+def shade_strokes(B, strokes, tips):
+    a = np.zeros((B.h, B.w, 4), np.uint8)
+    m = B.ID >= 0
+    if not m.any():
+        return a
+    ys, xs = np.nonzero(m)
+    for y, x in zip(ys, xs):
+        i = B.ID[y, x]
+        s = strokes[i]
+        S, U, R = B.S[y, x], B.U[y, x], B.R[y, x]
+        Ltot = tips[i][1][-1]
+        t = U / max(Ltot, 1)
+        nx, ny = -B.TY[y, x], B.TX[y, x]
+        nl = nx * LIGHT[0] + ny * LIGHT[1]
+        lit = S * nl + math.sqrt(max(0, 1 - S * S)) * LIGHT[2]
+        if R < 0.8:                                              # one pixel wide: lit if it faces the light
+            lit = 0.5 + 0.6 * abs(nl) * (1 if nl < 0 else -0.6)
+        k = 3 if lit > 0.62 else (2 if lit > 0.12 else 1)
+        if t < 0.16:
+            k -= 1
+        elif t > 0.82 and s.tipcol:
+            k += 1
+        if s.hi and k >= 3 and 0.3 < t < 0.75 and lit > 0.78:
+            k = 4
+        a[y, x, :3] = C(s.pal[int(np.clip(k, 0, 4))])
+        a[y, x, 3] = 255
+    # a front stroke over one behind it: a dark edge on its lower right parts them
+    for y, x in zip(ys, xs):
+        i = B.ID[y, x]
+        for ex, ey in ((1, 0), (0, 1)):
+            X, Y = x + ex, y + ey
+            if 0 <= X < B.w and 0 <= Y < B.h:
+                j = B.ID[Y, X]
+                if j >= 0 and j != i and strokes[j].z < strokes[i].z - 0.4:
+                    a[Y, X, :3] = C(strokes[j].pal[0])
+    return a
+
+
+def put_cells(a, B, x0, y0, cells, z):
+    """stamp cells (dx, dy, colour name) at (x0, y0) where nothing nearer is drawn"""
+    for (dx, dy, col) in cells:
+        X, Y = x0 + dx, y0 + dy
+        if 0 <= X < B.w and 0 <= Y < B.h and z >= B.Z[Y, X]:
+            a[Y, X, :3] = C(col)
+            a[Y, X, 3] = 255
+            B.Z[Y, X] = z
+            B.ID[Y, X] = -3
+
+
+def tpl(art, legend, bx=None, by=None, mirror=False):
+    """an ASCII template -> cells (dx, dy, colour) relative to (bx, by) (default: bottom middle)"""
+    w = max(len(r) for r in art)
+    h = len(art)
+    bx = w // 2 if bx is None else bx
+    by = h - 1 if by is None else by
+    out = []
+    for y, row in enumerate(art):
+        for x, ch in enumerate(row):
+            if ch in '. ':
+                continue
+            xx = (w - 1 - x) if mirror else x
+            bxx = (w - 1 - bx) if mirror else bx
+            out.append((xx - bxx, y - by, legend[ch]))
+    return out
+
+
+def leaf_tpl(ang, size, ramp, base):
+    """one of the hand-drawn leaflets (LEAFLET_ART) as colour cells, on a ramp at a base tone"""
+    cl, name = leaflet_cells(ang, size)
+    dx, dy = _dirvec(name)
+    return [(cx + dx, cy + dy, f'{ramp}{int(np.clip(base + v, 0, len(pixel.RAMPS[ramp]) - 1))}') for (cx, cy, v) in cl]
+
+
+# palettes (deep, dark, body, lit, hi)
+SAGE = ('sage1', 'sage2', 'sage3', 'sage4', 'sage5')
+SAGE_BACK = ('sage0', 'sage1', 'sage2', 'sage3', 'sage4')
+SAGE_PALE = ('sage2', 'sage3', 'sage4', 'sage5', 'sage6')
+WISP = ('sage2', 'sage4', 'sage5', 'sage6', 'sage6')
+WISP_BACK = ('sage1', 'sage3', 'sage4', 'sage5', 'sage6')
+ASHGRASS = ('ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5')
+STEM = ('sage0', 'sage1', 'sage2', 'sage3', 'sage4')
+PALE_STEM = ('silroot0', 'silroot1', 'silroot2', 'silroot3', 'silroot4')
+CANE = ('ashsoil0', 'ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4')
+
+
+# ---------------------------------------------------------------- grass: four species, every blade by hand
+PLUME = ['.aa..',
+         'abba.',
+         '.bbc.',
+         '..bc.',
+         '...c.']
+PLUME_SM = ['aa.',
+            '.bc',
+            '..c']
+PLUME_COL = {'a': 'silroot4', 'b': 'silroot3', 'c': 'silroot2'}
+SPIKE = ['.a.',
+         'ab.',
+         '.bc',
+         'ab.',
+         '.bc',
+         '.c.']
+SPIKE_COL = {'a': 'ashsoil5', 'b': 'ashsoil3', 'c': 'ashsoil2'}
+# (layer, root half-width, control points, what sits on the tip)   layer: b back, m middle, f front
+TUFTS = {
+    'hushblade_s': ('Hushblade', [
+        ('b', 1.3, [(-1, 0), (-3, -5), (-7, -9), (-10, -10)], None),
+        ('b', 1.3, [(1, 0), (2, -6), (4, -10), (5, -12)], None),
+        ('b', 1.2, [(1, 0), (5, -4), (9, -6), (11, -5)], None),
+        ('f', 1.5, [(0, 0), (-1, -5), (-3, -8), (-6, -9)], None),
+        ('f', 1.5, [(0, 0), (2, -4), (5, -6), (7, -6)], None),
+        ('f', 1.4, [(0, 0), (0, -4), (1, -7), (0, -9)], None)]),
+    'hushblade_m': ('Hushblade', [
+        ('b', 1.4, [(-1, 0), (-4, -8), (-9, -13), (-13, -14)], None),
+        ('b', 1.4, [(0, 0), (-1, -9), (0, -15), (2, -18)], None),
+        ('b', 1.4, [(1, 0), (5, -7), (10, -11), (14, -11)], None),
+        ('m', 1.5, [(0, 0), (3, -8), (5, -13), (8, -16)], None),
+        ('f', 1.7, [(0, 0), (-2, -6), (-6, -10), (-10, -10)], None),
+        ('f', 1.7, [(0, 0), (1, -6), (1, -11), (-1, -14)], None),
+        ('f', 1.6, [(1, 0), (4, -4), (8, -6), (11, -5)], None),
+        ('f', 1.5, [(0, 0), (-3, -3), (-7, -4), (-9, -3)], None)]),
+    'hushblade_l': ('Hushblade', [
+        ('b', 1.6, [(-2, 0), (-5, -10), (-11, -18), (-17, -20)], None),
+        ('b', 1.6, [(0, 0), (-2, -12), (-1, -21), (2, -26)], None),
+        ('b', 1.6, [(2, 0), (6, -10), (12, -16), (18, -17)], None),
+        ('b', 1.4, [(1, 0), (4, -12), (7, -20), (6, -24)], None),
+        ('m', 1.7, [(-1, 0), (-6, -7), (-13, -10), (-18, -9)], None),
+        ('f', 1.9, [(0, 0), (-2, -8), (-6, -14), (-11, -16)], None),
+        ('f', 1.9, [(0, 0), (2, -9), (3, -16), (1, -21)], None),
+        ('f', 1.8, [(1, 0), (5, -6), (10, -9), (15, -8)], None),
+        ('f', 1.7, [(0, 0), (-4, -4), (-9, -5), (-12, -3)], None),
+        ('f', 1.6, [(1, 0), (4, -3), (8, -3), (10, -1)], None)]),
+    'wispgrass_s': ('Wisp-grass', [
+        ('b', 1.0, [(0, 0), (-2, -5), (-5, -9), (-7, -10)], None),
+        ('b', 1.0, [(0, 0), (2, -5), (4, -9), (7, -11)], None),
+        ('f', 1.1, [(0, 0), (-1, -6), (-1, -10), (0, -12)], 'plume_sm'),
+        ('f', 1.1, [(0, 0), (2, -3), (5, -5), (8, -5)], None),
+        ('f', 1.0, [(0, 0), (-3, -3), (-6, -4)], None)]),
+    'wispgrass_m': ('Wisp-grass', [
+        ('b', 1.0, [(0, 0), (-3, -8), (-8, -14), (-12, -15)], None),
+        ('b', 1.0, [(1, 0), (4, -8), (9, -13), (13, -14)], None),
+        ('b', 0.9, [(0, 0), (1, -10), (3, -17), (6, -20)], 'plume'),
+        ('f', 1.1, [(0, 0), (-1, -9), (-3, -16), (-5, -19)], 'plume'),
+        ('f', 1.1, [(0, 0), (2, -6), (6, -9), (10, -9)], None),
+        ('f', 1.1, [(0, 0), (-2, -5), (-6, -7), (-9, -6)], None),
+        ('f', 1.0, [(1, 0), (2, -5), (2, -9)], None)]),
+    'wispgrass_l': ('Wisp-grass', [
+        ('b', 1.0, [(0, 0), (-4, -10), (-10, -17), (-16, -19)], None),
+        ('b', 1.0, [(1, 0), (5, -10), (11, -16), (17, -17)], None),
+        ('b', 1.0, [(0, 0), (-1, -14), (-4, -22), (-8, -26)], 'plume'),
+        ('m', 1.0, [(1, 0), (3, -14), (6, -23), (9, -27)], 'plume'),
+        ('f', 1.2, [(0, 0), (0, -10), (1, -18), (0, -24)], 'plume'),
+        ('f', 1.2, [(0, 0), (-3, -7), (-8, -11), (-13, -11)], None),
+        ('f', 1.2, [(1, 0), (4, -6), (9, -9), (13, -8)], None),
+        ('f', 1.1, [(0, 0), (-2, -4), (-5, -6)], None),
+        ('f', 1.1, [(1, 0), (3, -4), (6, -5)], None)]),
+    'ashsedge_s': ('Ashsedge', [
+        ('b', 1.2, [(0, 0), (-2, -6), (-5, -10), (-7, -11)], None),
+        ('b', 1.2, [(1, 0), (2, -7), (5, -11), (7, -13)], None),
+        ('m', 0.8, [(0, 0), (0, -8), (1, -13)], 'spike'),
+        ('f', 1.3, [(0, 0), (-2, -5), (-4, -9), (-4, -11)], None),
+        ('f', 1.3, [(1, 0), (3, -4), (6, -6), (9, -5)], None)]),
+    'ashsedge_m': ('Ashsedge', [
+        ('b', 1.3, [(-1, 0), (-4, -8), (-8, -13), (-11, -15)], None),
+        ('b', 1.3, [(0, 0), (-1, -10), (-2, -16), (-5, -18)], None),
+        ('b', 1.3, [(1, 0), (4, -8), (8, -13), (11, -14)], None),
+        ('m', 0.8, [(0, 0), (1, -11), (2, -19)], 'spike'),
+        ('m', 0.8, [(0, 0), (-2, -10), (-4, -16)], 'spike'),
+        ('f', 1.4, [(0, 0), (2, -7), (5, -12), (6, -15)], None),
+        ('f', 1.4, [(0, 0), (-3, -5), (-7, -7), (-10, -6)], None),
+        ('f', 1.3, [(1, 0), (4, -4), (8, -4)], None)]),
+    'ashsedge_l': ('Ashsedge', [
+        ('b', 1.4, [(-1, 0), (-5, -10), (-10, -17), (-15, -20)], None),
+        ('b', 1.4, [(1, 0), (5, -10), (10, -16), (15, -19)], None),
+        ('b', 1.3, [(0, 0), (-2, -13), (-1, -21), (2, -24)], None),
+        ('m', 0.8, [(0, 0), (2, -14), (4, -25)], 'spike'),
+        ('m', 0.8, [(0, 0), (-1, -13), (-4, -22)], 'spike'),
+        ('m', 0.8, [(1, 0), (4, -11), (8, -18)], 'spike'),
+        ('f', 1.5, [(0, 0), (-3, -8), (-8, -13), (-13, -14)], None),
+        ('f', 1.5, [(0, 0), (3, -8), (7, -12), (11, -12)], None),
+        ('f', 1.4, [(0, 0), (0, -7), (-1, -12)], None),
+        ('f', 1.3, [(0, 0), (-3, -3), (-6, -3)], None)]),
+}
+# curlgrass: each blade (layer, half-width, angle deg, length, turn): it rises and hooks over at the tip
+CURLS = {
+    'curlgrass_s': [('b', 0.9, -100, 13, -2.6), ('b', 0.9, -66, 12, 2.4), ('f', 1.1, -124, 11, -2.4),
+                    ('f', 1.1, -82, 10, 2.2), ('f', 1.0, -50, 8, 2.0)],
+    'curlgrass_m': [('b', 1.0, -104, 20, -2.9), ('b', 1.0, -72, 19, 2.8), ('b', 0.9, -90, 22, -2.6),
+                    ('f', 1.2, -130, 15, -2.7), ('f', 1.2, -58, 15, 2.7), ('f', 1.1, -96, 12, 2.4),
+                    ('f', 1.0, -152, 9, -2.2)],
+    'curlgrass_l': [('b', 1.1, -98, 28, -3.1), ('b', 1.1, -76, 26, 3.0), ('b', 1.0, -118, 23, -2.9),
+                    ('b', 1.0, -56, 22, 2.8), ('m', 1.2, -88, 20, -2.6), ('f', 1.3, -134, 17, -2.8),
+                    ('f', 1.3, -48, 16, 2.8), ('f', 1.2, -106, 14, 2.5), ('f', 1.1, -162, 10, -2.0),
+                    ('f', 1.1, -20, 10, 2.0)],
+}
+GRASS_PAL = {'Hushblade': (SAGE_BACK, SAGE_BACK, SAGE), 'Wisp-grass': (WISP_BACK, WISP_BACK, WISP),
+             'Ashsedge': (('ashleaf0', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4'), ASHGRASS, ASHGRASS),
+             'Curlgrass': (SAGE, SAGE, SAGE_PALE)}
+LAYER_Z = {'b': 0.0, 'm': 1.0, 'f': 2.0}
+
+
+def grass(name, mirror=False):
+    """one hand-authored tuft (TUFTS / CURLS), optionally mirrored"""
+    if name in TUFTS:
+        sp, blades = TUFTS[name]
+    else:
+        sp = 'Curlgrass'
+        blades = []
+        for (ly, w0, deg, ln, turn) in CURLS[name]:
+            c = curl(0, 0, math.radians(deg), ln, turn, w0, 0.5, n=10, ease=1.8)
+            blades.append((ly, w0, [(p[0], p[1]) for p in c], None))
+    m = -1 if mirror else 1
+    span = max(max(abs(x) for (_, _, c, _) in blades for (x, y) in c), 4)
+    hgt = max(max(-y for (_, _, c, _) in blades for (x, y) in c), 4)
+    P = Plant(name + ('_mirror' if mirror else ''), sp, 'grass', int(span * 2 + 14), int(hgt + 12),
+              (int(span + 7), int(hgt + 8)), amp=1.0 + hgt * 0.07, seed=hash(name) % 1000)
+    back, mid, front = GRASS_PAL[sp]
+    for (ly, w0, c, tip) in blades:
+        pal = {'b': back, 'm': mid, 'f': front}[ly]
+        stem = tip == 'spike'
+        si = P.stroke([(x * m, y) for (x, y) in c], w0 if not stem else 0.75, 0.42,
+                      STEM if stem else pal, LAYER_Z[ly] + (0.1 if stem else 0), sway=1.0 + 0.15 * (ly == 'f'))
+        if tip == 'plume':
+            P.stamp(si, 1.0, tpl(PLUME, PLUME_COL, 1, 0, mirror), 0, 0, swing=0.6)
+        elif tip == 'plume_sm':
+            P.stamp(si, 1.0, tpl(PLUME_SM, PLUME_COL, 0, 0, mirror), 0, 0)
+        elif tip == 'spike':
+            P.stamp(si, 1.0, tpl(SPIKE, SPIKE_COL, 1, 5), 0, 0)
+    return P
+
+
+# ---------------------------------------------------------------- ferns
+def frond(P, ctrl, layer='f', ramp='sage', base=3, step=2.0, start=0.12, stop=0.88, size='l', curl_tip=None,
+          w0=0.8, sway=1.0, pal=None):
+    """a fern frond: a stalk (hand-placed) with hand-drawn pinnae set along it by the fern's rule
+    (alternate sides, swept toward the tip, small at the base and the tip)"""
+    z = LAYER_Z[layer]
+    b = base - (1 if layer == 'b' else 0)
+    pal = pal or (STEM if layer != 'b' else SAGE_BACK)
+    si = P.stroke(ctrl, w0, 0.42, pal, z, sway=sway)
+    rest = path([(P.root[0] + x, P.root[1] + y) for (x, y) in ctrl], 0.5)
+    u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(rest, axis=0).T))])
+    pos, side = u[-1] * start, 1
+    while pos < u[-1] * stop:
+        i = int(np.searchsorted(u, pos))
+        i0, i1 = max(0, i - 2), min(len(rest) - 1, i + 2)
+        d = rest[i1] - rest[i0]
+        ang = math.atan2(d[1], d[0])
+        frac = pos / u[-1]
+        sz = 's' if (frac < 0.25 or frac > 0.68 or size == 's') else 'l'
+        pa = ang + side * 1.05
+        P.stamp(si, frac, leaf_tpl(pa, sz, ramp, b + (1 if 0.3 < frac < 0.6 else 0)), z=z + 0.05)
+        side = -side
+        pos += step
+    if curl_tip:
+        P.stamp(si, 1.0, tpl(curl_tip, CROZIER_COL, 4, 4, mirror=ctrl[-1][0] < 0), z=z + 0.1)
+    return si
+
+
+CROZIER = ['.lll.',
+           'l...d',
+           'l.h.d',
+           '.l.d.',
+           '....s']
+CROZIER_COL = {'l': 'sage5', 'h': 'sage4', 'd': 'sage3', 's': 'sage3'}
+
+
+def hushfern(variant=0):
+    """Hush-fern: every frond ends in a tight crozier that never unrolls, as if the fern is holding its
+    breath; the outer fronds arch and droop, the young ones stand curled in the middle."""
+    P = Plant(f'hushfern_{variant}', 'Hush-fern', 'ferns', 64, 44, (32, 41), amp=1.6, seed=300 + variant)
+    if variant == 0:
+        fr = [('b', [(0, 0), (-6, -14), (-14, -22), (-20, -24)]), ('b', [(0, 0), (6, -14), (14, -21), (20, -23)]),
+              ('f', [(0, 0), (-3, -14), (-7, -26), (-9, -30)]), ('f', [(0, 0), (4, -12), (9, -20), (13, -22)]),
+              ('m', [(0, 0), (0, -12), (2, -22), (3, -27)])]
+    else:
+        P.w, P.h, P.root = 84, 56, (42, 53)
+        fr = [('b', [(0, 0), (-8, -16), (-18, -26), (-26, -28)]), ('b', [(0, 0), (8, -16), (18, -25), (26, -27)]),
+              ('b', [(0, 0), (-2, -18), (-3, -32), (-5, -38)]), ('f', [(0, 0), (-5, -14), (-12, -24), (-16, -28)]),
+              ('f', [(0, 0), (5, -14), (12, -24), (16, -27)]), ('m', [(0, 0), (2, -16), (5, -30), (6, -35)]),
+              ('f', [(0, 0), (-10, -6), (-20, -8), (-26, -6)])]
+    for ly, c in fr:
+        si = frond(P, c, ly, step=2.2, start=0.12, stop=0.72, size='s', w0=0.9, curl_tip=CROZIER)
+    return P
+
+
+def lacefern():
+    """Ghost-lace fern: pale silvery fronds, finely cut, fanning out wide and low."""
+    P = Plant('ghostlace_fern', 'Ghost-lace Fern', 'ferns', 86, 40, (43, 37), amp=1.8, seed=311)
+    pal_b = ('ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5')
+    pal_f = ('ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'ashleaf6')
+    for ly, c in (('b', [(0, 0), (-8, -16), (-20, -24), (-32, -24)]), ('b', [(0, 0), (8, -16), (20, -24), (32, -24)]),
+                  ('b', [(0, 0), (-2, -16), (-4, -28), (-6, -32)]), ('m', [(0, 0), (4, -16), (8, -26), (14, -31)]),
+                  ('f', [(0, 0), (-10, -10), (-24, -14), (-36, -10)]), ('f', [(0, 0), (10, -10), (24, -13), (36, -9)]),
+                  ('f', [(0, 0), (-4, -12), (-12, -22), (-18, -26)])):
+        frond(P, c, ly, ramp='ashleaf', base=4, step=1.6, size='s', pal=pal_b if ly == 'b' else pal_f)
+    return P
+
+
+def tonguefern():
+    """Wraith-tongue: undivided strap leaves with a dark midrib, arching out of one crown."""
+    P = Plant('wraithtongue_fern', 'Wraith-tongue Fern', 'ferns', 60, 40, (30, 37), amp=1.4, seed=322)
+    for ly, w0, c in (('b', 2.2, [(0, 0), (-5, -12), (-12, -20), (-18, -22)]),
+                      ('b', 2.2, [(0, 0), (5, -12), (12, -19), (19, -20)]),
+                      ('b', 2.0, [(0, 0), (0, -14), (2, -24), (5, -28)]),
+                      ('f', 2.6, [(0, 0), (-3, -10), (-8, -17), (-14, -19)]),
+                      ('f', 2.6, [(0, 0), (4, -9), (10, -14), (16, -14)]),
+                      ('f', 2.4, [(0, 0), (-1, -9), (-3, -17), (-2, -22)]),
+                      ('f', 2.2, [(0, 0), (-6, -4), (-13, -5), (-19, -3)])):
+        pal = SAGE_BACK if ly == 'b' else SAGE
+        P.stroke(c, w0, 1.0, pal, LAYER_Z[ly], hi=True)
+        P.stroke(c[:-1] + [((c[-1][0] + c[-2][0]) / 2, (c[-1][1] + c[-2][1]) / 2)], 0.45, 0.42,
+                 (pal[0],) * 5, LAYER_Z[ly] + 0.3, tipcol=False)
+    return P
+
+
+def crownfern():
+    """Crown-fern: a tall bare stalk holding one great frond flat over the floor like a hand, with a
+    fiddlehead still coiled beside it."""
+    P = Plant('crownfern', 'Crown-fern', 'ferns', 90, 50, (44, 47), amp=2.0, seed=333)
+    P.stroke([(0, 0), (1, -14), (2, -26), (4, -31)], 1.1, 0.7, STEM, 1.0)
+    for ly, c in (('b', [(4, -31), (-6, -35), (-20, -34), (-32, -26)]), ('b', [(4, -31), (14, -36), (28, -35), (38, -27)]),
+                  ('f', [(4, -31), (-4, -30), (-16, -26), (-26, -18)]), ('f', [(4, -31), (12, -30), (24, -26), (32, -18)]),
+                  ('m', [(4, -31), (5, -37), (9, -41)])):
+        frond(P, c, ly, step=2.0, start=0.1, stop=0.92)
+    c = curl(-7, 0, -1.7, 16, -5.6, 1, 0, n=10, ease=2.6)
+    si = P.stroke([(p[0], p[1]) for p in c], 0.9, 0.5, STEM, 1.5)
+    c = curl(10, 0, -1.4, 10, 5.6, 1, 0, n=8, ease=2.6)
+    P.stroke([(p[0], p[1]) for p in c], 0.8, 0.5, STEM, 1.4)
+    return P
+
+
+# ---------------------------------------------------------------- mistberry bramble
+BERRY_L = ['.lm.',
+           'lhmd',
+           'mmmd',
+           '.dd.']
+BERRY_S = ['hm',
+           'md']
+BERRY_COL = {'h': 'mistberry5', 'l': 'mistberry3', 'm': 'mistberry2', 'd': 'mistberry1'}
+# hand-composed bunches: (dx, dy, big?) in drawing order (back first)
+BUNCHES = [[(0, 1, 1), (-3, 3, 0), (2, 4, 1), (-1, 6, 1), (1, 9, 0)],
+           [(0, 1, 0), (-2, 3, 1), (2, 3, 1), (0, 6, 1)],
+           [(0, 1, 1), (2, 4, 0), (-1, 5, 1)],
+           [(0, 1, 0), (1, 3, 1), (-2, 5, 0), (1, 7, 1), (-1, 10, 1), (2, 11, 0)]]
+
+
+def bunch_cells(i, mirror=False):
+    cells = [(0, j, 'sage2') for j in range(1, 2)]
+    m = -1 if mirror else 1
+    for (dx, dy, big) in BUNCHES[i]:
+        cells += [(x + dx * m, y + dy, c) for (x, y, c) in tpl(BERRY_L if big else BERRY_S, BERRY_COL, 1, 0)]
+    return cells
+
+
+def mistberry(variant):
+    """Mistberry bramble: dark arching canes with small ashen-sage leaves, and bunches of dusky
+    blue-violet berries, each with the pale bloom of mist on its shoulder."""
+    rng = random.Random(400 + variant)
+    canes = [
+        [[(0, 0), (-6, -14), (-16, -22), (-26, -20), (-32, -14)], [(0, 0), (4, -16), (14, -24), (24, -22), (30, -14)],
+         [(0, 0), (-1, -12), (2, -24), (8, -30)], [(0, 0), (-10, -6), (-20, -6), (-26, -2)]],
+        [[(0, 0), (-3, -18), (-10, -32), (-20, -38), (-28, -34)], [(0, 0), (3, -20), (8, -36), (16, -44), (26, -42)],
+         [(0, 0), (6, -12), (16, -18), (24, -16)], [(0, 0), (-6, -10), (-16, -14)]],
+        [[(0, 0), (2, -20), (6, -36), (14, -44), (26, -44), (34, -38)], [(0, 0), (-4, -14), (-12, -24), (-22, -26)],
+         [(0, 0), (-8, -6), (-18, -6), (-24, -2)], [(0, 0), (6, -8), (12, -8)]],
+    ][variant]
+    P = Plant(f'mistberry_bramble_{variant}', 'Mistberry Bramble', 'mistberry', 84, 60, (42, 56), amp=1.4,
+              seed=400 + variant)
+    for ci, c in enumerate(canes):
+        ly = 'b' if ci % 2 else 'f'
+        si = P.stroke(c, 1.3, 0.6, CANE, LAYER_Z[ly], sway=0.8)
+        L = len(c)
+        side = 1
+        rest = path([(P.root[0] + x, P.root[1] + y) for (x, y) in c], 0.5)
+        u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(rest, axis=0).T))])
+        pos = u[-1] * 0.25
+        while pos < u[-1]:
+            i = int(np.searchsorted(u, pos))
+            d = rest[min(len(rest) - 1, i + 2)] - rest[max(0, i - 2)]
+            ang = math.atan2(d[1], d[0]) + side * rng.uniform(0.9, 1.3)
+            ramp = 'sage' if rng.random() < 0.6 else 'ashleaf'
+            P.stamp(si, pos / u[-1], leaf_tpl(ang, rng.choice('sl'), ramp, 3 if ly == 'f' else 2), z=LAYER_Z[ly] + 0.05)
+            side = -side
+            pos += rng.uniform(3.0, 4.5)
+        for frac in ((0.55, 0.95) if ci < 2 else (0.85,)):
+            P.stamp(si, frac, bunch_cells(rng.randrange(len(BUNCHES)), rng.random() < 0.5), z=LAYER_Z[ly] + 0.2,
+                    swing=0.8)
+    return P
+
+
+# ---------------------------------------------------------------- silence root
+SILBELL = ['..s..',
+           '.lmd.',
+           'lhmmd',
+           'lmmmd',
+           'o.x.o']
+SILBELL_S = ['.s.',
+             'lmd',
+             'lmd',
+             'oxo']
+SILBELL_COL = {'s': 'silroot2', 'l': 'silroot5', 'h': 'silroot5', 'm': 'silroot4', 'd': 'silroot3', 'o': 'silroot3',
+               'x': 'spirit0'}
+SILROOT = ('silroot1', 'silroot2', 'silroot3', 'silroot4', 'silroot5')
+
+
+def silence_root(variant):
+    """Silence root: bone-white roots arching up out of the soil and back into it; from their backs rise
+    thin pale stalks that bow over and hang small bells with dark mouths, that never ring."""
+    P = Plant(f'silence_root_{variant}', 'Silence Root', 'silence_root', 76, 56, (38, 50), amp=1.2,
+              seed=500 + variant)
+    P.ground = 50
+    arches = [
+        [[(-20, 3, 0), (-16, -8, 0), (-6, -14, 0), (4, -10, 0), (10, 3, 0)], [(2, 3, 0), (8, -5, 0), (16, -6, 0), (22, 3, 0)]],
+        [[(-26, 3, 0), (-22, -10, 0), (-12, -18, 0), (0, -16, 0), (6, -4, 0), (8, 3, 0)],
+         [(-8, 3, 0), (-2, -8, 0), (10, -12, 0), (20, -6, 0), (24, 3, 0)], [(14, 3, 0), (20, -3, 0), (28, 3, 0)]],
+        [[(-14, 3, 0), (-10, -6, 0), (-2, -8, 0), (4, 3, 0)], [(-2, 3, 0), (4, -10, 0), (14, -12, 0), (20, 3, 0)]],
+    ][variant]
+    for ai, c in enumerate(arches):
+        P.stroke([(x, y) for (x, y, _) in c], 2.6 - ai * 0.4, 1.6, SILROOT, 1.0 + ai * 0.2, sway=0.0)
+    stalks = [
+        [((-6, -14), [(-6, -14), (-4, -26), (2, -32), (7, -30)], SILBELL), ((10, -9), [(10, -9), (14, -18), (19, -21)], SILBELL_S),
+         ((-14, -9), [(-14, -9), (-18, -18), (-23, -20)], SILBELL_S)],
+        [((-12, -18), [(-12, -18), (-10, -32), (-3, -40), (3, -38)], SILBELL), ((0, -16), [(0, -16), (4, -28), (11, -31)], SILBELL),
+         ((12, -12), [(12, -12), (16, -22), (22, -23)], SILBELL_S), ((-20, -12), [(-20, -12), (-25, -20), (-29, -20)], SILBELL_S)],
+        [((-4, -8), [(-4, -8), (-8, -24), (-4, -38), (4, -44), (10, -42)], SILBELL),
+         ((8, -12), [(8, -12), (10, -26), (16, -32), (20, -30)], SILBELL_S), ((14, -10), [(14, -10), (20, -16), (24, -15)], SILBELL_S)],
+    ][variant]
+    for (_, c, bell) in stalks:
+        si = P.stroke(c, 0.65, 0.45, PALE_STEM, 2.0, sway=1.0, hi=False)
+        P.stamp(si, 1.0, tpl(bell, SILBELL_COL, len(bell[0]) // 2, 0), z=2.2, swing=0.5)
+        P.stamp(si, 0.35, leaf_tpl(-2.4 if c[-1][0] > c[0][0] else -0.7, 's', 'silroot', 3), z=2.1)
+    return P
+
+
+# ---------------------------------------------------------------- flowers: nine species of the dim forest
+HEADS = {
+    'moonlily': (['..s..',
+                  '.hlm.',
+                  'hllmd',
+                  'lmmmd',
+                  'lmxmd',
+                  'dx.xd'], {'s': 'sage3', 'h': 'mist6', 'l': 'mist5', 'm': 'mist4', 'd': 'mist3', 'x': 'spirit3'}, 2, 0),
+    'spiritbell': (['.s.',
+                    'lmd',
+                    'lmd',
+                    'h.h'], {'s': 'sage2', 'l': 'spirit4', 'm': 'spirit3', 'd': 'spirit2', 'h': 'spirit5'}, 1, 0),
+    'thistle': (['f.f.f',
+                 '.ffp.',
+                 'fppqp',
+                 '.pqq.',
+                 'g.g.k',
+                 '.ggk.',
+                 '..k..'], {'f': 'silroot4', 'p': 'spirit3', 'q': 'spirit2', 'g': 'sage4', 'k': 'sage2'}, 2, 6),
+    'ashlily': (['...s...',
+                 '..lmd..',
+                 '.lhmmd.',
+                 'll.x.dd',
+                 'l..x..d',
+                 '..x.x..'], {'s': 'sage2', 'l': 'ashleaf5', 'h': 'ashleaf6', 'm': 'ashleaf4', 'd': 'ashleaf3',
+                            'x': 'spirit1'}, 3, 0),
+    'spire_bell': (['lm.',
+                    'lmd',
+                    '.xd'], {'l': 'ashleaf5', 'm': 'ashleaf4', 'd': 'ashleaf3', 'x': 'spirit1'}, 0, 0),
+    'spire_bud': (['m.',
+                   'md'], {'m': 'ashleaf4', 'd': 'ashleaf3'}, 0, 1),
+    'wraithpipe': (['lm.',
+                    'lmd',
+                    'hmd',
+                    '.d.'], {'l': 'mist6', 'm': 'mist5', 'd': 'mist4', 'h': 'silroot5'}, 0, 0),
+    'clover_head': (['.hl.',
+                     'hlml',
+                     'lmmd',
+                     '.dd.'], {'h': 'silroot5', 'l': 'silroot4', 'm': 'silroot3', 'd': 'silroot2'}, 1, 3),
+    'trefoil': (['ll.ll',
+                 'lhmhm',
+                 '.mdm.',
+                 '..d..'], {'l': 'sage5', 'h': 'sage6', 'm': 'sage4', 'd': 'sage3'}, 2, 3),
+    'anemone': (['.h.h.',
+                 'hlmlh',
+                 '.mcm.',
+                 'hlmld',
+                 '.d.d.'], {'h': 'mist6', 'l': 'mist5', 'm': 'mist4', 'd': 'mist3', 'c': 'lamp4'}, 2, 2),
+    'bluebell': (['.s.',
+                  'lmd',
+                  'lmd',
+                  'l.d'], {'s': 'sage2', 'l': 'mistberry4', 'm': 'mistberry3', 'd': 'mistberry2'}, 1, 0),
+}
+
+
+def head(name, mirror=False):
+    art, leg, bx, by = HEADS[name]
+    return tpl(art, leg, bx, by, mirror)
+
+
+def flower(species, variant=0):
+    """the nine flowers, each a hand-placed set of stems with its hand-pixelled heads and leaves"""
+    rng = random.Random(600 + hash(species) % 100 + variant)
+    v = variant
+    if species == 'moonlily':
+        P = Plant(f'moonlily_{v}', 'Moon-lily', 'flowers', 48, 52, (24, 49), amp=1.6, seed=601 + v)
+        for c, ly in (([(0, 0), (-1, -18), (-4, -32), (-10, -36), (-13, -33)], 'f'),
+                      ([(0, 0), (2, -14), (6, -24), (11, -26), (13, -23)], 'm')) if v == 0 else \
+                     (([(0, 0), (1, -22), (4, -38), (9, -42), (12, -39)], 'f'),):
+            si = P.stroke(c, 0.8, 0.5, STEM, LAYER_Z[ly])
+            P.stamp(si, 1.0, head('moonlily', c[-1][0] < 0), z=LAYER_Z[ly] + 0.3, swing=0.4)
+            P.stamp(si, 0.3, leaf_tpl(-2.2, 'l', 'sage', 3), z=LAYER_Z[ly] + 0.1)
+            P.stamp(si, 0.45, leaf_tpl(-0.8, 'l', 'sage', 3), z=LAYER_Z[ly] + 0.1)
+        for c in ([(0, 0), (-6, -6), (-12, -8)], [(0, 0), (6, -5), (12, -6)]):
+            P.stroke(c, 1.6, 0.45, SAGE, 0.5)
+        return P
+    if species == 'spiritbell':
+        P = Plant(f'spiritbell_{v}', 'Spirit-bell', 'flowers', 56, 44, (20, 41), amp=1.8, seed=611 + v)
+        stems = ([(0, 0), (2, -16), (10, -28), (22, -30), (30, -24)], [(0, 0), (-3, -12), (-10, -20), (-16, -18)])
+        for k, c in enumerate(stems):
+            si = P.stroke(c, 0.7, 0.45, STEM, 1.0 + k)
+            for fr in ((0.55, 0.68, 0.8, 0.92, 1.0) if k == 0 else (0.7, 0.85, 1.0)):
+                P.stamp(si, fr, head('spiritbell'), dy=1, z=1.5 + k, swing=0.6)
+            P.stamp(si, 0.3, leaf_tpl(-2.3 if k else -0.9, 'l', 'sage', 3), z=1.2 + k)
+        return P
+    if species == 'thistle':
+        P = Plant(f'gloamthistle_{v}', 'Gloam-thistle', 'flowers', 44, 52, (22, 49), amp=1.2, seed=621 + v)
+        for c, ly in (([(0, 0), (0, -20), (-2, -36)], 'f'), ([(0, 0), (4, -14), (9, -26)], 'm'),
+                      ([(0, 0), (-4, -12), (-9, -20)], 'b')):
+            si = P.stroke(c, 1.0, 0.7, STEM if ly != 'b' else SAGE_BACK, LAYER_Z[ly], hi=False)
+            P.stamp(si, 1.0, head('thistle'), z=LAYER_Z[ly] + 0.3)
+            for fr, ang in ((0.25, -2.6), (0.4, -0.5), (0.6, -2.4)):
+                P.stamp(si, fr, leaf_tpl(ang, 'l', 'sage', 3 if ly != 'b' else 2), z=LAYER_Z[ly] + 0.1)
+        return P
+    if species == 'ashlily':
+        P = Plant(f'ashlily_{v}', 'Ash-lily', 'flowers', 46, 50, (22, 47), amp=1.5, seed=631 + v)
+        si = P.stroke([(0, 0), (0, -20), (2, -34), (6, -40)], 0.8, 0.5, STEM, 1.0)
+        for fr, dx in ((1.0, 0), (0.86, -1)):
+            P.stamp(si, fr, head('ashlily', fr < 1), dx=dx * 3, dy=0 if fr == 1 else 1, z=1.4, swing=0.5)
+        for fr, ang in ((0.2, -2.7), (0.32, -0.4), (0.46, -2.5), (0.6, -0.6)):
+            P.stamp(si, fr, leaf_tpl(ang, 'l', 'sage', 3), z=1.1)
+        return P
+    if species == 'candlespire':
+        P = Plant(f'candlespire_{v}', 'Candle-spire', 'flowers', 40, 64, (20, 61), amp=1.6, seed=641 + v)
+        si = P.stroke([(0, 0), (-1, -24), (1, -44), (3, -54)], 0.9, 0.5, STEM, 1.0, hi=False)
+        fr = 0.32
+        while fr < 0.82:
+            P.stamp(si, fr, head('spire_bell'), dx=1, z=1.4, swing=0.3)
+            fr += 0.075
+        for fr in (0.86, 0.93, 1.0):
+            P.stamp(si, fr, head('spire_bud'), dx=1, z=1.4)
+        for c in ([(0, 0), (-7, -4), (-13, -4)], [(0, 0), (7, -3), (13, -3)], [(0, 0), (-3, -7), (-8, -11)]):
+            P.stroke(c, 1.8, 0.5, SAGE, 0.5)
+        return P
+    if species == 'wraithpipe':
+        P = Plant(f'wraithpipe_{v}', 'Wraith-pipe', 'flowers', 32, 30, (16, 27), amp=0.8, seed=651 + v)
+        pal = ('mist1', 'mist2', 'mist3', 'mist4', 'mist5')
+        for c, ly in (([(0, 0), (-1, -12), (-2, -18), (-5, -20)], 'f'), ([(2, 0), (3, -10), (4, -15), (7, -16)], 'm'),
+                      ([(-2, 0), (-4, -8), (-6, -12), (-9, -12)], 'b'), ([(1, 0), (1, -6), (3, -9)], 'f')):
+            si = P.stroke(c, 1.2, 0.8, pal, LAYER_Z[ly], hi=False)
+            P.stamp(si, 1.0, head('wraithpipe', c[-1][0] < c[0][0]), z=LAYER_Z[ly] + 0.3)
+        return P
+    if species == 'clover':
+        P = Plant(f'wispclover_{v}', 'Wisp-clover', 'flowers', 40, 26, (20, 23), amp=0.8, seed=661 + v)
+        for c, hd in (([(0, 0), (-4, -6), (-9, -8)], 'trefoil'), ([(0, 0), (5, -5), (10, -6)], 'trefoil'),
+                      ([(0, 0), (-1, -8), (-2, -11)], 'trefoil'), ([(0, 0), (2, -10), (3, -16)], 'clover_head'),
+                      ([(0, 0), (-3, -9), (-6, -14)], 'clover_head'), ([(0, 0), (8, -2), (13, -2)], 'trefoil')):
+            si = P.stroke(c, 0.6, 0.45, STEM, 1.0 if hd == 'trefoil' else 1.5, hi=False)
+            P.stamp(si, 1.0, head(hd), z=1.2 if hd == 'trefoil' else 1.8)
+        return P
+    if species == 'anemone':
+        P = Plant(f'staranemone_{v}', 'Star-anemone', 'flowers', 44, 30, (22, 27), amp=1.0, seed=671 + v)
+        for c in ([(0, 0), (-2, -10), (-6, -18)], [(0, 0), (3, -8), (8, -14)], [(0, 0), (0, -6), (-1, -10)]):
+            si = P.stroke(c, 0.6, 0.45, STEM, 1.5, hi=False)
+            P.stamp(si, 1.0, head('anemone'), z=1.8, swing=0.3)
+        for c in ([(0, 0), (-6, -4), (-12, -5)], [(0, 0), (6, -4), (12, -4)]):
+            si = P.stroke(c, 0.5, 0.45, STEM, 1.0, hi=False)
+            P.stamp(si, 1.0, leaf_tpl(math.atan2(c[-1][1], c[-1][0]), 'l', 'sage', 3), z=1.1)
+            P.stamp(si, 0.6, leaf_tpl(math.atan2(c[-1][1], c[-1][0]) - 0.9, 's', 'sage', 3), z=1.1)
+        return P
+    if species == 'bluebell':
+        P = Plant(f'duskbluebell_{v}', 'Dusk-bluebell', 'flowers', 46, 40, (16, 37), amp=1.6, seed=681 + v)
+        for k, c in enumerate(([(0, 0), (1, -16), (7, -26), (16, -28), (22, -24)], [(2, 0), (5, -10), (12, -16), (18, -15)])):
+            si = P.stroke(c, 0.7, 0.45, STEM, 1.0 + k)
+            for fr in ((0.6, 0.72, 0.84, 0.95) if k == 0 else (0.75, 0.9)):
+                P.stamp(si, fr, head('bluebell'), dy=1, z=1.5 + k, swing=0.6)
+        for c in ([(0, 0), (-4, -8), (-6, -16)], [(0, 0), (-7, -6), (-14, -8)], [(1, 0), (8, -4), (14, -4)]):
+            P.stroke(c, 1.4, 0.45, SAGE, 0.5)
+        return P
+    raise KeyError(species)
+
+
+FLOWERS = ['moonlily', 'spiritbell', 'thistle', 'ashlily', 'candlespire', 'wraithpipe', 'clover', 'anemone',
+           'bluebell']
+
+
+# ================================================================ fungi, moss, lichen, rocks (single frames)
+FUNGI = {
+    'ashcap_l': (['..lll..',
+                  '.lhllm.',
+                  'lmmmmmd',
+                  '.ddgdd.',
+                  '...s...',
+                  '...st..',
+                  '..sst..'], {'l': 'ashsoil5', 'h': 'ashsoil6', 'm': 'ashsoil4', 'd': 'ashsoil2', 'g': 'ashsoil1',
+                               's': 'silroot4', 't': 'silroot2'}),
+    'ashcap_s': (['.ll.',
+                  'lhmd',
+                  '.dd.',
+                  '.st.',
+                  '.st.'], {'l': 'ashsoil5', 'h': 'ashsoil6', 'm': 'ashsoil4', 'd': 'ashsoil2', 's': 'silroot4',
+                            't': 'silroot2'}),
+    'wispcap': (['.l.',
+                 'lhm',
+                 'mmd',
+                 '.s.',
+                 '.s.'], {'l': 'spirit4', 'h': 'spirit5', 'm': 'spirit3', 'd': 'spirit1', 's': 'mist4'}),
+    'wispcap_l': (['..l..',
+                   '.lhm.',
+                   'lmmmd',
+                   '.ddd.',
+                   '..s..',
+                   '..s..',
+                   '..st.'], {'l': 'spirit4', 'h': 'spirit5', 'm': 'spirit3', 'd': 'spirit1', 's': 'mist5', 't': 'mist3'}),
+    'bonestalk': (['.h.',
+                   'hlm',
+                   'lmd',
+                   '.s.',
+                   '.s.',
+                   '.st',
+                   '.s.',
+                   'st.'], {'h': 'silroot5', 'l': 'silroot4', 'm': 'silroot3', 'd': 'silroot1', 's': 'silroot4',
+                            't': 'silroot2'}),
+}
+ASHCAP = [FUNGI['ashcap_l'], FUNGI['ashcap_s']]
+
+
+def stamp_fungus(D, lid, x, y, f):
+    """paint a fungus template with its foot at (x, y) onto a stump or log (pinned to limb lid)"""
+    art, leg = f
+    for (dx, dy, col) in tpl(art, leg):
+        D.px(x + dx, y + dy, col, lid, 0, over=True)
+
+
+# hand-placed clusters: (template, dx, dy) with the foot at (dx, dy), back first
+FUNGUS_CLUSTERS = {
+    'ashcap_cluster': ('Ashcap', [('ashcap_s', -6, -1), ('ashcap_l', 0, 0), ('ashcap_s', 5, 1), ('ashcap_s', 9, 0)]),
+    'wispcap_cluster': ('Wispcap', [('wispcap', -5, -1), ('wispcap_l', 0, 0), ('wispcap', 4, -1), ('wispcap', 2, 1),
+                                    ('wispcap', -2, 1)]),
+    'bonestalk_cluster': ('Bonestalk', [('bonestalk', -3, -1), ('bonestalk', 0, 0), ('bonestalk', 3, 1),
+                                        ('ashcap_s', 6, 1)]),
+    'mixed_cluster': ('Ashcap and Wispcap', [('ashcap_l', -4, 0), ('wispcap', 2, -1), ('wispcap_l', 6, 1),
+                                             ('ashcap_s', -9, 1)]),
+}
+
+
+def fungus_cluster(name):
+    sp, parts = FUNGUS_CLUSTERS[name]
+    w, h = 40, 24
+    a = np.zeros((h, w, 4), np.uint8)
+    B = Buf(w, h)
+    for z, (t, dx, dy) in enumerate(parts):
+        art, leg = FUNGI[t]
+        put_cells(a, B, 20 + dx, 20 + dy, tpl(art, leg), float(z + dy * 2))
+    # moss and soil at the foot
+    for x in range(10, 31):
+        if a[21, x, 3] == 0 and abs(x - 20) < 9 - (x % 3):
+            a[21, x] = (*C('sage3' if x % 4 else 'sage4'), 255)
+    return sp, finish(a), (20, 21)
+
+
+def tinder_shelf():
+    """Tinder-shelf on deadwood: a short length of fallen branch tiered with shelf fungus"""
+    T = AshTree('tindershelf_deadwood', 64, 34, (32, 30), seed=97, amp=0)
+    T.species = 'Tinder-shelf'
+    body = T.hand([(56, 23, 5.5), (40, 22, 6), (22, 23, 5.8), (8, 24, 5.4)], z=0, ground=30, end='cut')
+    T.finalize()
+    drng = random.Random(98)
+
+    def deco(D):
+        for (x, y, ww, hh, kd) in ((26, 22, 14, 4, 'tinder'), (32, 26, 11, 4, 'tinder'), (46, 21, 12, 4, 'ghost'),
+                                   (51, 26, 9, 3, 'ghost'), (16, 25, 8, 3, 'tinder')):
+            shelf(D, body, x, y, ww, hh, kd)
+        moss_top(D, body, 4, 30, drng, (1, 3))
+    T.decos.append(deco)
+    return T
+
+
+# ---------------------------------------------------------------- moss and lichen
+# moss cushions: hand-placed bumps (dx, dy, rx, ry), back first
+MOSS = {
+    'cushion_moss_s': [(-4, -2, 4, 3), (2, -3, 4, 4), (6, -1, 3, 2.5), (-1, -1, 5, 2.5)],
+    'cushion_moss_l': [(-10, -2, 5, 3.5), (-4, -5, 5, 5), (3, -6, 5, 5.5), (9, -3, 5, 4), (14, -1, 3.5, 2.5),
+                       (-1, -2, 6, 3), (-14, -1, 3, 2)],
+    'ember_moss': [(-7, -2, 4, 3), (-1, -4, 5, 4), (6, -2, 4, 3), (1, -1, 6, 2.5)],
+}
+EMBER_STALKS = [(-6, 9, 0.0), (-2, 11, 1.3), (1, 8, 2.6), (4, 12, 3.9), (8, 7, 5.1), (-9, 6, 0.7)]
+
+
+def moss_cushion(name):
+    """A moss cushion: a few round bumps, each lit on its upper left, dark where it meets the next and
+    the soil. Ember-moss puts up thin stalks whose capsules glow like embers, flickering (8 frames)."""
+    bumps = MOSS[name]
+    w, h = 44, 30
+    cx, cy = 22, 26
+    frames = []
+    nf = F_PLANT if name == 'ember_moss' else 1
+    for f in range(nf):
+        a = np.zeros((h, w, 4), np.uint8)
+        own = np.full((h, w), -1)
+        for bi, (dx, dy, rx, ry) in enumerate(bumps):
+            for y in range(h):
+                for x in range(w):
+                    u, v = (x + 0.5 - cx - dx) / rx, (y + 0.5 - cy - dy) / ry
+                    e = u * u + v * v
+                    if e > 1.0 or y > cy:
+                        continue
+                    tw = -0.62 * u - 0.78 * v
+                    col = 'sage5' if tw > 0.55 else ('sage4' if tw > -0.1 else ('sage3' if tw > -0.6 else 'sage2'))
+                    if y >= cy - 1:
+                        col = 'sage2'
+                    a[y, x] = (*C(col), 255)
+                    own[y, x] = bi
+        # a dark seam where a bump lies over the one behind
+        for y in range(h - 1):
+            for x in range(w - 1):
+                if own[y, x] >= 0:
+                    for ex, ey in ((1, 0), (0, 1)):
+                        if own[y + ey, x + ex] >= 0 and own[y + ey, x + ex] < own[y, x] - 0:
+                            if own[y + ey, x + ex] != own[y, x]:
+                                a[y + ey, x + ex, :3] = C('sage2')
+        if name == 'ember_moss':
+            for (dx, ln, ph) in EMBER_STALKS:
+                x = cx + dx
+                top = int(np.nonzero(a[:, x, 3])[0].min()) if a[:, x, 3].any() else cy
+                for j in range(1, ln):
+                    a[top - j, x + (1 if j > ln * 0.7 and dx > 0 else 0)] = (*C('ashsoil3' if j < ln * 0.6 else 'lamp1'), 255)
+                glow = 0.5 + 0.5 * math.sin(2 * math.pi * f / F_PLANT + ph)
+                xt = x + (1 if dx > 0 else 0)
+                a[top - ln, xt] = (*C('lamp4' if glow > 0.6 else 'lamp3'), 255)
+                a[top - ln - 1, xt] = (*C('lamp5' if glow > 0.75 else ('lamp4' if glow > 0.3 else 'lamp2')), 255)
+        frames.append(finish(a))
+    return frames, (cx, cy)
+
+
+# lichen: a flat rosette decal (hand-placed lobes) and a crust with standing pixie cups
+LICHEN_LOBES = [(0, 0, 3.0), (-4, -1, 2.2), (4, 1, 2.4), (-2, 2, 2.0), (2, -2, 2.0), (-6, 1, 1.5), (6, -1, 1.6),
+                (1, 3, 1.6)]
+PIXIE = ['h.h',
+         'lml',
+         '.m.',
+         '.d.']
+
+
+def lichen_patch(name):
+    w, h = 30, 20
+    a = np.zeros((h, w, 4), np.uint8)
+    cx, cy = 15, 12
+    pal = ('sage3', 'sage4', 'sage5', 'sage6') if name == 'ashlace_lichen' else ('ash3', 'silroot3', 'silroot4', 'silroot5')
+    for (dx, dy, r) in LICHEN_LOBES:
+        for y in range(h):
+            for x in range(w):
+                u, v = (x + 0.5 - cx - dx) / r, (y + 0.5 - cy - dy) / (r * 0.6)
+                e = u * u + v * v
+                if e > 1:
+                    continue
+                tw = -0.62 * u - 0.78 * v
+                ring = e > 0.55
+                col = pal[3] if (ring and tw > 0.2) else (pal[2] if ring else (pal[1] if tw > -0.3 else pal[0]))
+                a[y, x] = (*C(col), 255)
+    if name == 'pixiecup_lichen':
+        for (dx, dy) in ((-5, -1), (-1, -3), (3, -1), (6, -2)):
+            for (x, y, col) in tpl(PIXIE, {'h': 'silroot5', 'l': 'silroot4', 'm': 'silroot3', 'd': 'sage3'}):
+                a[cy + dy + y, cx + dx + x] = (*C(col), 255)
+    return finish(a, steps=1), (cx, cy + 2)
+
+
+# ---------------------------------------------------------------- mossy rocks: hand-drawn outlines, flat facets
+ROCKS = {
+    'mossy_rock_a': ([(4, 30), (2, 20), (8, 10), (18, 5), (30, 4), (40, 9), (46, 18), (47, 30)],
+                     [((14, 10), 'top'), ((34, 9), 'top'), ((8, 22), 'left'), ((24, 22), 'front'), ((40, 22), 'right')]),
+    'mossy_rock_b': ([(3, 22), (6, 12), (14, 6), (22, 7), (28, 13), (30, 22)],
+                     [((14, 9), 'top'), ((7, 17), 'left'), ((22, 18), 'right'), ((16, 19), 'front')]),
+    'mossy_rock_c': ([(2, 40), (4, 26), (10, 14), (20, 6), (30, 8), (36, 18), (40, 30), (44, 40)],
+                     [((18, 10), 'top'), ((28, 14), 'top'), ((8, 30), 'left'), ((22, 30), 'front'), ((38, 32), 'right'),
+                      ((32, 22), 'right')]),
+}
+FACET = {'top': 'stone4', 'left': 'stone3', 'front': 'stone2', 'right': 'stone1'}
+
+
+def mossy_rock(name):
+    """a stone of flat facets, each one tone (top lit, left a step down, front and right in shade), cracks
+    between them, a moss cap over its top and lichen on its face"""
+    poly, seeds = ROCKS[name]
+    from PIL import ImageDraw
+    w = max(p[0] for p in poly) + 4
+    h = max(p[1] for p in poly) + 3
+    im = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(im).polygon(poly, fill=1)
+    mask = np.array(im) > 0
+    a = np.zeros((h, w, 4), np.uint8)
+    ys, xs = np.nonzero(mask)
+    S = np.array([s_[0] for s_ in seeds], float)
+    for y, x in zip(ys, xs):
+        d = np.hypot(S[:, 0] - x, (S[:, 1] - y) * 1.3)
+        o = np.argsort(d)
+        f = seeds[o[0]][1]
+        col = FACET[f]
+        if d[o[1]] - d[o[0]] < 0.9:
+            col = 'stone0' if f != 'top' else 'stone2'              # the crack between two facets
+        a[y, x] = (*C(col), 255)
+    # the moss cap: bumps along the top edge
+    rng = random.Random(hash(name) % 997)
+    top = {x: ys[xs == x].min() for x in set(xs.tolist())}
+    xs_sorted = sorted(top)
+    x = xs_sorted[0] + 2
+    while x < xs_sorted[-1] - 3:
+        bw = rng.randint(4, 8)
+        if top[x] < h * 0.55 or rng.random() < 0.6:
+            for dx in range(bw):
+                X = x + dx
+                if X not in top:
+                    continue
+                hh = int(round(2.5 * math.sin(math.pi * (dx + 0.5) / bw))) + 1
+                for j in range(-2, hh):
+                    Y = top[X] - j
+                    if 0 <= Y < h:
+                        col = 'sage5' if (j == hh - 1 and dx < bw * 0.6) else ('sage4' if j >= 0 else 'sage3')
+                        if j == -2:
+                            col = 'sage2'
+                        a[Y, X] = (*C(col), 255)
+        x += bw + rng.choice((0, 1, 3))
+    # lichen rosettes on the face
+    for _ in range(3):
+        y, x = ys[rng.randrange(len(ys))], xs[rng.randrange(len(xs))]
+        if not mask[min(h - 1, y), min(w - 1, x)]:
+            continue
+        for (dx, dy, col) in ((0, 0, 'silroot4'), (1, 0, 'silroot3'), (0, 1, 'silroot3'), (-1, 0, 'silroot5'),
+                              (1, 1, 'ash3')):
+            if 0 <= y + dy < h and 0 <= x + dx < w and mask[y + dy, x + dx]:
+                a[y + dy, x + dx] = (*C(col), 255)
+    pad = np.zeros((h + 8, w + 2, 4), np.uint8)
+    pad[6:6 + h, 1:1 + w] = a
+    return finish(pad), (1 + w // 2, 6 + h - 1)
+
+
+# ---------------------------------------------------------------- leaf litter and twigs: flat ground decals
+FLAT_LEAF = [['.ll.',
+              'lmmd',
+              '.dd.'],
+             ['ll..',
+              'lmmd',
+              '..dd'],
+             ['.lll',
+              'lmd.'],
+             ['..ll',
+              'lmmd',
+              'dd..']]
+# hand-placed scatters: (leaf shape, x, y, ramp, base tone, mirrored)
+LITTER = {
+    'leaf_litter_a': [(0, 2, 6, 'ashleaf', 3, 0), (1, 7, 4, 'ashsoil', 4, 0), (2, 12, 7, 'ashleaf', 4, 1),
+                      (3, 17, 5, 'ashleaf', 3, 0), (0, 21, 8, 'spirit', 2, 1), (1, 26, 6, 'ashsoil', 3, 1),
+                      (2, 9, 9, 'ashleaf', 2, 0), (3, 30, 8, 'ashleaf', 4, 1), (0, 14, 3, 'ashsoil', 5, 0)],
+    'leaf_litter_b': [(1, 2, 4, 'ashleaf', 4, 0), (0, 6, 6, 'ashleaf', 3, 1), (3, 11, 3, 'ashsoil', 4, 0),
+                      (2, 4, 9, 'ashleaf', 3, 1), (0, 10, 8, 'ashleaf', 4, 0), (1, 15, 6, 'ashsoil', 3, 1)],
+    'leaf_litter_violet': [(0, 2, 5, 'spirit', 3, 0), (2, 6, 3, 'ashleaf', 3, 1), (1, 9, 6, 'spirit', 2, 1),
+                           (3, 14, 4, 'ashleaf', 4, 0), (0, 18, 7, 'spirit', 3, 0), (2, 22, 5, 'ashsoil', 4, 1),
+                           (1, 5, 8, 'ashleaf', 2, 0)],
+}
+TWIGS = {
+    'twig_litter_a': [[(2, 8), (10, 6), (20, 6), (30, 3)], [(14, 6), (18, 2)], [(22, 6), (27, 9)]],
+    'twig_litter_b': [[(2, 4), (9, 6), (17, 5)], [(8, 6), (12, 10)], [(20, 9), (26, 8), (32, 10)]],
+}
+
+
+def litter(name):
+    w, h = 40, 16
+    a = np.zeros((h, w, 4), np.uint8)
+    B = Buf(w, h)
+    if name in LITTER:
+        for (k, x, y, ramp, base, mir) in LITTER[name]:
+            leg = {'l': f'{ramp}{base + 1}', 'm': f'{ramp}{base}', 'd': f'{ramp}{base - 1}'}
+            put_cells(a, B, x + 2, y + 2, tpl(FLAT_LEAF[k], leg, 0, 0, bool(mir)), 0)
+    else:
+        for i, c in enumerate(TWIGS[name]):
+            pts = path([(x + 2, y + 2) for (x, y) in c], 0.5)
+            u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+            B.tube(pts, np.linspace(0.8 if i == 0 else 0.6, 0.5, len(pts)), u, np.full(len(pts), 1.0 - i * 0.1), 0)
+        T_ = AshTree('_', 1, 1, (0, 0), 0)
+        T_.limbs = [Limb(np.array([[0, 0], [1, 0]]), [1, 1])]
+        a = shade_bark(B, T_)
+    return finish(a, steps=1), (w // 2, h // 2)

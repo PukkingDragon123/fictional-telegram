@@ -8,9 +8,10 @@ plates; inside a component primitives blend (smooth union), cut (smooth
 subtraction) or clip (smooth intersection).
 
     kinds: ELL ellipsoid, CAP tapered capsule, BOX rounded box, TOR torus
-           (round the local y axis), PLATE (a slab of a spheroid shell: the
-           body plates; spheroid radii (R, R, W), shell thickness t, slab
-           |x| <= hw, kept above y >= yc, edges rounded)
+           (round the local y axis), PLATE (a slab of a spheroid: the body
+           plates; spheroid radii (R, R, W), slab |x| <= hw narrowing toward
+           the roll axis, cut level at the belly, the skirt tucked under the
+           roll axis and optionally flared at the rim, edges rounded)
 
 The same compiled table is ray-marched into sprite buffers (trace) or
 sampled on a grid for marching cubes (grid). Both report which component and
@@ -92,8 +93,8 @@ class Comp:
     def tor(self, c, R_major, r_minor, R=None, k=0.0, op=UNION):
         return self._add(TOR, op, k, affine(R, c), (0, 0, 0), (0, 0, 0), (R_major, r_minor, 0))
 
-    def plate(self, M, Rr, W, t, hw, yc, rnd, k=0.0, op=UNION):
-        return self._add(PLATE, op, k, M, (0, 0, 0), (hw, yc, rnd), (Rr, W, t))
+    def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, k=0.0, op=UNION):
+        return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare))
 
     def bound(self):
         """Centre and radius of a sphere round every union primitive (node frame)."""
@@ -240,17 +241,19 @@ def _prim(px, py, pz, kind, m, a, b, r):
     if kind == 3:
         q = math.sqrt(qx * qx + qz * qz) - r[0]
         return math.sqrt(q * q + qy * qy) - r[1]
-    # PLATE: spheroid shell slab
-    R0, W0, t = r[0], r[1], r[2]
+    # PLATE: a solid slab of a spheroid; r = (R, W, flare)
+    R0, W0, fl = r[0], r[1], r[2]
     hw, yc, rnd = b[0], b[1], b[2]
+    ca, sa = math.cos(a[2]), math.sin(a[2])
+    hcut = -sa * qx + ca * qy - yc                 # height above the belly cut
     # below the roll axis the skirt tucks in a little (so it hides inside the ball)
-    sk = min(1.0, max(0.0, -qy / 0.14))
+    sk = min(1.0, max(0.0, -qy / 0.2))
     sk = sk * sk * (3 - 2 * sk)
-    W1 = W0 * (1.0 - 0.045 * sk)
+    W1 = W0 * (1.0 - 0.1 * sk)
+    if fl > 0:                                     # the rim flares out just above the cut
+        fu = min(1.0, max(0.0, hcut / 0.16))
+        W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu))
     d = _ell(qx, qy, qz, R0, R0, W1)
-    if t > 0:
-        di = _ell(qx, qy, qz, R0 - t, R0 - t, W1 - t)
-        d = _smax(d, -di, rnd * 0.5)
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
     rho = math.sqrt(qx * qx + qy * qy) / R0
@@ -259,8 +262,7 @@ def _prim(px, py, pz, kind, m, a, b, r):
     hwe = hw * (a[1] + (1.0 - a[1]) * u) if a[1] > 0 else hw
     d = _smax(d, abs(qx - a[0]) - hwe, rnd)
     # the belly cut, tilted by a[2] so it lies level in the walking pose
-    ca, sa = math.cos(a[2]), math.sin(a[2])
-    d = _smax(d, yc - (-sa * qx + ca * qy), rnd)
+    d = _smax(d, -hcut, rnd)
     return d
 
 

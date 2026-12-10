@@ -27,16 +27,16 @@ TAU = 2 * math.pi
 
 # name, arc width along the back, radius factor, width factor
 PARTS = [
-    ('t1', 0.50, 1.000, 0.95),
-    ('t2', 0.40, 0.994, 1.00),
-    ('t3', 0.40, 0.988, 1.00),
-    ('t4', 0.40, 0.982, 1.00),
-    ('t5', 0.40, 0.976, 0.99),
-    ('t6', 0.40, 0.970, 0.97),
-    ('t7', 0.40, 0.964, 0.93),
-    ('p1', 0.26, 0.952, 0.86),
-    ('p2', 0.24, 0.940, 0.78),
-    ('tel', 0.30, 0.926, 0.62),
+    ('t1', 0.50, 1.000, 1.000),
+    ('t2', 0.40, 0.994, 0.995),
+    ('t3', 0.40, 0.988, 0.990),
+    ('t4', 0.40, 0.982, 0.984),
+    ('t5', 0.40, 0.976, 0.975),
+    ('t6', 0.40, 0.970, 0.960),
+    ('t7', 0.40, 0.964, 0.935),
+    ('p1', 0.26, 0.952, 0.870),
+    ('p2', 0.24, 0.940, 0.790),
+    ('tel', 0.30, 0.926, 0.640),
 ]
 ROOT = 3                                     # T4 stays put; the rest unroll from it
 LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
@@ -222,7 +222,7 @@ def body_nodes(design, pose):
             sw, tk = 0.0, 0.0
             if pose.legs is not None:
                 sw, tk = pose.legs(li) if callable(pose.legs) else pose.legs.get(li, (0.0, 0.0))
-            hip = (Pj @ np.array((design.hip_x[j], design.hip_y, s * design.hip_z * body.W[j], 1.0)))[:3]
+            hip = (Pj @ np.array((*design.hip_local(j, s), 1.0)))[:3]
             fold_l = smooth(pose.curl * 1.3)
             # walking: upright in the world, splayed by its place along the body; curled: flat to the belly
             splay = (j - 3) * 0.16
