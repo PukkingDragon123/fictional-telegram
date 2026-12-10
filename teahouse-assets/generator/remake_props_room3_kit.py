@@ -454,7 +454,7 @@ def moss(cv, rng, x, y, w, h, base_only=True, cuts=(0.3, 0.5, 0.72, 0.95), stalk
             break
         i = rng.randrange(len(ys))
         sx = xs[i]
-        top = ys[m[:, sx]].min() if m[:, sx].any() else ys[i]
+        top = int(np.nonzero(m[:, sx])[0].min())
         ln = rng.randint(2, 3)
         for k in range(1, ln + 1):
             cv.px(sx, top - k, 'gold2')

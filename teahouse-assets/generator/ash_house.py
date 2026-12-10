@@ -1061,6 +1061,13 @@ def ground():
                                 cv.px(x, y, 'ashsoil6' if u < 0.42 and (x * 3 + y) % 11 else 'ashsoil5' if u < 0.8 else 'ashsoil4')
     for (x, y) in PATH_STONES:
         stone_sprite(cv, x, y, 7, 3)
+    # moss swathes, shaped by hand: a carpet of little cushions, lit along its upper-left rim
+    for blobs, tufts in SWATHES:
+        moss_swathe(cv, blobs, tufts)
+    # the forest's edge: a dark band of undergrowth along the far side of the clearing
+    for (x, nm) in EDGE:
+        s = outlined(stamp_canvas(nm, 'sage', -1), steps=1)
+        cv.blit(s, x, GROUND_Y + 4 - s.h)
     # moss beds where the ground stays damp, drifts of fallen leaves where the wind leaves them
     for (x, y, nm) in GROUND_GROUPS:
         g = outlined(group_canvas(nm), steps=1)
@@ -1068,6 +1075,18 @@ def ground():
     return cv
 
 
+EDGE = [(-4, 'fern'), (12, 'tuft_b'), (24, 'fern'), (40, 'fern_small'), (56, 'tuft_b'), (122, 'tuft_a'), (146, 'fern'),
+        (164, 'tuft_b'), (178, 'fern_small'), (396, 'fern'), (414, 'fern_small'), (430, 'tuft_b'), (446, 'fern'),
+        (492, 'tuft_b'), (508, 'fern'), (526, 'fern_small'), (540, 'tuft_a'), (606, 'fern'), (624, 'tuft_b'), (340, 'tuft_b'),
+        (352, 'fern_small'), (196, 'tuft_a'), (556, 'tuft_b'), (90, 'tuft_c')]
+SWATHES = [
+    ([(196, 304, 22, 4), (230, 306, 18, 4), (268, 304, 10, 3)], [(184, 'tuft_c'), (212, 'tuft_a'), (240, 'tuft_c')]),
+    ([(336, 303, 16, 4), (366, 302, 20, 5), (402, 298, 22, 6), (440, 294, 18, 5)], [(352, 'tuft_a'), (390, 'tuft_c'), (430, 'tuft_b')]),
+    ([(30, 274, 26, 5), (74, 276, 30, 4), (116, 274, 14, 4)], [(20, 'tuft_c'), (60, 'tuft_a'), (104, 'tuft_c')]),
+    ([(20, 346, 30, 10), (64, 354, 26, 8), (8, 330, 12, 6)], [(10, 'tuft_b'), (46, 'tuft_a')]),
+    ([(600, 342, 34, 10), (560, 352, 22, 8), (630, 326, 14, 7)], [(574, 'tuft_c'), (612, 'tuft_b')]),
+    ([(470, 266, 14, 4), (590, 274, 14, 4)], [(462, 'tuft_c'), (584, 'tuft_c')]),
+]
 PATH_STONES = [(252, 318), (290, 326), (246, 340), (296, 344), (238, 354), (330, 326), (384, 330), (440, 332),
                (496, 326), (590, 300)]
 GROUND_GROUPS = [(392, 300, 'moss_bed'), (424, 312, 'leaf_drift'), (450, 300, 'leaf_drift_s'), (380, 318, 'leaf_drift_s'),
@@ -1075,6 +1094,40 @@ GROUND_GROUPS = [(392, 300, 'moss_bed'), (424, 312, 'leaf_drift'), (450, 300, 'l
                  (232, 336, 'leaf_drift'), (306, 350, 'leaf_drift_s'), (330, 300, 'moss_low'), (560, 304, 'moss_bed'),
                  (600, 330, 'leaf_drift'), (486, 340, 'moss_low'), (520, 352, 'leaf_drift_s'), (70, 350, 'moss_bed'),
                  (410, 352, 'leaf_drift'), (140, 278, 'leaf_drift_s'), (604, 290, 'moss_low')]
+
+
+def moss_swathe(cv, blobs, tufts):
+    """A carpet of moss over the soil: the hand-set ellipses make its shape; it is a field of little
+    cushions in a brick pattern (each lit on its upper left, dark on its lower right), with a lit rim
+    where it rises off the soil and a shadow where it drops back, and tufts of grass on its upper edge."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    m = np.zeros((H, W), bool)
+    for (cx, cy, rx, ry) in blobs:
+        th = np.arctan2(yy - cy, xx - cx)
+        r = 1 + 0.12 * np.sin(th * 5 + cx) + 0.06 * np.sin(th * 9 + cy)
+        m |= ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2 <= r * r
+    ys, xs = np.nonzero(m)
+    up = np.roll(m, 1, 0)
+    dn = np.roll(m, -1, 0)
+    lf = np.roll(m, 1, 1)
+    for y, x in zip(ys, xs):
+        bx = (x + (y // 3) * 2) % 5
+        by = y % 3
+        c = 'sage2'
+        if bx == 0 and by == 0:
+            c = 'sage3'
+        elif bx == 4 and by == 2:
+            c = 'sage1'
+        if not up[y, x] or not lf[y, x]:
+            c = 'sage3' if (x + y) % 3 else 'sage4'
+        if not dn[y, x]:
+            c = 'sage1'
+        cv.px(x, y, c)
+    for (x, nm) in tufts:
+        col = np.nonzero(m[:, x])[0]
+        if len(col):
+            s = outlined(stamp_canvas(nm, 'sage', 1), steps=1)
+            cv.blit(s, x - s.w // 2, int(col[0]) + 2 - s.h)
 
 
 def stone_sprite(cv, x, y, w, h, ramp=None):
@@ -1146,11 +1199,11 @@ TREE_LEAVES = [
     ((100, 292, 85), 'spray_big', 'ashleaf', 1), ((112, 266, 84), 'spray_mid', 'ashleaf', 1),
     ((94, 228, 73), 'spray_hang2', 'ashleaf', 1), ((48, 268, 76), 'spray_big', 'ashleaf', 1),
     ((12, 206, 70), 'spray_hang2', 'ashleaf', 1), ((26, 224, 70), 'spray_mid', 'ashleaf', 0),
-    ((168, 266, 76), 'spray_mid', 'spirit', 0), ((192, 306, 107), 'spray_big', 'ashleaf', 1),
+    ((168, 266, 76), 'spray_mid', 'spirit', -1), ((192, 306, 107), 'spray_big', 'ashleaf', 1),
     ((214, 306, 108), 'spray_mid', 'ashleaf', 1), ((228, 260, 80), 'spray_mid', 'ashleaf', 0),
     ((300, 290, 65), 'spray_big', 'ashleaf', 1), ((330, 250, 62), 'spray_hang2', 'ashleaf', 1),
     ((274, 216, 71), 'spray_hang2', 'ashleaf', 0), ((140, 230, 77), 'spray_hang2', 'ashleaf', 1),
-    ((56, 266, 76), 'spray_mid', 'spirit', 1), ((122, 268, 82), 'spray_mid', 'ashleaf', 1),
+    ((56, 266, 76), 'spray_mid', 'ashleaf', 1), ((122, 268, 82), 'spray_mid', 'ashleaf', 1),
 ]
 ROOF_MOSS = [(4, 'moss_a'), (38, 'moss_c'), (84, 'moss_b'), (118, 'moss_a'), (152, 'moss_b')]
 ROOF_HANG = [(22, 'moss_hang'), (134, 'moss_hang')]

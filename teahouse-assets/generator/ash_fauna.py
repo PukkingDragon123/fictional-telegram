@@ -1036,21 +1036,26 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
     bidx = _bands(sb, tb, [-0.45, -0.05, 0.4], [1, 2, 3, 4], scallop=0.05)
     _paint(a, mb, 'fgrey', bidx)
     for side in (-1, 1):
-        mw = mb & _ell(W, H, bcx + side * 60, bcy + 6, 26, 40)[0]
+        mw = mb & _ell(W, H, bcx + side * 62, bcy + 4, 24, 42)[0]
         _paint(a, mw, 'fgrey', np.clip(bidx - 1, 0, 8))
-        # scale-like covert rows with pale edges and two dark bars across them
-        for row in range(8):
+        # wing coverts: rows of overlapping rounded scale-feathers, pale with dark edges; two rows carry the
+        # dark checks that make the wing bars. Upper rows first, so each row lies over the one above.
+        for row in range(9):
             for col in range(4):
-                fx_ = bcx + side * (44 + col * 6 + (row % 2) * 3)
-                fy_ = bcy - 22 + row * 6
-                for q_ in range(-3, 4):
-                    yq = int(round(fy_ + 2.0 * (1 - (q_ / 3.0) ** 2)))
-                    xq = int(round(fx_ + q_))
-                    if 0 <= yq < H and 0 <= xq < W and mw[yq, xq]:
-                        bar = row in (3, 5)
-                        a[yq, xq, :3] = PAL['pong1'] if bar else PAL['fgrey4']
-                        if bar and 0 <= yq - 1 < H and mw[yq - 1, xq]:
-                            a[yq - 1, xq, :3] = PAL['pong2']
+                fx_ = bcx + side * (46 + col * 7 + (row % 2) * 3.5)
+                fy_ = bcy - 26 + row * 6
+                sc = np.hypot((xx + 0.5 - fx_) / 3.6, (yy + 0.5 - fy_) / 3.2) <= 1.0
+                sc &= mw
+                if not sc.any():
+                    continue
+                bar = row in (4, 6)
+                a[sc, :3] = PAL['fgrey3']
+                a[sc & (yy + 0.5 < fy_ - 0.5) & (side * (xx + 0.5 - fx_) < 1), :3] = PAL['fgrey4']
+                edge = sc & ~(np.hypot((xx + 0.5 - fx_) / 2.7, (yy + 0.5 - fy_ + 0.6) / 2.4) <= 1.0) & (yy + 0.5 > fy_)
+                a[edge, :3] = PAL['fgrey1']
+                if bar:
+                    sp = sc & (np.hypot(xx + 0.5 - fx_, yy + 0.5 - fy_ - 0.8) <= 1.7)
+                    a[sp, :3] = PAL['pong0']
     # soft breast feathers flowing down under the collar
     def breast_tone(x, y, t, seed):
         if not (mb[y, x] and abs(x - bcx) < 46):
@@ -1063,29 +1068,59 @@ def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, s
         for k_, (dx_, c) in enumerate(((-4, 'bark2'), (-2, 'bark3'), (0, 'bark3'), (2, 'bark3'), (4, 'bark2'))):
             for dy_ in range(3):
                 px(a, fx_ + dx_ + (dx_ // 2) * dy_ // 2, 171 + dy_ - 1, c if dy_ else 'bark4')
-    # the collar: a huge puffed ruff of fine hair-feathers radiating from the head
-    rcx, rcy, rrx, rry = 88 + sx, 92 - 0.6 * breath, 64 + 6 * fl, 44 + 4 * fl
-    mr, sr, tr = _ell(W, H, rcx, rcy, rrx, rry)
-    mr |= _tufts(W, H, rcx, rcy, rrx, rry, [(t[0], t[1] * (1 + 0.5 * fl), t[2]) for t in CLOSE_RUFF_TUFTS])
-    ridx = _bands(sr, tr, [-0.4, 0.0, 0.4], [0, 1, 2, 3], scallop=0.05)
+    # the collar: a huge puffed ruff of fine hair-feathers in layers round the head. Outer layers first; each
+    # inner layer lies over the roots of the one outside it. A strand runs dark at the root to light at the tip;
+    # its sheen is chosen per strand - green high round the head, violet over the front, grey at the rim.
+    rcx, rcy, rrx, rry = 88 + sx, 92 - 0.6 * breath, 66 + 6 * fl, 46 + 4 * fl
     hcx, hcy = 88 + sx, 54
+    mr, sr, tr = _ell(W, H, rcx, rcy, rrx * 0.96, rry * 0.96)
+    ridx = _bands(sr, tr, [-0.4, 0.0, 0.4], [0, 1, 2, 3], scallop=0.05)
     for y_, x_ in zip(*np.nonzero(mr)):
-        a[y_, x_, :3] = PAL[_sheen(x_, y_, rcx, rcy - 10, rrx, rry)[max(0, ridx[y_, x_] - 1)]]
+        a[y_, x_, :3] = PAL[['pong0', 'pong1', 'pong2', 'pong2'][ridx[y_, x_]]]
         a[y_, x_, 3] = 255
-
-    def ruff_flow(x, y):
-        dx, dy = x - hcx, y - hcy + 6
-        n = math.hypot(dx, dy) + 1e-6
-        dx, dy = dx / n, dy / n
-        return dx * 0.85, dy * 0.85 + 0.35
-
-    def ruff_tone(x, y, t, seed):
-        ramp = _sheen(x, y, rcx, rcy - 10, rrx, rry)
-        i_ = ridx[y, x] + (1 if t > 0.35 else 0) + (1 if (t > 0.75 and seed > 0.55) else 0) - (1 if t < 0.12 else 0)
-        return PAL[ramp[max(0, min(4, i_))]]
-    _strokes(a, mr, ruff_flow, ruff_tone, spacing=2.6, length=(5, 10))
+    oc = (rcx, rcy - 16)                                     # strands radiate from about the throat
+    layers = [1.0, 0.89, 0.78, 0.67, 0.56, 0.46, 0.37]
+    for k, f_ in enumerate(layers):
+        per = 2 * math.pi * f_ * (rrx + rry) / 2
+        n = int(per / 2.2)
+        for j in range(n):
+            th_ = 2 * math.pi * (j + 0.5 * (k % 2)) / n
+            if math.sin(th_) < -0.55 and f_ < 0.7:
+                continue                                     # behind the head
+            seed = _hash(k, j)
+            ex_ = math.cos(th_) * rrx
+            ey_ = math.sin(th_) * rry
+            tip_len = f_ + (0.06 if math.sin(th_) > 0.2 else 0.0) * (1 + fl) + 0.03 * seed
+            root = (oc[0] + ex_ * (f_ - 0.17), oc[1] + 16 + ey_ * (f_ - 0.17))
+            tip = (oc[0] + ex_ * tip_len, oc[1] + 16 + ey_ * tip_len)
+            ln_ = math.hypot(tip[0] - root[0], tip[1] - root[1])
+            steps = max(2, int(ln_ * 1.2))
+            sxn, syn = (tip[0] - oc[0]), (tip[1] - oc[1])
+            nn = math.hypot(sxn, syn) + 1e-6
+            lit_ = -(sxn / nn) * 0.6 - (syn / nn) * 0.75     # strands facing up-left catch the light
+            base = 1 + (1 if lit_ > -0.1 else 0) + (1 if lit_ > 0.45 else 0)
+            up = math.sin(th_) < -0.05
+            if f_ >= 0.95:
+                ramp = ['fgrey0', 'fgrey1', 'fgrey2', 'fgrey3', 'fgrey4']
+            elif (up and seed < 0.75) or (f_ < 0.5 and seed < 0.5):
+                ramp = ['pong0', 'pong1', 'teal1', 'teal2', 'fgrey4']
+            elif seed < 0.82:
+                ramp = ['pong0', 'mistberry1', 'pong2', 'lilac1', 'lilac2']
+            else:
+                ramp = ['pong0', 'pong1', 'pong2', 'pong3', 'fgrey4']
+            for s_ in range(steps + 1):
+                t_ = s_ / steps
+                x_ = int(round(root[0] + (tip[0] - root[0]) * t_))
+                y_ = int(round(root[1] + (tip[1] - root[1]) * t_))
+                if not (0 <= x_ < W and 0 <= y_ < H):
+                    continue
+                i_ = base - 1 if t_ < 0.2 else (base if t_ < 0.7 else base + 1)
+                if t_ > 0.92 and seed > 0.45:
+                    i_ = base + 2
+                a[y_, x_, :3] = PAL[ramp[max(0, min(4, i_))]]
+                a[y_, x_, 3] = 255
     # the tiny head
-    mh, sh, th = _ell(W, H, hcx, hcy, 25, 23)
+    mh, sh, th = _ell(W, H, hcx, hcy, 23, 21)
     hidx = _bands(sh, th, [-0.4, 0.0, 0.42], [1, 2, 3, 4], scallop=0.05)
     _paint(a, mh, 'pong', hidx)
 

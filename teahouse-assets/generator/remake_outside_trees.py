@@ -40,7 +40,7 @@ LEAF_FRESH = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5', 'alien4')
 LEAF_BACK = ('leaf0', 'jade1', 'jade2', 'jade3', 'jade4', 'jade5')
 BARK_GREY = ('ink', 'wood0', 'wood1', 'stone1', 'stone2', 'stone3')
 BARK_BROWN = ('ink', 'wood0', 'wood1', 'wood2', 'wood3', 'wood4')
-BARK_PINE = ('ink', 'bark0', 'bark1', 'wood1', 'bark2', 'bark3')
+BARK_PINE = ('ink', 'wood0', 'bark1', 'wood1', 'wood2', 'stone2')
 BARK_BIRCH = ('ink', 'stone1', 'stone2', 'stone4', 'cloud2', 'cloud3')
 BARK_BACK = ('wood0', 'stone1', 'stone1', 'stone2', 'stone2', 'stone3')
 
@@ -137,8 +137,8 @@ class Paint:
                     k = np.where(line, np.maximum(1, k - 2), k)
             if birch:
                 # white bark with black lenticels and dark marks where branches left
-                mark = (np.sin(u * 0.9 + seed) > 0.82) & (np.abs(s) < 0.9) & (r >= 1.5)
-                dash = (np.sin(u * 2.3 + s * 4 + seed) > 0.93) & (r >= 1.5)
+                mark = (np.sin(u * 0.53 + seed) * np.sin(u * 0.17 + seed * 2) > 0.55) & (s < 0.4) & (r >= 1.5)
+                dash = (np.sin(u * 1.9 + s * 3 + seed) * np.sin(u * 0.31 + 1) > 0.7) & (s < -0.2) & (r >= 1.5)
                 k = np.where(mark | dash, 0, k)
             self.tone[y0:y1, x0:x1][inside] = k[inside]
             self.mat[y0:y1, x0:x1][inside] = mat
@@ -319,8 +319,30 @@ class Tree:
             up &= before & ~mine & ~line
             P.tone[up] = np.maximum(1, P.tone[up] - 1)
 
+        def draw_strands(front_):
+            n = len(self.ramps[0])
+            for (x, y, ln, ph, z) in self.strands:            # weeping strands, a leaf either side in turn
+                if (z >= 0) != front_:
+                    continue
+                ox0 = self.offset(f, y)
+                u = (x - self.C[0]) / self.R[0]
+                for k in range(int(ln)):
+                    t = k / max(1, ln - 1)
+                    xx = x + ox0 + int(round(1.8 * t * t * math.sin(2 * math.pi * f / F + ph) + 1.5 * t * t * u))
+                    yy = y + k
+                    lit = 0.62 - 0.45 * u - 0.25 * t - (0.35 if z < 0 else 0.0)
+                    tone = self.tone_of(lit, n)
+                    if 0 <= yy < self.h and 0 <= xx < self.w:
+                        P.tone[yy, xx] = max(1, tone - 1)
+                        P.mat[yy, xx] = 10
+                    if k % 3 == 1:
+                        side = (k // 3 + int(ph * 3)) % 2
+                        lt = self.leaf_strand[side]
+                        P.stamp(lt, xx + (1 if side == 0 else -1), yy, tone, 10, n)
+
         for i in back:
             paint_clump(i)
+        draw_strands(False)
         # trunk and limbs
         sw = lambda p: (p[0] + self.offset(f, p[1]), p[1], p[2])
         P.tube([sw(p) for p in self.trunk], 1, len(self.bark), self.seed, self.birch)
@@ -336,22 +358,7 @@ class Tree:
             P.line(sx, sy, cx + ox, cy + ry * 0.2, 1, 2)
         for i in front:
             paint_clump(i)
-        for (x, y, ln, ph) in self.strands:                   # weeping strands, leaves either side
-            ox0 = self.offset(f, y)
-            prev = None
-            for k in range(int(ln)):
-                t = k / max(1, ln - 1)
-                xx = x + ox0 + int(round(1.6 * t * t * math.sin(2 * math.pi * f / F + ph) + 1.2 * t * t))
-                yy = y + k
-                lit = 0.55 - 0.4 * t + (0.25 if x < self.C[0] else -0.1)
-                n = len(self.ramps[0])
-                tone = self.tone_of(lit, n)
-                if 0 <= yy < self.h and 0 <= xx < self.w:
-                    P.tone[yy, xx] = max(1, tone - 1)
-                    P.mat[yy, xx] = 10
-                if k % 2 == 0 and k > 1:
-                    lt = self.leaf_strand[(k // 2 + int(ph * 3)) % 2]
-                    P.stamp(lt, xx + (1 if lt is self.leaf_strand[0] else -1), yy, tone, 10, n)
+        draw_strands(True)
         return P.render(mats)
 
     leaf_strand = A.WILLOW_LEAF
@@ -408,11 +415,16 @@ def zelkova(seed=3, k=1.0, back=False):
     w, h = int(232 * k), int(176 * k)
     bx, by = w * 0.5, h - 3
     s = k
-    trunk = [(bx, by, 7 * s), (bx + 1, by - 16 * s, 5.2 * s), (bx, by - 34 * s, 4.8 * s)]
+    trunk = [(bx, by, 7.4 * s), (bx + 1, by - 14 * s, 5.6 * s), (bx - 1, by - 28 * s, 5.2 * s)]
     top = trunk[-1]
     limbs = []
-    for (ex, ey, mx) in ((-70, -100, -30), (-38, -122, -12), (-6, -132, -2), (30, -124, 12), (66, -104, 30)):
-        limbs.append(_bez(top[:2], (bx + mx * s, by - 70 * s), (bx + ex * s, by + ey * s), 3.0 * s, 1.1 * s))
+    for (ex, ey, mx, my) in ((-74, -100, -44, -46), (-40, -124, -30, -66), (-4, -134, -10, -84), (32, -126, 26, -64),
+                             (70, -102, 46, -50)):
+        limb = _bez(top[:2], (bx + mx * s, by + my * s), (bx + ex * s, by + ey * s), 3.2 * s, 1.1 * s, 8)
+        limbs.append(limb)
+        mid = limb[4]
+        limbs.append(_bez(mid[:2], (mid[0] + ex * 0.25 * s, mid[1] - 10 * s), (mid[0] + ex * 0.45 * s, mid[1] - 22 * s),
+                          1.6 * s, 0.8 * s, 4))
     cl = [(-78, -104, 26, 16, -0.2), (76, -104, 26, 16, -0.2), (-40, -128, 30, 18, -0.3), (36, -128, 30, 18, -0.3),
           (-2, -138, 30, 18, -0.2), (-58, -116, 26, 16, 0.3), (56, -116, 26, 16, 0.25), (-20, -120, 28, 18, 0.45),
           (20, -118, 26, 16, 0.4), (-92, -94, 16, 11, 0.2), (92, -94, 16, 11, 0.1), (0, -106, 30, 12, 0.6)]
@@ -433,8 +445,8 @@ def black_pine(seed=2, k=1.0):
     needles held out on bare limbs in tiers."""
     rng = random.Random(seed)
     s = k
-    w, h = int(200 * k), int(172 * k)
-    bx, by = w * 0.4, h - 3
+    w, h = int(224 * k), int(172 * k)
+    bx, by = w * 0.44, h - 3
     trunk = [(bx, by, 6.4 * s), (bx + 7 * s, by - 26 * s, 4.8 * s), (bx + 3 * s, by - 56 * s, 4.2 * s),
              (bx + 14 * s, by - 86 * s, 3.6 * s), (bx + 26 * s, by - 112 * s, 2.8 * s), (bx + 30 * s, by - 136 * s, 1.8 * s)]
     T_ = lambda i: trunk[i][:2]
@@ -470,13 +482,13 @@ def willow(seed=7, k=1.0):
     clumps = _place(rng, bx, by, s, cl, 2, 1)
     strands = []
     for (cx, cy, rx, ry, z) in clumps:
-        for i in range(int(rx / 2.6)):
-            x = cx - rx + (i + rng.uniform(0.2, 0.8)) * 2.6 * rx / (rx / 2.6 + 0.01) / (rx / 2.6) * (rx / 2.6) / 1.0
-            x = cx - rx * 0.95 + (i + rng.uniform(0.1, 0.9)) * (2 * rx * 0.95) / max(1, int(rx / 2.6))
+        m = max(2, int(rx / 3.4))
+        for i in range(m):
+            x = cx - rx * 0.95 + (i + rng.uniform(0.15, 0.85)) * (2 * rx * 0.95) / m
             u = (x - cx) / rx
-            y0 = cy + ry * (0.3 + 0.5 * (1 - u * u))
-            ln = (by - y0) * rng.uniform(0.45, 0.85) * (1 - 0.35 * abs(u))
-            strands.append((int(x), int(y0), int(ln), rng.uniform(0, 6.3)))
+            y0 = cy + ry * (0.35 + 0.45 * (1 - u * u))
+            ln = (by - y0) * rng.uniform(0.3, 0.8) * (1 - 0.3 * abs(u))
+            strands.append((int(x), int(y0), int(ln), rng.uniform(0, 6.3), rng.choice((-1, 1)) * 0.5 + z))
     t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.SMALL, [LEAF_FRESH, LEAF_FRONT], BARK_BROWN, seed,
              spacing=(5.0, 3.6), sway=1.4, strands=strands)
     return t
@@ -495,8 +507,9 @@ def birch(seed=9, k=1.0):
     limbs = [stem2,
              _bez(trunk[2][:2], (bx - 24 * s, by - 112 * s), (bx - 34 * s, by - 124 * s), 1.4 * s, 0.8 * s),
              _bez(stem2[2][:2], (bx + 28 * s, by - 104 * s), (bx + 38 * s, by - 112 * s), 1.3 * s, 0.8 * s)]
-    cl = [(-22, -126, 22, 18, 0.0), (18, -118, 22, 18, 0.1), (-6, -150, 18, 14, -0.1), (-34, -104, 14, 12, 0.2),
-          (34, -96, 14, 11, 0.2), (2, -98, 16, 12, -0.3), (-14, -80, 10, 8, 0.3)]
+    cl = [(-20, -132, 16, 13, 0.0), (14, -126, 16, 12, 0.1), (-6, -154, 13, 11, -0.1), (-32, -112, 12, 11, 0.2),
+          (32, -104, 12, 10, 0.2), (2, -110, 14, 11, -0.3), (-16, -92, 11, 9, 0.3), (22, -86, 10, 8, 0.1),
+          (-4, -138, 12, 10, 0.4), (-36, -94, 8, 8, -0.1), (40, -120, 9, 8, -0.2), (8, -96, 10, 8, 0.5)]
     clumps = _place(rng, bx, by, s, cl, 2, 2)
     t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.SMALL, [LEAF_FRESH], BARK_BIRCH, seed,
              spacing=(5.4, 4.0), sway=1.4, birch=True)
