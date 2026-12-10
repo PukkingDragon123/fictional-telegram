@@ -1216,19 +1216,21 @@ def sp_deadash(hgt, seed=0, spirit=False):
 
 
 def sp_mist(w, h, seed=0):
-    """A low bank of mist lying between the trunks: pale core, darker hem, a broken top edge."""
+    """A long low wisp of mist between the trunks: a pale solid core that tapers at both ends, its
+    upper and lower hems a half-tone checker so the trees show through."""
     rnd = random.Random(seed)
     s = _new(w, h)
-    yy, xx = np.mgrid[0:h, 0:w]
-    q = ((xx + 0.5 - w / 2) / (w / 2)) ** 2 + ((yy + 0.5 - h * 0.55) / (h / 2)) ** 2
-    wav = 0.12 * np.sin(xx * 0.7 + rnd.uniform(0, 6)) + 0.08 * np.sin(xx * 1.9 + rnd.uniform(0, 6))
-    m = q < 1 + wav
-    core = q < 0.45 + wav
-    s[m] = ci('mist2')
-    s[core] = ci('mist3')
-    s[m & (yy < h * 0.4) & (q < 0.8)] = ci('mist4')
-    edge = m & ~erode(m, 1)
-    s[edge & ((xx + yy) % 2 == 0)] = -1
+    ph1, ph2 = rnd.uniform(0, 6), rnd.uniform(0, 6)
+    for x in range(w):
+        u = 2 * (x + 0.5) / w - 1
+        t = (h - 1) * (1 - u * u) ** 0.7 * (0.8 + 0.2 * math.sin(x * 0.45 + ph1))
+        c = (h - 1) / 2 + 0.6 * math.sin(x * 0.18 + ph2)
+        for y in range(h):
+            d = abs(y + 0.5 - c)
+            if d < t / 2 - 0.5:
+                s[y, x] = ci('mist4') if y + 0.5 < c else ci('mist3')
+            elif d < t / 2 + 0.8 and (x + y) % 2 == 0:
+                s[y, x] = ci('mist3') if y + 0.5 < c else ci('mist2')
     return s
 
 
@@ -1718,6 +1720,84 @@ TEAHOUSE_ART = [
     "..kkkkkkkkkkkkkkkkkkkkkkk..",
 ]
 
+def sp_teahouse():
+    """The old tea house: a dark tiled hip roof with a jade ridge and upturned eaves, moss on the
+    tiles, a stone chimney, red lacquered walls between dark posts, a round window, the indigo noren
+    at the door, the long lattice window glowing, a paper lantern, and the engawa along the front."""
+    w, h = 39, 25
+    s = _new(w, h)
+    C = ci
+    top, eave = 5, 13
+    for y in range(top, eave + 1):
+        f = (y - top) / (eave - top)
+        xl, xr = round(12 - 10 * f), round(26 + 10 * f)
+        hip = round(1 + 5 * f)
+        for x in range(xl, xr + 1):
+            if x < xl + hip:
+                c = C('stone4') if x - xl < 1 + f * 2 else C('stone3')
+            elif x > xr - hip:
+                c = C('stone1') if xr - x < 1 + f * 2 else C('stone2')
+            else:
+                c = C('stone3') if (y - top) % 2 == 0 else C('stone2')
+                if (y - top) % 2 == 1 and (x + y) % 4 == 0:
+                    c = C('stone1')
+            s[y, x] = c
+    for x in range(11, 28):                                   # the ridge with its jade cap
+        s[top - 1, x] = C('jade4') if x < 19 else C('jade3')
+        s[top - 2, x] = C('jade2') if x in (11, 27) else -1
+    s[top - 2, 11], s[top - 2, 27] = C('jade4'), C('jade3')
+    s[top - 3, 11], s[top - 3, 27] = C('jade3'), C('jade2')
+    for x in range(1, w - 1):                                  # the eave line, tips turned up
+        s[eave + 1, x] = C('ink1')
+    s[eave, 0], s[eave - 1, 0] = C('jade4'), C('jade3')
+    s[eave, w - 1], s[eave - 1, w - 1] = C('jade3'), C('jade2')
+    for (mx, my) in ((14, 7), (15, 7), (14, 8), (22, 10), (23, 10), (24, 11), (8, 11), (9, 11), (30, 12)):
+        s[my, mx] = C('leaf3') if (mx + my) % 3 else C('leaf4')
+    for y in range(0, top + 3):                                # the stone chimney
+        s[y, 7] = C('stone4')
+        s[y, 8] = C('stone3')
+        s[y, 9] = C('stone2')
+        if y % 3 == 2:
+            s[y, 7:10] = C('stone3'), C('stone2'), C('stone1')
+    s[0, 7:10] = C('ink1')
+    wy0, wy1 = eave + 2, eave + 8                              # the walls
+    for y in range(wy0, wy1 + 1):
+        for x in range(3, w - 3):
+            c = C('red3') if x < 12 else (C('red2') if x < 30 else C('red1'))
+            if y == wy0:
+                c = C('red1')
+            s[y, x] = c
+    for px in (3, 10, 17, 25, 32, w - 4):
+        for y in range(wy0, wy1 + 1):
+            s[y, px] = C('wood1') if px > 20 else C('wood2')
+    for (dx, dy) in ((5, 2), (6, 2), (7, 2), (5, 3), (7, 3), (5, 4), (6, 4), (7, 4)):   # round window
+        s[wy0 + dy, dx] = C('wood1')
+    s[wy0 + 3, 6] = C('gold4')
+    for y in range(wy0 + 1, wy1 + 1):                          # the noren over the door
+        for x in range(12, 16):
+            s[y, x] = (C('indigo3') if x < 14 else C('indigo2')) if y < wy0 + 5 else C('ink1')
+    s[wy0 + 2, 13] = C('cloud3')
+    for y in range(wy0 + 2, wy0 + 6):                          # the lattice window, lit from inside
+        for x in range(19, 24):
+            s[y, x] = C('gold4') if (x + y) % 2 else C('gold3')
+            if x == 21 or y == wy0 + 3:
+                s[y, x] = C('wood1')
+    for y in range(wy0 + 2, wy0 + 5):
+        for x in range(27, 30):
+            s[y, x] = C('gold3') if y != wy0 + 3 else C('wood1')
+    s[wy0 + 1, 17], s[wy0 + 2, 17] = C('red4'), C('fire4')    # the lantern on the post
+    s[wy0 + 3, 17] = C('red2')
+    for x in range(2, w - 2):                                  # the engawa and its stone step
+        s[wy1 + 1, x] = C('wood4') if x < w - 6 else C('wood3')
+        s[wy1 + 2, x] = C('wood2')
+    for x in range(12, 17):
+        s[wy1 + 3, x] = C('stone3') if x < 15 else C('stone2')
+    s = np.pad(s, 1, constant_values=-1)
+    s = outline_idx(s)
+    ys, _ = np.nonzero(s >= 0)
+    return s, w // 2 + 1, int(ys.max())
+
+
 MILL_ART = [
     "...kkkkkkkk..",
     "..kHHHHhhhik.",
@@ -1814,12 +1894,14 @@ CAVE_ART = [
 ]
 
 PORTAL_ART = [
-    ".kkkkkkkkk.",
-    "k443332221k",
-    "k430000021k",
-    "k430000021k",
-    "k430000021k",
-    "k430000021k",
+    "...kkkkkkkkkkkkk...",
+    ".kk5444443333222kk.",
+    "k5443000000000022k1",
+    "k5430000000000002k1",
+    "k5430000000000002k1",
+    "k5430000000000002k1",
+    "k5430000000000002k1",
+    "k4430000000000002kk",
 ]
 
 TORII_ART = [
@@ -1998,32 +2080,36 @@ def paint_places(M, G):
     rnd = random.Random(41)
     M['built'] = np.zeros((H, W), bool)
     life = M.setdefault('life', {})
-    # --- the iron road: ballast, sleepers, two rails, with a shadow bank on its east side
-    for line in (RAIL, RAIL_SPUR):
+    # --- the iron roads: a double track on a wide ballast bed, a single spur to the station
+    for line, tracks, bed in ((RAIL, (-3.5, 3.5), 7.0), (RAIL_SPUR, (0.0,), 3.0)):
         pts, tang, nrm, t = _along(line, 0.5)
         for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
-            for off in np.arange(-3.0, 3.01, 0.5):
+            for off in np.arange(-bed, bed + 0.01, 0.5):
                 px, py = int(round(x + nx * off)), int(round(y + ny * off))
                 if not (0 <= px < W and 0 <= py < H) or M['water'][py, px]:
                     continue
-                if abs(off) > 2.5:
-                    G[py, px] = ci('stone2') if off * nx > 0 or off * ny > 0 else ci('stone3')
+                if abs(off) > bed - 0.6:
+                    G[py, px] = ci('stone3') if off * nx < 0 else ci('stone1')
                 else:
-                    G[py, px] = ci('stone2') if (px + py) % 3 else ci('stone1')
-        for i in range(0, len(pts), 4):
-            x, y = pts[i]
-            nx, ny = nrm[i]
-            for off in np.arange(-2.0, 2.01, 0.5):
-                px, py = int(round(x + nx * off)), int(round(y + ny * off))
-                if 0 <= px < W and 0 <= py < H:
-                    G[py, px] = ci('wood1')
-        for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
-            for off, c in ((-1.2, 'stone4'), (1.2, 'stone3')):
-                px, py = int(round(x + nx * off)), int(round(y + ny * off))
-                if 0 <= px < W and 0 <= py < H:
-                    G[py, px] = ci(c)
-    M['built'] |= M['rail_d'] < 4
-    life['rail'] = resample(catmull(RAIL, per=16), 1.0)[0]
+                    G[py, px] = ci('stone2') if (px * 3 + py) % 5 else ci('stone1')
+        for c0 in tracks:
+            for i in range(0, len(pts), 4):
+                x, y = pts[i]
+                nx, ny = nrm[i]
+                for off in np.arange(c0 - 2.0, c0 + 2.01, 0.5):
+                    px, py = int(round(x + nx * off)), int(round(y + ny * off))
+                    if 0 <= px < W and 0 <= py < H:
+                        G[py, px] = ci('wood1')
+            for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
+                for off, c in ((c0 - 1.2, 'stone4'), (c0 + 1.2, 'stone3')):
+                    px, py = int(round(x + nx * off)), int(round(y + ny * off))
+                    if 0 <= px < W and 0 <= py < H:
+                        G[py, px] = ci(c)
+    M['built'] |= M['rail_d'] < 8
+    rl = resample(catmull(RAIL, per=16), 1.0)[0]
+    tg = np.gradient(rl, axis=0)
+    tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
+    life['rail'] = rl + np.stack([-tg[:, 1], tg[:, 0]], 1) * 3.5
     # --- bridges where roads and paths cross water
     for pts_, wd, kind in ROADS:
         line, _ = resample(catmull(pts_, per=14), 0.5)
@@ -2046,7 +2132,7 @@ def paint_places(M, G):
     G[jet & (xx == 213)] = ci('wood2')
     M['built'] |= jet
     # the yard in front of the house: raked gravel
-    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 2) * 2.2) < 10) & M['land']
+    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 4) * 2.4) < 12) & M['land']
     G[yard] = np.where(np.mod(yy[yard], 2) == 0, ci('paper3'), ci('paper2'))
     M['built'] |= yard
     # --- the volcano's refuge: hot spring pools ringed with stones
@@ -2398,18 +2484,19 @@ def place_landmarks(M, P):
     life = M.setdefault('life', {})
     smoke = life.setdefault('smoke', [])
     tx, ty = TEAHOUSE
-    place_art(P, TEAHOUSE_ART, tx, ty, shadow=False)
-    P.add_shadow(tx + 15, ty - 4, 5, 6, 1)
-    smoke.append((tx - 8, ty - 16, 'tea'))
+    th_s, th_ax, th_ay = sp_teahouse()
+    P.add(th_s, th_ax, th_ay, tx, ty + 2, depth=ty + 2)
+    P.add_shadow(tx + 21, ty - 4, 5, 7, 1)
+    smoke.append((tx - 11.5, ty - 24, 'tea'))
     life['teahouse'] = (tx, ty)
     # the tea house garden: a black pine, cherries, a maple, birches by the lake, a willow
-    for kind, size, x, y in (('pine', 4, 186, 466), ('cherry', 3.5, 230, 462), ('cherry', 3, 236, 474),
-                             ('maple', 3, 180, 478), ('birch', 2.5, 188, 446), ('birch', 2.5, 194, 443),
+    for kind, size, x, y in (('pine', 4, 180, 468), ('cherry', 3.5, 233, 461), ('cherry', 3, 240, 474),
+                             ('maple', 3, 176, 480), ('birch', 2.5, 188, 446), ('birch', 2.5, 194, 443),
                              ('birch', 2.5, 182, 442), ('willow', 4, 246, 438), ('maple', 3, 166, 452),
                              ('cherry', 3, 226, 444), ('oak', 3.5, 248, 456), ('pine', 3.5, 160, 470)):
         put_tree(P, kind, size, x, y, rnd)
     lantern = art(["kRk", "kgk", "kRk", ".r."])
-    P.add(lantern, 1, 3, 222, 474)
+    P.add(lantern, 1, 3, 228, 476)
     # the mill on the stream (its wheel turns in the life layer)
     mx, my = MILL
     place_art(P, MILL_ART, mx, my - 2)
@@ -2430,7 +2517,9 @@ def place_landmarks(M, P):
     # the iron road's tunnel portal
     px_, py_ = TUNNEL
     portal = art(PORTAL_ART)
-    P.add(portal, 5, portal.shape[0] - 1, px_, py_ + 1, depth=py_ + 3)
+    P.add(portal, 9, portal.shape[0] - 1, px_, py_ + 2, depth=py_ + 4)
+    stop = art(["kkkkk", "kXXvk", "kpkpk"])
+    P.add(stop, 2, 2, RAIL[-1][0] - 2, RAIL[-1][1] + 3)
     # telegraph poles along the iron road
     pole = art(["kpk", ".p.", ".p.", ".p.", ".p."])
     pts, tang, nrm, t = _along(RAIL, 22.0)
@@ -2439,11 +2528,14 @@ def place_landmarks(M, P):
     # the log depot: a long shed over the iron road where the trains are loaded
     dx_, dy0, _, dy1 = DEPOT
     L = dy1 - dy0
-    rows = ["kkkkkkkkkkk"] + ["kQRRRkrrrqk" if i % 4 else "kRRRRkrrrqk" for i in range(L - 2)] + \
-        ["kkkkkkkkkkk", "kPpPpPpPpPk", "kpPpnnnpPpk", "kkkkkkkkkkk"]
-    shed = art(rows)
-    P.add(shed, 5, shed.shape[0] - 1, dx_, dy1 + 3, depth=dy1 + 3)
-    P.add_shadow(dx_ + 9, (dy0 + dy1) / 2 + 2, 4, L / 2, 1)
+    rows = ["..kkkkkkkkkkkkkkk.."]
+    for i in range(L - 2):
+        rows.append(".kQQRRRRRbrrrrqqqk." if i % 5 else ".kQRRRRRRbrrrrrqqk.")
+    rows += ["kkkkkkkkkkkkkkkkkkk", "kpPfPfPfP0PfPfPfpPk", "kpPfPfPf000fPfPfpPk", "kpPfPfP00000PfPfpPk",
+             "kkkkkkkkkkkkkkkkkkk"]
+    shed = art(rows, {'b': 'stone4'})
+    P.add(shed, 9, shed.shape[0] - 1, dx_, dy1 + 5, depth=dy1 + 5)
+    P.add_shadow(dx_ + 13, (dy0 + dy1) / 2 + 2, 5, L / 2, 1)
     # the lighthouse on its headland
     lx, ly = LIGHTHOUSE
     place_art(P, LIGHTHOUSE_ART, lx, ly)
@@ -2702,7 +2794,7 @@ def reveal_frames(puffs, centre, shape, seed):
 # ====================================================================== water (16 frames)
 WATER_N, WATER_FPS = 16, 8
 LIFE_N, LIFE_FPS = 96, 12
-DEPOT = (1099, 300, 1099, 344)          # the log depot shed over the iron road (x, y0, x, y1)
+DEPOT = (1100, 296, 1100, 340)          # the log depot shed over the iron road (x, y0, x, y1)
 
 
 def water_frames(M, S):

@@ -532,7 +532,7 @@ def bark_strips(h, n=4, seed=0):
     for i in range(n):
         x0 = 2 + i * 5 + rng.randint(-1, 1)
         ln = int(h * rng.uniform(0.7, 1.0))
-        kind = rng.choice(('ash', 'ash', 'char', 'heart')) if i else 'ash'
+        kind = rng.choice(('ash', 'ash', 'ash', 'char', 'ash', 'char', 'heart')) if i else 'ash'
         ramp = {'ash': ['ash2', 'ash3', 'ash4', 'ash5', 'ash6'], 'char': ['char0', 'char1', 'char2', 'ash2', 'ash3'],
                 'heart': ['spirit0', 'spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
         for y in range(2, ln):
@@ -552,13 +552,20 @@ def bark_strips(h, n=4, seed=0):
 
 def garland(w, kind='ghostgill', seed=0):
     """Mushrooms threaded on a string to dry, the string sagging between two nails."""
-    h = 16
+    h = 22
     cv = Canvas(w, h)
+    sag = 9
     for x in range(w):
-        y = int(2 + 5 * math.sin(math.pi * x / (w - 1)))
+        y = int(2 + sag * math.sin(math.pi * x / (w - 1)))
         cv.px(x, y, 'paper2')
-    for i in range(3, w - 3, 6):
-        y = int(2 + 5 * math.sin(math.pi * i / (w - 1)))
+    rng = random.Random(seed)
+    xs = []
+    x = 5
+    while x < w - 5:
+        xs.append(x)
+        x += rng.randint(9, 17)
+    for i in xs:
+        y = int(2 + sag * math.sin(math.pi * i / (w - 1)))
         m = PR.mushroom(8, kind, seed=seed + i, n=1)
         m, _, _ = m.trim()
         cv.blit(m, i - m.w // 2, y + 1)
@@ -849,5 +856,139 @@ def grow_rack_frames(w, h, n=24, seed=0):
                 cv.px(x, sy, 'ashsoil5'); cv.px(x, sy + 1, 'ashsoil3'); cv.px(x, sy + 2, 'ashsoil1')
             lf = logs[r][(f + r * 5) % n]
             cv.blit(lf, 4, sy - lf.h)
+        out.append(cv)
+    return out
+
+
+def crosscut_saw(w):
+    """A long crosscut saw: a curved-backed blade with big raker teeth, a wooden handle at each end."""
+    h = max(9, int(w * 0.09) + 6)
+    cv = Canvas(w, h)
+    for x in range(6, w - 6):
+        t = (x - 6) / max(1, w - 13)
+        top = int(round(2 + 2.5 * (1 - math.sin(math.pi * t))))
+        for y in range(top, h - 3):
+            c = 'ash6' if y == top else ('ash5' if y < top + 2 else 'ash4')
+            cv.px(x, y, c)
+        if (x // 2) % 2 == 0:                                       # the teeth
+            cv.px(x, h - 3, 'ash3'); cv.px(x, h - 2, 'ash2')
+        else:
+            cv.px(x, h - 3, 'ash4')
+    for x0 in (0, w - 6):                                         # handles
+        for y in range(0, h):
+            for x in range(x0, x0 + 6):
+                if 1 <= y < h - 1 and (x in (x0 + 1, x0 + 4)):
+                    cv.px(x, y, 'ashsoil5' if x == x0 + 1 else 'ashsoil3')
+        cv.hline(x0 + 1, x0 + 4, 0, 'ashsoil5'); cv.hline(x0 + 1, x0 + 4, h - 1, 'ashsoil2')
+    return cv
+
+
+def chisel_rack(w, seed=0):
+    """A little rack of chisels and gouges, their handles worn, their steel catching the light."""
+    h = 26
+    cv = Canvas(w, h)
+    for x in range(w):
+        cv.px(x, 6, 'ashsoil5'); cv.px(x, 7, 'ashsoil4'); cv.px(x, 8, 'ashsoil2')
+    for i, x in enumerate(range(3, w - 3, 5)):
+        hl = 8 + (i * 3) % 4
+        for y in range(0, hl):
+            cv.px(x, y, 'ashsoil5' if i % 2 else 'ashsoil4'); cv.px(x + 1, y, 'ashsoil3')
+        bl = 9 + (i * 5) % 6
+        for y in range(9, 9 + bl):
+            cv.px(x, y, 'ash6'); cv.px(x + 1, y, 'ash3')
+        if i % 3 == 1:
+            cv.px(x - 1, 9 + bl - 1, 'ash5')                        # a gouge's curve
+    return cv
+
+
+def mug(h):
+    w = int(h * 0.9)
+    def prof(t):
+        return w * 0.36
+    cv = lathe(w, h, prof, PR.GREYCLAY, amb=0.3)
+    out = Canvas(w + 3, h)
+    out.blit(cv, 0, 0)
+    for y in range(2, h - 2):
+        out.px(w + 1 if 2 < y < h - 3 else w, y, 'ashsoil3')
+    out.px(w, 2, 'ashsoil3'); out.px(w, h - 3, 'ashsoil3')
+    for x in range(1, w - 1):
+        out.px(x, 1, 'lamp1' if x < w - 2 else 'ashsoil2')         # tea, dark amber
+    return out
+
+
+def spoon_pile(w, seed=0):
+    rng = random.Random(seed)
+    cv = Canvas(w, 10)
+    for i in range(4):
+        s = spoon(18, seed + i)
+        s.a = np.rot90(s.a, 1 if i % 2 else 3).copy()
+        c = Canvas(s.a.shape[1], s.a.shape[0]); c.a = s.a
+        cv.blit(c, (i * 5) % max(1, w - 18), 1 + i % 3)
+    return cv
+
+
+def hanging_basket(w, fill=None, seed=0):
+    b = PR.basket(w, int(w * 0.6), fill=fill)
+    cv = Canvas(w, b.h + 10)
+    cv.line(w // 2, 0, 2, 10, 'paper1'); cv.line(w // 2, 0, w - 3, 10, 'paper1')
+    cv.blit(b, 0, 10)
+    return cv
+
+
+def drying_tray(w, kind='ghostgill', seed=0):
+    """A frame of split ash with a mesh of twine, mushrooms laid out on it to dry, hung on a nail."""
+    h = int(w * 0.42)
+    cv = Canvas(w, h)
+    for y in range(4, h):
+        for x in range(w):
+            frame = x < 2 or x >= w - 2 or y < 6 or y >= h - 2
+            if frame:
+                c = 'ashsoil5' if (x < 1 or y < 5) else 'ashsoil3'
+            else:
+                c = 'paper1' if (x + y) % 3 == 0 else ('ashsoil1' if (x - y) % 3 else 'paper0')
+            cv.px(x, y, c)
+    cv.line(w // 2, 0, 3, 4, 'paper2'); cv.line(w // 2, 0, w - 4, 4, 'paper2')
+    rng = random.Random(seed)
+    for i in range(int(w / 7)):
+        m = PR.mushroom(8, kind, seed=seed + i, n=1).trim()[0]
+        cv.blit(m, 3 + i * 7 + rng.randint(-1, 1), 6 + rng.randint(0, h - 16))
+    return cv
+
+
+def crate_stack(w, h, seed=0):
+    """Two crates stacked, the top one open with bark curls in it, a sack slumped against them."""
+    cv = Canvas(w, h)
+    c1 = PR.crate(w - 6, int(h * 0.5), fill=None)
+    c2 = PR.crate(w - 10, int(h * 0.45), fill=PR.fill_bark)
+    cv.blit(c1, 0, h - c1.h)
+    cv.blit(c2, 4, h - c1.h - c2.h + 3)
+    return cv
+
+
+def crow_frames2(n=8):
+    """The woodcutter's crow asleep on its perch: a big glossy black bird, its head turned back into its
+    shoulder, the violet sheen of the old forest on its wing, its breast rising and falling."""
+    out = []
+    for f in range(n):
+        br = (1 + math.sin(2 * math.pi * f / n)) / 2
+        cv = Canvas(40, 40)
+        for x in range(0, 40):                                    # the crooked perch
+            y = 31 + int(round(1.5 * math.sin(x / 7.0)))
+            cv.px(x, y, 'ash5'); cv.px(x, y + 1, 'ash4'); cv.px(x, y + 2, 'char2' if x % 6 else 'ash2')
+        lift = int(round(br))
+        body = _ell(40, 40, 20, 22 - lift, 9.5, 9.0 + lift * 0.5)
+        body |= _ell(40, 40, 26, 14 - lift, 5.6, 5.0)                   # the head tucked onto the shoulder
+        tail = np.zeros((40, 40), bool)
+        for k in range(10):
+            tail[24 + k, max(0, 8 - k // 2):12 - k // 3] = True
+        m = body | tail
+        PR._paint(m, ['char0', 'char1', 'char2', 'ash2', 'spirit1'], cv, R=6)
+        for k in range(8):                                          # the folded wing: a darker edge with violet sheen
+            cv.px(13 + k, 18 + k // 2 - lift, 'spirit1' if k % 3 else 'spirit2')
+            cv.px(13 + k, 19 + k // 2 - lift, 'char0')
+        cv.px(28, 12 - lift, 'ash3'); cv.px(29, 12 - lift, 'ash3')         # the closed eye
+        for k in range(4):                                          # the beak tucked down
+            cv.px(31 + k // 2, 14 - lift + k // 2, 'ash4' if k < 2 else 'ash3')
+        cv.px(17, 30, 'ash3'); cv.px(18, 30, 'ash2'); cv.px(23, 30, 'ash3'); cv.px(24, 30, 'ash2')   # feet
         out.append(cv)
     return out
