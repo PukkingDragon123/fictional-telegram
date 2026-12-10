@@ -3,11 +3,12 @@ fields (pillbug_sdf.py), one rigid node per plate so it can really roll up.
 
 The body plan
 -------------
-Walking, the toy is a fat loaf: one squared-off spheroid (R long and high
-about the roll axis z, W wide) standing on its belly line, sliced across into
-ten upright bands - the hood (T1) in front, T2..T7, two pleon rings and the
-telson behind. To roll up every band turns about the roll axis, the hood and
-the head under it swinging down and under, the tail coming round to meet it;
+Walking, the toy is a fat low loaf: one squared-off spheroid (R long and high
+about the roll axis z, W wide) standing on its belly line, drawn out long and
+low in front and short and round behind, sliced across into seven thick
+upright bands - the big head shield (T1) in front, T2..T6, the tail plate T7.
+To roll up every band turns about the roll axis, the shield and the head
+under it swinging down and under, the tail coming round to meet it;
 each band reaches on under its neighbours so the ball never opens a gap.
 The face (a visor plate, big eyes under its brim, cheeks, antennae) hangs
 from the hood; seven pairs of stubby legs hang from the belly plates.
@@ -25,19 +26,17 @@ from pillbug_sdf import Comp, affine, rot_x, rot_y, rot_z, inv_rigid, UNION, SUB
 TAU = 2 * math.pi
 
 # name, radius factor, width factor; the creases between the bands, walking, as x / R0 from the front
+# (design space: the skew then draws the front out and the back in)
 PARTS = [
-    ('t1', 1.000, 1.000),        # the hood over the face
-    ('t2', 0.988, 0.998),
-    ('t3', 0.976, 0.992),
-    ('t4', 0.964, 0.982),
-    ('t5', 0.952, 0.966),
-    ('t6', 0.94, 0.944),
-    ('t7', 0.928, 0.916),
-    ('p1', 0.916, 0.884),
-    ('p2', 0.904, 0.848),
-    ('tel', 0.892, 0.81),
+    ('t1', 1.000, 1.1),          # the head shield: the first and biggest plate, wider than the rest
+    ('t2', 0.975, 0.975),
+    ('t3', 0.97, 0.97),
+    ('t4', 0.96, 0.96),
+    ('t5', 0.945, 0.94),
+    ('t6', 0.925, 0.9),
+    ('t7', 0.905, 0.85),         # the tail plate
 ]
-CREASES = (0.37, 0.08, -0.21, -0.47, -0.66, -0.78, -0.86, -0.91, -0.95)
+CREASES = (0.4, 0.1, -0.17, -0.42, -0.63, -0.82)
 ROOT = 3                                     # T4 stays put; the rest swing round the centre
 LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
 
@@ -52,7 +51,7 @@ class Body:
     band turns about the roll axis to close the ball (head and tail swinging
     under, the middle staying) no gap opens."""
 
-    def __init__(self, R0=0.7, W0=0.52, drop=0.35, parts=PARTS, creases=CREASES, fan_d=2.6):
+    def __init__(self, R0=0.7, W0=0.52, drop=0.35, parts=PARTS, creases=CREASES, fan_d=3.0, overlap=0.3):
         self.R0, self.W0, self.drop = R0, W0, drop
         n = len(parts)
         self.names = [p[0] for p in parts]
@@ -71,7 +70,7 @@ class Body:
         sa[0], sa[-1] = cap, -cap
         # the ball: the joints share out what the walking arcs leave of the circle, so the hood's
         # lower edge comes round to meet the telson's
-        dl = (TAU - 2 * cap) / (n - 1)
+        dl = (TAU - 2 * cap + overlap) / (n - 1)        # (and a little more, so they lap at the bottom)
         self.alpha = dl * (ROOT - np.arange(n))           # each band's turn into the ball
         # the margins under each neighbour: wide enough to cover the joint as it opens
         opening = np.abs(np.diff(self.alpha))             # per joint, front to back
@@ -160,13 +159,13 @@ def _shell_points(body, j, k=9):
     """Points on plate j's outside (plate frame) above its belly cut, for finding the ground."""
     R, W = body.R[j], body.W[j]
     x0, x1 = body.xoff[j] - body.hw[j], body.xoff[j] + body.hw[j]
-    yc = body.cuts[j][0] if getattr(body, 'cuts', None) is not None else -R
+    yc, tilt = body.cuts[j] if getattr(body, 'cuts', None) is not None else (-R, 0.0)
     out = []
     for x in np.linspace(max(-R, x0), min(R, x1), 7):
         rr = math.sqrt(max(0.0, 1 - (x / R) ** 2))
         for a in np.linspace(-math.pi, math.pi, 2 * k + 1):
             p = (x, R * rr * math.cos(a), W * rr * math.sin(a))
-            if p[1] >= yc:
+            if -math.sin(tilt) * p[0] + math.cos(tilt) * p[1] >= yc:     # above the (level) belly cut
                 out.append(p)
     return np.array(out) if out else np.zeros((1, 3))
 

@@ -2245,10 +2245,10 @@ def sp_spirit(hh, seed):
             ang += rnd.uniform(-0.16, 0.16) - 0.06 * math.cos(ang)   # twigs curl upward
             x += math.cos(ang)
             y += math.sin(ang)
-            put_px(x, y, 0.62 if math.cos(ang) < 0.2 else 0.42)
+            put_px(x, y, 0.80 if math.cos(ang) < 0.2 else 0.58)
         if depth > 0:
-            for k in range(rnd.choice((2, 2, 3))):
-                bough(x, y, ang + rnd.uniform(-0.8, 0.8), ln * rnd.uniform(0.45, 0.65), depth - 1)
+            for k in range(rnd.choice((1, 2, 2))):
+                bough(x, y, ang + rnd.uniform(-0.75, 0.75), ln * rnd.uniform(0.45, 0.65), depth - 1)
         else:
             tips.append((x, y))
 
@@ -2262,8 +2262,10 @@ def sp_spirit(hh, seed):
         ang += rnd.uniform(-0.07, 0.07) - 0.15 * (ang + math.pi / 2 - lean)
         x += math.cos(ang)
         y += math.sin(ang)
-        put_px(x, y, 0.85)
-        put_px(x + 1, y, 0.40)
+        put_px(x, y, 0.92)
+        put_px(x + 1, y, 0.55)
+        if hh >= 24 and s_ < top * 0.7:
+            put_px(x - 1, y, 0.75)
         if s_ > top * 0.45 and rnd.random() < 0.18:
             forks.append((x, y, ang))
     put_px(cx - 2.5, h - 3, 0.7)        # root flare
@@ -2355,11 +2357,6 @@ CANOPY = {   # kind: (warm ramp, cool ramp)
     'pine': (PINE, ['indigo0', 'nleaf0', 'nleaf1', 'nleaf2', 'jade1', 'jade2', 'jade3']),
     'autumn': (AUTUMN, ['bark0', 'bark1', 'copper1', 'copper2', 'copper3']),
     'blossom': (BLOSSOM, ['bark1', 'pink0', 'pink1', 'pink2', 'purp2']),
-    # the Ashwood: withered grey-violet crowns and dead spruces, cold in shadow
-    'ash': (['night2', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'mist4'],
-            ['night0', 'night1', 'night2', 'mistberry1', 'ashleaf1', 'mistberry2']),
-    'ashpine': (['night2', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5'],
-                ['night1', 'night2', 'night3', 'mistberry1', 'ashleaf1']),
 }
 CK = list(CANOPY)
 
@@ -2376,7 +2373,7 @@ def paint_canopy(crowns, seed, bin_px=6, ink='nleaf0', trunks=('wood2', 'wood1')
     KD = np.zeros((H, W), np.int8)
     rnd = random.Random(seed)
     for k, (x, y, r_, kind) in enumerate(crowns):
-        if kind in ('pine', 'ashpine'):
+        if kind == 'pine':
             hh, hw = r_ * 2.7, r_ * 1.05
             x0, x1, y0, y1 = int(x - hw - 1), int(x + hw + 2), int(y - hh - 1), int(y + 1)
         else:
@@ -2385,13 +2382,11 @@ def paint_canopy(crowns, seed, bin_px=6, ink='nleaf0', trunks=('wood2', 'wood1')
         if xs0 >= xs1 or ys0 >= ys1:
             continue
         Yl, Xl = np.mgrid[ys0:ys1, xs0:xs1].astype(np.float32) + 0.5
-        if kind in ('pine', 'ashpine'):
+        if kind == 'pine':
             tt = np.clip((Yl - (y - hh)) / hh, 0, 1)
             tiers = 3 if r_ < 3.5 else 4
             ft = np.mod(tt * tiers, 1.0)
             half = hw * (0.35 + 0.65 * tt) * (0.55 + 0.45 * ft) + 0.3
-            if kind == 'ashpine':       # a dead spruce: ragged, half its boughs gone
-                half = half * (0.55 + 0.45 * ((np.floor(tt * 9 + k) % 3) != 0)) * (0.5 + 0.5 * tt)
             dx = Xl - x
             inside = (np.abs(dx) < half) & (Yl > y - hh) & (Yl <= y)
             z = (1 - np.abs(dx) / np.maximum(half, 0.5)) * hw * 0.7 + y * 0.8
@@ -2451,7 +2446,7 @@ def paint_canopy(crowns, seed, bin_px=6, ink='nleaf0', trunks=('wood2', 'wood1')
     for k, (x, y, r_, kind) in enumerate(crowns):
         xi, yi = int(x), int(y)
         if 0 <= xi < W and 0 < yi < H - 3 and al[yi - 1, xi] and OW[yi - 1, xi] == k and not al[yi + 1, xi]:
-            for j in range(2 if kind not in ('pine', 'ashpine') else 1):
+            for j in range(2 if kind != 'pine' else 1):
                 if yi + j < H:
                     idx[yi + j, xi] = ci(trunks[0]) if j == 0 else ci(trunks[1])
                     trunk[yi + j, xi] = True
@@ -2467,6 +2462,210 @@ def paint_canopy(crowns, seed, bin_px=6, ink='nleaf0', trunks=('wood2', 'wood1')
         sub = np.where(m[y0:y1, x0:x1], idx[y0:y1, x0:x1], -1).astype(np.int16)
         sp = Spr(sub, 0, 0, x0, y0, key=b * bin_px + bin_px - 0.5, shadow=7, sh_alpha=0.5)
         out.append(sp)
+    return out, al
+
+
+ASH_PAL = {   # six tones each, dark -> light: deep violet-charcoal belly up to a pale lavender top
+    'ash': ['night2', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5'],
+    'lavender': ['night2', 'purp0', 'purp1', 'purp2', 'purp3', 'lilac4'],
+    'violet': ['night1', 'night2', 'night3', 'night4', 'night5', 'purp2'],
+    'slate': ['night1', 'ashleaf0', 'ashleaf1', 'mist0', 'mist1', 'mist3'],
+    'dead': ['night0', 'night1', 'ash0', 'night2', 'ash1', 'ashleaf1'],
+}
+ASH_PAL_K = list(ASH_PAL)
+
+
+def _ash_clusters(rnd, x, cb, kind, rx, ry):
+    """The leaf clusters of one broad, round or dead Ashwood crown, as (x, y, r); cb is the
+    crown's lower edge."""
+    L = []
+    cy = cb - ry
+    big = kind != 'dead'
+    if kind == 'broad':
+        # a broad, flat, spreading crown: a row of clumps under a ragged top
+        m = rnd.choice((3, 3, 4))
+        for j in range(m):
+            fx = -0.62 + 1.24 * j / (m - 1)
+            L.append((x + fx * rx * 0.85 + rnd.uniform(-0.4, 0.4), cy + rnd.uniform(0.1, 0.35) * ry,
+                      ry * rnd.uniform(0.7, 0.85)))
+    else:
+        # one big clump and one to three smaller ones round its shoulders
+        L.append((x, cy, ry * (1.0 if big else 0.8)))
+        for j in range(rnd.randint(1, 3)):
+            a = rnd.uniform(-math.pi, 0.3)
+            L.append((x + math.cos(a) * rx * 0.55, cy + math.sin(a) * ry * 0.5,
+                      ry * rnd.uniform(0.5, 0.72) * (1.0 if big else 0.8)))
+    # leaf clusters over the whole crown in staggered rows (each row tucked under the one in
+    # front of it, so every clump shows a lit upper rim), poking out past its edge
+    step = 2.5 if big else 2.9
+    nrow = max(2, int(2 * ry / step) + 1)
+    for j in range(nrow):
+        fy = -1.0 + 2.0 * (j + 0.5) / nrow
+        half = math.sqrt(max(0.0, 1 - fy * fy)) * rx * 1.02
+        if kind == 'broad':
+            half = rx * 1.02 * math.sqrt(max(0.0, 1 - ((fy - 0.4) / 1.4) ** 2))
+        n = max(1, int(2 * half / step + 0.5))
+        for i in range(n):
+            fx = (i + 0.5 + (0.5 if j % 2 else 0) - 0.25) / n * 2 - 1
+            if abs(fx) > 1.05:
+                continue
+            if not big and rnd.random() < 0.3:
+                continue
+            L.append((x + fx * half + rnd.uniform(-0.5, 0.5), cy + fy * ry * 0.95 + rnd.uniform(-0.4, 0.4),
+                      rnd.uniform(1.45, 1.95) if big else rnd.uniform(1.0, 1.35)))
+    # and small tufts along the upper rim: a ragged, feathery edge
+    nr = int(math.pi * rx / (1.8 if big else 2.4))
+    for j in range(nr):
+        a = -math.pi + math.pi * 1.1 * (j + rnd.uniform(0.2, 0.8)) / nr - 0.05
+        rr = rnd.uniform(0.85, 1.02)
+        L.append((x + math.cos(a) * rx * rr, cy + math.sin(a) * ry * rr * (0.8 if kind == 'broad' else 1.0),
+                  rnd.uniform(1.0, 1.4) if big else rnd.uniform(0.8, 1.1)))
+    return L
+
+
+def paint_ash_canopy(crowns, seed, bin_px=6):
+    """The Ashwood's withered canopy, crown by crown: broad flat spreading crowns on tall trunks,
+    round ones, narrow spires, and a few nearly black dead ones. Each crown is a heap of small
+    leaf clusters (so its rim is ragged and feathery, never a smooth pebble), lit from the upper
+    left as a whole and cluster by cluster, each in its own colour - ash-grey, lavender,
+    violet-grey or slate - with pale lavender on top and deep violet-charcoal underneath. Lower
+    crowns stand in front of higher ones with a dark crease between; the ink runs only round the
+    shadowed side. Trunks show under the crowns (long ones at the forest's edge).
+    crowns: (x, ground y, kind, rx, ry, trunk, palette)."""
+    rnd = random.Random(seed)
+    Z = np.full((H, W), -1e9, np.float32)
+    OW = np.full((H, W), -1, np.int32)
+    LAM = np.zeros((H, W), np.float32)
+    LCL = np.zeros((H, W), np.float32)
+    for k, (x, y, kind, rx, ry, th, pal) in enumerate(crowns):
+        cb = y - th
+        cy = cb - ry
+        x0, x1 = int(x - rx - 3), int(x + rx + 4)
+        y0, y1 = int(cb - 2 * ry - 3), int(cb + 2)
+        xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+        if xs0 >= xs1 or ys0 >= ys1:
+            continue
+        Yl, Xl = np.mgrid[ys0:ys1, xs0:xs1].astype(np.float32) + 0.5
+        if kind == 'spire':
+            # a narrow spire, its sides notched into drooping tiers of feathery boughs
+            top = cb - 2 * ry
+            tt = np.clip((Yl - top) / (2 * ry), 0, 1)              # 0 at the tip, 1 at the foot
+            tiers = max(3, int(2 * ry / 2.4))
+            ft = np.mod(tt * tiers + rnd.random(), 1.0)
+            lean = rnd.uniform(-0.08, 0.08)
+            jit = np.array([rnd.uniform(-0.35, 0.35) for _ in range(ys1 - ys0)], np.float32)[:, None]
+            half = rx * tt ** 0.6 * (1.25 - 0.3 * tt) * (0.68 + 0.32 * ft) + 0.45 + jit * tt
+            dx = Xl - (x + lean * (cb - Yl))
+            sp_in = (np.abs(dx) < half) & (Yl >= top) & (Yl < cb + 0.6)
+            z = np.where(sp_in, (1 - np.abs(dx) / np.maximum(half, 0.5)) * rx * 0.7 + y * 0.8, -1e9)
+            lam = -0.75 * dx / np.maximum(half, 0.5) + 0.45 * (1 - ft) + 0.12 - 0.25 * tt
+            lcl = lam * 0.6
+        else:
+            # the crown's own form, lit from the upper left, and its leaf clusters
+            dxn, dyn = (Xl - x) / rx, (Yl - cy) / ry
+            nzc = np.sqrt(np.clip(1 - dxn * dxn - dyn * dyn, 0, 1))
+            lam_c = np.clip(dxn, -1, 1) * LIGHT3[0] + np.clip(dyn, -1, 1) * LIGHT3[1] + nzc * LIGHT3[2]
+            z = np.full(Xl.shape, -1e9, np.float32)
+            lam = lam_c
+            lcl = np.zeros(Xl.shape, np.float32)
+            for (lx, ly, lr) in _ash_clusters(rnd, x, cb, kind, rx, ry):
+                ddx, ddy = (Xl - lx) / lr, (Yl - ly) / (lr * 0.9)
+                d2 = ddx * ddx + ddy * ddy
+                nz = np.sqrt(np.clip(1 - d2, 0, 1))
+                zz = (ly - cy) * 0.35 + nz * 1.2 + y * 0.8 - (lr > 2.2) * 2.0
+                tk = (d2 < 1) & (zz > z)
+                ll = ddx * LIGHT3[0] + ddy * LIGHT3[1] + nz * LIGHT3[2]
+                z = np.where(tk, zz, z)
+                lcl = np.where(tk, ll, lcl)
+        inside = (z > -1e8) & (Yl < cb + 0.6)
+        sub = Z[ys0:ys1, xs0:xs1]
+        take = inside & (z > sub)
+        sub[take] = z[take]
+        OW[ys0:ys1, xs0:xs1][take] = k
+        LAM[ys0:ys1, xs0:xs1][take] = lam[take]
+        LCL[ys0:ys1, xs0:xs1][take] = lcl[take]
+    al = OW >= 0
+    if not al.any():
+        return [], al
+    # a ragged, feathery rim: leaf tips poke out over the top and droop under the belly
+    hsh = rng_of(seed + 3).random((H, W))
+    up = ~al & shifted(al, -1, 0, False) & (hsh < 0.30)
+    dn = ~al & shifted(al, 1, 0, False) & (hsh > 0.72)
+    OW[up] = shifted(OW, -1, 0, -1)[up]
+    LAM[up] = 0.75
+    OW[dn] = shifted(OW, 1, 0, -1)[dn]
+    LAM[dn] = -0.45
+    al = OW >= 0
+    oyv = np.array([c[1] for c in crowns] + [0], np.float32)
+    pav = np.array([c[6] for c in crowns] + [0], np.int8)
+    oy = oyv[OW]
+    # shaded in six flat tones: the crown's dome sets the light, each leaf cluster bends the
+    # band edges round itself, so the light breaks into clumps and the shadow is scalloped
+    s = 0.55 * LAM + 0.6 * LCL
+    s = np.where(up, 0.8, np.where(dn, -0.5, s))
+    tone = np.digitize(s, (-0.12, 0.2, 0.48, 0.74, 0.95)).astype(np.int8)
+    below = shifted(OW, -1, 0, -1)
+    right = shifted(OW, 0, -1, -1)
+    crease = al & (((below != OW) & (below >= 0) & (oyv[below] > oy)) |
+                   ((right != OW) & (right >= 0) & (oyv[right] > oy + 1)))
+    tone = np.clip(tone - crease * 2, 0, 5)
+    PAL = pav[OW]
+    idx = np.full((H, W), -1, np.int16)
+    for i, nm in enumerate(ASH_PAL_K):
+        tab = np.array([ci(c) for c in ASH_PAL[nm]], np.int16)
+        m = al & (PAL == i)
+        idx[m] = tab[tone[m]]
+    idx = despeckle(idx, mask=al, passes=1)
+    # leaf marks: here and there a dark pocket under a clump with a lit leaf tip above-left of it
+    same = (shifted(OW, 1, 0, -1) == OW) & (shifted(OW, -1, 0, -1) == OW) & \
+           (shifted(OW, 0, 1, -1) == OW) & (shifted(OW, 0, -1, -1) == OW) & (shifted(OW, 1, 1, -1) == OW)
+    hs2 = rng_of(seed + 7).random((H, W))
+    pock = al & same & (tone >= 2) & (tone <= 4) & (hs2 < 0.075)
+    tip = shifted(pock, -1, -1, False) & al
+    for i, nm in enumerate(ASH_PAL_K):
+        tab = np.array([ci(c) for c in ASH_PAL[nm]], np.int16)
+        m = pock & (PAL == i)
+        idx[m] = tab[np.clip(tone[m] - 2, 0, 5)]
+        m = tip & (PAL == i)
+        idx[m] = tab[np.clip(tone[m] + 1, 0, 5)]
+    # ink round the canopy's shadowed side only: the lit upper-left rims stay open and feathery
+    inked = ink_outline(idx, al, ci('night0'), seed=seed + 1)
+    lit_rim = al & (~shifted(al, 1, 0, False) | ~shifted(al, 0, 1, False)) & shifted(al, -1, 0, False) & shifted(al, 0, -1, False)
+    lit_rim &= (s > 0.3)
+    idx = np.where(lit_rim | (up & (s > 0.3)), idx, inked)
+    # trunks under the crowns: two pixels wide (lit left) under a tall crown, with a fork at the
+    # top under a broad one; only where no nearer crown stands in front
+    def put(xx_, yy_, col, k):
+        if 0 <= yy_ < H and 0 <= xx_ < W and (OW[yy_, xx_] < 0 or oyv[OW[yy_, xx_]] < oyv[k]):
+            idx[yy_, xx_] = ci(col)
+            OW[yy_, xx_] = k
+    for k, (x, y, kind, rx, ry, th, pal) in enumerate(crowns):
+        xi, yb = int(x), int(y)
+        cb = int(round(y - th))
+        wide = th >= 3.5 and kind != 'spire'
+        lit = 'ashleaf4' if th >= 5 else 'ashleaf3'
+        for yy_ in range(cb, yb + 1):
+            if wide:
+                put(xi - 1, yy_, lit, k)
+                put(xi, yy_, 'night2', k)
+            else:
+                put(xi, yy_, 'ashleaf2' if yy_ < yb else 'night2', k)
+        if wide:
+            put(xi - 2, yb, 'ashleaf2', k)          # root flare
+            put(xi + 1, yb, 'night1', k)
+            if kind == 'broad' and th >= 4:
+                put(xi - 2, cb, lit, k)
+                put(xi + 1, cb, 'ashleaf2', k)
+    al = OW >= 0
+    oy = oyv[np.clip(OW, 0, None)]
+    bins = (oy // bin_px).astype(int)
+    out = []
+    for b in np.unique(bins[al]):
+        m = al & (bins == b)
+        ys, xs = np.nonzero(m)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        sub = np.where(m[y0:y1, x0:x1], idx[y0:y1, x0:x1], -1).astype(np.int16)
+        out.append(Spr(sub, 0, 0, x0, y0, key=b * bin_px + bin_px - 0.5, shadow=6, sh_alpha=0.5))
     return out, al
 
 
@@ -2549,26 +2748,50 @@ def plant_trees(M, KEY, KIND, blocked):
     clear = warp_mask(clear, 4, 6, 846) & (at > 0.3)
     m &= ~clear
     M['ash_clear'] = clear | (camp & (at > 0.3))
-    # a withered canopy of round grey-violet crowns, a few ragged dead spruces among them
-    ash_crowns = []
+    # a withered canopy: broad spreading crowns, round ones, spires and a few dead black ones,
+    # each in its own grey-violet; at the western edge they stand higher on their pale trunks
+    heath = m | clear | ((at > 0.12) & land & ~blocked & ~camp & (M['sea_d'] > 6))
+    # the shared generator steps on exactly as it did before the Ashwood had its own, so the
+    # trees and bushes outside the wood keep their places
     for (x, y) in poisson(m, 5.4, 840):
+        if rnd.random() <= 0.2 + 1.4 * at[int(y), int(x)]:
+            rnd.random()
+            rnd.random()
+    for (x, y) in poisson(heath, 14.0, 841):
+        if rnd.random() <= 0.2 + 0.5 * at[int(y), int(x)]:
+            rnd.choice((14, 16, 18, 20, 22, 24))
+            rnd.randrange(10)
+    ar = random.Random(8401)            # the Ashwood draws from its own generator
+    ash_crowns = []
+    for (x, y) in poisson(m, 4.9, 840):
         t = at[int(y), int(x)]
-        if rnd.random() > 0.2 + 1.4 * t:
-            continue
-        if rnd.random() < 0.14:
-            ash_crowns.append((x, y, rnd.uniform(2.8, 3.8), 'ashpine'))
+        if ar.random() > (0.2 + 1.4 * t) * (0.6 if t < 0.55 else 1.0):
+            continue                     # thinner at the edge, so the trunks show between
+        edge = t < 0.8
+        q = ar.random()
+        if q < 0.15:
+            kind, rx, ry, th = 'broad', ar.uniform(5.0, 7.0), ar.uniform(3.0, 3.8), ar.uniform(3, 5)
+        elif q < 0.70:
+            kind, rx, th = 'round', ar.uniform(3.4, 4.6), ar.uniform(1, 2.5)
+            ry = rx * ar.uniform(0.85, 1.0)
+        elif q < 0.88:
+            kind, rx, ry, th = 'spire', ar.uniform(2.6, 3.4), ar.uniform(5.5, 8.0), ar.uniform(1, 2)
         else:
-            ash_crowns.append((x, y, rnd.uniform(3.6, 5.6), 'ash'))
+            kind, rx, ry, th = 'dead', ar.uniform(2.8, 4.2), ar.uniform(2.4, 3.4), ar.uniform(2, 3.5)
+        if edge:
+            th += ar.uniform(3, 5) * (1.0 if kind != 'spire' else 0.5) + (2 if t < 0.55 else 0)
+        pal = 4 if kind == 'dead' else ar.choice((0, 0, 0, 1, 1, 2, 2, 3, 3))
+        ash_crowns.append((x, y, kind, rx, ry, th, pal))
     ash_crowns.sort(key=lambda c: c[1])
-    strips, acan = paint_canopy(ash_crowns, 845, ink='night0', trunks=('ashleaf4', 'ashleaf2'))
+    strips, acan = paint_ash_canopy(ash_crowns, 845)
     out += strips
     M['canopy'] = M['canopy'] | acan
     M['ash_canopy'] = acan
     # ...with the pale dead ashes standing up out of it, and a few out on the grey heath
-    for (x, y) in poisson(m | clear | ((at > 0.12) & land & ~blocked & ~camp & (M['sea_d'] > 6)), 14.0, 841):
-        if rnd.random() > 0.2 + 0.5 * at[int(y), int(x)]:
+    for (x, y) in poisson(heath, 22.0, 841):
+        if ar.random() > 0.4 + 0.5 * at[int(y), int(x)]:
             continue
-        out.append(tree_at('spirit', rnd.choice((14, 16, 18, 20, 22, 24)), x, y, rnd, nvar=10))
+        out.append(tree_at('spirit', ar.choice((20, 22, 24, 26, 28, 30)), x, y, ar, nvar=12))
     for (x, y) in poisson(camp & land & ~blocked & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.3) < 15), 9, 842):
         out.append(tree_at('ashbush', rnd.choice((2, 3)), x, y, rnd))
     # single trees on the meadows and along the hedges
@@ -3662,10 +3885,37 @@ def compose_terrain():
     ashm = ashm * (1 - ndi.gaussian_filter((KIND == 1).astype(float), 2.0))      # not over the mountains
     acan = M.get('ash_canopy', np.zeros((H, W), bool))
     gap = (M['ash_t'] > 0.2) & ~acan
-    under = acan & ~shifted(acan, -2, 0)
-    pool = ndi.gaussian_filter((0.12 + 0.7 * gap + 0.4 * under + 0.35 * M.get('ash_clear', gap)).astype(float), 1.2)
+    gap = gap & ndi.binary_erosion(gap, iterations=1)          # the wider gaps, not every chink
+    pool = ndi.gaussian_filter((0.08 + 0.75 * gap + 0.35 * M.get('ash_clear', gap)).astype(float), 1.2)
     S = mist_glaze(S, np.clip(ashm * pool * 1.15, 0, 1), P('lilac4') * 0.55 + P('mist5') * 0.45,
                    levels=(0.14, 0.26, 0.38), seed=1604)
+    # a soft violet glow in a few hollows of the Ashwood, where the spirits gather
+    hollow = (M['ash_t'] > 0.45) & ~acan & ~dilate(M['road'], 3)
+    hollow &= (np.hypot(xx - CAMP[0], yy - CAMP[1]) > 30) & (xx < W - 6) & (yy > 40) & (yy < H - 20)
+    hollow &= ndi.gaussian_filter(acan.astype(float), 5) > 0.45        # deep in the wood
+    rg = random.Random(1611)
+    spots = []
+    cand = list(zip(*np.nonzero(hollow)))
+    rg.shuffle(cand)
+    for (cy_, cx_) in cand:
+        if all(math.hypot(cx_ - a, cy_ - b) > 46 for a, b in spots):
+            spots.append((cx_ + 0.5, cy_ + 0.5))
+    rg.shuffle(spots)
+    wob = 1.6 * noise((H, W), 2, 1612)
+    for (gx_, gy_) in spots[:8]:
+        d = np.hypot(xx - gx_, (yy - gy_) * 1.3) + wob
+        for r_, a, c_ in ((12.0, 0.18, 'spirit3'), (7.5, 0.28, 'spirit4'), (4.0, 0.45, 'spirit5')):
+            m = (d < r_) & (S >= 0)
+            S[m] = glaze_table(P(c_), a)[S[m]]
+        gi, gj = int(gy_), int(gx_)
+        for (dy, dx) in ((0, 0), (0, -1), (-1, 0), (-1, -1)):
+            S[gi + dy, gj + dx] = ci('spirit5')
+        for (dy, dx) in ((0, -2), (0, 1), (-2, 0), (-2, -1), (1, 0), (1, -1), (-1, 1), (-1, -2)):
+            S[gi + dy, gj + dx] = ci('spirit4')
+        for _ in range(rg.randint(2, 4)):           # motes drifting round it
+            my, mx = gi + rg.randint(-7, 5), gj + rg.randint(-9, 9)
+            if 0 <= my < H and 0 <= mx < W:
+                S[my, mx] = ci(rg.choice(('spirit4', 'spirit5', 'spirit3')))
     M['C'] = C
     M['sprites'] = sprites
     M['blocked'] = blocked

@@ -78,8 +78,8 @@ class Comp:
         self.disp = None                   # mesh-only displacement: f(P_local, comp) -> offset (+ out)
         self.mesh = True
 
-    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 8):
-        e = tuple(map(float, e)) + (0.0,) * (8 - len(e))
+    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 11):
+        e = tuple(map(float, e)) + (0.0,) * (11 - len(e))
         self.prims.append((kind, op, float(k), np.asarray(M, float), tuple(map(float, a)), tuple(map(float, b)),
                            tuple(map(float, r)), e))
         return self
@@ -97,11 +97,12 @@ class Comp:
         return self._add(TOR, op, k, affine(R, c), (0, 0, 0), (0, 0, 0), (R_major, r_minor, 0))
 
     def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, bulge=0.0, rim=0.16, tuck=0.0,
-              square=2.0, bulge_c=None, bulge_w=None, stretch=1.0, skew=0.0, k=0.0, op=UNION):
+              square=2.0, bulge_c=None, bulge_w=None, stretch=1.0, skew=0.0, lobe=0.0, lobe_c=0.0, lobe_w=0.0,
+              k=0.0, op=UNION):
         bc = xoff if bulge_c is None else bulge_c
         bw = hw if bulge_w is None else bulge_w
         return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare),
-                         (bulge, rim, tuck, square, bc, bw, stretch, skew))
+                         (bulge, rim, tuck, square, bc, bw, stretch, skew, lobe, lobe_c, lobe_w))
 
     def bound(self):
         """Centre and radius of a sphere round every union primitive (node frame)."""
@@ -150,7 +151,8 @@ class Comp:
                 ext = np.full(3, r[0] + r[1] + k)
             else:                                  # a plate: drawn out by its stretch and skew, flared
                 rx = r[0] * (e[6] if e[6] > 0 else 1.0) * (1.0 + abs(e[7]))
-                ext = np.abs(M[:3, :3]) @ np.array((rx, r[0], r[1] * (1.0 + r[2]))) + k
+                ta = abs(math.sin(a[2]))                     # the level loaf, turned into the band's frame
+                ext = np.abs(M[:3, :3]) @ np.array((rx + ta * r[0], r[0] + ta * rx, r[1] * (1.0 + r[2]))) + k
             lo = np.minimum(lo, c - ext)
             hi = np.maximum(hi, c + ext)
         return lo, hi
@@ -197,7 +199,7 @@ def compile_model(comps, node_world, only=None, local=False):
     T = dict(kinds=np.array(kinds, np.int64), ops=np.array(ops, np.int64), ks=np.array(ks, np.float64),
              Mi=np.array(Mi, np.float64).reshape(-1, 12), A=np.array(A, np.float64).reshape(-1, 3),
              B=np.array(B, np.float64).reshape(-1, 3), R=np.array(Rr, np.float64).reshape(-1, 3),
-             E=np.array(E, np.float64).reshape(-1, 8),
+             E=np.array(E, np.float64).reshape(-1, 11),
              cs=np.array(cs, np.int64), ce=np.array(ce, np.int64), cb=np.array(cb, np.float64).reshape(-1, 3),
              cr=np.array(cr, np.float64), cnode=np.array(cnode, np.int64), NM=NM)
     T['comps'] = names
@@ -254,30 +256,43 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     # PLATE: a solid slab of a spheroid; r = (R, W, flare)
     R0, W0, fl = r[0], r[1], r[2]
     hw, yc, rnd = b[0], b[1], b[2]
+    # the loaf itself is level (the body's frame, walking: every band's loaf is the one loaf, so the
+    # bands only step at their creases); the slab, the creases and the lobes lean with the band, so
+    # walking the creases fan out like the bands of a dome. Rolled up the loaf is round about z, so
+    # turning it changes nothing.
     ca, sa = math.cos(a[2]), math.sin(a[2])
-    hcut = -sa * qx + ca * qy - yc                 # height above the belly cut
+    lx = ca * qx + sa * qy
+    ly = -sa * qx + ca * qy
+    hcut = ly - yc                                 # height above the belly cut
     skw = e[7]                                     # skew: the whole band (slab, creases and all) drawn out
     if skw != 0.0:                                 # in front and drawn in behind - a long sloping front,
         qx = qx / (1.0 + skw) if qx > 0 else qx / (1.0 - skw)   # a shorter back
+        lx = lx / (1.0 + skw) if lx > 0 else lx / (1.0 - skw)
     # below the roll axis the skirt tucks in a little (so it hides inside the ball)
-    sk = min(1.0, max(0.0, -qy / 0.35))
+    sk = min(1.0, max(0.0, -ly / 0.35))
     sk = sk * sk * (3 - 2 * sk)
     W1 = W0 * (1.0 - e[2] * sk)
-    if fl > 0:                                     # the rim flares out just above the cut
+    wl = 1.0                                       # the skirt lobe: 1 across the band's middle, 0 at its creases
+    if e[8] > 0 and e[10] != 0.0:                  # (lobe_w < 0: open in front)
+        ul = (qx - e[9]) / abs(e[10])
+        if e[10] < 0 and ul > 0:
+            ul = 0.0
+        wl = math.sqrt(max(0.0, 1.0 - ul * ul))
+    if fl > 0:                                     # the rim flares out just above the cut, in a lobe
         fu = min(1.0, max(0.0, hcut / e[1]))
-        W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu))
+        W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu) * wl)
     Rx = R0 * (e[6] if e[6] > 0 else 1.0)          # longer than round, walking
     if e[3] > 2.0:                                 # squarer (a loaf, not an egg): a superellipsoid
         pw = e[3]
-        rr = (abs(qx / Rx) ** pw + abs(qy / R0) ** pw + abs(qz / W1) ** pw) ** (1.0 / pw)
+        rr = (abs(lx / Rx) ** pw + abs(ly / R0) ** pw + abs(qz / W1) ** pw) ** (1.0 / pw)
         d = (rr - 1.0) * min(R0, W1)
     else:
-        d = _ell(qx, qy, qz, Rx, R0, W1)
+        d = _ell(lx, ly, qz, Rx, R0, W1)
     if e[0] > 0:                                   # each band swells between its creases: broad and
-        ux = (qx - e[4]) / e[5]                    # smooth on top, dropping into a narrow crease;
+        ux = (qx - e[4]) / e[5]                    # flat across, dropping sharply into its crease;
         u2 = ux * ux                               # deeper low down, so the band's end stands as a lobe
         lo = min(1.0, max(0.0, hcut / (2.2 * e[1])))
-        d = d + e[0] * (1.0 + 2.4 * (1.0 - lo) * (1.0 - lo)) * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
+        d = d + e[0] * (1.0 + 2.4 * (1.0 - lo) * (1.0 - lo)) * min(0.2 * u2 + 0.8 * u2 * u2 * u2, 3.0)
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
     rho = math.sqrt(qx * qx + qy * qy) / R0
@@ -285,8 +300,9 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     u = u * u * (3 - 2 * u)
     hwe = hw * (a[1] + (1.0 - a[1]) * u) if a[1] > 0 else hw
     d = _smax(d, abs(qx - a[0]) - hwe, rnd)
-    # the belly cut, tilted by a[2] so it lies level in the walking pose
-    d = _smax(d, -hcut, rnd)
+    # the belly cut, tilted by a[2] so it lies level in the walking pose; it rises toward each
+    # crease, so the band's end is a rounded lobe and the lobes make a scalloped row
+    d = _smax(d, -(hcut - e[8] * (1.0 - wl)), rnd)
     return d * (1.0 - abs(skw))                    # still a safe bound after the skew
 
 

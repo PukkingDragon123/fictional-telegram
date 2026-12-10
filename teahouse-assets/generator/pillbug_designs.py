@@ -87,32 +87,40 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.7, 0.57          # roll radius, half width (before the skirt flares)
-    drop = 0.36                 # the belly line, below the roll axis
-    stretch = 1.06              # walking, the loaf is this much longer than it is round
-    skew = 0.1                  # ... its front half longer, sloping down to the brim, its back shorter
-    square = 2.2                # how square the loaf is (2: a ball, more: a loaf with upright sides)
+    R0, W0 = 0.7, 0.56          # roll radius, half width (before the skirt flares)
+    drop = 0.15                 # the belly line, just below the roll axis: a low dome
+    stretch = 1.02              # walking, the loaf is this much longer than it is round
+    skew = 0.32                 # ... its front drawn out long and low into the shield, its back short and round
+    square = 2.3                # how square the loaf is (2: a ball, more: a loaf with upright sides)
     clearance = 0.004
     head_pitch = 0.0
-    bulge = 0.034               # how deep the soft creases between the bands are
+    bulge = 0.05                # how deep the soft creases between the bands are
     bulge_ball = 0.3            # ... and how much of that is left in the ball
     rim_w = 0.14
     head_tuck = 0.0
-    head_pull = 0.3             # rolled up, the head draws this much of the way in toward the middle
-    head_at = (0.5, -0.21)      # the head's pivot, forward of and below the roll axis (walking)
-    scoop = dict(c=(0.76, -0.36), r=(0.22, 0.46, 0.45), rnd=0.3, k=0.04)  # the cave under the hood's brim
-    ant_spread, ant_raise, ant_bend = 0.7, -0.12, 0.25
-    ant_len0 = 0.07
-    ant_len1 = 0.08
-    ant_r = 0.032
-    eye_r = 0.1                 # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.29, -0.02, 0.24)
+    head_pull = 0.42            # rolled up, the face draws this much of the way in toward the middle
+    # the face panel: a wide flat plate filling a cave cut in the shield's front under its rim. It is
+    # placed from the shield itself: from face_h[0] to face_h[1] above the ground, its middle face_in
+    # behind the shield's front, its top leaning back by tilt; t its thickness, hw its half width,
+    # its front curved in plan to follow the shield's; the rim laps rim_lap over its top edge
+    face_h = (0.06, 0.4)
+    face_in = 0.045
+    visor = dict(t=0.06, hw=0.44, tilt=0.38, rnd=0.05)
+    rim_lap = 0.04
+    ant_spread, ant_raise, ant_bend = 0.95, -0.28, 0.3
+    ant_len0 = 0.06
+    ant_len1 = 0.07
+    ant_r = 0.03
+    eye_r = 0.095               # the eyes: big glossy ovals in the face panel's lower corners, lidded by it
+    eye_at = (0.3, 0.09)        # ... how far out (z) and how far above the panel's lower edge (y)
+    eye_lid = 0.4               # ... how much of the eye the panel's edge hides
     px_eyes = 1.0               # eye scale (the sprites set more, so they read at 80 x 56)
-    visor = dict(c=(0.26, 0.12), r=(0.09, 0.18, 0.41), tilt=0.36, rnd=0.085)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
-    flare = 0.13               # the skirt: each band's ends flare out into a rounded lobe at the ground
+    flare = 0.17               # the skirt: each band's ends flare out into a rounded lobe at the ground
+    lobe = 0.075               # ... and the lobes are cut apart, a notch this high at each crease
+    ball_reach = 0.22          # rolled up, the bands reach this much further round (their belly cut drops)
     curl = 0.0
     MATS = {}
 
@@ -124,10 +132,35 @@ class Design:
         from pillbug_model import walk_plates
         T1 = walk_plates(b)[0]
         self.T1w = T1
-        self.head_pivot = (np.linalg.inv(T1) @ np.array((self.head_at[0] * self.stretch, self.head_at[1], 0.0,
-                                                          1.0)))[:3]
-        self.ant_base = np.array((0.08, -0.08, 0.31))
+        self.place_face()
+        self.head_pivot = (np.linalg.inv(T1) @ np.array((self.head_at[0], self.head_at[1], 0.0, 1.0)))[:3]
+        hw = self.visor['r'][2]
+        self.ant_base = self.panel_point(hw - 0.02, -0.02, -0.035)   # from under the rim at the panel's ends
         self.mat_names = list(self.MATS)
+
+    def shield_front(self, y, z):
+        """How far forward the shield's loaf reaches (walking, x as built) at y about the roll axis, z across."""
+        b = self.body
+        p_ = self.square
+        R, W = b.R[0], b.W[0]
+        v = max(0.0, 1 - abs(y / R) ** p_ - abs(z / W) ** p_)
+        return R * self.stretch * v ** (1 / p_) * (1 + self.skew)
+
+    def place_face(self):
+        """Fit the face panel into the shield's front: its height, where it stands, the curve of its
+        front in plan; and the cave cut for it under the rim."""
+        v = dict(self.visor)
+        t, hw, tl = v['t'], v['hw'], v['tilt']
+        y0, y1 = self.face_h[0] - self.drop, self.face_h[1] - self.drop
+        ym = (y0 + y1) / 2
+        hh = (y1 - y0) / 2 / math.cos(tl)
+        fx = self.shield_front(ym, 0.0) - self.face_in
+        self.head_at = (fx - t * math.cos(tl), ym - t * math.sin(tl))
+        bz = hw + 0.06                               # the plan curve: an ellipse through the shield's front
+        back = self.shield_front(ym, 0.0) - self.shield_front(ym, hw)
+        a = back / max(0.2, 1 - math.sqrt(max(0.0, 1 - (hw / bz) ** 2)))
+        v.update(c=(0.0, 0.0), r=(t, hh, hw), curve=(a, bz))
+        self.visor = v
 
     # ------------------------------------------------------------ geometry
     def build(self, curl=0.0):
@@ -161,15 +194,31 @@ class Design:
         sq = self.sq()
         sx = self.sx()
         bul = self.bulge * (1 + (self.bulge_ball - 1) * cu)
-        c.plate(np.eye(4), R, W, b.hw[j] * sx, yc, rnd, xoff=b.xoff[j] * sx, tilt=tilt,
+        lc, lw = self.lobe_span(j)
+        ycb = yc - self.ball_reach * cu               # rolled up, each band reaches on round under the ball
+        c.plate(np.eye(4), R, W, b.hw[j] * sx, ycb, rnd, xoff=b.xoff[j] * sx, tilt=tilt,
                 flare=self.flare * (1 - 0.7 * cu), bulge=bul, rim=self.rim_w, tuck=0.1 * cu, square=sq,
-                bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx, skew=self.skew * (1 - cu))
-        if j == 0:                                   # the cave under the hood's brim, where the face sits
-            sc = self.scoop                          # (given level, walking: into T1's frame)
+                bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx, skew=self.skew * (1 - cu),
+                lobe=self.lobe * (1 - cu), lobe_c=lc * sx, lobe_w=lw * sx)
+        if j == 0 and cu < 0.98:                     # the cave under the shield's rim, where the face sits:
+            v = self.visor                           # a box leaning with the panel, its back wall just behind
+            t, hh, hw = v['r']                       # the panel's front, its top just under the panel's top
+            Rv = rot_z(v['tilt'])                    # (given walking, in the world: into T1's frame)
             Ti = np.linalg.inv(self.T1w)
-            cb = (Ti @ np.array((sc['c'][0] * sx, sc['c'][1], 0.0, 1.0)))[:3]
-            r = (sc['r'][0], sc['r'][1] * (1 - 0.8 * cu), sc['r'][2])   # rolled up, the hood closes over the face
-            c.box(cb, r, R=Ti[:3, :3], rnd=sc['rnd'] * (1 - 0.6 * cu), k=sc['k'], op=SUB)
+            ha = np.array((self.head_at[0], self.head_at[1], 0.0))
+            top, bot = hh - self.rim_lap, -hh - 0.4  # (deep enough for the panel's swept-back ends: the
+            rx = 0.4                                 # panel itself fills it from its front back)
+            back = v['curve'][0] * (1 - math.sqrt(max(0.0, 1 - ((hw - 0.02) / v['curve'][1]) ** 2))) + 0.03
+            cb = ha + Rv @ np.array((t - back + rx, (top + bot) / 2, 0.0))
+            f = 1 - cu                               # rolled up, the shield closes over the face
+            cb = (Ti @ np.array((*cb, 1.0)))[:3]
+            c.box(cb, (rx, (top - bot) / 2 * f + 0.001, (hw - 0.02) * f + 0.001), R=Ti[:3, :3] @ Rv, rnd=0.05 * f,
+                  k=0.03, op=SUB)
+            # and under the panel's lower edge a shadowy slot back into the face, the mouthparts in it
+            pb = ha + Rv @ np.array((t, -hh, 0.0))   # the panel's lower front edge
+            cb = pb + np.array((-0.12 + rx, 0.01 - 0.2, 0.0))
+            cb = (Ti @ np.array((*cb, 1.0)))[:3]
+            c.box(cb, (rx, 0.2 * f + 0.001, (hw - 0.03) * f + 0.001), R=Ti[:3, :3], rnd=0.03 * f, k=0.02, op=SUB)
         lw = self.lip_w
         if self.lip_h > 0:
             c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=b.xc[j] - hw + lw / 2,
@@ -177,78 +226,130 @@ class Design:
         out = [c]
         if nm == 't4':                              # a recessed hub that closes the ball's sides; rolled
             hub = Comp('hub', nm, self.shell_mat(j), step=0.009)   # up it swells into a core under the bands
-            hub.ell((0, 0, 0), (0.54 + 0.06 * cu, 0.54 + 0.06 * cu, W * (0.9 - 0.04 * cu)))
+            hub.ell((0, 0, 0), (0.44 + 0.16 * cu, 0.44 + 0.16 * cu, W * (0.9 - 0.04 * cu)))
             hub.box((0, yc + 0.04 - 0.5 - 1.2 * cu, 0), (0.7, 0.5, W * 1.2), op=SUB)
             out.append(hub)
         if j > 0 and (nm.startswith('t') or nm in ('p1', 'p2')):
             s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)
             Rb = rot_z(tilt)                          # level with the belly line
             nrm = Rb @ np.array((0, 1.0, 0))
-            ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.035
-            wz = self.half_width(j, b.xc[j] * sx, yc + 0.06) * 0.8
             kx = self.kx(b.xc[j])
-            s.box(ctr + np.array((b.xc[j] * sx * kx, 0, 0)), (hw * 0.9 * sx * kx, 0.05, wz), R=Rb, rnd=0.04)
+            ctr = Rb @ np.array((b.xc[j] * sx * kx, yc, 0)) + nrm * 0.035
+            wz = self.half_width(j, b.xc[j] * sx, yc + 0.06) * 0.62
+            s.box(ctr, (hw * 0.9 * sx * kx, 0.05, wz), R=Rb, rnd=0.04)
             out.append(s)
         return out
 
+    def lobe_span(self, j):
+        """Band j's skirt lobe: its middle and half length along the body (design units, before
+        the stretch). The shield's runs on to its front, the tail plate's round its back."""
+        from pillbug_model import CREASES
+        b = self.body
+        cr = [b.R0] + [c * b.R0 for c in CREASES] + [-b.R0]
+        hi, lo = cr[j], cr[j + 1]
+        if j == 0:
+            hi = b.R0 * 1.25
+        if j == len(b.names) - 1:
+            lo = -b.R0 * 1.25
+        return (hi + lo) / 2, (hi - lo) / 2
+
+    def lobe_weight(self, j, X):
+        """1 across the lobe's middle, 0 at its creases (X design x times the stretch)."""
+        lc, lw = self.lobe_span(j)
+        sx = self.sx()
+        u = (np.asarray(X, float) - lc * sx) / (lw * sx)
+        return np.sqrt(np.clip(1 - u * u, 0, 1))
+
     def half_width(self, j, x, y):
-        """How wide band j's loaf is (half, in z) at x, y in its own frame, for the current curl."""
+        """How wide band j's loaf is (half, in z) at x, y in its own frame (design x), for the current curl."""
         b = self.body
         sx, p_ = self.sx(), self.sq()
         Rx = b.R[j] * sx
-        v = 1 - abs(x / Rx) ** p_ - abs(y / b.R[j]) ** p_
+        lx, ly = self.to_loaf(j, x, y)
+        v = 1 - abs(lx / Rx) ** p_ - abs(ly / b.R[j]) ** p_
         return b.W[j] * max(0.0, v) ** (1 / p_)
+
+    def to_loaf(self, j, x, y):
+        """A band's own frame -> its loaf's (level walking: the body's frame)."""
+        t = self.cuts[j][1]
+        return math.cos(t) * x + math.sin(t) * y, -math.sin(t) * x + math.cos(t) * y
 
     def hip_local(self, j, s):
         yc, tilt = self.cuts[j]
-        n = np.array((-math.sin(tilt), math.cos(tilt), 0))
-        x = self.body.xc[j] * self.stretch - (0.12 if j == 0 else 0.0)
+        b = self.body
+        x = b.xc[j] * self.stretch - (0.12 if j == 0 else 0.0) + (0.1 if j == len(b.names) - 1 else 0.0)
         c0 = self.curl
         self.curl = 0.0
-        z = min(0.4 * self.body.W[j], 0.62 * self.half_width(j, x, yc + 0.075))
+        z = min(0.36 * b.W[j], 0.55 * self.half_width(j, x, yc + 0.075))
         x = x * self.kx(x)
         self.curl = c0
-        return n * (yc + 0.075) + np.array((x, 0, s * (0.3 * self.body.W[j] if j == 0 else z)))
+        return rot_z(tilt) @ np.array((x, yc + 0.075, 0)) + np.array((0, 0, s * (0.3 * b.W[j] if j == 0 else z)))
 
     def visor_frame(self):
         v = self.visor
         return affine(rot_z(v['tilt']), (v['c'][0], v['c'][1], 0.0))
 
-    def head(self):
-        """The face, under the hood: a broad smooth visor plate that overhangs
-        it like a helmet brim, and under and behind it the face itself, a
-        recessed darker plate with two big glossy eyes peeking from under the
-        brim's corners, round cheek lobes and tiny mouthparts."""
+    def panel_front(self, z):
+        """How far forward the face panel's front is at z (its own frame, before the tilt)."""
         v = self.visor
-        vis = Comp('visor', 'head', self.visor_mat(), step=0.005)
+        t = v['r'][0]
+        a, bz = v['curve']
+        return t + a * (math.sqrt(max(0.0, 1 - (z / bz) ** 2)) - 1)
+
+    def panel_point(self, z, y, back=0.0):
+        """A point on the face panel's front (head frame): z across, y up from its middle."""
+        v = self.visor
+        q = np.array((self.panel_front(z) - back, y, z))
+        return np.array((v['c'][0], v['c'][1], 0.0)) + rot_z(v['tilt']) @ q
+
+    def head(self):
+        """The face, under the shield's front rim: a wide, flat, slightly
+        recessed panel spanning almost the shield's width, curved in plan to
+        follow its rim; the two big glossy eyes set into its lower outer
+        corners, their tops tucked under its edge; behind and under it the
+        dark face, and small mouthparts at the bottom middle."""
+        v = self.visor
+        t, hh, hw = v['r']
+        a, bz = v['curve']
         Rv = rot_z(v['tilt'])
         c0 = np.array((v['c'][0], v['c'][1], 0.0))
-        vis.box(c0, v['r'], R=Rv, rnd=v['rnd'])
-        # curved in plan like the hood above it: the corners swept back, the middle a little proud
-        vis.ell(c0 + Rv @ np.array((-0.2, 0, 0)), (0.2 + v['r'][0], v['r'][1] * 1.6, v['r'][2] * 1.12), R=Rv,
-                k=0.03, op=INTER)
+        P = lambda q: c0 + Rv @ np.asarray(q, float)
+        vis = Comp('visor', 'head', self.visor_mat(), step=0.005)
+        vis.ell(P((t - a, 0, 0)), (a, hh * 3, bz), R=Rv)                  # the front, curved in plan
+        vis.box(P((t - 0.2, 0, 0)), (0.22, hh, hw), R=Rv, rnd=v['rnd'], k=0.03, op=INTER)
+        ez, ey = self.eye_at
+        r = self.eye_r
+        k = self.px_eyes                                  # the sprites draw them bigger
+        eyes = []
+        for s_ in (-1, 1):
+            z = ez * s_
+            yaw = -s_ * 0.6 * math.atan(a * z / bz ** 2 / max(0.2, math.sqrt(max(0.0, 1 - (z / bz) ** 2))))
+            q = np.array((self.panel_front(z) - r * 0.45, -hh + ey, z))     # a little behind the panel's front
+            eyes.append((P(q), rot_z(0.4 * v['tilt']) @ rot_y(yaw), q, yaw))
+        for (p, Re, q, yaw) in eyes:                     # the sockets: open below, the panel's edge a lid above
+            ry = r * 1.08                                # (the top eye_lid of the eye stays hidden)
+            lid = q[1] + ry * (1 - 2 * self.eye_lid)
+            sock = P((q[0] + 0.03, lid - ry * 1.2, q[2]))
+            vis.ell(sock, (r * 1.25, ry * 1.2, r * 1.2), R=Re, k=0.02, op=SUB)
         f = Comp('face', 'head', 'head', step=0.005)
-        f.ell((0.0, 0.05, 0), (0.2, 0.17, 0.34))                          # the face, recessed under the brim
-        for s in (-1, 1):
-            f.ell((0.09, -0.09, 0.12 * s), (0.06, 0.045, 0.06), k=0.04)  # cheek lobes, between the eyes
-        m = Comp('mouth', 'head', 'mouth', step=0.003)
-        for s in (-1, 1):
-            m.ell((0.135, -0.11, 0.03 * s), (0.022, 0.017, 0.022))
+        f.ell(P((t - 0.22, 0.0, 0)), (0.18, hh, hw - 0.04), R=Rv)             # the dark face, filling the cave
+        pb = P((t, -hh, 0))                               # the panel's lower front edge
+        f.box(pb + np.array((-0.2, -0.04, 0)), (0.09, 0.06, hw - 0.06), rnd=0.04, k=0.03)   # ... and under it
+        m = Comp('mouth', 'head', 'mouth', step=0.003)   # small mouthparts at the bottom middle
+        for s_ in (-1, 1):
+            m.ell(pb + np.array((-0.06, -0.03, 0.045 * s_)), (0.034, 0.024, 0.03))
+        m.ell(pb + np.array((-0.05, -0.018, 0.0)), (0.026, 0.02, 0.026), k=0.01)
         e = Comp('eyes', 'head', 'eye', step=0.004)
-        k = self.px_eyes                                  # the sprites draw them bigger, a little further out
-        for s in (-1, 1):
-            p = self.eye_pos(s) + np.array((0.1, 0.025, 0.03 * s)) * (k - 1)
-            e.ell(p, (self.eye_r * 0.86 * k, self.eye_r * 1.08 * k, self.eye_r * 0.9 * k), R=rot_y(-0.35 * s))
+        for (p, Re, q, yaw) in eyes:
+            p = p + Rv @ np.array((0.01, 0.0, 0.0)) * (k - 1)
+            e.ell(p, (r * 0.92 * k, r * 1.02 * k, r * 0.96 * k), R=Re)
         return [vis, f, m, e]
 
     def visor_mat(self):
         return 'visor' if 'visor' in self.MATS else 'shell'
 
-    def eye_pos(self, s):
-        return np.array((self.eye_at[0], self.eye_at[1], self.eye_at[2] * s))
-
     def antennae(self):
-        """Short stubby antennae from under the visor's sides, rounded tips."""
+        """Short stubby antennae from under the shield's rim at the panel's ends, rounded tips."""
         out = []
         r = self.ant_r
         for s, side in ((1, 'l'), (-1, 'r')):
@@ -288,10 +389,14 @@ class Design:
         """The crown of band j's swell: towards its back edge, so each band rolls over onto the
         next like a shingle and its front dips under the band before it."""
         b = self.body
+        if j == 0:                                   # the shield: smooth and full to its front, only its
+            return b.xc[0] - 0.45 * b.w[0] + 0.75 * b.w[0]       # back edge rolls down into the crease
         return b.xc[j] - (0.3 * b.w[j] / 2 if 0 < j < len(b.names) - 1 else 0.0)
 
     def bulge_width(self, j):
         b = self.body
+        if j == 0:
+            return b.w[0] * 0.8
         return max(0.075, b.w[j] / 2 * (1.3 if 0 < j < len(b.names) - 1 else 1.0))
 
     def sx(self):
@@ -309,21 +414,33 @@ class Design:
         b = self.body
         R, W = b.R[j], b.W[j]
         sx = self.sx()
-        X = b.xc[j] * sx + x
+        X = b.xc[j] * sx + x                         # along the band (its slab), design units
         Rx = R * sx
         p_ = self.sq()
+        t_ = self.cuts[j][1]
+        ct, st = math.cos(t_), math.sin(t_)
         ca, sa = math.cos(ang), math.sin(ang)
         den = abs(ca / R) ** p_ + abs(sa / W) ** p_
-        t = (max(0.0, 1 - abs(X / Rx) ** p_) / den) ** (1 / p_)
-        p = np.array((X, t * ca, t * sa))
-        g = np.array((np.sign(p[0]) * abs(p[0] / Rx) ** (p_ - 1) / Rx, np.sign(p[1]) * abs(p[1] / R) ** (p_ - 1) / R,
-                      np.sign(p[2]) * abs(p[2] / W) ** (p_ - 1) / W))
-        kx = self.kx(X)                              # into the skewed loaf
-        p = p * np.array((kx, 1.0, 1.0))
-        n = _n(g / np.array((kx, 1.0, 1.0)))
+        want = X * self.kx(X)                        # where it must land along the band, as built
+        lx = X
+        for _ in range(6):                           # find the point of the level loaf over it
+            tt = (max(0.0, 1 - abs(lx / Rx) ** p_) / den) ** (1 / p_)
+            q = np.array((lx * self.kx(lx), tt * ca, tt * sa))
+            got = ct * q[0] - st * q[1]
+            lx = lx + (want - got) / max(0.3, self.kx(lx) * ct)
+        tt = (max(0.0, 1 - abs(lx / Rx) ** p_) / den) ** (1 / p_)
+        ql = np.array((lx, tt * ca, tt * sa))
+        g = np.array((np.sign(ql[0]) * abs(ql[0] / Rx) ** (p_ - 1) / Rx, np.sign(ql[1]) * abs(ql[1] / R) ** (p_ - 1) / R,
+                      np.sign(ql[2]) * abs(ql[2] / W) ** (p_ - 1) / W))
+        k_ = self.kx(lx)                             # into the skewed loaf
+        ql = ql * np.array((k_, 1.0, 1.0))
+        g = g / np.array((k_, 1.0, 1.0))
+        Rt = np.array(((ct, -st, 0.0), (st, ct, 0.0), (0.0, 0.0, 1.0)))   # loaf -> band frame
+        p = Rt @ ql
+        n = _n(Rt @ g)
         cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
         u2 = ((X - self.bulge_at(j) * sx) / (self.bulge_width(j) * sx)) ** 2
-        sink = self.bulge * (1 + (self.bulge_ball - 1) * cu) * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
+        sink = self.bulge * (1 + (self.bulge_ball - 1) * cu) * min(0.2 * u2 + 0.8 * u2 * u2 * u2, 3.0)
         return p + n * (lift - sink), n
 
     def kx(self, x):
@@ -354,8 +471,9 @@ class Design:
         yc, tilt = self.cuts[j]
         X = L[..., 0] / self.kx(L[..., 0])
         u = (X - b.xc[j] * self.stretch) / (hw * self.stretch)
-        ang = np.arctan2(L[..., 2] / b.W[j], L[..., 1] / b.R[j])
-        h = -math.sin(tilt) * L[..., 0] + math.cos(tilt) * L[..., 1] - yc
+        ly = -math.sin(tilt) * L[..., 0] + math.cos(tilt) * L[..., 1]
+        ang = np.arctan2(L[..., 2] / b.W[j], ly / b.R[j])
+        h = ly - yc
         rho = np.hypot(L[..., 0], L[..., 1])
         return u, ang, h, rho
 
@@ -456,7 +574,8 @@ class Vinyl(Design):
             return np.zeros(L.shape[:-1])
         j = b.names.index(node)
         u, ang, h, rho = self.plate_coords(j, L)
-        return h
+        X = L[..., 0] / self.kx(L[..., 0])          # the lobes' edges rise toward the creases
+        return h - self.lobe * (1 - self.lobe_weight(j, X))
 
     def px_paint(self, S):
         super().px_paint(S)
@@ -534,8 +653,9 @@ class Ashbark(Vinyl):
             cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
             x0 = (b.xc[j] - b.w[j] / 2) * sx
             g = Comp(f'{nm}_glow', nm, 'glow', step=0.008)
-            g.plate(np.eye(4), b.R[j] * 0.935, b.W[j] * 0.935, 0.07 * sx, yc + 0.03, 0.02, xoff=x0, tilt=tilt,
-                    flare=self.flare * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
+            Rg, Wg = min(b.R[j], b.R[j + 1]) * 0.935, min(b.W[j], b.W[j + 1]) * 0.92
+            g.plate(np.eye(4), Rg, Wg, 0.07 * sx, yc + 0.03 + self.lobe * (1 - cu), 0.02, xoff=x0, tilt=tilt,
+                    flare=self.flare * 0.5 * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
                     skew=self.skew * (1 - cu))
             out.append(g)
         # a forked twig springing from the back of the hood, one ash leaf on it
@@ -669,28 +789,32 @@ class Ember(Vinyl):
         b = self.body
         comps = {}
         tips = {}
-        for j, nm in enumerate(b.names[:8]):
+        n = len(b.names)
+        for j, nm in enumerate(b.names):
             c = comps.setdefault(nm, Comp(f'{nm}_spikes', nm, 'spike', step=0.0045))
             t = tips.setdefault(nm, Comp(f'{nm}_tips', nm, 'flame', step=0.0035))
-            hw = b.w[j] / 2
-            rows = [(0.0, 1.0)] if j in (0, 1, 7) else [(0.0, 1.0), (1.0, 0.75), (-1.0, 0.75)]
-            for (a, s) in rows:
-                x = (-0.25 * hw if j else -0.3)
-                if not self.on_shell(j, x, a):
+            x = (self.bulge_at(j) - b.xc[j]) * self.stretch          # along the band's ridge
+            if j == 0:                                                 # the shield: a pair on its brow, horns
+                rows = [(0.42, 0.85, -0.12), (-0.42, 0.85, -0.12), (1.2, 1.0, -0.2), (-1.2, 1.0, -0.2)]
+            elif j == n - 1:
+                rows = [(0.0, 0.8, 0.0), (0.75, 0.75, 0.0), (-0.75, 0.75, 0.0)]
+            else:
+                rows = [(0.0, 1.0, 0.0), (0.6, 0.9, 0.0), (-0.6, 0.9, 0.0), (1.2, 1.1, 0.0), (-1.2, 1.1, 0.0)]
+            for (a, s_, dx) in rows:
+                if not self.on_shell(j, x + dx, a, 0.08):
                     continue
-                F = self.surf_frame(j, x, a, 0.0)
-                hgt = (0.19 if j in (2, 3, 4) else 0.15) * s * (0.75 if j == 0 else 1.0)
-                top = _cone(c, F, 0.11 * s, 0.04 * s, hgt, lean=(0.4, 0.3 * np.sign(a)), tip=0, k=0.035)
-                t.ell(top, (0.046 * s,) * 3, k=0.0)
-                # a little flick off the back of the flame
-                if s == 1.0:
+                F = self.surf_frame(j, x + dx, a, 0.0)
+                hgt = 0.19 * s_ * (1.0 if j in (2, 3, 4) else 0.9)
+                top = _cone(c, F, 0.105 * s_, 0.038 * s_, hgt, lean=(0.45, 0.35 * np.sign(a)), tip=0, k=0.035)
+                t.ell(top, (0.044 * s_,) * 3, k=0.0)
+                if abs(a) < 0.1:                                       # a little flick off the back of the flame
                     Fb = F.copy()
-                    Fb[:3, 3] = F[:3, 3] - F[:3, 0] * 0.07 * s
-                    _cone(c, Fb, 0.06, 0.028, hgt * 0.5, lean=(0.6, 0.0), tip=0, k=0.03)
+                    Fb[:3, 3] = F[:3, 3] - F[:3, 0] * 0.075 * s_
+                    _cone(c, Fb, 0.06, 0.026, hgt * 0.5, lean=(0.6, 0.0), tip=0, k=0.03)
         out += [c for c in comps.values() if c.prims] + [t for t in tips.values() if t.prims]
         # coals glowing low on the skirt, a pair to a band
         gl = {}
-        for j, nm in enumerate(b.names[1:7], start=1):
+        for j, nm in enumerate(b.names[1:], start=1):
             g = gl.setdefault(nm, Comp(f'{nm}_coals', nm, 'glow', step=0.004))
             for s in (-1, 1):
                 for a in (1.62,):
@@ -749,18 +873,17 @@ class Ironclad(Vinyl):
     def head(self):
         out = super().head()
         vis = out[0]
-        v = self.visor
-        Rv = rot_z(v['tilt'])
-        c0 = np.array((v['c'][0], v['c'][1], 0.0))
-        for k, z in enumerate((-0.17, 0.0, 0.17)):     # three slots across the visor
-            vis.box(c0 + Rv @ np.array((0.07, 0.03, z)), (0.06, 0.022, 0.05), R=Rv, rnd=0.018, op=SUB, k=0.01)
+        Rv = rot_z(self.visor['tilt'])
+        for z in (-0.18, -0.09, 0.0, 0.09, 0.18):                 # a grille of slits across the face plate
+            p = self.panel_point(z, 0.03, 0.0)
+            vis.box(p, (0.03, 0.075, 0.017), R=Rv, rnd=0.014, op=SUB, k=0.01)
         return out
 
     def extras(self):
         out = []
         b = self.body
         rv = {}
-        for j, nm in enumerate(b.names[:7]):
+        for j, nm in enumerate(b.names):
             c = rv.setdefault(nm, Comp(f'{nm}_rivets', nm, 'rivet', step=0.0035))
             hw = b.w[j] / 2
             for a in ((-1.25, 1.25) if j == 0 else (-1.3, -0.55, 0.55, 1.3)):
@@ -797,9 +920,12 @@ class SilenceRoot(Vinyl):
     MATS = _std((228, 220, 200), (150, 162, 184), (184, 178, 166), (118, 124, 142), (176, 170, 160), skirt=(206, 210, 216))
     MATS['knob'] = vinyl((236, 230, 214), 0.6)
     MATS['root'] = vinyl((214, 204, 184), 0.62)
-    KNOBS = ((0, -0.1, 0.55, 0.075), (0, -0.12, -0.6, 0.065), (1, 0.0, 0.0, 0.07), (2, 0.0, 0.95, 0.06),
-             (2, 0.0, -0.95, 0.06), (3, 0.0, 0.3, 0.08), (3, 0.0, -1.35, 0.055), (4, 0.0, -0.45, 0.07),
-             (4, 0.0, 1.3, 0.055), (5, 0.0, 0.7, 0.065), (6, 0.0, -0.8, 0.055), (7, 0.0, 0.2, 0.05))
+    # rows of big chunky domes along each band's ridge (band, along, angle, radius); the shield's in two rows
+    KNOBS = tuple([(0, -0.06, a, r) for a, r in ((0.0, 0.085), (0.6, 0.08), (-0.6, 0.08), (1.15, 0.07), (-1.15, 0.07))]
+                  + [(0, 0.12, a, r) for a, r in ((0.32, 0.065), (-0.32, 0.065), (0.9, 0.06), (-0.9, 0.06))]
+                  + [(j, 0.0, a, r * (1.0 if j < 5 else 0.85))
+                     for j in range(1, 7)
+                     for a, r in ((0.0, 0.088), (0.58, 0.084), (-0.58, 0.084), (1.15, 0.074), (-1.15, 0.074))])
 
     def extras(self):
         out = []
@@ -807,8 +933,11 @@ class SilenceRoot(Vinyl):
         kc = {}
         for (j, x, a, r) in self.KNOBS:
             nm = b.names[j]
+            x = x + (self.bulge_at(j) - b.xc[j]) * self.stretch * (j > 0)   # on the band's ridge
+            if not self.on_shell(j, x, a, 0.08):
+                continue
             c = kc.setdefault(nm, Comp(f'{nm}_knobs', nm, 'knob', step=0.004))
-            _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.8, k=0.03, sink=0.012)
+            _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.85, k=0.03, sink=0.012)
         out += list(kc.values())
         # three thick roots draped down its flanks, curling out on the ground
         for (j, s, x0, a0, seed) in ((2, 1, 0.02, 0.55, 0), (5, 1, 0.0, 0.7, 1), (4, -1, 0.02, 0.6, 2)):
@@ -850,10 +979,10 @@ class Amanita(Vinyl):
     MATS['wart'] = vinyl((246, 242, 232), 0.7)
     MATS['gill'] = vinyl((206, 116, 126), 0.7)
     MATS['gold'] = dict(vinyl((232, 182, 70), 0.22), metal=1.0)
-    WARTS = ((0, -0.12, 0.3, 0.085), (0, -0.05, -0.75, 0.065), (1, 0.0, 0.85, 0.06), (1, 0.0, -0.2, 0.07),
-             (2, 0.0, 0.25, 0.075), (2, 0.0, -1.2, 0.06), (4, 0.0, 0.6, 0.075), (4, 0.0, -0.55, 0.07),
-             (5, 0.0, 1.25, 0.06), (5, 0.0, -0.1, 0.06), (6, 0.0, 0.55, 0.055), (7, 0.0, -0.4, 0.05),
-             (8, 0.0, 0.3, 0.045))
+    WARTS = ((0, -0.05, 0.3, 0.09), (0, 0.12, -0.55, 0.07), (0, -0.1, -1.1, 0.065), (0, 0.15, 1.0, 0.06),
+             (1, 0.0, 0.85, 0.07), (1, 0.0, -0.2, 0.08), (2, 0.0, 0.25, 0.085), (2, 0.0, -1.2, 0.065),
+             (3, 0.0, 1.25, 0.06), (4, 0.0, 0.6, 0.08), (4, 0.0, -0.55, 0.075), (5, 0.0, 1.2, 0.065),
+             (5, 0.0, -0.1, 0.07), (6, 0.0, 0.55, 0.06), (6, 0.0, -0.7, 0.055))
 
     def visor_mat(self):
         return 'visor'                                   # her dark red hair, a fringe under the cap
@@ -894,12 +1023,11 @@ class Amanita(Vinyl):
 
     def head(self):
         out = super().head()
-        # the fringe: three soft locks over the visor's front
-        v = self.visor
-        Rv = rot_z(v['tilt'])
-        c0 = np.array((v['c'][0], v['c'][1], 0.0))
-        for z, s in ((-0.2, 0.9), (0.0, 1.0), (0.2, 0.9)):
-            out[0].ell(c0 + Rv @ np.array((0.05, 0.0, z)), (0.055 * s, 0.11 * s, 0.1 * s), R=Rv, k=0.03)
+        # the fringe: soft locks hanging from under the cap over the face plate's top
+        Rv = rot_z(self.visor['tilt'])
+        hh = self.visor['r'][1]
+        for z, s in ((-0.27, 0.85), (-0.09, 1.0), (0.09, 1.0), (0.27, 0.85)):
+            out[0].ell(self.panel_point(z, hh * 0.45, 0.01), (0.05 * s, 0.11 * s, 0.1 * s), R=Rv, k=0.03)
         return out
 
     def antennae(self):
