@@ -796,9 +796,6 @@ CF_BODY = _runs("""
 48: 17. 18b
 49: 19. 14b
 """)
-CF_TAIL = {45: (11, 13), 46: (10, 13), 47: (10, 12), 48: (9, 12), 49: (9, 11), 50: (8, 11), 51: (8, 10),
-            52: (7, 10), 53: (7, 9), 54: (6, 9), 55: (6, 8), 56: (5, 8), 57: (5, 7), 58: (4, 7), 59: (3, 6),
-            60: (2, 6), 61: (2, 5), 62: (3, 4)}
 CF_HEAD = G("""
 ...hhhh.....
 .hhhhhhhh...
@@ -821,11 +818,69 @@ def _cf_body_map():
         for x, c in enumerate(s):
             if c != '.':
                 part[y, x] = c
-    for y, (x0, x1) in CF_TAIL.items():
-        for x in range(x0, x1 + 1):
-            if part[y, x] == '.':
-                part[y, x] = 't'
     return part
+
+
+# the tail: five long feathers fanned in a wedge from under the rump, the top one along CF_TAIL_DIR and the rest
+# fanning down from it (the frame is only 59 wide and the feet are fixed at x 26, so it hangs down and back)
+CF_TAIL_ROOT = (14.0, 43.0)
+CF_TAIL_DIR = math.atan2(17.5, -10.5)       # screen angle, y down: down and back
+CF_TAIL_LEN = 21.0
+CF_TAIL_SHAPE = (1.0, 0.96, 0.9, 0.82, 0.73)   # feather lengths, top to bottom: a graduated wedge
+
+
+def _cf_tail(W, H, y0=0, ang=0.0, spread=0.0, dy=0):
+    """The tail as its own layer: five feathers fanning down from the top one, each about two pixels wide at the
+    tip; the upper pixel of each a step lighter, a dark seam under it, so they read as separate overlapping
+    feathers, each ending in its own rounded tip with a lit last pixel. The top feather's edge carries the
+    violet-blue sheen. ang raises (+, radians) or lowers it; spread (0..1) fans it wider. Each feather is
+    shortened only as much as the frame's 1 px margin needs."""
+    lay = new(W, H)
+    th = CF_TAIL_DIR + ang
+    d = np.array([math.cos(th), math.sin(th)])
+    nu = np.array([d[1], -d[0]])                       # across the tail, toward the upper left (the light)
+    if nu[1] > 0:
+        nu = -nu
+    rx, ry = CF_TAIL_ROOT[0], CF_TAIL_ROOT[1] + y0
+    nf = len(CF_TAIL_SHAPE)
+    sp0, dl = 0.6, 0.06 + 0.05 * spread               # spacing at the root, and its growth per pixel of length
+
+    def spc(t):
+        return sp0 + dl * t
+    Ls = []
+    for k in range(nf):                                # each feather as long as the frame allows
+        L = CF_TAIL_LEN * CF_TAIL_SHAPE[k]
+        while L > 6:
+            off = -(k + 0.5) * spc(L) + 0.5 * spc(L)
+            tx, ty = rx + d[0] * L + nu[0] * off, ry + d[1] * L + nu[1] * off + dy
+            if tx >= 2.6 and ty <= H - 3.6 and tx <= W - 3.6:
+                break
+            L -= 0.5
+        Ls.append(L)
+    Ls = np.array(Ls)
+    yy, xx = np.mgrid[0:H, 0:W]
+    px_, py_ = xx + 0.5 - rx, yy + 0.5 - ry
+    t = px_ * d[0] + py_ * d[1]
+    v = px_ * nu[0] + py_ * nu[1]
+    fpos = -v / spc(np.maximum(t, 0)) + 0.5             # 0 at the top feather's upper edge
+    k = np.floor(fpos).astype(int)
+    fr = fpos - k                                      # 0 = a feather's lit upper edge, 1 = its lower edge
+    inside = (t > -1) & (k >= 0) & (k < nf)
+    kc = np.clip(k, 0, nf - 1)
+    Lk = Ls[kc]
+    end = Lk - 1.3 * (2 * fr - 1) ** 2
+    m = inside & (t <= end)
+    col = np.where(fr < 0.5, 2, 0)                     # 0 char0, 1 char1, 2 char2, 3 gloss2, 4 ash2
+    col = np.where((kc == 0) & (fr < 0.5) & (t < Lk * 0.8), 3, col)
+    col = np.where((kc == 0) & (fr >= 0.5), 1, col)
+    tip = t > end - 1.1
+    col = np.where(tip, np.where(fr < 0.6, 4, 2), col)
+    col = np.where(t < 7, np.where(fr < 0.5, 2, 1), col)   # the base, under the rump: one dark mass
+    for i, nm in enumerate(('char0', 'char1', 'char2', 'gloss2', 'ash2')):
+        mm = m & (col == i)
+        lay[mm, :3] = _pc(nm)
+        lay[mm, 3] = 255
+    return lay
 
 
 
@@ -842,29 +897,94 @@ CF_DN = {'char1': 'char0', 'char2': 'char1', 'ash1': 'char1', 'ash2': 'char2', '
 CF_TIPS = [(42, 28, 'r'), (43, 31, 'r'), (43, 32, 'r'), (42, 35, 'r'), (42, 36, 'r'), (41, 39, 'r'), (40, 41, 'r'),
             (21, 19, 'e'), (18, 22, 'e')]
 CF_FLUFF = [(43, 29, 'r'), (44, 32, 'r'), (43, 35, 'r'), (42, 38, 'r'), (20, 19, 'e'), (23, 18, 'r')]
-CF_ASH_SCALES = ((0, 7), (1, 6), (3, 7), (2, 8))     # the few ash-grey covert feathers (row, column)
+CF_ASH_SCALES = ((1, 5), (3, 4))     # the few ash-grey covert feathers (row, column)
 
 
 def _cf_back_tone(x, y, s, rim):
-    """The lit back: a blue-violet sheen along the curve of the back, strongest at the rim, scalloped by the
-    tips of the feathers lying over each other."""
-    v = 0.55 * s - 0.16 * rim + 0.55
-    v += 0.12 * ((((x * 0.6 + y) / 3.0) % 1.0) < 0.34)        # each feather's lit upper edge
-    if v > 0.78 and rim < 1.5:
-        return 'mistberry2'
-    if v > 0.5:
-        return 'mistberry1'
-    if v > 0.28:
-        return 'gloss1'
-    return 'char1'
+    """Back and folded wing: charcoal, a step lighter where the light falls; the violet-blue sheen only along the
+    top edge."""
+    if rim < 1.5 and s > 0.15:
+        return 'mistberry1' if s > 0.8 else 'gloss2'
+    return 'char2' if s > 0.35 else 'char1'
 
 
-# collar strands: (x, y, length, lean per row, tone) - long feathers hanging from the neck, catching the light
-# near the top, darker lower down; the last pixel is the tip and a dark pixel lies under it
-CF_RUFF_STRANDS = [(31, 24, 3, 0.3, 'ash3'), (34, 25, 3, 0.4, 'ash2'), (37, 25, 3, 0.5, 'ash2'), (33, 28, 3, 0.4, 'ash2'),
-                (36, 28, 4, 0.5, 'ash2'), (39, 28, 3, 0.6, 'char2'), (32, 31, 3, 0.4, 'char2'), (35, 32, 3, 0.5, 'ash2'),
-                (38, 32, 3, 0.6, 'char2'), (40, 31, 2, 0.6, 'char2'), (34, 35, 3, 0.5, 'char2'), (37, 36, 3, 0.6, 'char2'),
-                (39, 35, 2, 0.6, 'char2')]
+def _cf_wing_edge(y):
+    """x of the folded wing's front edge (wrist and coverts) at row y; in front of it is the puffed flank."""
+    return 31.0 - (y - 24) * 0.22
+
+
+def _cf_soft_tone(s):
+    return 'char2' if s > 0.45 else ('char1' if s > -0.15 else 'char0')
+
+
+# soft feather tufts, hand-drawn: L the lit cap, B the body, D the dark rim under the hanging tip
+CF_TUFT = [G("""
+.LLL.
+LLBBB
+.BBBD
+..BD.
+..D..
+"""), G("""
+.LL..
+LLBB.
+.BBBD
+..BBD
+...D.
+"""), G("""
+LL.
+LBB
+.BD
+.D.
+"""), G("""
+.LL.
+LBBB
+.BBD
+..D.
+""")]
+
+
+def _cf_tufts(a, soft, seed=0, ragged=True, oy=0, lit=None):
+    """Soft puffy feather tufts over a region, in loose staggered rows: each a little clump with a lit cap on its
+    upper left, a dark body, and a tip hanging over the row below with a dark rim under it; four shapes (two
+    leaning forward, for the ruff) chosen and jittered by hash so they never tile. Near-black under the chest, a
+    step lighter where the light falls, a rare ash-grey cap. With ragged, the lowest tips hang past the belly."""
+    H, W = soft.shape
+    clumps = []
+    for r_, y0 in enumerate(range(15 + oy, 50 + oy, 4)):
+        for c_, xb in enumerate(range(r_ % 2 * 2 - 1, W - 2, 5)):
+            h1, h2, h3 = _hash(r_, c_, 31 + seed), _hash(r_, c_, 32 + seed), _hash(r_, c_, 33 + seed)
+            x0 = xb + int(h1 * 3) - 1
+            y0_ = y0 + (1 if h2 > 0.7 else 0)
+            cx, cy = x0 + 2, y0_ + 2
+            if not (0 <= cy < H and 0 <= cx < W) or not soft[cy, cx]:
+                continue
+            clumps.append((y0_, x0, h1, h2, h3))
+    clumps.sort(key=lambda t: -t[0])                   # lower rows first: the tufts above hang over them
+    for (y0, x0, h1, h2, h3) in clumps:
+        s = _cf_shade(x0 + 2, y0 + 2 - oy)
+        if lit is not None and lit[min(H - 1, y0 + 2), min(W - 1, x0 + 2)]:
+            s = max(s, 0.6)
+        if s > 0.5:
+            L, B, D = ('ash2' if h3 > 0.75 else 'char2'), 'char2', 'char1'
+        elif s > 0.0:
+            L, B, D = ('ash2' if h3 > 0.92 else 'char2'), 'char1', 'char0'
+        elif s > -0.5:
+            L, B, D = 'char2', 'char1', 'char0'
+        else:
+            L, B, D = 'char1', 'char0', 'char0'
+        ruff = x0 + 2 >= 31 and y0 - oy < 41
+        g = CF_TUFT[(1 if h2 > 0.5 else 0) if ruff else (2 if h2 > 0.55 else (3 if h2 > 0.25 else 0))]
+        out = ragged and y0 - oy >= 40
+        for j, row in enumerate(g):
+            for i, ch in enumerate(row):
+                if ch == '.':
+                    continue
+                x, y = x0 + i, y0 + j
+                if not (0 <= y < H and 0 <= x < W):
+                    continue
+                if soft[y, x] or (out and ch == 'B' and a[y, x, 3] == 0 and j == len(g) - 2):
+                    a[y, x, :3] = _pc({'L': L, 'B': B, 'D': D}[ch])
+                    a[y, x, 3] = 255
 
 
 def _cf_paint_body(part, fluff=0.0):
@@ -876,6 +996,12 @@ def _cf_paint_body(part, fluff=0.0):
             part[y, x] = c
     from scipy import ndimage as ndi
     rimd = ndi.distance_transform_edt(part != '.')
+    yy, xx = np.mgrid[0:H, 0:W]
+    edge = np.array([_cf_wing_edge(y) for y in range(H)])[:, None]
+    wingc = (part == 'c') & (xx + 0.5 < edge)
+    soft = (part == 'r') | ((part == 'c') & ~wingc) | ((part == 'b') & ~((xx <= 15) & (yy < 41)))
+    # the puffed chest front catches the light on the model: a lighter band along the silhouette
+    front = soft & (rimd < 3.0) & (xx > 30) & (yy < 41) & (yy > 21)
     for y in range(H):
         for x in range(W):
             p = part[y, x]
@@ -883,67 +1009,44 @@ def _cf_paint_body(part, fluff=0.0):
                 continue
             s = _cf_shade(x, y)
             rim = rimd[y, x]
-            col = None
-            if p == 'b':
-                col = 'char1' if s < 0.05 else 'char2'
-                if y >= 43 and s < -0.3:
-                    col = 'char0'
-                if x <= 15 and y < 41:
-                    col = _cf_back_tone(x, y, s, rim)
-            elif p == 'e':
+            if soft[y, x]:
+                col = 'char2' if front[y, x] else _cf_soft_tone(s)
+            elif p in 'be':
                 col = _cf_back_tone(x, y, s, rim)
+                if p == 'e' and (((x * 0.6 + y) / 3.0) % 1.0) < 0.3 and col in CF_DN:
+                    col = CF_DN[col]                        # the overlapping scapulars
             elif p == 'c':
-                # covert scales: wavy rows of little arcs (a fish-scale net), each row offset by half a scale;
-                # the rims catch the light on the lit side
+                # covert scales on the folded wing only: little arcs in offset rows, lit rims where the light
+                # falls, dark rims in the shade; a few ash-grey ones
                 j = (y - 22) // 3
-                yy = (y - 22) % 3
+                yy_ = (y - 22) % 3
                 k = (x + 2 * (j % 2)) % 4
-                base = 'char1' if s < -0.05 else 'char2'
-                col = base
-                arc = (yy == 1 and k in (0, 3)) or (yy == 2 and k in (1, 2))
+                col = 'char1'
+                arc = (yy_ == 1 and k in (0, 3)) or (yy_ == 2 and k in (1, 2))
                 if arc:
-                    col = 'ash3' if s > 0.62 else ('ash2' if s > 0.28 else ('mistberry1' if s > 0.08 else 'char0'))
-                sc = (j, (x + 2 * (j % 2)) // 4)
-                if sc in CF_ASH_SCALES:
-                    col = 'ash4' if arc else ('ash3' if yy < 2 else 'ash2')
-            elif p == 'r':
-                base = 'char1' if s < 0.0 else 'char2'
-                col = base
-            elif p == 's':
-                d = x + 0.45 * y
-                stripe = int(math.floor(d / 1.5)) % 2
-                col = 'char1' if stripe == 0 else 'char2'
-                if stripe == 1 and y < 31 and s > 0.4:
-                    col = 'mistberry1'
-                if y >= 41 and stripe == 1:
-                    col = 'char2'
-            elif p in 'pq':
-                d = (y + 0.6 * x)
-                stripe = int(math.floor(d / 1.5)) % 2
-                col = 'char2' if stripe else 'char1'
-                if stripe and (y + 0.6 * x) < 44:
+                    col = 'char2' if s > 0.2 else 'char0'
+                if (j, (x + 2 * (j % 2)) // 4) in CF_ASH_SCALES and arc:
+                    col = 'ash2'
+                if rim < 1.5 and s > 0.15:
                     col = 'gloss2'
-                if p == 'q':
-                    col = 'char1' if stripe else 'char0'
-            elif p == 't':
-                x0, x1 = CF_TAIL.get(y, (x, x))
-                k = x - x0
-                col = 'gloss2' if k == 0 else ('char0' if x == x1 else 'char2')
-                if k == 0 and y < 52:
-                    col = 'mistberry1'
-                if y >= 60 and x != x1:
-                    col = 'char2'
+            elif p == 's':
+                stripe = int(math.floor((x + 0.45 * y) / 1.5)) % 2
+                col = 'char2' if stripe else 'char1'
+                if rim < 1.5 and s > 0.15:
+                    col = 'gloss2'
+            else:                                           # primaries, and their tips past the rump
+                stripe = int(math.floor((y + 0.6 * x) / 1.5)) % 2
+                col = ('char2' if stripe else 'char1') if p == 'p' else ('char1' if stripe else 'char0')
             a[y, x, :3] = _pc(col)
             a[y, x, 3] = 255
-    for (x0, y0, n, lean, tone) in CF_RUFF_STRANDS:          # hand-placed strands of the collar
-        for k in range(n):
-            x, y = x0 + int(round(lean * k)), y0 + k
-            if part[y, x] == 'r':
-                c = tone if k < n - 1 else CF_DN.get(tone, tone)
-                a[y, x, :3] = _pc(c)
-        x, y = x0 + int(round(lean * n)), y0 + n
-        if part[y, x] == 'r':
-            a[y, x, :3] = _pc('char0')   # the shadow under the tip
+    # the folded wing's front edge: lit at the wrist, a dark seam against the flank lower down
+    for y in range(22, 44):
+        x = int(math.floor(_cf_wing_edge(y)))
+        if 0 <= x < W and wingc[y, x]:
+            a[y, x, :3] = _pc('ash2' if y < 27 else ('char2' if y < 34 else 'char1'))
+        if 0 <= x + 1 < W and soft[y, x + 1]:
+            a[y, x + 1, :3] = _pc('char0')
+    _cf_tufts(a, soft, lit=front)
     return a
 
 
@@ -997,16 +1100,20 @@ CF_BEAK = [G("""
 """)]
 CF_BEAK_PAL = dict(n='char2', A='ash3', a='ash2', k='char1', K='char0', m='bark0', t='bark2')
 CF_BEAK_XY = (38, 19)
-# the pipe: a slim curved stem from the corner of the beak, a small silver-grey bowl, the violet ember
+# the pipe, in profile: a slim stem from the corner of the beak down to a silver-grey billiard bowl hanging
+# under the beak, lit on the left, a carved band, the violet ember glowing in its mouth
 CF_PIPE = G("""
-s....E.
-.s..Wr.
-..s.Ww.
-...swr.
-....r..
+s.........
+.s...eEe..
+..s.WWwwr.
+...sWwwwr.
+....bbbbr.
+....Wwwr..
+.....rr...
 """)
 CF_PIPE_PAL = dict(s='ash5', W='ash7', w='ash5', r='ash4', b='ash3', e='spirit3', E='spirit5')
-CF_PIPE_XY = (40, 24)
+CF_PIPE_XY = (39, 24)
+CF_EMBER = (6, 1)                     # the ember's centre within the pipe grid
 
 
 def _cf_smoke(a, x, y, t, length=12):
@@ -1026,28 +1133,25 @@ def _cf_smoke(a, x, y, t, length=12):
 
 
 CF_FAN_PAL = dict(
-    near=dict(vane='mistberry1', line='char0', cov='ash3', lead='mistberry3', tip='char1', vlit='mistberry2'),
-    under=dict(vane='ash2', line='char1', cov='ash3', lead='ash4', tip='char2', vlit='ash3'),
-    far=dict(vane='char2', line='char0', cov='ash2', lead='mistberry2', tip='char1', vlit='mistberry1'))
+    near=dict(vane='char2', line='char0', cov='ash1', lead='mistberry1', vlit='ash2', sheen='gloss2'),
+    under=dict(vane='char2', line='char0', cov='ash1', lead='mistberry1', vlit='ash2', sheen='gloss2'),
+    far=dict(vane='char1', line='char0', cov='char2', lead='gloss1', vlit='char2', sheen='gloss1'))
 
 
 def _cf_fan(a, sx, sy, pose, near=True, size=1.35):
-    """A spread wing (the old flight geometry) in the new plumage: dark vanes, violet-blue lit edges, a band of
-    covert scallops; raised, the paler grey underside."""
+    """A spread wing (the flight geometry of CROW_FAN): the arm and secondaries as one dark shape with covert
+    rows along the leading edge, and five primaries drawn one by one, fanned from the wrist so their tips stand
+    apart as fingers. Dark charcoal throughout; the lit leading edge and each primary's leading edge carry the
+    violet-blue sheen."""
     arm, sgn, sc, under = CROW_FAN[pose]
     sc *= size
     H, W = a.shape[:2]
 
     def at(x, y, ang, ln):
         return x + math.cos(ang) * ln, y - math.sin(ang) * ln
+    pal = CF_FAN_PAL['far' if not near else ('under' if under else 'near')]
     S = (sx, sy)
     P = at(sx, sy, arm, 7 * sc)
-    tips, notches = [], []
-    for i in range(5):
-        ang = arm + sgn * (0.1 + 0.2 * i)
-        tips.append(at(*P, ang, (14.5 - abs(i - 1) * 1.1) * sc))
-        if i < 4:
-            notches.append(at(*P, ang + sgn * 0.1, (10.5 - abs(i - 1) * 0.9) * sc))
     trail = arm + sgn * 1.45
     secs, snotch = [], []
     for i in range(4):
@@ -1056,48 +1160,48 @@ def _cf_fan(a, sx, sy, pose, near=True, size=1.35):
         secs.append(at(*base, trail - sgn * 0.05 * i, 8 * sc))
         snotch.append(at(*base, trail - sgn * 0.05 * i - sgn * 0.12, 5.5 * sc))
     back = at(sx, sy, trail, 3)
-    poly = [S, P]
-    for i in range(5):
-        poly.append(tips[i])
-        if i < 4:
-            poly.append(notches[i])
-    poly.append(at(*P, arm + sgn * 1.2, 9 * sc))
-    for i in range(4):
-        poly.append(secs[i])
-        if i < 3:
-            poly.append(snotch[i + 1])
+    # the hand: the base of the primaries, solid out to where the fingers part
+    hand = [P] + [at(*P, arm + sgn * (0.1 + 0.2 * i), (8.0 - abs(i - 1) * 0.6) * sc) for i in range(5)] + \
+        [at(*P, arm + sgn * 1.2, 8.5 * sc)]
+    poly = [S, P] + hand[1:] + [secs[0]]
+    for i in range(1, 4):
+        poly += [snotch[i], secs[i]]
     poly.append(back)
     m = _poly_mask(W, H, poly)
-    pal = CF_FAN_PAL['far' if not near else ('under' if under else 'near')]
     a[m, :3] = _pc(pal['vane'])
     a[m, 3] = 255
-    tipm = m & ~_poly_mask(W, H, [S, P] + [at(*P, arm + sgn * (0.1 + 0.2 * i), 10.5 * sc) for i in range(5)] + secs[::-1])
-    a[tipm, :3] = _pc(pal['tip'])
-    for i in range(5):
-        ang = arm + sgn * (0.1 + 0.2 * i) - sgn * 0.05
-        l = _line_mask(W, H, at(*P, ang, 2.0 * sc), at(*P, ang, (13.0 - abs(i - 1) * 1.1) * sc)) & m
-        a[l, :3] = _pc(pal['vlit'])
-    for nt in notches:
-        l = _line_mask(W, H, P, nt) & m
-        a[l, :3] = _pc(pal['line'])
-    for i, sn in enumerate(snotch[1:]):
+    for i, sn in enumerate(snotch[1:]):              # the secondaries' trailing tips
         t = 0.95 - 0.27 * (i + 1)
         base = (sx + (P[0] - sx) * t, sy + (P[1] - sy) * t)
         l = _line_mask(W, H, base, sn) & m
         a[l, :3] = _pc(pal['line'])
-    cm = _poly_mask(W, H, [S, P, at(*P, arm + sgn * 1.0, 4.2 * sc), at(sx, sy, trail, 4.5 * sc)]) & m
-    a[cm, :3] = _pc(pal['vane'])
-    for row, off in enumerate((1.6, 3.4)):
-        for k in range(6):
-            t = 0.12 + 0.16 * k + 0.08 * (row % 2)
-            bx_, by_ = sx + (P[0] - sx) * t, sy + (P[1] - sy) * t
-            cx_, cy_ = at(bx_, by_, trail, off * sc)
-            for dd in (-1, 0, 1):
-                xi, yi = int(round(cx_ + dd)), int(round(cy_ + (1 if dd == 0 else 0)))
-                if 0 <= yi < H and 0 <= xi < W and cm[yi, xi]:
-                    a[yi, xi, :3] = _pc(pal['line'] if dd == 0 else pal['cov'])
+    # the primaries, trailing one first so each lies over the next
+    for i in range(4, -1, -1):
+        ang = arm + sgn * (0.1 + 0.2 * i)
+        tip = at(*P, ang, (14.5 - abs(i - 1) * 1.1) * sc)
+        root = at(*P, ang, 1.0)
+        pm = _seg_mask(W, H, root, tip, 1.5, 0.55)
+        a[pm, :3] = _pc(pal['vane'])
+        a[pm, 3] = 255
+        nx, ny = -math.sin(ang) * sgn, -math.cos(ang) * sgn      # toward the leading side of this feather
+        lead = _line_mask(W, H, (root[0] + nx * 0.8, root[1] + ny * 0.8), (tip[0] + nx * 0.3, tip[1] + ny * 0.3)) & pm
+        a[lead, :3] = _pc(pal['sheen'] if i == 0 else pal['vlit'])
+        trl = _line_mask(W, H, (root[0] - nx * 1.1, root[1] - ny * 1.1), (tip[0] - nx * 0.4, tip[1] - ny * 0.4)) & pm
+        a[trl, :3] = _pc(pal['line'])
+        m |= pm
+    # the covert row along the arm: a band a step lighter, its lower edge scalloped dark where the
+    # secondaries begin
+    band = _poly_mask(W, H, [S, P, at(*P, arm + sgn * 1.2, 3.0 * sc), at(sx, sy, trail, 3.2 * sc)]) & m
+    a[band, :3] = _pc(pal['cov'])
+    for k in range(6):
+        t = 0.15 + 0.15 * k
+        bx_, by_ = sx + (P[0] - sx) * t, sy + (P[1] - sy) * t
+        cx_, cy_ = at(bx_, by_, trail, 3.4 * sc)
+        xi, yi = int(round(cx_)), int(round(cy_))
+        if 0 <= yi < H and 0 <= xi < W and m[yi, xi]:
+            a[yi, xi, :3] = _pc(pal['line'])
     l = _line_mask(W, H, S, P) & m
-    a[l, :3] = _pc(pal['lead'])
+    a[l, :3] = _pc(pal['lead'])                       # the lit leading edge
     return m
 
 
@@ -1148,7 +1252,7 @@ def _cf_head_layer(H, eye='open', beak=0, beak_down=False, face=1, nobeak=False,
         if pipe:
             dy = 1 if beak else 0
             stamp(lay, CF_PIPE, dict(CF_PIPE_PAL, E='spirit5' if ember else 'spirit4'), CF_PIPE_XY[0], CF_PIPE_XY[1] + dy)
-            ember_at = (CF_PIPE_XY[0] + 5, CF_PIPE_XY[1] + dy)
+            ember_at = (CF_PIPE_XY[0] + CF_EMBER[0], CF_PIPE_XY[1] + CF_EMBER[1] + dy)
     if face < 0:
         c = CF_HEAD_XY[0] + 6
         mir = np.zeros_like(lay)
@@ -1167,31 +1271,36 @@ def _cf_shift(lay, dx, dy):
     return out
 
 
-def _cf_open_wing_body(a, part):
-    """With the wings spread, the folded wing's place becomes back and flank: dark contour feathers in rows,
-    the lit back keeping its sheen; the wingtips past the rump go with the wing."""
+def _cf_open_wing_body(a, part, oy=0):
+    """With the wings spread, the folded wing's place becomes back and flank: the back keeps its tone and its
+    sheen on the top edge, the flank is soft tufts like the chest; the wingtips past the rump go with the wing."""
     from scipy import ndimage as ndi
-    rimd = ndi.distance_transform_edt(np.isin(part, list('rcespbt')))
+    rimd = ndi.distance_transform_edt(np.isin(part, list('rcespb')))
+    H, W = part.shape
+    flank = np.zeros((H, W), bool)
     for y, x in zip(*np.nonzero(np.isin(part, list('cespq')))):
         if part[y, x] == 'q':
             a[y, x] = 0
             continue
-        s = _cf_shade(x, y)
-        if x <= 16 and y < 41:
-            col = _cf_back_tone(x, y, s, rimd[y, x])
+        s = _cf_shade(x, y - oy)
+        if x <= 16 and y - oy < 41:
+            col = _cf_back_tone(x, y - oy, s, rimd[y, x])
         else:
-            col = 'char0' if s < -0.35 else ('char1' if s < 0.15 else 'char2')
+            col = _cf_soft_tone(s)
+            flank[y, x] = True
         a[y, x, :3] = _pc(col)
         a[y, x, 3] = 255
+    _cf_tufts(a, flank, oy=oy, ragged=False)
 
 
 def crow_far(p):
     """One far pose. Keys: eye, beak, hdx, hdy, beak_down, face (-1 = head turned back), tuck (asleep), fluff,
     breath, squash (+ squashed / - stretched, px), step, lift, air (feet drawn up), wing ('fold' or an open-wing
-    key), pipe ('beak'/'none'), ember, smoke (phase or None), ring, dy, pad (extra headroom)."""
+    key), pipe ('beak'/'none'), ember, smoke (phase or None), ring, dy, pad (extra headroom), tail (raise, rad),
+    tspread (0..1, the tail fanned)."""
     q = dict(eye='open', beak=0, hdx=0, hdy=0, beak_down=False, face=1, tuck=False, fluff=0.0, breath=0,
              squash=0, step=0, lift=0, air=False, wing='fold', pipe='beak', ember=False, smoke=0.0, ring=None,
-             dy=0, pad=0)
+             dy=0, pad=0, tail=0.0, tspread=0.0)
     q.update(p)
     pad = q['pad']
     part = _cf_body_map()
@@ -1207,6 +1316,9 @@ def crow_far(p):
         a = np.concatenate([np.zeros((pad, a.shape[1], 4), np.uint8), a], 0)
         part = np.concatenate([np.full((pad, part.shape[1]), '.', dtype='<U1'), part], 0)
     H = a.shape[0]
+    tl = _cf_tail(a.shape[1], H, y0=pad, ang=q['tail'], spread=q['tspread'], dy=q['dy'])
+    m = (tl[..., 3] > 0) & (a[..., 3] == 0)              # the tail lies behind the body
+    a[m] = tl[m]
     fanw = q['wing'] != 'fold'
     wx = 0
     if fanw:                                              # keep the wingtips off the frame's 1 px margin
@@ -1214,7 +1326,7 @@ def crow_far(p):
         _cf_fan(probe, 22, 23 + pad, q['wing'], near=False)
         _cf_fan(probe, 25, 24 + pad, q['wing'], near=True)
         wx = max(0, 2 - int(np.nonzero(probe[..., 3].any(0))[0].min()))
-        _cf_open_wing_body(a, part)
+        _cf_open_wing_body(a, part, oy=pad)
         far = new(a.shape[1], H)
         _cf_fan(far, 22 + wx, 23 + pad, q['wing'], near=False)
         m = (far[..., 3] > 0) & (a[..., 3] == 0)
@@ -1260,9 +1372,11 @@ def crow_far_all():
     def rec(name, poses, fps, loop=True, anchor=A, note=None):
         out.append((name, [crow_far(p) for p in poses], fps, loop, anchor, note))
     n = 24
+    flick = {20: (0.12, 0.25), 21: (0.2, 0.45), 22: (0.06, 0.2)}           # the tail: (raise, spread)
     rec('idle', [dict(eye={9: 'half', 10: 'closed', 11: 'half'}.get(f, 'open'), breath=1 if (f // 6) % 2 else 0,
                       smoke=f / n, ember=f in (3, 4, 5), fluff={16: 0.6, 17: 1.0, 18: 1.0, 19: 0.6}.get(f, 0.0),
-                      hdy=1 if f in (17, 18) else 0) for f in range(n)], 8,
+                      hdy=1 if f in (17, 18) else 0, tail=flick.get(f, (0, 0))[0], tspread=flick.get(f, (0, 0))[1])
+                 for f in range(n)], 8,
         note='breathing, a blink, a draw on the pipe, the collar fluffing up and settling')
     beak = [0, 1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 2, 1, 0, 0]
     bob = [0, 0, -1, -1, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 0, 0]
@@ -1285,8 +1399,10 @@ def crow_far_all():
     rec('head_tilt', [dict(hdy=h, hdx=x, eye='wide' if h < -1 else 'open', smoke=i / 10)
                       for i, (x, h) in enumerate([(0, 0), (1, -1), (1, -2), (1, -2), (1, -2), (1, -1), (0, 0), (0, 1),
                                                   (0, 1), (0, 0)])], 8)
-    hop = [dict(squash=2), dict(squash=-2, dy=-2), dict(dy=-6, air=True), dict(dy=-8, air=True, wing='half'),
-           dict(dy=-6, air=True), dict(dy=-2, squash=-1), dict(squash=3), dict(squash=1)]
+    hop = [dict(squash=2, tail=-0.05), dict(squash=-2, dy=-2, tail=0.18, tspread=0.3),
+           dict(dy=-6, air=True, tail=0.12, tspread=0.5), dict(dy=-8, air=True, wing='half', tail=0.05, tspread=0.7),
+           dict(dy=-6, air=True, tail=0.1, tspread=0.6), dict(dy=-2, squash=-1, tail=0.16, tspread=0.4),
+           dict(squash=3, tail=-0.06, tspread=0.15), dict(squash=1)]
     for k_, p_ in enumerate(hop):
         p_['smoke'] = k_ / 8
     rec('hop_right', hop, 10, note='move him about 10 px right over the loop')
@@ -1295,11 +1411,14 @@ def crow_far_all():
                 'move him about 10 px left over the loop'))
     st = [1, 1, 0, -1, -1, -1, 0, 1]
     rec('walk', [dict(step=st[f], lift=1 if f in (2, 6) else 0, dy=[0, -1, 0, 0, 0, -1, 0, 0][f],
-                      hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8) for f in range(8)], 10,
+                      hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8, tail=[0, 0.05, 0.03, 0, 0, 0.05, 0.03, 0][f])
+                 for f in range(8)], 10,
         note='a waddle; move him about 6 px per loop')
     wings = ['fold', 'half', 'lift', 'lift', 'up', 'mid', 'downmid', 'up', 'mid', 'downmid', 'half', 'fold']
     rec('stretch', [dict(wing=w, pad=14, squash=-1 if w in ('lift', 'up') else 0, fluff=1.0 if f >= 10 else 0.2,
-                         pipe='none', hdy=-1 if w == 'lift' else 0) for f, w in enumerate(wings)], 10,
+                         pipe='none', hdy=-1 if w == 'lift' else 0, tail=0.1 if w != 'fold' else 0.0,
+                         tspread=0.9 if w not in ('fold', 'half') else (0.4 if w == 'half' else 0.0))
+                     for f, w in enumerate(wings)], 10,
         anchor=(A[0], A[1] + 14), note='a big stretch and two flaps, then a fluff-up')
     ps = []
     for k_ in [0, 1, 2, 3, 2, 3, 2, 1, 0, 0]:
@@ -1314,25 +1433,30 @@ def crow_far_all():
                                              eye='half') for f in range(8)] + [dict(pipe='none', fluff=1.2),
                                                                                 dict(pipe='none', fluff=0.4)], 8)
     rec('caw', [dict(pipe='none'), dict(pipe='none', squash=-1, hdy=-1), dict(pipe='none', squash=-2, hdy=-2, beak=1),
-                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.2),
-                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.3),
-                dict(pipe='none', squash=2, hdx=2, beak=3, eye='wide', fluff=1.1),
+                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.2, tail=0.18, tspread=0.5),
+                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.3, tail=0.2, tspread=0.6),
+                dict(pipe='none', squash=2, hdx=2, beak=3, eye='wide', fluff=1.1, tail=0.08, tspread=0.3),
                 dict(pipe='none', squash=1, hdx=1, beak=2, fluff=0.5), dict(pipe='none', beak=1), dict(pipe='none'),
                 dict(pipe='none')], 10, note='the big call: beak wide, body squashed down, collar out')
     rec('sleep', [dict(tuck=True, fluff=1.3, pipe='none', breath=(f // 4) % 2, squash=1) for f in range(16)], 6)
     P = 22
     cyc = ['up', 'upmid', 'mid', 'downmid', 'down', 'downmid', 'mid', 'upmid']
-    rec('fly', [dict(wing=w, air=True, pad=P, dy=-14 + (1 if w in ('down', 'downmid') else 0), smoke=f / 8)
+    rec('fly', [dict(wing=w, air=True, pad=P, dy=-14 + (1 if w in ('down', 'downmid') else 0), smoke=f / 8,
+                     tail=0.1 + (0.04 if w in ('down', 'downmid') else 0), tspread=1.0)
                 for f, w in enumerate(cyc)], 12, anchor=(A[0], A[1] + P - 14 - 18),
         note='flight loop in place; anchor = the body centre')
-    take = [dict(squash=3), dict(squash=-2, wing='lift', dy=-2), dict(wing='down', air=True, dy=-4),
-            dict(wing='up', air=True, dy=-7), dict(wing='mid', air=True, dy=-9), dict(wing='down', air=True, dy=-11),
-            dict(wing='up', air=True, dy=-13), dict(wing='mid', air=True, dy=-14)]
+    take = [dict(squash=3), dict(squash=-2, wing='lift', dy=-2, tail=0.15, tspread=0.5),
+            dict(wing='down', air=True, dy=-4, tail=0.12, tspread=0.8),
+            dict(wing='up', air=True, dy=-7, tail=0.1, tspread=1.0), dict(wing='mid', air=True, dy=-9, tail=0.1, tspread=1.0),
+            dict(wing='down', air=True, dy=-11, tail=0.14, tspread=1.0),
+            dict(wing='up', air=True, dy=-13, tail=0.1, tspread=1.0), dict(wing='mid', air=True, dy=-14, tail=0.1, tspread=1.0)]
     rec('takeoff', [dict(d, pad=P) for d in take], 12, loop=False, anchor=(A[0], A[1] + P),
         note='one-shot: rises 14 px in the frame and ends where the fly loop holds him')
-    land = [dict(wing='up', air=True, dy=-14), dict(wing='brake', air=True, dy=-11), dict(wing='brake', dy=-7),
-            dict(wing='brake', dy=-3), dict(wing='lift', dy=-1), dict(squash=3, wing='half'),
-            dict(squash=1, wing='half', fluff=0.8), dict(fluff=0.4), dict()]
+    land = [dict(wing='up', air=True, dy=-14, tail=0.1, tspread=1.0),
+            dict(wing='brake', air=True, dy=-11, tail=-0.05, tspread=1.0), dict(wing='brake', dy=-7, tail=-0.08, tspread=1.0),
+            dict(wing='brake', dy=-3, tail=-0.08, tspread=0.9), dict(wing='lift', dy=-1, tail=0.15, tspread=0.7),
+            dict(squash=3, wing='half', tail=0.2, tspread=0.5), dict(squash=1, wing='half', fluff=0.8, tail=0.06, tspread=0.2),
+            dict(fluff=0.4), dict()]
     rec('land', [dict(d, pad=P) for d in land], 12, loop=False, anchor=(A[0], A[1] + P),
         note='one-shot: starts at the fly loop height')
     for name, frames, fps, loop, anchor, note in out:

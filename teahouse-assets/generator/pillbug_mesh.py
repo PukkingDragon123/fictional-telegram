@@ -294,7 +294,7 @@ class GLB:
         """prims: list of (v, n, c, f, material index, morph offsets or None). Positions are stored as
         int16 and normals as int8 (KHR_mesh_quantization); returns (mesh index,
         centre, half extent) - the node holding it must apply that scale."""
-        allv = np.concatenate([p[0] for p in prims])
+        allv = np.concatenate([p[0] for p in prims] + [p[0] + p[5] for p in prims if p[5] is not None])
         lo, hi = allv.min(0), allv.max(0)
         ctr = (lo + hi) / 2
         half = max(float((hi - lo).max() / 2), 1e-6)

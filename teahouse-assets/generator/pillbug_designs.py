@@ -97,16 +97,16 @@ class Design:
     rim_w = 0.14
     head_tuck = 0.0
     head_pull = 0.3             # rolled up, the head draws this much of the way in toward the middle
-    head_at = (0.47, -0.21)     # the head's pivot, forward of and below the roll axis (walking)
-    scoop = dict(c=(0.74, -0.36), r=(0.22, 0.44, 0.41), rnd=0.3, k=0.04)  # the cave under the hood's brim
+    head_at = (0.5, -0.21)      # the head's pivot, forward of and below the roll axis (walking)
+    scoop = dict(c=(0.76, -0.36), r=(0.22, 0.46, 0.45), rnd=0.3, k=0.04)  # the cave under the hood's brim
     ant_spread, ant_raise, ant_bend = 0.7, -0.12, 0.25
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
-    eye_r = 0.094               # the eyes: big glossy ovals tucked under the visor's corners
-    eye_at = (0.285, -0.02, 0.215)
+    eye_r = 0.1                 # the eyes: big glossy ovals tucked under the visor's corners
+    eye_at = (0.29, -0.02, 0.24)
     px_eyes = 1.0               # eye scale (the sprites set more, so they read at 80 x 56)
-    visor = dict(c=(0.25, 0.115), r=(0.085, 0.16, 0.36), tilt=0.36, rnd=0.08)
+    visor = dict(c=(0.26, 0.12), r=(0.09, 0.18, 0.41), tilt=0.36, rnd=0.085)
     plate_round = 0.03
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
@@ -185,7 +185,8 @@ class Design:
             nrm = Rb @ np.array((0, 1.0, 0))
             ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.035
             wz = self.half_width(j, b.xc[j] * sx, yc + 0.06) * 0.8
-            s.box(ctr + np.array((b.xc[j] * sx, 0, 0)), (hw * 0.9 * sx, 0.05, wz), R=Rb, rnd=0.04)
+            kx = self.kx(b.xc[j])
+            s.box(ctr + np.array((b.xc[j] * sx * kx, 0, 0)), (hw * 0.9 * sx * kx, 0.05, wz), R=Rb, rnd=0.04)
             out.append(s)
         return out
 
@@ -193,8 +194,7 @@ class Design:
         """How wide band j's loaf is (half, in z) at x, y in its own frame, for the current curl."""
         b = self.body
         sx, p_ = self.sx(), self.sq()
-        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
-        Rx = b.R[j] * sx * (1 + self.skew * (1 - cu) * (1 if x > 0 else -1))
+        Rx = b.R[j] * sx
         v = 1 - abs(x / Rx) ** p_ - abs(y / b.R[j]) ** p_
         return b.W[j] * max(0.0, v) ** (1 / p_)
 
@@ -205,6 +205,7 @@ class Design:
         c0 = self.curl
         self.curl = 0.0
         z = min(0.4 * self.body.W[j], 0.62 * self.half_width(j, x, yc + 0.075))
+        x = x * self.kx(x)
         self.curl = c0
         return n * (yc + 0.075) + np.array((x, 0, s * (0.3 * self.body.W[j] if j == 0 else z)))
 
@@ -226,7 +227,7 @@ class Design:
         vis.ell(c0 + Rv @ np.array((-0.2, 0, 0)), (0.2 + v['r'][0], v['r'][1] * 1.6, v['r'][2] * 1.12), R=Rv,
                 k=0.03, op=INTER)
         f = Comp('face', 'head', 'head', step=0.005)
-        f.ell((0.0, 0.05, 0), (0.18, 0.16, 0.3))                          # the face, recessed under the brim
+        f.ell((0.0, 0.05, 0), (0.2, 0.17, 0.34))                          # the face, recessed under the brim
         for s in (-1, 1):
             f.ell((0.09, -0.09, 0.12 * s), (0.06, 0.045, 0.06), k=0.04)  # cheek lobes, between the eyes
         m = Comp('mouth', 'head', 'mouth', step=0.003)
@@ -308,8 +309,7 @@ class Design:
         R, W = b.R[j], b.W[j]
         sx = self.sx()
         X = b.xc[j] * sx + x
-        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
-        Rx = R * sx * (1 + self.skew * (1 - cu) * (1 if X > 0 else -1))
+        Rx = R * sx
         p_ = self.sq()
         ca, sa = math.cos(ang), math.sin(ang)
         den = abs(ca / R) ** p_ + abs(sa / W) ** p_
@@ -317,11 +317,19 @@ class Design:
         p = np.array((X, t * ca, t * sa))
         g = np.array((np.sign(p[0]) * abs(p[0] / Rx) ** (p_ - 1) / Rx, np.sign(p[1]) * abs(p[1] / R) ** (p_ - 1) / R,
                       np.sign(p[2]) * abs(p[2] / W) ** (p_ - 1) / W))
-        n = _n(g)
+        kx = self.kx(X)                              # into the skewed loaf
+        p = p * np.array((kx, 1.0, 1.0))
+        n = _n(g / np.array((kx, 1.0, 1.0)))
         cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
         u2 = ((X - self.bulge_at(j) * sx) / (self.bulge_width(j) * sx)) ** 2
         sink = self.bulge * (1 + (self.bulge_ball - 1) * cu) * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
         return p + n * (lift - sink), n
+
+    def kx(self, x):
+        """The skew's stretch along the body at design-space x (the current curl)."""
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        sk = self.skew * (1 - cu)
+        return np.where(np.asarray(x) > 0, 1 + sk, 1 - sk) if np.ndim(x) else (1 + sk if x > 0 else 1 - sk)
 
     def on_shell(self, j, x, ang, margin=0.06):
         """Is this surface point really there (above the belly cut)?"""
@@ -343,7 +351,8 @@ class Design:
         b = self.body
         hw = b.w[j] / 2
         yc, tilt = self.cuts[j]
-        u = (L[..., 0] - b.xc[j] * self.stretch) / (hw * self.stretch)
+        X = L[..., 0] / self.kx(L[..., 0])
+        u = (X - b.xc[j] * self.stretch) / (hw * self.stretch)
         ang = np.arctan2(L[..., 2] / b.W[j], L[..., 1] / b.R[j])
         h = -math.sin(tilt) * L[..., 0] + math.cos(tilt) * L[..., 1] - yc
         rho = np.hypot(L[..., 0], L[..., 1])
@@ -493,7 +502,7 @@ class Ashbark(Vinyl):
     name = 'ashbark'
     title = 'Ashbark'
     blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.'
-    MATS = _std((156, 158, 164), (96, 92, 104), (120, 114, 132), (70, 64, 80), (84, 78, 92), skirt=(186, 186, 190))
+    MATS = _std((140, 142, 150), (82, 78, 92), (112, 106, 124), (66, 60, 76), (80, 74, 88), skirt=(170, 170, 176))
     MATS['fissure'] = vinyl((52, 48, 58), 0.7)
     MATS['glow'] = dict(ramp=[(92, 52, 150), (140, 92, 210), (186, 144, 246), (226, 204, 255)], base=(0.62, 0.42, 0.95),
                         rough=0.5, metal=0.0, emit=(0.55, 0.3, 0.95), emit_k=1.6)
@@ -570,11 +579,6 @@ class Ashbark(Vinyl):
             base = base * (1 - t) + np.asarray(self.MATS['fissure']['base']) * t
         return base
 
-    def disp(self, comp, L):
-        if comp.mat == 'shell' and comp.node in self.body.names:
-            j = self.body.names.index(comp.node)
-            return -0.018 * (1 - smoothstep(0.0, 0.06, self.fissure(j, L)))
-        return None
 
 
 # ====================================================================== 2. Mistberry
@@ -894,7 +898,7 @@ class Amanita(Vinyl):
         Rv = rot_z(v['tilt'])
         c0 = np.array((v['c'][0], v['c'][1], 0.0))
         for z, s in ((-0.2, 0.9), (0.0, 1.0), (0.2, 0.9)):
-            out[0].ell(c0 + Rv @ np.array((0.05, -0.02, z)), (0.06 * s, 0.13 * s, 0.11 * s), R=Rv, k=0.03)
+            out[0].ell(c0 + Rv @ np.array((0.05, 0.0, z)), (0.055 * s, 0.11 * s, 0.1 * s), R=Rv, k=0.03)
         return out
 
     def antennae(self):

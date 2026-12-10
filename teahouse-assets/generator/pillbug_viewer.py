@@ -257,10 +257,10 @@ function setBackdrop(mode) {
   const st = mode === 'studio';
   studioSet.visible = st; counterSet.visible = !st;
   scene.background = st ? studioBg : bg;
-  key.color.set(st ? 0xfff4e8 : 0xffd3a1); key.intensity = st ? 2.0 : 2.4;
+  key.color.set(st ? 0xfff4e8 : 0xffd3a1); key.intensity = st ? 2.25 : 2.4;
   key.position.set(st ? -0.1 : 0.22, st ? 0.6 : 0.42, st ? 0.2 : 0.3);
   key.shadow.radius = st ? 14 : 5;
-  hemi.color.set(st ? 0xeef0ff : 0xc4d2ff); hemi.groundColor.set(st ? 0x8e8e98 : 0x3c2616); hemi.intensity = st ? 0.95 : 0.75;
+  hemi.color.set(st ? 0xeef0ff : 0xc4d2ff); hemi.groundColor.set(st ? 0x8e8e98 : 0x3c2616); hemi.intensity = st ? 0.82 : 0.75;
   rim.intensity = st ? 0.8 : 1.5; fill.intensity = st ? 0.5 : 0.45; fill.color.set(st ? 0xe8ecff : 0xb9c8ff);
   renderer.toneMappingExposure = st ? 0.95 : 0.92;
   document.getElementById('bd-studio').setAttribute('aria-pressed', st ? 'true' : 'false');
@@ -434,8 +434,8 @@ lineBtn.addEventListener('click', () => (lined.length ? unline() : lineup()));
 // all six together, the way they sit for a group photo
 const lined = [];
 const LINEUP = [                                   // x, z (m), facing (rad): heads toward the camera's left
-  ['ironclad', -0.07, -0.05, -2.75], ['mistberry', 0.006, -0.064, -2.6], ['silence_root', 0.084, -0.036, -2.85],
-  ['ember', -0.078, 0.03, -2.55], ['amanita', 0.0, 0.04, -2.7], ['ashbark', 0.08, 0.05, -2.95]];
+  ['ironclad', -0.072, -0.05, -2.45], ['mistberry', 0.008, -0.066, -2.35], ['silence_root', 0.088, -0.034, -2.55],
+  ['ember', -0.08, 0.034, -2.25], ['amanita', 0.004, 0.044, -2.4], ['ashbark', 0.086, 0.052, -2.6]];
 async function lineup() {
   if (busy) return;
   busy = true; setButtons();
@@ -449,7 +449,7 @@ async function lineup() {
   }
   controls.autoRotate = false;
   controls.target.set(0.004, 0.012, -0.004);
-  camera.position.set(-0.01, 0.17, 0.262);
+  camera.position.set(-0.01, 0.19, 0.292);
   lineBtn.textContent = 'Back to one'; lineBtn.setAttribute('aria-pressed', 'true');
   busy = false; setButtons(); battleBtn.disabled = rollBtn.disabled = walkBtn.disabled = true;
 }
@@ -594,6 +594,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 setBackdrop('studio');
+rival.value = defaultRival(sel);
 const still = /still/.test(location.hash);
 if (still) { document.body.classList.add('still'); resize(); }
 select(sel).then(async () => {
@@ -602,6 +603,7 @@ select(sel).then(async () => {
   if (/counter/.test(location.hash)) setBackdrop('counter');
   window.PB_READY = true;
 });
+window.PB_DEBUG = { get current() { return current; }, camera, controls };
 frame();
 </script>
 '''

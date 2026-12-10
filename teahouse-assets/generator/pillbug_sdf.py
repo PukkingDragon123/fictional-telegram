@@ -123,7 +123,7 @@ class Comp:
                 e = r[0] + r[1] + k
                 pts += [c - e, c + e]
             else:
-                e = max(r[0], r[1]) + k
+                e = max(r[0] * (e[6] if e[6] > 0 else 1.0) * (1.0 + abs(e[7])), r[1] * (1.0 + r[2])) + k
                 pts += [c - e, c + e]
         pts = np.array(pts)
         lo, hi = pts.min(0), pts.max(0)
@@ -148,8 +148,9 @@ class Comp:
                 ext = np.abs(M[:3, :3]) @ np.array(b) + k
             elif kind == TOR:
                 ext = np.full(3, r[0] + r[1] + k)
-            else:
-                ext = np.abs(M[:3, :3]) @ np.array((r[0], r[0], r[1])) + k
+            else:                                  # a plate: drawn out by its stretch and skew, flared
+                rx = r[0] * (e[6] if e[6] > 0 else 1.0) * (1.0 + abs(e[7]))
+                ext = np.abs(M[:3, :3]) @ np.array((rx, r[0], r[1] * (1.0 + r[2]))) + k
             lo = np.minimum(lo, c - ext)
             hi = np.maximum(hi, c + ext)
         return lo, hi
@@ -255,6 +256,9 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     hw, yc, rnd = b[0], b[1], b[2]
     ca, sa = math.cos(a[2]), math.sin(a[2])
     hcut = -sa * qx + ca * qy - yc                 # height above the belly cut
+    skw = e[7]                                     # skew: the whole band (slab, creases and all) drawn out
+    if skw != 0.0:                                 # in front and drawn in behind - a long sloping front,
+        qx = qx / (1.0 + skw) if qx > 0 else qx / (1.0 - skw)   # a shorter back
     # below the roll axis the skirt tucks in a little (so it hides inside the ball)
     sk = min(1.0, max(0.0, -qy / 0.35))
     sk = sk * sk * (3 - 2 * sk)
@@ -263,7 +267,6 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
         fu = min(1.0, max(0.0, hcut / e[1]))
         W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu))
     Rx = R0 * (e[6] if e[6] > 0 else 1.0)          # longer than round, walking
-    Rx = Rx * (1.0 + e[7] if qx > 0 else 1.0 - e[7])   # skew: a long sloping front, a shorter back
     if e[3] > 2.0:                                 # squarer (a loaf, not an egg): a superellipsoid
         pw = e[3]
         rr = (abs(qx / Rx) ** pw + abs(qy / R0) ** pw + abs(qz / W1) ** pw) ** (1.0 / pw)
@@ -284,7 +287,7 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     d = _smax(d, abs(qx - a[0]) - hwe, rnd)
     # the belly cut, tilted by a[2] so it lies level in the walking pose
     d = _smax(d, -hcut, rnd)
-    return d
+    return d * (1.0 - abs(skw))                    # still a safe bound after the skew
 
 
 @njit(cache=True, fastmath=True)
