@@ -139,6 +139,9 @@ p { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
     gl.uniform1f(gl.getUniformLocation(P2, 'uTime'), time);
     const L = D.look, u3 = (n, c, k) => gl.uniform3f(gl.getUniformLocation(P2, n), c[0] / k, c[1] / k, c[2] / k);
     gl.uniform1f(gl.getUniformLocation(P2, 'uRayT'), L.ray_t);
+    gl.uniform1f(gl.getUniformLocation(P2, 'uRayDiv'), L.ray_div || 90);
+    gl.uniform1f(gl.getUniformLocation(P2, 'uRayGain'), L.ray_gain || 1.5);
+    gl.uniform1f(gl.getUniformLocation(P2, 'uRayDist'), L.ray_dist || 560);
     gl.uniform1f(gl.getUniformLocation(P2, 'uLightK'), L.light_k);
     gl.uniform1f(gl.getUniformLocation(P2, 'uVigK'), L.vig_k);
     u3('uLight', L.light, 255); u3('uVig', L.vig, 255); u3('uTint', L.tint, 1); u3('uGlint', L.glint, 255);

@@ -42,7 +42,7 @@ precision mediump float;
 uniform sampler2D uScene, uSky, uLake, uHot;
 uniform vec2 uRes, uSun;
 uniform float uHorizon, uTime;
-uniform float uRayT, uLightK, uVigK;
+uniform float uRayT, uLightK, uVigK, uRayDiv, uRayGain, uRayDist;
 uniform vec3 uLight, uVig, uTint, uGlint;
 
 vec2 tex(vec2 px) { return (clamp(px, vec2(0.0), uRes - 1.0) + 0.5) / uRes; }   // pixel (y down) -> uv
@@ -81,10 +81,10 @@ void main() {
   for (int i = 0; i < 28; i++) {
     float s = float(i) / 28.0;
     vec2 q = floor(px + d * s);
-    float b = texture2D(uSky, tex(q)).a * clamp((lum(scene(q)) * 255.0 - uRayT) / 90.0, 0.0, 1.0);
+    float b = texture2D(uSky, tex(q)).a * clamp((lum(scene(q)) * 255.0 - uRayT) / uRayDiv, 0.0, 1.0);
     acc += b * (1.0 - s * 0.6);
   }
-  float rays = acc / 28.0 * clamp(1.0 - length(d) / 560.0, 0.0, 1.0) * 1.5;
+  float rays = acc / 28.0 * clamp(1.0 - length(d) / uRayDist, 0.0, 1.0) * uRayGain;
 
   // 3 glow round bright warm things (the sun, lanterns, the window, glints): pass 1, spread
   float glow = hotAt(px) * 2.0;
