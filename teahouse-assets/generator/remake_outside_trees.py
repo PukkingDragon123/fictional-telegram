@@ -421,3 +421,163 @@ def zelkova(seed=3, k=1.0, back=False):
     ramps = [LEAF_FRONT, LEAF_COOLF] if not back else [LEAF_BACK]
     return Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.BROAD, ramps,
                 BARK_GREY if not back else BARK_BACK, seed)
+
+
+def _place(rng, bx, by, s, cl, jx=3, jy=2):
+    return [(bx + x * s + rng.uniform(-jx, jx) * s, by + y * s + rng.uniform(-jy, jy) * s, rx * s, ry * s, z)
+            for (x, y, rx, ry, z) in cl]
+
+
+def black_pine(seed=2, k=1.0):
+    """Japanese black pine, trained in the garden way: a leaning, twisting trunk and flat clouds of
+    needles held out on bare limbs in tiers."""
+    rng = random.Random(seed)
+    s = k
+    w, h = int(200 * k), int(172 * k)
+    bx, by = w * 0.4, h - 3
+    trunk = [(bx, by, 6.4 * s), (bx + 7 * s, by - 26 * s, 4.8 * s), (bx + 3 * s, by - 56 * s, 4.2 * s),
+             (bx + 14 * s, by - 86 * s, 3.6 * s), (bx + 26 * s, by - 112 * s, 2.8 * s), (bx + 30 * s, by - 136 * s, 1.8 * s)]
+    T_ = lambda i: trunk[i][:2]
+    limbs = [_bez(T_(2), (bx - 20 * s, by - 62 * s), (bx - 52 * s, by - 70 * s), 2.6 * s, 1.2 * s),
+             _bez(T_(3), (bx + 34 * s, by - 86 * s), (bx + 66 * s, by - 92 * s), 2.4 * s, 1.1 * s),
+             _bez(T_(3), (bx - 6 * s, by - 96 * s), (bx - 30 * s, by - 104 * s), 2.2 * s, 1.0 * s),
+             _bez(T_(4), (bx + 46 * s, by - 118 * s), (bx + 64 * s, by - 126 * s), 2.0 * s, 1.0 * s),
+             _bez(T_(1), (bx - 8 * s, by - 36 * s), (bx - 30 * s, by - 44 * s), 2.2 * s, 1.0 * s)]
+    cl = [(-56, -72, 30, 9, 0.2), (-34, -48, 22, 7, 0.4), (66, -94, 32, 9, 0.1), (-30, -106, 26, 8, 0.3),
+          (60, -128, 24, 8, 0.0), (30, -146, 22, 8, 0.2), (8, -96, 18, 7, -0.3), (-70, -88, 16, 6, -0.2),
+          (88, -108, 14, 6, -0.2)]
+    clumps = _place(rng, bx, by, s, cl, 2, 1)
+    t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.NEEDLE, [LEAF_PINEF], BARK_PINE, seed,
+             spacing=(6.6, 3.4), sway=1.0)
+    return t
+
+
+def willow(seed=7, k=1.0):
+    """Weeping willow: a leaning trunk, arching limbs, a light crown and long strands of narrow
+    leaves hanging nearly to the ground, swinging at their tips."""
+    rng = random.Random(seed)
+    s = k
+    w, h = int(200 * k), int(172 * k)
+    bx, by = w * 0.48, h - 3
+    trunk = [(bx, by, 6.0 * s), (bx - 4 * s, by - 28 * s, 4.6 * s), (bx - 2 * s, by - 58 * s, 4.0 * s),
+             (bx + 4 * s, by - 80 * s, 3.4 * s)]
+    top = trunk[-1][:2]
+    limbs = [_bez(top, (bx - 30 * s, by - 116 * s), (bx - 62 * s, by - 108 * s), 2.6 * s, 1.0 * s),
+             _bez(top, (bx + 6 * s, by - 130 * s), (bx + 20 * s, by - 132 * s), 2.4 * s, 1.0 * s),
+             _bez(top, (bx + 40 * s, by - 112 * s), (bx + 66 * s, by - 100 * s), 2.4 * s, 1.0 * s)]
+    cl = [(-52, -110, 26, 13, 0.0), (-14, -128, 30, 14, -0.2), (30, -124, 28, 13, 0.1), (62, -104, 22, 11, -0.1),
+          (-74, -94, 16, 9, 0.2), (6, -108, 26, 11, 0.4)]
+    clumps = _place(rng, bx, by, s, cl, 2, 1)
+    strands = []
+    for (cx, cy, rx, ry, z) in clumps:
+        for i in range(int(rx / 2.6)):
+            x = cx - rx + (i + rng.uniform(0.2, 0.8)) * 2.6 * rx / (rx / 2.6 + 0.01) / (rx / 2.6) * (rx / 2.6) / 1.0
+            x = cx - rx * 0.95 + (i + rng.uniform(0.1, 0.9)) * (2 * rx * 0.95) / max(1, int(rx / 2.6))
+            u = (x - cx) / rx
+            y0 = cy + ry * (0.3 + 0.5 * (1 - u * u))
+            ln = (by - y0) * rng.uniform(0.45, 0.85) * (1 - 0.35 * abs(u))
+            strands.append((int(x), int(y0), int(ln), rng.uniform(0, 6.3)))
+    t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.SMALL, [LEAF_FRESH, LEAF_FRONT], BARK_BROWN, seed,
+             spacing=(5.0, 3.6), sway=1.4, strands=strands)
+    return t
+
+
+def birch(seed=9, k=1.0):
+    """White birch: two slender white stems with black marks, a light, open crown of small leaves."""
+    rng = random.Random(seed)
+    s = k
+    w, h = int(130 * k), int(176 * k)
+    bx, by = w * 0.5, h - 3
+    trunk = [(bx - 2 * s, by, 3.6 * s), (bx - 4 * s, by - 50 * s, 2.8 * s), (bx - 8 * s, by - 100 * s, 2.2 * s),
+             (bx - 10 * s, by - 140 * s, 1.4 * s)]
+    stem2 = [(bx + 2 * s, by, 3.0 * s), (bx + 6 * s, by - 46 * s, 2.4 * s), (bx + 12 * s, by - 92 * s, 1.8 * s),
+             (bx + 16 * s, by - 128 * s, 1.2 * s)]
+    limbs = [stem2,
+             _bez(trunk[2][:2], (bx - 24 * s, by - 112 * s), (bx - 34 * s, by - 124 * s), 1.4 * s, 0.8 * s),
+             _bez(stem2[2][:2], (bx + 28 * s, by - 104 * s), (bx + 38 * s, by - 112 * s), 1.3 * s, 0.8 * s)]
+    cl = [(-22, -126, 22, 18, 0.0), (18, -118, 22, 18, 0.1), (-6, -150, 18, 14, -0.1), (-34, -104, 14, 12, 0.2),
+          (34, -96, 14, 11, 0.2), (2, -98, 16, 12, -0.3), (-14, -80, 10, 8, 0.3)]
+    clumps = _place(rng, bx, by, s, cl, 2, 2)
+    t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.SMALL, [LEAF_FRESH], BARK_BIRCH, seed,
+             spacing=(5.4, 4.0), sway=1.4, birch=True)
+    return t
+
+
+def cypress(seed=11, k=1.0, back=False):
+    """Hinoki cypress: a dense cone of flat, drooping fans of scale leaves in tiers."""
+    rng = random.Random(seed)
+    s = k
+    w, h = int(96 * k), int(178 * k)
+    bx, by = w * 0.5, h - 3
+    trunk = [(bx, by, 3.6 * s), (bx, by - 30 * s, 2.8 * s), (bx + 1, by - 120 * s, 1.6 * s)]
+    cl = []
+    n = 8
+    for i in range(n):
+        t = i / (n - 1)
+        y = -26 - t * 134
+        rx = 34 * (1 - t) ** 0.85 + 5
+        ry = 12 - 4 * t
+        cl.append((-rx * 0.3 * (1 if i % 2 else -1), y, rx * 0.8, ry, -0.2))
+        cl.append((rx * 0.35 * (1 if i % 2 else -1), y - 6, rx * 0.72, ry * 0.9, 0.2))
+    clumps = _place(rng, bx, by, s, cl, 2, 1)
+    ramps = [LEAF_PINEF] if not back else [LEAF_BACK]
+    return Tree(w, h, (int(bx), int(by)), trunk, [], clumps, A.FAN, ramps, BARK_BROWN if not back else BARK_BACK,
+                seed, spacing=(5.0, 3.4), sway=0.9)
+
+
+def shrub(seed, w=44, h=26, ramp=None, leaf=None):
+    """A clipped garden shrub: a few lobes of leaves, no trunk showing."""
+    rng = random.Random(seed)
+    cx, cy = w / 2, h * 0.6
+    cl = []
+    nl = max(3, int(w / 12))
+    for i in range(nl):
+        t = (i + 0.5) / nl
+        x = (t - 0.5) * w * 0.7
+        hump = math.sin(math.pi * t)
+        cl.append((x + rng.uniform(-2, 2), -h * 0.3 * hump - 2 + rng.uniform(-1, 1), w * 0.2 + 2, h * 0.32 * (0.6 + 0.4 * hump) + 2,
+                   rng.uniform(-0.2, 0.3)))
+    clumps = [(cx + x, h - 3 + y - h * 0.25, rx, ry, z) for (x, y, rx, ry, z) in cl]
+    return Tree(w, h, (int(cx), h - 2), [(cx, h - 2, 0.1), (cx, h - 3, 0.1)], [], clumps, leaf or A.BROAD,
+                [ramp or LEAF_FRONT], BARK_BROWN, seed, spacing=(5.4, 3.8), sway=0.6)
+
+
+class Hydrangea(Tree):
+    """A shrub crowned with mopheads of blue and violet florets, sunlit on their upper left."""
+
+    def draw(self, f):
+        a = Tree.draw(self, f)
+        rng = random.Random(self.seed + 5)
+        for (cx, cy, rx, ry, z) in self.clumps:
+            for _ in range(max(2, int(rx * ry / 40))):
+                lx, ly = rng.uniform(-0.75, 0.75), rng.uniform(-0.8, 0.35)
+                t = rng.choice(A.HYDRANGEA)
+                x, y = int(cx + lx * rx), int(cy + ly * ry)
+                for yy in range(t.h):
+                    for xx in range(t.w):
+                        if t.mask[yy, xx]:
+                            X, Y = x - t.ax + xx, y - t.ay + yy
+                            if 0 <= X < self.w and 0 <= Y < self.h and a[Y, X, 3]:
+                                c = t.cols[yy, xx]
+                                if ly > 0.1 or lx > 0.4:                 # heads in the shade: a step darker
+                                    c = np.array(AP.darker(tuple(c), 1), np.uint8)
+                                a[Y, X, :3] = c
+        return a
+
+
+def hydrangea(seed, w=40, h=26):
+    t = shrub(seed, w, h, LEAF_COOLF)
+    hy = Hydrangea.__new__(Hydrangea)
+    hy.__dict__.update(t.__dict__)
+    return hy
+
+
+def back_tree(kind, seed, k):
+    """A tree of the back row: smaller, simpler leaves, a paler and cooler ramp (it stands further off)."""
+    t = {'oak': oak, 'zelkova': zelkova, 'cypress': cypress}[kind](seed, k, back=True)
+    t.leaf = A.FAR if kind != 'cypress' else A.FAN
+    t.ramps = [LEAF_BACK]
+    t.spacing = (6.0, 4.4)
+    t.contrast = 0.8
+    t._plan()
+    return t

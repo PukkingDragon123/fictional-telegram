@@ -89,11 +89,11 @@ def _peel(P, rng, x, y, w, h, ramp_under='paper', clip=None):
     if not m.any():
         return m
     lip = m & ~sh(m, 1, 1) & ~sh(m, 1, 0)
-    P.fill(m, ramp_under, 1)
+    P.fill(m, ramp_under, 0 if ramp_under == 'paper' else 3)
     lv = _grain(YY * 1.0, XX * 1.0, x * 0.3, 6, ring=2.6, knots=False)
     P.add(m & (lv <= -2), -1)
     P.add(m & (lv == 1), 1)
-    P.add(lip | (m & ~sh(m, 0, 1)), -1)                    # shadow under the paint's edge
+    P.fill(lip | (m & ~sh(m, 0, 1)), 'wood', 1)            # shadow under the paint's edge
     rim = (sh(m, -1, 0) | sh(m, 0, -1)) & ~m               # paint below / right of the hole
     if clip is not None:
         rim &= clip
@@ -147,9 +147,9 @@ def plank_age(P, rng, spans, y0, y1, plank_clip, holes=1, patch=True, seed=0):
     """Years on a lacquered board wall."""
     painted = [(x, w, k) for (x, w, k) in spans if k[2] != 'bare']
     # peeled lacquer, mostly low down and on the older boards
-    for _ in range(max(2, len(spans) // 4)):
+    for _ in range(max(2, len(spans) // 5)):
         x, w, k = rng.choice(painted)
-        pw, ph = rng.randint(5, min(12, w - 2)), rng.randint(10, 34)
+        pw, ph = rng.randint(7, min(14, w)), rng.randint(16, 44)
         py = rng.randint(y0 + 20, y1 - ph - 4) if rng.random() < 0.4 else rng.randint(y1 - 70, y1 - ph - 3)
         _peel(P, rng, x + rng.randint(1, max(1, w - pw - 1)), py, pw, ph,
               clip=plank_clip & _rect(x + 1, y0, x + w, y1))
@@ -442,8 +442,9 @@ def plaster_age(P, rng, x0, x1, holes=((22, 138, 44, 46), (452, 146, 58, 40), (3
             a, b = int(X + off - ww / 2), int(X + off + ww / 2) + 1
             st[TIE_Y + 9 + k, max(0, a):min(SW, b)] = True
         st &= plaster
-        P.add(st & ((XX + YY) % 2 == 0), -1)
-        P.add(st & ~sh(st, 0, 1) | st & ~sh(st, 0, -1), -1)                 # darker margins
+        cloud = vnoise(XX / 5.0, YY / 9.0, sx * 0.3) > 0.42
+        P.add(st & cloud, -1)
+        P.add(st & (~sh(st, 0, 1) | ~sh(st, 0, -1)) & (YY % 7 > 1), -1)     # darker margins
         edge = sh(st, 1, 0) & ~st & plaster
         P.add(edge & (YY > TIE_Y + 9 + ln * 0.6), -1)                        # tide line
     # hairline cracks (a dark line with a lit lip under it)

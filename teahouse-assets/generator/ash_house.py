@@ -43,7 +43,7 @@ from pixel import Canvas, PAL, RAMPS, LOOKUP, step
 import woodgrain as WG
 import counter as CT
 import ash_kit as K
-from ash_kit import (N, FPS, BAYER4, A_, B_, P, Pi, Scene, plane, tube, tone, hsh, _h2, name_step, char_timber,
+from ash_kit import (group_canvas, spray_canvas, N, FPS, BAYER4, A_, B_, P, Pi, Scene, plane, tube, tone, hsh, _h2, name_step, char_timber,
                      ash_planks, rope_wrap, spirit_spiral, bark_net, bark_tones, flank, fibre_bark, peeled_pole,
                      rope_shade, spline, limb, wind, sway, warm, world_from_screen, SUN, FORM_LIGHT, stamp,
                      stamp_canvas, clump_canvas, outlined)
@@ -1006,7 +1006,7 @@ def backdrop():
             (168, 'tuft_b'), (402, 'fern'), (420, 'fern_small'), (436, 'tuft_b'), (452, 'fern'), (498, 'tuft_b'),
             (514, 'fern'), (534, 'fern_small'), (612, 'fern'), (628, 'tuft_b'), (340, 'tuft_b'), (356, 'fern_small')]
     for (x, nm) in edge:
-        stamp(cv, nm, x, GROUND_Y + 5, ramp='mist', shift=-1)
+        stamp(cv, nm, x, GROUND_Y + 5, ramp='mist', shift=-2)
     for y in range(GROUND_Y + 2, GROUND_Y + 8):
         for x in range(W):
             if cv.get(x, y)[3] and BAYER4[y % 4][x % 4] < (y - GROUND_Y - 2) / 6.0:
@@ -1046,7 +1046,7 @@ def ground():
     sx, sy = P((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4])
     path = [(sx, sy - 2), (sx + 6, sy + 14), (sx - 4, sy + 34), (sx - 18, 362)]
     fire = [(sx + 4, sy + 10), (sx + 60, sy + 16), (sx + 130, sy + 18), (KETTLE[0], KETTLE[1] + 2)]
-    for pts, wd in ((path, 15.0), (fire, 8.0)):
+    for pts, wd in ((path, 18.0), (fire, 9.0)):
         sp = K.spline([(p[0], p[1], 0) for p in pts], 40)
         for i in range(40):
             (x0, y0, _), (x1, y1, _) = sp[i], sp[i + 1]
@@ -1058,29 +1058,23 @@ def ground():
                         if 0 <= x < W and GROUND_Y <= y < H:
                             u = abs(x + 0.5 - cx) / hw
                             if u < 0.78 or (u < 1.0 and BAYER4[y % 4][x % 4] > (u - 0.78) / 0.22):
-                                cv.px(x, y, 'ashsoil5' if u < 0.5 and (x + y) % 7 else 'ashsoil4')
+                                cv.px(x, y, 'ashsoil6' if u < 0.42 and (x * 3 + y) % 11 else 'ashsoil5' if u < 0.8 else 'ashsoil4')
     for (x, y) in PATH_STONES:
         stone_sprite(cv, x, y, 7, 3)
-    # moss where the ground stays damp, in cushions (hand placed)
-    for (x, y, nm) in GROUND_MOSS:
-        cv.blit(outlined(stamp_canvas(nm, 'sage', 0), steps=1), x, y - len(K.STAMPS[nm]))
-    # fallen leaves drifted under the Wrung Ash, along the path and against the woodpile
-    for i, (x, y) in enumerate(LITTER):
-        nm = ('litter_a', 'litter_b', 'leaf_one')[i % 3]
-        ramp = 'spirit' if i % 11 == 5 else 'ashleaf'
-        cv.blit(outlined(stamp_canvas(nm, ramp, 1 if ramp == 'ashleaf' else 0), steps=1), x, y)
+    # moss beds where the ground stays damp, drifts of fallen leaves where the wind leaves them
+    for (x, y, nm) in GROUND_GROUPS:
+        g = outlined(group_canvas(nm), steps=1)
+        cv.blit(g, x, y - g.h)
     return cv
 
 
-GROUND_MOSS = [(400, 296, 'moss_c'), (430, 290, 'moss_a'), (168, 308, 'moss_a'), (20, 300, 'moss_c'), (96, 334, 'moss_b'),
-               (560, 302, 'moss_a'), (612, 320, 'moss_c'), (356, 344, 'moss_b'), (470, 348, 'moss_a'), (6, 350, 'moss_a'),
-               (240, 352, 'moss_b'), (540, 340, 'moss_b'), (148, 268, 'moss_b'), (380, 276, 'moss_a')]
-LITTER = [(392, 300), (408, 304), (424, 298), (444, 306), (456, 296), (386, 312), (414, 316), (434, 320),
-          (300, 322), (318, 346), (250, 336), (236, 324), (286, 354), (226, 346), (30, 290), (60, 284), (12, 316),
-          (110, 288), (470, 316), (500, 330), (548, 352), (588, 340), (626, 336), (160, 352), (70, 352), (350, 296)]
-
-
-PATH_STONES = [(268, 322), (281, 338), (262, 350), (330, 330), (380, 334), (440, 337), (120, 344), (590, 300)]
+PATH_STONES = [(252, 318), (290, 326), (246, 340), (296, 344), (238, 354), (330, 326), (384, 330), (440, 332),
+               (496, 326), (590, 300)]
+GROUND_GROUPS = [(392, 300, 'moss_bed'), (424, 312, 'leaf_drift'), (450, 300, 'leaf_drift_s'), (380, 318, 'leaf_drift_s'),
+                 (8, 300, 'moss_bed'), (40, 312, 'leaf_drift'), (150, 312, 'moss_low'), (170, 330, 'leaf_drift_s'),
+                 (232, 336, 'leaf_drift'), (306, 350, 'leaf_drift_s'), (330, 300, 'moss_low'), (560, 304, 'moss_bed'),
+                 (600, 330, 'leaf_drift'), (486, 340, 'moss_low'), (520, 352, 'leaf_drift_s'), (70, 350, 'moss_bed'),
+                 (410, 352, 'leaf_drift'), (140, 278, 'leaf_drift_s'), (604, 290, 'moss_low')]
 
 
 def stone_sprite(cv, x, y, w, h, ramp=None):
@@ -1093,74 +1087,82 @@ KETTLE = (522, 316)          # where the syrup kettle's fire burns (screen, grou
 SAP_TREES = [(474, 258, 6.0), (590, 266, 5.5)]   # screen x of the trunk's foot, ground y, radius
 
 
-def sap_tree(sc, x, y, r, seed):
-    """A smaller wrung ash in the mid ground, three strands twisting up out of the picture; a spile
-    driven into it with a wooden bucket hanging under it."""
+def sap_tree(sc, x, y, r, seed, height=150.0):
+    """A smaller wrung ash in the mid ground: three strands twisting up, parting into a few limbs at the
+    top; a spile driven into it with a wooden bucket hanging under it."""
     K.set_origin(0, 0)
+    tops = []
     for k in range(3):
         pts = []
-        for i in range(30):
-            yy = i * 11.0
-            a = yy / 26.0 + k * 2.094 + seed
-            c = r * 0.5 + 6.0 * max(0.0, 1 - yy / 22.0) ** 2
+        nseg = 16
+        for i in range(nseg + 1):
+            yy = i * height / nseg
+            a = yy / 24.0 + k * 2.094 + seed
+            c = r * 0.5 + 6.0 * max(0.0, 1 - yy / 22.0) ** 2 + 10.0 * max(0.0, (yy - height * 0.78) / (height * 0.22)) ** 2
             pts.append((x + c * math.cos(a), -(y + 2) + yy, c * math.sin(a)))
-        sp = K.spline(pts, 60)
+        tops.append(pts[-1])
+        sp = K.spline(pts, 48)
         shade = fibre_bark(seed * 10 + k, lift=-3, lam=3.2)
         u0 = 0.0
-        for i in range(60):
-            rr = r * 0.62 * (1.25 - 0.25 * i / 60)
-            if sp[i][1] < -(y + 2) + 1.0:
-                rr *= 0.85
-            tube(sc, tuple(sp[i]), tuple(sp[i + 1]), rr, rr, 20 + k, shade, u0=u0)
-            u0 += 5.5
+        for i in range(48):
+            rr = r * 0.62 * (1.2 - 0.55 * i / 48)
+            tube(sc, tuple(sp[i]), tuple(sp[i + 1]), rr, rr * 0.98, 20 + k, shade, u0=u0)
+            u0 += height / 48
+        # each strand ends in a limb reaching out and up
+        ox, oy, oz = pts[-1]
+        d = (-1, 1, 0.3)[k]
+        lp = [(ox, oy, oz), (ox + d * 12, oy + 14, oz), (ox + d * 22, oy + 22, oz)]
+        limb(sc, lp, r * 0.4, 0.8, 24, seed=seed * 7 + k, twist=0.2)
+        tops.append(lp[-1])
     K.set_origin(SX0, SY0)
+    return tops
 
 
 def sap_trees_layer():
     sc = Scene(W, H)
+    crowns = []
     for i, (x, y, r) in enumerate(SAP_TREES):
-        sap_tree(sc, x, y, r, seed=1.3 + i * 2.1)
+        crowns.append(sap_tree(sc, x, y, r, seed=1.3 + i * 2.1, height=(150.0, 140.0)[i]))
     K.depth_lines(sc, dz=2.0)
     cv = K.to_canvas(sc)
     cv.a = AP.selout(cv.a)
-    # leaf sprays still clinging to the strands, a moss cushion at the foot
-    import ash_props as PR
+    for tops in crowns:
+        for j, (tx, ty, tz) in enumerate(tops):
+            if j % 2 == 1:
+                s = outlined(spray_canvas('spray_mid' if j != 3 else 'spray_big', 'ashleaf', 0), steps=1)
+                cv.blit(s, int(tx) - s.w // 2, int(-ty) - s.h // 2)
     for (x, y, r) in SAP_TREES:
-        stamp(cv, 'moss_a', int(x - r - 4), y + 1, ramp='sage', shift=0)
-        stamp(cv, 'tuft_c', int(x + r - 2), y + 2, ramp='sage', shift=0)
+        g = outlined(group_canvas('moss_low'), steps=1)
+        cv.blit(g, int(x - r - 6), y + 3 - g.h)
     return cv
 
 
-TAPS = [(479, 226), (594, 236)]          # where the spiles go in (screen)
+TAPS = [(479, 230), (594, 240)]          # where the spiles go in (screen)
 
 
 # ---------------------------------------------------------------- dressing: leaves, moss, litter (stamps, by hand)
 # leaf clumps clinging to the Wrung Ash: (world point, clump, ramp, shift)
 TREE_LEAVES = [
-    ((96, 284, 84), 'clump_a', 'ashleaf', 2), ((102, 296, 86), 'clump_b', 'ashleaf', 2),
-    ((112, 266, 84), 'clump_a', 'ashleaf', 1), ((94, 228, 73), 'spray_hang', 'ashleaf', 2),
-    ((46, 262, 76), 'clump_a', 'ashleaf', 2), ((50, 272, 77), 'clump_b', 'ashleaf', 2),
-    ((34, 216, 70), 'spray_hang', 'ashleaf', 1), ((12, 206, 70), 'spray_hang', 'ashleaf', 2),
-    ((24, 222, 70), 'clump_c', 'ashleaf', 2), ((168, 266, 76), 'clump_b', 'spirit', 1),
-    ((188, 300, 106), 'clump_a', 'ashleaf', 2), ((194, 312, 108), 'clump_c', 'ashleaf', 2),
-    ((214, 306, 108), 'clump_a', 'ashleaf', 2), ((226, 262, 80), 'clump_b', 'ashleaf', 1),
-    ((296, 282, 66), 'clump_a', 'ashleaf', 2), ((306, 300, 64), 'clump_b', 'ashleaf', 2),
-    ((330, 250, 62), 'spray_right', 'ashleaf', 2), ((274, 216, 71), 'spray_hang', 'ashleaf', 1),
-    ((312, 262, 66), 'clump_c', 'ashleaf', 1), ((140, 230, 77), 'spray_hang', 'ashleaf', 2),
-    ((56, 266, 76), 'clump_c', 'spirit', 2), ((120, 268, 82), 'clump_c', 'ashleaf', 2),
+    ((100, 292, 85), 'spray_big', 'ashleaf', 1), ((112, 266, 84), 'spray_mid', 'ashleaf', 1),
+    ((94, 228, 73), 'spray_hang2', 'ashleaf', 1), ((48, 268, 76), 'spray_big', 'ashleaf', 1),
+    ((12, 206, 70), 'spray_hang2', 'ashleaf', 1), ((26, 224, 70), 'spray_mid', 'ashleaf', 0),
+    ((168, 266, 76), 'spray_mid', 'spirit', 0), ((192, 306, 107), 'spray_big', 'ashleaf', 1),
+    ((214, 306, 108), 'spray_mid', 'ashleaf', 1), ((228, 260, 80), 'spray_mid', 'ashleaf', 0),
+    ((300, 290, 65), 'spray_big', 'ashleaf', 1), ((330, 250, 62), 'spray_hang2', 'ashleaf', 1),
+    ((274, 216, 71), 'spray_hang2', 'ashleaf', 0), ((140, 230, 77), 'spray_hang2', 'ashleaf', 1),
+    ((56, 266, 76), 'spray_mid', 'spirit', 1), ((122, 268, 82), 'spray_mid', 'ashleaf', 1),
 ]
 ROOF_MOSS = [(4, 'moss_a'), (38, 'moss_c'), (84, 'moss_b'), (118, 'moss_a'), (152, 'moss_b')]
 ROOF_HANG = [(22, 'moss_hang'), (134, 'moss_hang')]
-ROOF_LITTER = [((26, 4), 'litter_a', 'ashleaf', 2), ((70, 16), 'litter_b', 'ashleaf', 2), ((104, -10), 'litter_a', 'ashleaf', 1),
-               ((136, 8), 'litter_b', 'spirit', 1), ((154, -14), 'litter_a', 'ashleaf', 2)]
+ROOF_LITTER = [((40, 8), 'leaf_drift_s'), ((118, -8), 'leaf_drift'), ((150, 14), 'leaf_drift_s')]
 
 
 def dress_hut(cv):
     """Stamps on the built hut canvas: leaves on the tree, moss along the eave, leaves on the roof."""
     for (pt, nm, ramp, shift) in TREE_LEAVES:
         sx, sy = P(*pt)
-        s = outlined(clump_canvas(nm, ramp, shift), steps=1)
-        cv.blit(s, int(sx) - s.w // 2, int(sy) - (s.h // 2 if nm != 'spray_hang' else 1))
+        s = outlined(spray_canvas(nm, ramp, shift), steps=1)
+        cv.blit(s, int(sx) - s.w // 2, int(sy) - (s.h // 2 if nm != 'spray_hang2' else 3))
     for (x, nm) in ROOF_MOSS:
         z = EZ0 + 2.0
         sx, sy = P(x, EAVE + PITCH * 2.0, z)
@@ -1168,10 +1170,10 @@ def dress_hut(cv):
     for (x, nm) in ROOF_HANG:
         sx, sy = P(x, EAVE - EAVE_T, EZ0)
         cv.blit(outlined(stamp_canvas(nm, 'sage', 0)), int(sx) - 1, int(sy))
-    for ((x, z), nm, ramp, shift) in ROOF_LITTER:
+    for ((x, z), nm) in ROOF_LITTER:
         y = EAVE + PITCH * (z - EZ0)
         sx, sy = P(x, y, z)
-        cv.blit(outlined(stamp_canvas(nm, ramp, shift), steps=1), int(sx), int(sy))
+        cv.blit(outlined(group_canvas(nm), steps=1), int(sx), int(sy))
 
 
 def foot_plants(cv):
@@ -1264,7 +1266,7 @@ def anim_smoke(f):
     cx0, cx1, cz0, cz1, ctop = CHIM
     cx, cy = P((cx0 + cx1) / 2, ctop + 1, (cz0 + cz1) / 2)
     f = f % N
-    Kn, LIFE = 16, 72
+    Kn, LIFE = 24, 72
     w, h = 120, 150
     ox, oy = int(cx) - 20, int(cy) - h + 4
     yy, xx = np.mgrid[0:h, 0:w]
@@ -1286,7 +1288,7 @@ def anim_smoke(f):
         amp *= 1.0 - 0.45 * a * (0.5 + 0.5 * math.sin(2 * math.pi * 4 * b / N))
         D += amp * np.exp(-(((xx + 0.5 - (x - ox)) ** 2) / (r * r * 1.6) + ((yy + 0.5 - (y - oy)) ** 2) / (r * r)))
     out = Canvas(w, h)
-    for th, c, al in ((1.0, 'mist6', 235), (0.55, 'mist5', 190), (0.3, 'mist4', 140)):
+    for th, c, al in ((1.0, 'mist2', 225), (0.55, 'mist2', 170), (0.28, 'mist3', 140)):
         m = (D > th) & (out.a[..., 3] == 0)
         out.a[m, :3] = PAL[c]
         out.a[m, 3] = al

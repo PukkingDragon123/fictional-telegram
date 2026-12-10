@@ -437,8 +437,8 @@ def quill_cols(th, rho, cl, warm_k=1.0, dark=False):
 
 # ---------------------------------------------------------------- pose parameters
 def pose(**kw):
-    p = dict(dx=0, dy=0, breath=0, head_dx=0, head_dy=0,
-             eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.0,
+    p = dict(dx=0, dy=0, breath=0, head_dx=0, head_dy=0, flush=0.0,
+             eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.45,
              ear_l=0.0, ear_r=0.0, ear_drop=0.0, cheeks=0, puff=0,
              bow=0.0, glow=0.0, flame=0.0, rim=0.0, t=0.0, sparks=0.0, stars=0.0, smoke=-1.0, warm=0.0,
              sniff=0, burst=-1.0, embers=0.25, motes=1.0, stick=None, crumbs=-1.0,
@@ -1017,15 +1017,18 @@ class Hog:
         lx, ly = q['look']
         for side in (-1, 1):
             ex, ey = side * self.g['eye'] + lx, self.g['eye_y'] + ly
-            if kind in ('open', 'wide', 'squint'):
+            if kind in ('open', 'wide', 'squint', 'fierce'):
                 rx, ry = (2.5, 2.7) if kind != 'wide' else (2.8, 3.1)
-                lid = q['lid']
+                lid = q['lid'] if kind != 'fierce' else max(q['lid'], 0.36)
                 lid_v = -1.0 + 2.0 * lid
-                low_v = 0.25 if kind == 'squint' else 9
+                low_v = 0.25 if kind == 'squint' else (0.62 if kind == 'fierce' else 9)
+                if kind == 'fierce':                        # a determined squint, slanting down to the nose
+                    lid_v = lid_v + 0.0
                 cells = pen.ell(ex, ey, rx, ry, None)
                 for (X, Y, u, v) in cells:
-                    if v < lid_v:
-                        c = FUR[3] if v > lid_v - 0.45 else FUR[4]
+                    lv = lid_v + (0.55 * (u * side * -1) if kind == 'fierce' else 0.0)
+                    if v < lv:
+                        c = FUR[3] if v > lv - 0.45 else FUR[4]
                     elif v > low_v:
                         c = FUR[4] if v > low_v + 0.3 else FUR[3]
                     else:
@@ -1036,7 +1039,8 @@ class Hog:
                 # lash line along the lid
                 if lid > 0.08:
                     for (X, Y, u, v) in cells:
-                        if lid_v <= v < lid_v + (0.42 if not self.big else 0.2) and v <= low_v:
+                        lv = lid_v + (0.55 * (u * side * -1) if kind == 'fierce' else 0.0)
+                        if lv <= v < lv + (0.42 if not self.big else 0.2) and v <= low_v:
                             pen.F.pxi(X, Y, CHAR[1])
                 # firelight reflected along the bottom of the bead
                 if kind != 'squint':
@@ -1087,6 +1091,8 @@ class Hog:
                 pts = [(ex + o * 2.5, ey - 3.7), (ex, ey - 4.4), (ex + i * 2.2, ey - 5.6)]
             elif b == 'grumpy':
                 pts = [(ex + o * 2.5, ey - 5.2), (ex, ey - 4.6), (ex + i * 2.2, ey - 3.5)]
+            elif b == 'fierce':
+                pts = [(ex + o * 2.6, ey - 5.0), (ex, ey - 4.2), (ex + i * 2.3, ey - 3.0)]
             else:                                      # proud / relaxed
                 pts = [(ex + o * 2.5, ey - 4.3), (ex, ey - 5.0), (ex + i * 2.2, ey - 4.7)]
             w = 1.0 if not self.big else 1.4
@@ -1200,14 +1206,34 @@ class Hog:
             tx = q['tongue']
             pen.ell(tx, my + 1.6, 1.3, 1.05, PINK[2])
             pen.ell(tx - 0.3, my + 1.3, 0.6, 0.45, PINK[3])
-        if q['blush'] > 0:
-            for sgn in (-1, 1):
-                bx, by = sgn * 12.4, -29.4
-                pen.ell(bx, by, 2.9, 1.5, PINK[3])
-                pen.ell(bx + 0.2, by + 0.2, 1.6, 0.8, PINK[2])
-                if self.big:
-                    for k in (-1, 0, 1):
-                        pen.line([(bx + k * 1.3 - 0.4, by + 0.7), (bx + k * 1.3 + 0.4, by - 0.7)], PINK[1], 1.0)
+        self.cheeks_blush(pen, q)
+
+    def cheeks_blush(self, pen, q):
+        """Rosy cheeks, always there but gentle; flushing bright red (and across her nose) when she
+        makes fire."""
+        b, fl = q['blush'], q['flush']
+        SC = ramp('scarlet')
+        for sgn in (-1, 1):
+            bx, by = sgn * 12.6, -29.2
+            if fl > 0.15:
+                k = 0.7 + 0.5 * fl
+                pen.ell(bx, by, 3.6 * k, 2.0 * k, SC[4])
+                pen.ell(bx + 0.2, by + 0.2, 2.4 * k, 1.2 * k, SC[3] if fl > 0.55 else PINK[2])
+                if fl > 0.7:
+                    pen.ell(bx + 0.3, by + 0.3, 1.1 * k, 0.6 * k, SC[2])
+            elif b > 0:
+                k = 0.75 + 0.35 * b
+                pen.ell(bx, by, 3.0 * k, 1.6 * k, PINK[3])
+                if b > 0.3:
+                    pen.ell(bx + 0.2, by + 0.2, 1.6 * k, 0.8 * k, PINK[2])
+            if self.big and max(b, fl) > 0.3:
+                for k2 in (-1, 0, 1):
+                    pen.line([(bx + k2 * 1.4 - 0.4, by + 0.8), (bx + k2 * 1.4 + 0.4, by - 0.8)],
+                             PINK[1] if fl < 0.55 else SC[1], 1.0)
+        if fl > 0.6:                                         # the flush spreads over her nose
+            for x in np.arange(-5.5, 5.6, 1.0 / self.s):
+                if abs(x) > 3.0:
+                    pen.px(x, -32.6 + 0.08 * x * x, SC[4])
 
     def bow_tails(self, pen, q):
         """Two frayed, singed tails hanging from under the knot over the crown, swaying."""
@@ -1788,28 +1814,31 @@ def _ignite(f, n=16):
     glow = _clip((f + 1) / 7)
     flame = _clip((f - 5) / 8) ** 1.1
     if f <= 4:
-        eyes, lid, mouth = 'wide', 0.0, 'o'
+        eyes, lid, mouth, brow = 'wide', 0.0, 'o', 'up'
     elif f <= 9:
-        eyes, lid, mouth = 'open', 0.0, 'grin'
+        eyes, lid, mouth, brow = 'fierce', 0.0, 'shout', 'fierce'
     else:
-        eyes, lid, mouth = 'open', 0.35, 'smile'
-    arm = ('rest', 'cheer', _clip((f - 4) / 3)) if f <= 9 else ('cheer', 'rest', _clip((f - 9) / 4))
-    return pose(glow=glow, flame=flame, sparks=_clip((f - 6) / 8), eyes=eyes, lid=lid, mouth=mouth,
+        eyes, lid, mouth, brow = 'fierce', 0.0, 'smug', 'fierce'
+    arm = ('rest', 'up', _clip((f - 4) / 3)) if f <= 9 else ('up', 'fist', _clip((f - 9) / 4))
+    return pose(glow=glow, flame=flame, sparks=_clip((f - 6) / 8), eyes=eyes, lid=lid, mouth=mouth, talk=0.8,
                 ear_l=-0.25 if f < 10 else -0.1, ear_r=-0.25 if f < 10 else -0.1, puff=1 if 4 <= f <= 9 else 0,
-                brow='up' if f <= 4 else None, blush=_clip((f - 9) / 4), t=f / n, bow=0.8 * _cyc(f, n),
+                brow=brow, flush=_clip((f - 3) / 6), t=f / n, bow=0.8 * _cyc(f, n),
                 dy=-1 if f in (5, 6) else 0, motes=1.5, arm_l=arm, arm_r=arm)
 
 
 def _burn(f, n=16):
-    return pose(flame=1.0, glow=1.0, sparks=1.0, eyes='open', lid=0.42, mouth='smile', blush=1.0,
+    return pose(flame=1.0, glow=1.0, sparks=1.0, eyes='fierce', brow='fierce', mouth='smug', flush=1.0,
                 breath=1 if 4 <= f <= 11 else 0, bow=1.0 * _cyc(f, n), t=f / n, motes=1.6,
-                ear_l=-0.1, ear_r=-0.1, arm_l='pat' if f in (4, 5, 6) else 'rest')
+                ear_l=-0.1, ear_r=-0.1, arm_l='fist', arm_r='fist', dy=-1 if f in (6, 7) else 0)
 
 
 def _settle(f, n=12):
     return pose(flame=_clip(1 - f / 8) ** 1.2, glow=_clip(1 - f / 11), sparks=_clip(1 - f / 6),
-                smoke=(f - 1) / 10 if f >= 1 else -1.0, eyes='open', lid=0.42 if f < 6 else (0.2 if f < 9 else 0.0),
-                mouth='smile', blush=_clip(1 - f / 9), t=f / 16, bow=0.8 * _cyc(f, n), motes=1.2,
+                smoke=(f - 1) / 10 if f >= 1 else -1.0, eyes='fierce' if f < 3 else 'open',
+                brow='fierce' if f < 3 else None, lid=0.3 if f < 6 else (0.15 if f < 9 else 0.0),
+                mouth='smug' if f < 3 else 'smile', flush=_clip(1 - f / 7), blush=0.45 + 0.3 * _clip(1 - f / 10),
+                t=f / 16, bow=0.8 * _cyc(f, n), motes=1.2, arm_l=('fist', 'rest', _clip(f / 4)),
+                arm_r=('fist', 'rest', _clip(f / 4)),
                 embers=0.25 + 0.5 * _clip(1 - f / 11), look=(0.5, -0.4) if 4 <= f <= 9 else (0.0, 0.0))
 
 
@@ -1936,7 +1965,8 @@ def _angry(f, n=24):
         al, ar, mouth = ('fist', 'up', k), ('fist', 'up', 1.0 - k), 'shout'
     else:
         al, ar, mouth = 'hip', ('tap', 'tap', 0) if ph % 2 else ('hip', 'tap', 0.6), 'pout' if ph < 4 else 'shout'
-    return pose(eyes='open', lid=0.3, brow='grumpy', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
+    return pose(eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
+                flush=0.9,
                 puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, foot_l=stomp_l, foot_r=stomp_r, dy=jolt,
                 arm_l=al, arm_r=ar, steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
                 flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25,
@@ -1963,17 +1993,19 @@ def _spit(f, n=36):
     if f <= 3:
         return pose(**q)
     if f <= 9:
-        return pose(look=(0.9, 0.8), lid=0.2 if f < 7 else 0.45, brow='grumpy' if f >= 7 else None, mouth='smile'
-                    if f < 7 else 'pout', **q)
+        return pose(look=(0.9, 0.8), lid=0.2 if f < 7 else 0.3, brow='fierce' if f >= 7 else None, mouth='smile'
+                    if f < 7 else 'pout', eyes='fierce' if f >= 7 else 'open', flush=0.5 if f >= 7 else 0.0, **q)
     if f <= 13:
-        return pose(look=(0.9, 0.8), lid=0.45, brow='grumpy', cheeks=1, swell=1, puff=1, head_dy=-1, mouth='pout',
-                    glow=0.3 * (f - 9), **q)
+        return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', cheeks=1, swell=1, puff=1, head_dy=-1,
+                    mouth='pout', glow=0.3 * (f - 9), flush=0.6 + 0.1 * (f - 9), **q)
     if f <= 19:
         ext = [0.35, 0.75, 1.0, 1.0, 1.0, 0.7][f - 14]
-        return pose(look=(0.9, 0.8), lid=0.35, brow='grumpy', mouth='spit', jet=ext, jet_t=f / 6, jet_to=(tx, ty - 2.0),
+        return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', flush=1.0, mouth='spit', jet=ext,
+                    jet_t=f / 6, jet_to=(tx, ty - 2.0),
                     jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, **q)
     if f <= 24:
         return pose(look=(0.9, 0.6), lid=0.3, mouth='smug', burnt_puff=(f - 20) / 5, huff=(f - 20) / 4,
+                    flush=_clip(1 - (f - 19) / 5),
                     embers=0.5, t=f / 12, bow=q['bow'], bug=bug)
     pat = 1.0 if f % 2 else 0.6
     return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile', blush=0.8,

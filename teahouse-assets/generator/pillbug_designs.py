@@ -915,13 +915,13 @@ class Amanita(Design):
     name = 'amanita'
     title = 'Amanita'
     blurb = 'A red amanita cap of a shell with white warts and a pink gilled rim, gold on its antenna and round its middle.'
-    flare = 0.075
+    flare = 0.11
     plate_round = 0.035
     lip_h = 0.02
     W0 = 0.84
     MATS = {
-        'shell': dict(ramp=[(52, 8, 22), (90, 14, 28), (136, 22, 34), (182, 36, 40), (218, 64, 52), (242, 108, 84),
-                            (252, 160, 130)], base=(0.72, 0.09, 0.1), rough=0.28, metal=0.0),
+        'shell': dict(ramp=[(44, 6, 22), (78, 10, 30), (118, 16, 36), (158, 24, 42), (194, 38, 50), (224, 70, 68),
+                            (244, 124, 112)], base=(0.62, 0.06, 0.09), rough=0.28, metal=0.0),
         'wart': dict(ramp=[(132, 118, 126), (180, 170, 172), (220, 214, 208), (244, 242, 234), (255, 255, 250)],
                      base=(0.93, 0.91, 0.86), rough=0.85, metal=0.0),
         'gill': dict(ramp=[(112, 50, 66), (160, 82, 96), (206, 128, 136), (236, 178, 176), (250, 214, 206)],
@@ -1024,11 +1024,13 @@ class Amanita(Design):
             u, ang, h, rho = self.plate_coords(j, L)
             m = mat[sel]
             ii = idx[sel]
-            band = h < 0.075
+            # the flared rim shows its pink gilled underside
+            nrm_down = S['n'][sel][:, 1] < 0.25
+            band = (h < 0.1) & nrm_down | (h < 0.05)
             m[band] = mi('gill')
             gl = band & (np.mod(u * 3.2 + 0.25, 1.0) < 0.3)
+            ii[band] = np.clip(ii[band] + 1, 1, 4)
             ii[gl] = np.clip(ii[gl] - 2, 0, 4)
-            ii[band & ~gl] = np.clip(ii[band & ~gl] + 1, 0, 4)
             mat[sel] = m
             idx[sel] = ii
 

@@ -394,6 +394,10 @@ def _under_table(P, R):
 def _back_wall(ri, rng, seed):
     P = Paint(SH, SW)
     x0, x1 = BX, SW - BX
+    blk = (XX >= x0) & (XX < x1) & (YY >= ROOF_Y) & (YY < CEIL_Y)      # blocking between the rafter ends
+    P.fill(blk, 'wood', 1)
+    P.fill(blk & (YY < ROOF_Y + 2), 'wood', 0)
+    P.fill(blk & (YY == CEIL_Y - 1), 'wood', 0)
     if ri < 3:
         clip = (XX >= x0) & (XX < x1) & (YY >= WALL_TOP) & (YY < RAIL[0])
         spans = RW.plank_wall(P, rng, x0, x1, WALL_TOP, RAIL[0], seed=seed)
@@ -471,10 +475,14 @@ def bedroom_plaster(cv, R, rng):
 LIGHT = np.array([-0.6, -0.8])
 
 
-def _orient(region, opening):
+def _orient(region, opening, square=False):
     """Unit vector from the nearest opening pixel to each region pixel (outward normal) and the
-    distance."""
-    d, ind = ndi.distance_transform_edt(~opening, return_indices=True)
+    distance (chessboard distance for square, mitred corners)."""
+    if square:
+        d, ind = ndi.distance_transform_cdt(~opening, metric='chessboard', return_indices=True)
+        d = d.astype(float)
+    else:
+        d, ind = ndi.distance_transform_edt(~opening, return_indices=True)
     iy, ix = ind
     oy = YYW - iy
     ox = XXW - ix
@@ -504,10 +512,10 @@ def _reveal(cv, near, far):
     return near & far
 
 
-def _frame(cv, opening, width, ramp, profile_lit, profile_dark, limit=None):
+def _frame(cv, opening, width, ramp, profile_lit, profile_dark, limit=None, square=False):
     """A moulded frame grown round an opening. profile_* give the tone at each step out from the
     opening (inner .. outer) for a face that turns to / away from the light."""
-    ox, oy, d = _orient(None, opening)
+    ox, oy, d = _orient(None, opening, square)
     ring = (d > 0) & (d <= width + 0.5)
     if limit is not None:
         ring &= limit
@@ -556,7 +564,7 @@ def _main_window(cv, rng):
             put(a, (YYW == sy + 10 + kk) & (XXW == bx + ln), 'red0')
     # the lacquer frame, moulded (inner .. outer)
     ring, d, L = _frame(cv, near, 8, 'red', [0, 1, 1, 2, 3, 2, 4, 1], [0, 3, 4, 2, 2, 2, 1, 0],
-                        limit=(YYW < sy + 1) | ~((XXW >= x0 - 8) & (XXW < x0 + ww + 8)))
+                        limit=(YYW < sy + 1) | ~((XXW >= x0 - 8) & (XXW < x0 + ww + 8)), square=True)
     a[ring & (d > 7.5), :3] = PAL['wood0']
     # chips in the lacquer, a crack opened at the mitres
     for _ in range(9):
@@ -769,38 +777,40 @@ def _bell_window(cv, rng):
 
 
 # ---------------------------------------------------------------- cobwebs, moss, vines
-def cobweb(a, x, y, size, corner='tl', rng=None, dense=1.0):
-    """A corner web: spokes from the corner, sagging catch threads between them, dust in the
-    angle. Pale thread on the dark timber."""
+def cobweb(a, x, y, size, corner='tl', seed=0):
+    """A corner web: a few spokes from the corner and two or three catch threads sagging between
+    them, some broken; a fleck of dust in the angle. Thin and pale, a shade off the wall behind."""
     sx = 1 if corner in ('tl', 'bl') else -1
     sy = 1 if corner in ('tl', 'tr') else -1
-    spokes = [0.04, 0.36, 0.72, 1.08, 1.5]
-    thread = PAL['stone3']
-    dust = PAL['stone2']
+    r_ = random.Random(seed + x * 7 + y)
+    spokes = sorted([0.06, 1.5] + [r_.uniform(0.3, 1.25) for _ in range(2)])
+    lite, dark = np.array(PAL['stone3']), np.array(PAL['stone2'])
 
-    def setp(px_, py_, c):
+    def setp(px_, py_):
         px_, py_ = int(round(px_)), int(round(py_))
         if 0 <= px_ < W and 0 <= py_ < H and a[py_, px_, 3] == 255:
-            a[py_, px_, :3] = c
+            bg = a[py_, px_, :3].astype(int)
+            a[py_, px_, :3] = dark if bg.sum() > lite.sum() + 30 else lite
     for ang in spokes:
-        for t in np.linspace(0, 1, int(size * 1.2)):
-            setp(x + sx * math.cos(ang) * size * t, y + sy * math.sin(ang) * size * t, thread)
-    for r in (size * 0.32, size * 0.58, size * 0.84):
+        L = size * r_.uniform(0.75, 1.0)
+        for t in np.linspace(0.08, 1, int(L * 1.3)):
+            setp(x + sx * math.cos(ang) * L * t, y + sy * math.sin(ang) * L * t)
+    for r in (size * 0.34, size * 0.62, size * 0.88)[:2 + (size > 12)]:
         for i in range(len(spokes) - 1):
+            if r_.random() < 0.22:
+                continue                                              # a broken thread
             a0, a1 = spokes[i], spokes[i + 1]
-            for t in np.linspace(0, 1, int(r * (a1 - a0) * 2) + 3):
+            for t in np.linspace(0, 1, int(r * (a1 - a0) * 1.6) + 3):
                 ang = a0 + (a1 - a0) * t
-                rr = r * (1 - 0.16 * math.sin(math.pi * t))           # each thread sags between spokes
-                setp(x + sx * math.cos(ang) * rr, y + sy * math.sin(ang) * rr, thread)
-    for i in range(int(size * 0.3 * dense)):                          # dust caught in the angle
-        for j in range(int(size * 0.3 * dense) - i):
-            if (i + j) % 2 == 0 or i + j < 3:
-                setp(x + sx * i, y + sy * j, dust)
-    # a broken strand hanging free
-    ang = 0.9
-    ex, ey = x + sx * math.cos(ang) * size * 0.84, y + sy * math.sin(ang) * size * 0.84
-    for t in range(int(size * 0.5)):
-        setp(ex + sx * 0.2 * t, ey + t, thread)
+                rr = r * (1 - 0.18 * math.sin(math.pi * t))
+                setp(x + sx * math.cos(ang) * rr, y + sy * math.sin(ang) * rr)
+    for (i, j) in ((0, 0), (1, 0), (0, 1)):
+        setp(x + sx * i, y + sy * j)
+    if size > 10:                                                     # one strand hanging free
+        ang = spokes[1]
+        ex, ey = x + sx * math.cos(ang) * size * 0.62, y + sy * math.sin(ang) * size * 0.62
+        for t in range(int(size * 0.45)):
+            setp(ex + sx * 0.15 * t, ey + t)
 
 
 def _webs(cv, rng):
@@ -812,7 +822,7 @@ def _webs(cv, rng):
         for c in (2, 5, 9, 12) if ri != 1 else (3, 11):                # webs between rafters at the girder
             gx = ox + SW // 2 + RAFTER * (c - 7) + 5
             if rng.random() < 0.6:
-                cobweb(a, gx, CEIL_Y + 1, rng.randint(7, 11), 'tl')
+                cobweb(a, gx, CEIL_Y + 1, rng.randint(7, 10), 'tl', seed=gx)
         cobweb(a, ox + 14, 24, 12, 'tl')                               # high in the front corners
         cobweb(a, ox + SW - 15, 30, 10, 'tr')
     wx, wy = WIN_MAIN['x'], WIN_MAIN['y']

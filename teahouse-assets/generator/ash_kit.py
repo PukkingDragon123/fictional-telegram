@@ -657,6 +657,52 @@ CLUMPS = {
 }
 
 
+# groups composed by hand from the stamps: a moss bed, a drift of fallen leaves, a spray of leaves
+GROUPS = {
+    'moss_bed': [('moss_c', 0, 0, 'sage', 0), ('moss_a', 9, 2, 'sage', 0), ('moss_b', -3, 3, 'sage', -1),
+                 ('tuft_c', 4, -3, 'sage', 1), ('moss_b', 16, 3, 'sage', 0)],
+    'moss_low': [('moss_a', 0, 0, 'sage', 0), ('moss_b', 8, 1, 'sage', -1), ('moss_b', -4, 1, 'sage', 0)],
+    'leaf_drift': [('litter_a', 0, 2, 'ashleaf', 1), ('litter_b', 4, 0, 'ashleaf', 2), ('leaf_one', 8, 3, 'ashleaf', 1),
+                   ('litter_a', 10, 1, 'ashleaf', 0), ('litter_b', 2, 4, 'ashleaf', 0), ('leaf_one', 14, 4, 'spirit', 1),
+                   ('litter_a', 16, 2, 'ashleaf', 2)],
+    'leaf_drift_s': [('litter_a', 0, 1, 'ashleaf', 1), ('litter_b', 4, 0, 'ashleaf', 2), ('leaf_one', 7, 2, 'ashleaf', 0)],
+}
+
+
+def group_canvas(name):
+    parts = GROUPS[name]
+    xs = [dx for _, dx, _, _, _ in parts]
+    ys = [dy for _, _, dy, _, _ in parts]
+    minx, miny = min(xs), min(ys)
+    w = max(dx - minx + len(STAMPS[nm][0]) for nm, dx, dy, _, _ in parts) + 2
+    h = max(dy - miny + len(STAMPS[nm]) for nm, dx, dy, _, _ in parts) + 2
+    cv = Canvas(w, h)
+    for nm, dx, dy, ramp, sh in parts:
+        cv.blit(stamp_canvas(nm, ramp, sh), dx - minx + 1, dy - miny + 1)
+    return cv
+
+
+# leaves at a twig's end: several clumps by hand, back ones darker
+SPRAYS = {
+    'spray_big': [('clump_b', -8, 4, -1), ('clump_c', 5, 3, -1), ('clump_a', -3, 0, 0), ('spray_hang', 4, 6, 0)],
+    'spray_mid': [('clump_c', -6, 2, -1), ('clump_b', 0, 0, 0), ('spray_hang', -2, 5, 0)],
+    'spray_hang2': [('spray_hang', -3, 0, 0), ('spray_hang', 3, 2, -1), ('clump_b', -1, -3, 0)],
+}
+
+
+def spray_canvas(name, ramp='ashleaf', shift=1):
+    parts = SPRAYS[name]
+    cs = [(clump_canvas(nm, ramp, shift + s), dx, dy) for nm, dx, dy, s in parts]
+    minx = min(dx for _, dx, _ in cs)
+    miny = min(dy for _, _, dy in cs)
+    w = max(dx - minx + c.w for c, dx, _ in cs)
+    h = max(dy - miny + c.h for c, _, dy in cs)
+    cv = Canvas(w, h)
+    for c, dx, dy in cs:
+        cv.blit(c, dx - minx, dy - miny)
+    return cv
+
+
 def clump_canvas(name, ramp='ashleaf', shift=0):
     parts = CLUMPS[name]
     pad = 2

@@ -293,8 +293,6 @@ class Geo:
         import room
         M = room.maps()
         self.own = own
-        X = np.zeros((H, W), np.float32)
-        Y = np.zeros((H, W), np.float32)
         K = np.ones((H, W), np.float32)
         N = np.zeros((H, W, 3), np.float32)
         kind = np.zeros((H, W), np.int8)             # 0 open, 1 back, 2 ceiling, 3 side, 4 floor, 5 top, 6 front, 7 prop, 8 fg

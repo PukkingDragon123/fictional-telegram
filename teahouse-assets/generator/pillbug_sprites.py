@@ -138,11 +138,12 @@ def style(design, T, g, V, scale, outline=True):
             gl = sel & (sp > thr)
             out[gl, :3] = pal[-1]
             keep |= gl
-    # bead eyes: catchlight up toward the light, a small cool glint below
-    _eyes(design, T, g, out, V, scale, keep)
     if outline:
         out = _outline(design, out, g, mat, nodename)
-    return _tidy(out, keep)
+    out = _tidy(out, keep)
+    # bead eyes: catchlight up toward the light, a small cool glint below
+    _eyes(design, T, g, out, V, scale, keep)
+    return out
 
 
 def _eyes(design, T, g, out, V, scale, keep):
