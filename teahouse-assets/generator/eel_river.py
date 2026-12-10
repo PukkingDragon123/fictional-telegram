@@ -27,8 +27,8 @@ RAMPS = {
     'ersky':   [(58, 112, 176), (78, 140, 202), (108, 170, 222), (146, 198, 236), (186, 222, 242), (222, 238, 244),
                 (244, 246, 236)],
     'ercloud': [(140, 160, 196), (182, 198, 224), (220, 230, 242), (246, 248, 246)],
-    'ermtn':   [(58, 72, 112), (72, 90, 132), (92, 112, 152), (118, 140, 176), (150, 170, 200), (184, 202, 224),
-                (214, 226, 238)],
+    'ermtn':   [(52, 70, 116), (64, 88, 138), (82, 110, 160), (106, 136, 182), (136, 164, 204), (170, 194, 224),
+                (204, 220, 238)],
     'erridge': [(30, 56, 72), (40, 72, 84), (54, 90, 98), (72, 112, 114), (98, 136, 134), (130, 164, 158)],
     'erstone': [(22, 22, 34), (34, 34, 48), (50, 50, 64), (70, 68, 82), (94, 90, 102), (122, 116, 124),
                 (152, 144, 146), (184, 174, 168), (214, 204, 190), (238, 230, 212)],
@@ -835,7 +835,8 @@ def water_frames(F, seed=11):
     Sw = 7.0
     crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
     trough = wet & (crest < -0.55) & (white > 0.3)
-    glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35)) & (dfar > 3)
+    glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35) |
+                        ((pk > 0.5) & (hgrid(xx // 6, yy // 3, 21) > 0.82))) & (dfar > 3)
     frames = []
     for f in range(N):
         idx = base.copy()
@@ -1124,6 +1125,13 @@ def bank_plane(seed=31):
                   ramp=rng.choice(('erstone', 'erslate')), moss=rng.uniform(0.4, 0.75))
         spr, sx, sy = river_rock(rr)
         paste(a, spr, sx, sy)
+    for i, (x, rx, h, ramp) in enumerate(((118, 30, 46, 'erslate'), (318, 24, 34, 'erstone'), (896, 34, 52, 'erstone'),
+                                          (1046, 22, 30, 'erslate'), (1196, 28, 40, 'erstone'))):
+        rr = dict(x=x, y=far_y(x) + 3, rx=rx, h=h, seed=470 + i, kind='boulder', ramp=ramp, moss=0.7)
+        spr, sx, sy = river_rock(rr)
+        paste(a, spr, sx, sy)
+        f = fern(rng.randint(9, 13), 480 + i)
+        paste(a, f, x - f.shape[1] / 2 + rng.uniform(-rx * 0.4, rx * 0.4), sy + spr.shape[0] - h * 1.3 - f.shape[0] - 4)
     cl, cx, cy = falls_cliff()
     paste(a, cl, cx, cy)
     return a
@@ -1957,9 +1965,9 @@ def mountains(seed=91):
     out = blank(H, TW + 2 * pad)
     mr = R('ermtn')
     ranges = [
-        ([(150, 58, 110, 120), (520, 46, 120, 130), (820, 52, 110, 120), (1120, 40, 120, 140)], 2.4, 0.3),
+        ([(150, 58, 110, 120), (520, 46, 120, 130), (820, 52, 110, 120), (1120, 40, 120, 140)], 2.0, 0.25),
         ([(60, 76, 80, 110), (232, 54, 86, 130), (CAVE[0] - 8, 12, 92, 180), (548, 70, 80, 110), (690, 42, 96, 140),
-          (850, 72, 76, 110), (996, 34, 96, 150), (1160, 62, 86, 120)], 0.6, 0.0),
+          (850, 72, 76, 110), (996, 34, 96, 150), (1160, 62, 86, 120)], 0.2, 0.0),
     ]
     for ri, (peaks, lo, hz0) in enumerate(ranges):
         L = []
@@ -1971,11 +1979,11 @@ def mountains(seed=91):
         idx = np.zeros(m.shape)
         for f in np.unique(FID[m]):
             sel = FID == f
-            idx[sel] = lo + lam[sel].mean() * 4.0
+            idx[sel] = lo + lam[sel].mean() * 3.6
         forest = m & (yy > 128 + 8 * np.sin(xx * 0.04)) & (hgrid(xx, yy, 3 + ri) < 0.4 + (yy - 128) / 70.0)
         idx = np.where(forest & (ri == 1), idx - 1.6, idx)
-        hz = np.clip((yy - 110) / 90.0, 0, 1) + hz0
-        idx = np.clip(np.floor(idx + hz * 3.0 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.7), 0, 6).astype(int)
+        hz = np.clip((yy - 120) / 90.0, 0, 1) + hz0
+        idx = np.clip(np.floor(idx + hz * 2.6 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.7), 0, 6).astype(int)
         lay = blank(H, TW + 2 * pad)
         lay[m, :3] = mr[idx[m]]
         lay[m, 3] = 255
@@ -2277,11 +2285,11 @@ def shafts():
         for i, (a0, wd, k) in enumerate(beams):
             br = k * (0.75 + 0.25 * math.sin(2 * math.pi * f / N + i * 1.7))
             v += br * np.clip(1 - np.abs(ang - a0) / wd, 0, 1) ** 1.5
-        v *= np.clip(1 - dist / 520.0, 0, 1) * np.clip((dist - 40) / 120.0, 0, 1)
-        q = np.floor(np.clip(v, 0, 1) * 0.3 * 4 + BAYER[yy % 4, xx % 4]) / 4
+        v *= np.clip(1 - dist / 560.0, 0, 1) ** 0.8 * np.clip((dist - 60) / 140.0, 0, 1)
+        q = np.floor(np.clip(v, 0, 1) * 0.55 * 4 + BAYER[yy % 4, xx % 4]) / 4
         a = blank(H, W)
         a[..., :3] = col
-        a[..., 3] = np.clip(q * 255 * 0.55, 0, 255).astype(np.uint8)
+        a[..., 3] = np.clip(q * 255 * 0.42, 0, 255).astype(np.uint8)
         frames.append(a)
     return frames
 
@@ -2463,7 +2471,7 @@ def build_planes(verbose=True):
     log('spray')
     planes = dict(
         sky=dict(frames=[sky()], screen=True),
-        far=dict(frames=[haze(mountains(), 0.18)]),
+        far=dict(frames=[haze(mountains(), 0.08)]),
         ridges=dict(frames=[haze(ridges(), 0.12)]),
         mist_far=dict(frames=[mist_band(168, 16, 7, alpha=0.75)]),
         mid=dict(frames=[mid_plane()]),

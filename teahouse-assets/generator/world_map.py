@@ -3071,3 +3071,380 @@ def life_frames(M, S):
                 put(out, fx + dx, fy + dy, ci('cloud3'))
         frames.append(out)
     return frames
+
+
+# ====================================================================== decorative clouds
+DECO_CLOUDS = [(150, 262, 1.0), (420, 560, 0.8), (700, 130, 1.1), (980, 470, 0.9), (1190, 250, 0.75),
+               (560, 330, 0.6)]
+CLOUD_SHADOW_OFF = (26, 50)
+
+
+def deco_clouds():
+    """A few small cumulus drifting over the map and their stepped shadows, both tiling in x."""
+    rnd = random.Random(101)
+    pad = 160
+    puffs = []
+    for i, (cx, cy, sc) in enumerate(DECO_CLOUDS):
+        n = rnd.randint(5, 8)
+        for k in range(n):
+            ox = rnd.uniform(-28, 28) * sc
+            oy = rnd.uniform(-6, 6) * sc - abs(ox) * 0.08
+            r = rnd.uniform(7, 12) * sc * (1.25 - abs(ox) / (40 * sc))
+            puffs.append((cx + ox + pad, cy + oy, r, 0.0, cy + oy + r * 0.35))
+        for k in range(rnd.randint(2, 3)):
+            ox = rnd.uniform(-12, 12) * sc
+            puffs.append((cx + ox + pad, cy - 8 * sc, rnd.uniform(7, 10) * sc, 0.0, cy + 2 + k * 0.1))
+    big = render_puffs(puffs, (H, W + 2 * pad), seed=7)
+
+    def fold(a, empty):
+        out = a[:, pad:pad + W].copy()
+        for off in (-W, W):
+            src = a[:, pad + off:pad + off + W] if 0 <= pad + off and pad + off + W <= a.shape[1] else None
+            if src is None:
+                sl = np.full((H, W), empty, a.dtype)
+                lo, hi = max(0, pad + off), min(a.shape[1], pad + off + W)
+                sl[:, lo - (pad + off):hi - (pad + off)] = a[:, lo:hi]
+                src = sl
+            m = (src >= 0) & (out < 0) if a.dtype != bool else src
+            out[m] = src[m]
+        return out
+    clouds = fold(big, -1)
+    al = clouds >= 0
+    sh_full = np.roll(np.roll(al, CLOUD_SHADOW_OFF[1], 0), CLOUD_SHADOW_OFF[0], 1)
+    inner = erode(sh_full, 3)
+    shadow = np.zeros((H, W, 4), np.uint8)
+    shadow[sh_full] = (20, 24, 48, 34)
+    shadow[inner] = (20, 24, 48, 62)
+    return rgba_of(clouds), shadow
+
+
+# ====================================================================== labels
+LABEL_POS = {
+    'tea_house': (207, 491), 'great_river': (520, 404), 'bay': (548, 694),
+    'ketropolis': (852, 279), 'coastal_bay_village': (812, 590), 'iron_roads': (1104, 226),
+    'volcano': (122, 248), 'cave': (431, 124), 'eel_river': (548, 234), 'ashwood': (1226, 170),
+    'ra': (54, 460), 'ning': (96, 664),
+}
+
+
+def banner(text, unknown=False):
+    """A parchment ribbon with folded tails and the name brushed on in the pack's LABEL font."""
+    m = menu_ui.label_mask(text)
+    th, tw = m.shape
+    rows = np.nonzero(m.any(1))[0]
+    m = m[:rows.max() + 1]
+    th = m.shape[0]
+    bw, bh = tw + 10, th + 5
+    tail = 5
+    W_, H_ = bw + 2 * tail + 2, bh + 5
+    s = _new(W_, H_)
+    P_ = 'paper' if not unknown else 'ash'
+    hi, mid, lo, dk = ((ci('paper4'), ci('paper3'), ci('paper2'), ci('paper1')) if not unknown else
+                       (ci('ash6'), ci('ash5'), ci('ash4'), ci('ash3')))
+    ink = ci('wood0') if not unknown else ci('ash1')
+    # tails: folded behind, lower, with a notch
+    for side in (0, 1):
+        for y in range(3, bh + 3):
+            for x in range(tail + 1):
+                xx = 1 + x if side == 0 else W_ - 2 - x
+                notch = x == 0 and abs(y - (bh + 6) / 2) < 2
+                if notch:
+                    continue
+                s[y, xx] = dk if y > bh else lo
+        # the fold shadow where the tail goes behind the body
+        for y in range(bh - 1, bh + 3):
+            xx = tail + 1 if side == 0 else W_ - tail - 2
+            s[y, xx] = ci('wood1') if not unknown else ci('ash2')
+    # body
+    x0 = tail + 1
+    for y in range(bh):
+        for x in range(bw):
+            c = mid
+            if y == 0 or x == 0:
+                c = hi
+            if y == bh - 1:
+                c = lo
+            if x == bw - 1 and y > 0:
+                c = lo
+            s[y, x0 + x] = c
+    # a gentle wave across the ribbon: the middle sags a pixel
+    ys, xs = np.nonzero(m)
+    for y, x in zip(ys, xs):
+        s[3 + y, x0 + 5 + x] = ink
+        if s[4 + y, x0 + 5 + x] == mid and (y + 1 >= th or not m[y + 1, x]):
+            s[4 + y, x0 + 5 + x] = lo
+    s = np.pad(s, 1, constant_values=-1)
+    s = outline_idx(s, steps=3, lit_steps=3)
+    out = s.copy()
+    al = s >= 0
+    edge = dilate(al, 1) & ~al
+    out[edge] = ci('wood0') if not unknown else ci('ash0')
+    return out
+
+
+def labels_layer():
+    sprites = {}
+    layer = np.full((H, W), -1, np.int16)
+    for rid, name, state, lm in REGIONS:
+        b = banner(name, unknown=(name == '???'))
+        x, y = LABEL_POS[rid]
+        hh, ww = b.shape
+        x0, y0 = int(x - ww // 2), int(y - hh // 2)
+        sprites[rid] = (b, x0, y0)
+        xs0, ys0 = max(0, x0), max(0, y0)
+        xs1, ys1 = min(W, x0 + ww), min(H, y0 + hh)
+        sub = b[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
+        dst = layer[ys0:ys1, xs0:xs1]
+        dst[sub >= 0] = sub[sub >= 0]
+    return layer, sprites
+
+
+# ====================================================================== the parchment frame
+def frame_layer():
+    """The map screen's border: an old parchment margin with a burnt edge, a double ink rule with
+    a chequered scale bar, corner knots, a compass rose and the Florenia cartouche."""
+    out = np.full((H, W), -1, np.int16)
+    yy, xx = np.mgrid[0:H, 0:W]
+    B = 12
+    d = np.minimum(np.minimum(xx, W - 1 - xx), np.minimum(yy, H - 1 - yy))
+    nz = noise((H, W), 3, 111)
+    margin = d < B
+    out[margin] = ci('paper3')
+    out[margin & (nz > 0.25)] = ci('paper4')
+    out[margin & (nz < -0.45)] = ci('paper2')
+    out[d < 3] = ci('paper2')
+    out[(d < 2)] = ci('wood3')
+    out[(d < 1)] = ci('wood1')
+    stains = margin & (noise((H, W), 9, 112) > 0.55) & (d > 2)
+    out[stains] = stepi(out[stains], -1)
+    # the inner rules and the chequered scale bar between them
+    out[d == B - 1] = ci('wood1')
+    out[d == B - 2] = ci('paper4')
+    bar = (d >= B - 5) & (d <= B - 4)
+    along = np.where((yy < B) | (yy >= H - B), xx, yy)
+    out[bar] = np.where(np.mod(along[bar] // 10, 2) == 0, ci('wood1'), ci('paper4'))
+    out[d == B - 6] = ci('wood1')
+    out[d == B] = ci('ink0')            # a dark hairline where the map sits under the paper
+    # corner knots
+    for (cx, cy) in ((B // 2, B // 2), (W - 1 - B // 2, B // 2), (B // 2, H - 1 - B // 2),
+                     (W - 1 - B // 2, H - 1 - B // 2)):
+        for y in range(-6, 7):
+            for x in range(-6, 7):
+                r = abs(x) + abs(y)
+                if r <= 6:
+                    c = 'wood1' if r in (6,) else ('gold3' if r <= 2 else ('gold2' if r <= 4 else 'paper4'))
+                    if r == 0:
+                        c = 'gold4'
+                    put(out, cx + x, cy + y, ci(c))
+    # compass rose over the sea in the bottom right
+    cx, cy, R = W - 54, H - 52, 20
+    for a_i in range(8):
+        a = a_i * math.pi / 4 - math.pi / 2
+        ln = R if a_i % 2 == 0 else R * 0.55
+        wdt = 4 if a_i % 2 == 0 else 2.6
+        for t in np.arange(0, ln, 0.25):
+            half = wdt * (1 - t / ln)
+            for v in np.arange(-half, half + 0.01, 0.25):
+                x = cx + math.cos(a) * t - math.sin(a) * v
+                y = cy + math.sin(a) * t + math.cos(a) * v
+                if a_i == 0:
+                    c = 'red4' if v < 0 else 'red2'
+                else:
+                    c = 'paper4' if v < 0 else 'wood3'
+                put(out, round(x), round(y), ci(c))
+    for a in np.linspace(0, 2 * math.pi, 80):
+        put(out, round(cx + math.cos(a) * 8), round(cy + math.sin(a) * 8), ci('wood1'))
+    put(out, cx, cy, ci('gold4'))
+    al = out >= 0
+    rose = (np.hypot(xx - cx, yy - cy) < R + 3) & al & (d >= B)
+    ring = dilate(rose, 1) & ~al
+    out[ring] = ci('wood0')
+    nm = menu_ui.label_mask('N')
+    ys, xs = np.nonzero(nm)
+    for y, x in zip(ys, xs):
+        put(out, cx - nm.shape[1] // 2 + x, cy - R - 12 + y, ci('wood0'))
+    # the cartouche with the name of the land, on the bottom border
+    tm = menu_ui.title_mask('Florenia')
+    rows = np.nonzero(tm.any(1))[0]
+    tm = tm[:rows.max() + 1]
+    th, tw = tm.shape
+    bw, bh = tw + 22, th + 9
+    x0, y0 = W // 2 - bw // 2, H - bh - 3
+    car = (xx >= x0) & (xx < x0 + bw) & (yy >= y0) & (yy < y0 + bh)
+    cut = ((xx - x0 < 3) | (x0 + bw - 1 - xx < 3)) & ((yy - y0 < 3) | (y0 + bh - 1 - yy < 3))
+    car &= ~cut
+    out[car] = ci('paper3')
+    inner = erode(car, 2)
+    out[inner] = ci('paper4')
+    out[car & ~erode(car, 1)] = ci('wood1')
+    out[inner & ~erode(inner, 1)] = ci('paper2')
+    ys, xs = np.nonzero(tm)
+    for y, x in zip(ys, xs):
+        put(out, x0 + 11 + x, y0 + 5 + y, ci('wood1'))
+        if y + 1 < th and not tm[y + 1, x]:
+            put(out, x0 + 11 + x, y0 + 6 + y, ci('gold2'))
+    for sx in (x0 - 6, x0 + bw + 5):
+        for y in range(-3, 4):
+            for x in range(-3, 4):
+                if abs(x) + abs(y) <= 3:
+                    put(out, sx + x, y0 + bh // 2 + y, ci('gold3') if abs(x) + abs(y) < 2 else ci('wood1'))
+    rgba = rgba_of(out)
+    # a soft shadow of the paper on the map along the inner edge
+    sh = (d >= B + 1) & (d <= B + 2) & (rgba[..., 3] == 0)
+    rgba[sh] = (20, 12, 18, 70)
+    sh2 = (d == B + 3) & (rgba[..., 3] == 0)
+    rgba[sh2] = (20, 12, 18, 34)
+    return rgba
+
+
+# ====================================================================== export
+def save_png(rgba, path):
+    """Save RGBA as an exact indexed PNG when it has <= 256 colours (it always should), else RGBA."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    a = np.ascontiguousarray(rgba)
+    flat = a.reshape(-1, 4)
+    key = flat.view(np.uint32).ravel()
+    uniq, inv = np.unique(key, return_inverse=True)
+    if len(uniq) <= 256:
+        pal = uniq.view(np.uint8).reshape(-1, 4)
+        im = Image.fromarray(inv.reshape(a.shape[:2]).astype(np.uint8), 'P')
+        im.putpalette(pal[:, :3].ravel().tolist())
+        im.info['transparency'] = bytes(pal[:, 3].tolist())
+        im.save(path, optimize=True, transparency=bytes(pal[:, 3].tolist()))
+    else:
+        Image.fromarray(a, 'RGBA').save(path, optimize=True)
+
+
+def idx_png(idx, path):
+    save_png(rgba_of(idx), path)
+
+
+REGION_COLORS = [(214, 180, 96), (86, 150, 210), (40, 90, 150), (190, 110, 80), (230, 150, 70),
+                 (120, 120, 130), (200, 60, 40), (90, 70, 60), (90, 170, 120), (150, 120, 190),
+                 (200, 200, 170), (110, 130, 90)]
+
+
+def sheet_of(frames, cols=4):
+    """Crop a list of full-size index frames to their joint bounds and lay them out in a grid."""
+    al = np.zeros((H, W), bool)
+    for fr in frames:
+        al |= fr >= 0
+    ys, xs = np.nonzero(al)
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    w, h = x1 - x0, y1 - y0
+    rows = (len(frames) + cols - 1) // cols
+    sh = np.full((rows * h, cols * w), -1, np.int16)
+    for k, fr in enumerate(frames):
+        r, c = divmod(k, cols)
+        sh[r * h:(r + 1) * h, c * w:(c + 1) * w] = fr[y0:y1, x0:x1]
+    return sh, (x0, y0, w, h, cols)
+
+
+def rebuild(out=OUT, previews=True, page=True):
+    """Build every layer of the world map, regions.json, the manifest, the previews and map.html."""
+    import time
+    t0 = time.time()
+    os.makedirs(out, exist_ok=True)
+    S, D, M = compose_terrain()
+    print(f'terrain {time.time() - t0:.1f}s')
+    save_png(rgba_of(S), os.path.join(out, 'terrain.png'))
+    wf = water_frames(M, S)
+    for f, fr in enumerate(wf):
+        idx_png(fr, os.path.join(out, 'water', f'water_{f:02d}.png'))
+    lf = life_frames(M, S)
+    for f, fr in enumerate(lf):
+        idx_png(fr, os.path.join(out, 'life', f'life_{f:02d}.png'))
+    print(f'water + life {time.time() - t0:.1f}s')
+    clouds, shadows = deco_clouds()
+    save_png(clouds, os.path.join(out, 'clouds.png'))
+    save_png(shadows, os.path.join(out, 'cloud_shadows.png'))
+    # regions, their fog, the reveals
+    lab = build_regions(M)
+    mask_rgb = np.array(REGION_COLORS, np.uint8)[lab]
+    pim = Image.fromarray(lab.astype(np.uint8), 'P')
+    pim.putpalette([v for c in REGION_COLORS for v in c])
+    pim.save(os.path.join(out, 'regions.png'), optimize=True)
+    lab_layer, lab_sprites = labels_layer()
+    idx_png(lab_layer, os.path.join(out, 'labels.png'))
+    cent_y = {}
+    regions = []
+    fog_full = {}
+    reveal_meta = {}
+    for i, (rid, name, state, lm) in enumerate(REGIONS):
+        m = lab == i
+        ys, xs = np.nonzero(m)
+        cy_, cx_ = float(ys.mean()), float(xs.mean())
+        cent_y[rid] = cy_
+        puffs = cover_puffs(m, 300 + i)
+        for it in range(6):
+            idx = render_puffs(puffs, (H, W), seed=i)
+            hole = m & (idx < 0)
+            if not hole.any():
+                break
+            for (x, y) in poisson(hole, 3, 700 + it):
+                puffs.append((x, y, 5.5, 0.0, y + 2))
+        fog_full[rid] = idx
+        save_png(fog_rgba(idx, idx), os.path.join(out, 'fog', f'fog_{rid}.png'))
+        frames = reveal_frames(puffs, lm, (H, W), seed=i)
+        frames[0] = idx
+        sh, (x0, y0, w, h, cols) = sheet_of(frames)
+        # the reveal frames carry the same drop shadow, thinning as the clouds go
+        rgba = rgba_of(sh)
+        for k in range(REVEAL_N):
+            r_, c_ = divmod(k, cols)
+            cell = sh[r_ * h:(r_ + 1) * h, c_ * w:(c_ + 1) * w]
+            alpha = int(72 * max(0.0, 1 - k / 9))
+            if alpha > 0:
+                al = cell >= 0
+                s1 = shifted(al, 8, 3) & ~al
+                s2 = shifted(al, 11, 4) & ~al & ~s1
+                sub = rgba[r_ * h:(r_ + 1) * h, c_ * w:(c_ + 1) * w]
+                sub[s1] = (20, 24, 48, alpha)
+                sub[s2] = (20, 24, 48, alpha // 2)
+        save_png(rgba, os.path.join(out, 'fog', f'reveal_{rid}.png'))
+        reveal_meta[rid] = dict(image=f'fog/reveal_{rid}.png', x=x0, y=y0, w=w, h=h, columns=cols,
+                                frames=REVEAL_N)
+        b, bx, by = lab_sprites[rid]
+        idx_png(b, os.path.join(out, 'labels', f'label_{rid}.png'))
+        regions.append(dict(
+            id=rid, name=name, state=state, discovered=(True if state == 'discovered' else
+                                                        'partial' if state == 'partial' else False),
+            polygon=[list(p) for p in region_polygon(m)], centre=[round(cx_, 1), round(cy_, 1)],
+            landmark=list(lm), mask_index=i, mask_color=list(REGION_COLORS[i]),
+            label=dict(image=f'labels/label_{rid}.png', x=bx, y=by, w=int(b.shape[1]), h=int(b.shape[0])),
+            fog=f'fog/fog_{rid}.png', reveal=reveal_meta[rid],
+            veil_frame=VEIL_FRAME if state == 'partial' else None))
+    print(f'regions + fog {time.time() - t0:.1f}s')
+    fog_order = sorted(REGION_IDS, key=lambda r: cent_y[r])
+    rj = dict(
+        map=dict(width=W, height=H, screen=[640, 360], screens=[2, 2]),
+        states={'discovered': 'no fog', 'partial': 'half-known: show the reveal at veil_frame (the clouds '
+                'have parted round the landmark)', 'hidden': 'thick fog: fog_<id>.png (= reveal frame 0)'},
+        reveal=dict(frames=REVEAL_N, fps=12, veil_frame=VEIL_FRAME,
+                    note='play frames 0..15 (or veil_frame..15 for a half-known region) at the region box x,y; '
+                         'grid sheet, frame k at column k % columns, row k // columns'),
+        fog_order=fog_order, mask='regions.png (palette index = mask_index)', regions=regions)
+    with open(os.path.join(out, 'regions.json'), 'w') as fh:
+        json.dump(rj, fh, indent=1)
+    save_png(frame_layer(), os.path.join(out, 'frame.png'))
+    manifest = dict(
+        name='Florenia world map', size=[W, H], tilt=K, light='upper left',
+        draw_order=['terrain', 'water', 'cloud_shadows', 'life', 'fog', 'clouds', 'labels', 'frame'],
+        layers=dict(
+            terrain=dict(image='terrain.png'),
+            water=dict(frames=[f'water/water_{f:02d}.png' for f in range(WATER_N)], fps=WATER_FPS),
+            life=dict(frames=[f'life/life_{f:02d}.png' for f in range(LIFE_N)], fps=LIFE_FPS),
+            cloud_shadows=dict(image='cloud_shadows.png', scroll_px_per_s=[4, 0], wrap_x=True),
+            clouds=dict(image='clouds.png', scroll_px_per_s=[4, 0], wrap_x=True),
+            fog=dict(regions='regions.json', order=fog_order),
+            labels=dict(image='labels.png', per_region='labels/label_<id>.png'),
+            frame=dict(image='frame.png')),
+        regions='regions.json')
+    with open(os.path.join(out, 'world_map.json'), 'w') as fh:
+        json.dump(manifest, fh, indent=1)
+    if previews:
+        make_previews(out, S, M, wf, lf, clouds, shadows, fog_full, rj, lab_layer)
+        print(f'previews {time.time() - t0:.1f}s')
+    if page:
+        build_page(out)
+        print(f'page {time.time() - t0:.1f}s')

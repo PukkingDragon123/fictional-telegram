@@ -1,0 +1,117 @@
+{
+ "part": "ashwood_window_view",
+ "note": "The Ashwood Forest seen from the lumber hut, in the layers/outside format: each layer tiles every 1280 px and is 360 tall; draw back to front at screen_x = -camera_x * parallax, repeated every tile_width. Cropped layers (x, y, w, h) sit at (x, y) inside each tile. Sheets are grids: frames left to right, sheet_cols to a row. Mist layers use stepped partial alpha. For a window: draw these, then the room. For the exterior scene: the same layers fill a 640x360 screen; the forest floor runs from y ~178 (far, in the mist) to 360 (near). Built by generator/ash_window.py.",
+ "layers": [
+  {
+   "name": "00_sky",
+   "file": "window_view/00_sky.png",
+   "parallax": 0.04,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "01_mist_far",
+   "file": "window_view/01_mist_far.png",
+   "parallax": 0.08,
+   "tile_width": 1280,
+   "frames": 24,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/01_mist_far_sheet.png",
+   "fps": 8,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "02_far_forest",
+   "file": "window_view/02_far_forest.png",
+   "parallax": 0.12,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "03_mid_trees",
+   "file": "window_view/03_mid_trees.png",
+   "parallax": 0.22,
+   "tile_width": 1280,
+   "frames": 16,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/03_mid_trees_sheet.png",
+   "fps": 8,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "04_life",
+   "file": "window_view/04_life.png",
+   "parallax": 0.28,
+   "tile_width": 1280,
+   "frames": 96,
+   "w": 1280,
+   "h": 240,
+   "x": 0,
+   "y": 20,
+   "sheet": "window_view/04_life_sheet.png",
+   "fps": 12,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "05_near_trees",
+   "file": "window_view/05_near_trees.png",
+   "parallax": 0.34,
+   "tile_width": 1280,
+   "frames": 16,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/05_near_trees_sheet.png",
+   "fps": 8,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "06_undergrowth",
+   "file": "window_view/06_undergrowth.png",
+   "parallax": 0.62,
+   "tile_width": 1280,
+   "frames": 8,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/06_undergrowth_sheet.png",
+   "fps": 6,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "07_mist_low",
+   "file": "window_view/07_mist_low.png",
+   "parallax": 0.68,
+   "tile_width": 1280,
+   "frames": 24,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/07_mist_low_sheet.png",
+   "fps": 8,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "08_wind",
+   "file": "window_view/08_wind.png",
+   "parallax": 0.75,
+   "tile_width": 1280,
+   "frames": 24,
+   "w": 1280,
+   "h": 360,
+   "sheet": "window_view/08_wind_sheet.png",
+   "fps": 8,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  }
+ ]
+}

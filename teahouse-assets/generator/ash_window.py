@@ -471,7 +471,7 @@ def sky():
     a = empty()
     a[..., 3] = 255
     yy, xx = np.mgrid[0:H, 0:W]
-    bands = [(0, 2), (60, 3), (120, 4), (172, 5)]
+    bands = [(0, 2), (70, 3), (130, 4), (186, 5)]
     v = np.zeros(H)
     for y in range(H):
         k = 0
@@ -510,9 +510,9 @@ def mist_far():
             edge = 1 + 0.25 * (fbm(xx - int(dx_), yy * 3, 30, 82 + i, octaves=2) - 0.5)
             m = (ex * ex + ey * ey < edge) & (ey < 0.6)
             a[m, :3] = PAL['mist6' if i % 3 else 'mist5']
-            a[m, 3] = np.maximum(a[m, 3], 150 if i % 3 else 110)
+            a[m, 3] = np.maximum(a[m, 3], 100 if i % 3 else 80)
             core = (ex * ex + ey * ey < edge * 0.45) & (ey < 0.3)
-            a[core, 3] = 200
+            a[core, 3] = 140
         out.append(a)
     return out
 
@@ -523,7 +523,7 @@ def far_forest():
     on the far floor and sink into fog."""
     a = empty()
     rng = random.Random(91)
-    rows = [(172, 0.62, 0.72, 20), (178, 0.7, 0.6, 16), (186, 0.8, 0.46, 12)]       # feet y, size, haze, count
+    rows = [(172, 0.62, 0.58, 20), (178, 0.7, 0.44, 16), (186, 0.8, 0.3, 12)]       # feet y, size, haze, count
     for ri, (fy, kk, hz, n) in enumerate(rows):
         top = floor_line(fy - 1, 1.5, 92 + ri)
         fl = floor(top, 'far', 93 + ri)
@@ -610,7 +610,7 @@ def tree_plane(specs, plane, floor_y, foot_range, haze, seed):
 
 
 def mid_trees():
-    frs, top = tree_plane(MID, 'mid', FLOOR_MID, (198, 214), 0.28, 31)
+    frs, top = tree_plane(MID, 'mid', FLOOR_MID, (198, 214), 0.14, 31)
     return frs
 
 
@@ -953,21 +953,23 @@ def life():
 
 
 def mist_low():
-    """Ground fog lying where the planes meet, a wavy top, thicker toward the ground, drifting a little."""
-    bands = [(196, 16, 'mist6', 0.9), (220, 14, 'mist5', 0.75), (246, 12, 'mist5', 0.55), (300, 10, 'mist4', 0.35)]
+    """Ground fog lying where the planes meet: lumpy banks (a wavy, rolling top), thin at the top and
+    thicker toward the ground, drifting a little back and forth."""
+    bands = [(200, 14, 'mist6', 0.55), (224, 12, 'mist5', 0.5), (250, 10, 'mist5', 0.4)]
     yy, xx = np.mgrid[0:H, 0:W]
     out = []
     for f in range(F_MIST):
         a = empty()
         for i, (yb, th, c, dens) in enumerate(bands):
             dx = int(round(8 * math.sin(2 * math.pi * f / F_MIST + i * 1.7)))
-            wave = fbm((xx - dx) % W, yy * 0 + i * 7, 14, 131 + i, octaves=3)
-            top = yb - th * (0.4 + wave)
-            d = (yy - top) / th                                           # 0 at the fog's top, 1 deep in it
-            m = (d > 0) & (d < 1.6)
-            al = np.where(d < 0.35, 70, np.where(d < 0.8, 110, 150)) * dens
-            al = np.where(d > 1.2, al * 0.6, al)
-            m &= al > 20
+            xs = (xx - dx) % W
+            lump = fbm(xs, yy * 0 + i * 7, 10, 131 + i, octaves=3)
+            roll = np.abs(np.sin(xs * 2 * np.pi / W * (9 + i * 3) + i)) ** 0.6
+            top = yb - th * (0.2 + 1.3 * lump * (0.5 + 0.5 * roll))
+            d = (yy - top) / th
+            al = np.where(d < 0.3, 60, np.where(d < 0.8, 95, 125)) * dens
+            al = np.where(d > 1.3, al * 0.5, al)
+            m = (d > 0) & (d < 1.8) & (al > 18)
             sel = m & (al > a[..., 3])
             a[sel, :3] = PAL[c]
             a[sel, 3] = al[sel].astype(np.uint8)

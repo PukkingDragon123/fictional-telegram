@@ -1,0 +1,14 @@
+{
+ "name": "eel_guardian",
+ "anim": "portrait_speak",
+ "frames": 12,
+ "fps": 8,
+ "w": 192,
+ "h": 192,
+ "sheet_cols": 12,
+ "anchor": [
+  96,
+  96
+ ],
+ "anchor_is": "portrait centre"
+}

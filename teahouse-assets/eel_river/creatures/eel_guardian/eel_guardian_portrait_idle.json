@@ -1,0 +1,14 @@
+{
+ "name": "eel_guardian",
+ "anim": "portrait_idle",
+ "frames": 16,
+ "fps": 8,
+ "w": 192,
+ "h": 192,
+ "sheet_cols": 16,
+ "anchor": [
+  96,
+  96
+ ],
+ "anchor_is": "portrait centre"
+}

@@ -2118,7 +2118,7 @@ def build_fish(p, zoom=1.0):
     prof_ = prof_ * (1 + 0.06 * np.sin(math.pi * (s + 1) / 2))
     cy_, sy_ = np.cos(ph), np.sin(ph)
     ry = np.where(sy_ < 0, F_RY * 1.1, F_RY)                       # the round, full belly
-    keel = 1.1 * np.exp(-(cy_ / 0.16) ** 2) * prof_
+    keel = 1.5 * np.exp(-(cy_ / 0.15) ** 2) * prof_
     x = s * F_LEN + 0 * ph
     y = (ry * prof_ + keel) * sy_
     z = (F_RZ * prof_ + 0.2 * keel) * cy_
@@ -2128,7 +2128,7 @@ def build_fish(p, zoom=1.0):
     # big glossy eyes, bulging a little
     for side in (1, -1):
         c = np.array([9.5, 3.5, side * 9.4])
-        sphere(cl, W_(c[None, :])[0], 4.6, F_EYE, zoom, axis=Wn(np.array([0.3, 0.1, side * 1.0])), tag=side)
+        sphere(cl, W_(c[None, :])[0], 4.3, F_EYE, zoom, axis=Wn(np.array([0.3, 0.1, side * 1.0])), tag=side)
     # fins: translucent goldfish veils
     sw = p['fins']
     # the double tail, splayed, long and ruffled
@@ -2184,18 +2184,19 @@ def paint_fish(b, p, zoom=1.0):
     # the stone: lengthwise wrinkles (stretched Worley cells), ridges catch the light, grooves are dark
     x, ph = b.u, b.v
     arc = ph * 10.5
-    d1, d2, idn = worley(x / 4.2 + 0.3, arc / 3.0, 3.0)
-    groove = (d2 - d1) < 0.13
-    ridge = ((d2 - d1) >= 0.13) & ((d2 - d1) < 0.3)
-    pit = d1 < 0.16
+    d1, d2, idn = worley(x / (5.4 * zoom ** 0) + 0.3, arc / 4.2, 3.0)
+    groove = (d2 - d1) < 0.1 / max(1.0, zoom ** 0.5)
+    ridge = ((d2 - d1) >= 0.1) & ((d2 - d1) < 0.24)
     dors = np.clip(b.a, -1, 1)                 # +1 on the back, -1 on the belly
-    keel = np.abs(b.b) < 0.13
-    tone = v * 6.2 + 2.8 * (1 - dors) * 0.5 + 0.3 * (hash2(idn, 1.0, 2.0) - 0.5)
-    ti = np.clip(np.floor(tone), 0, 8).astype(int)
-    ti = ti - 2 * groove + 1 * (ridge & (v > 0.45)) - 1 * (pit & ~groove) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
+    keel = np.abs(b.b) < 0.12
+    key = (idn * 8).astype(np.int64)
+    vc = cell_mean(key, v, body)
+    tone = 0.7 + vc * 4.3 + 3.4 * (1 - dors) * 0.5 + 0.3 * (hash2(idn, 1.0, 2.0) - 0.5)
+    ti = np.clip(np.floor(tone), 1, 8).astype(int)
+    ti = ti - 1 * groove - 1 * (groove & (v < 0.5)) + 1 * (ridge & (v > 0.6)) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
     img.ramp(body, 'plum', ti)
     img.ramp(body & keel & (v > 0.4) & ~sh, 'plum', np.clip(ti + 1, 0, 8))
-    img.ramp(body & (sp > 0.6) & ~sh & ~groove, 'veil', np.where(sp > 0.85, 6, 5))           # glossy
+    img.ramp(body & (sp > 0.55) & ~sh & ~groove, 'plum', np.where(sp > 0.8, 8, 7))             # glossy
     # a soft blush on the cheeks
     cheek = body & (x > 6) & (x < 13) & (dors < -0.05) & (dors > -0.55) & (np.abs(b.b) > 0.55)
     img.ramp(cheek & ~groove, 'veil', 3 + (v > 0.6))
@@ -2208,7 +2209,7 @@ def paint_fish(b, p, zoom=1.0):
     rp = b.u * nr
     ray = np.abs(rp - np.round(rp)) < 0.1
     vf = 0.5 + 0.5 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1)
-    fi = np.clip(np.floor(1.0 + 4.6 * b.v * 0.85 + 1.8 * (vf - 0.5) + 0.35 * np.sin(rp * 6.28 + b.v * 5)), 0, 6).astype(int)
+    fi = np.clip(np.floor(1.3 + 4.4 * np.clip(b.v, 0, 1) ** 0.8 + 1.6 * (vf - 0.5) + 0.3 * np.sin(rp * 6.28 + b.v * 5)), 1, 6).astype(int)
     fi = fi - 1 * ray * (b.v < 0.85) - 1 * sh
     img.ramp(fin, 'veil', fi)
     img.ramp(fin & (b.v > 0.9), 'veil', 6)
@@ -2228,12 +2229,12 @@ def fish_eye_stamps(img, b, p, zoom, ox, oy):
         c = np.array([9.5, 3.5, side * 9.4])
         n = _norm(M @ np.array([0.3, 0.1, side * 1.0]))
         face = float(n @ VIEW)
-        cw = M @ (c + 4.6 * np.array([0.3, 0.1, side * 1.0]) / np.linalg.norm([0.3, 0.1, 1.0])) + off
+        cw = M @ (c + 4.3 * np.array([0.3, 0.1, side * 1.0]) / np.linalg.norm([0.3, 0.1, 1.0])) + off
         X, Y, D = project(cw, zoom, ox, oy)
         Xi, Yi = int(X), int(Y)
         if face < 0.05 or not (0 <= Xi < b.W and 0 <= Yi < b.H) or not eye[max(0, Yi - 1):Yi + 2, max(0, Xi - 1):Xi + 2].any():
             continue
-        r = 3.3 * zoom
+        r = 4.1 * zoom
         rx = r * max(0.55, face) ** 0.5
         for py in range(int(Y - r - 1), int(Y + r + 2)):
             for px in range(int(X - rx - 1), int(X + rx + 2)):
@@ -2248,8 +2249,8 @@ def fish_eye_stamps(img, b, p, zoom, ox, oy):
                         img.rgb[py, px] = dark[0] if arc_ else RIVER_RAMPS['plum'][4 if dy < 0.2 else 3]
                         img.keep[py, px] = True
                     continue
-                if d < 1.05:
-                    col = gold[3] if d > 0.8 and dy > -0.1 else (gold[1] if d > 0.8 else dark[0] if d < 0.62 else dark[1])
+                if d < 1.08:
+                    col = gold[3] if d > 0.78 and dy > -0.1 else (gold[1] if d > 0.78 else dark[0] if d < 0.6 else dark[1])
                     img.rgb[py, px] = col
                     img.keep[py, px] = True
         if p['happy'] <= 0.5:

@@ -1,0 +1,16 @@
+{
+ "name": "eel_guardian",
+ "anim": "rise",
+ "frames": 24,
+ "fps": 10,
+ "w": 315,
+ "h": 274,
+ "sheet_cols": 13,
+ "anchor": [
+  145,
+  236
+ ],
+ "anchor_is": "the water line under the neck",
+ "water_y": 236,
+ "note": "the coil and tail cross the surface further back; under-water parts are drawn with alpha (3 steps)"
+}
