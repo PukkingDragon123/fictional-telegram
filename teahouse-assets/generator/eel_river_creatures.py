@@ -835,3 +835,128 @@ def build_guardian(p, zoom=1.0):
         for ch in cl.chunks:
             ch['P'] = ch['P'] - np.array([0, p['rise'], 0], np.float32)
     return cl, dict(fr=fr, neck=nk, guru=guru)
+
+
+# ================================================================ painting
+class Img:
+    """The painted frame: rgb + alpha, and pixels despeckle must spare."""
+
+    def __init__(self, H, W):
+        self.rgb = np.zeros((H, W, 3), np.uint8)
+        self.al = np.zeros((H, W), np.uint8)
+        self.keep = np.zeros((H, W), bool)
+
+    def ramp(self, m, name, idx, keep=False, alpha=255):
+        if not np.any(m):
+            return
+        r = R(name)
+        ii = np.clip(np.broadcast_to(np.asarray(idx), m.shape)[m], 0, len(r) - 1).astype(int)
+        self.rgb[m] = r[ii]
+        self.al[m] = alpha
+        if keep:
+            self.keep |= m
+
+    def put(self, m, rgb, keep=False, alpha=255):
+        self.rgb[m] = rgb
+        self.al[m] = alpha
+        if keep:
+            self.keep |= m
+
+    def rgba(self):
+        return np.dstack([self.rgb, self.al])
+
+
+_STEP = {}
+
+
+def step_rgb(rgb, n):
+    """Colours moved n steps along their own ramps (vectorised pixel.step)."""
+    flat = rgb.reshape(-1, 3)
+    if not len(flat):
+        return rgb
+    key = (flat[:, 0].astype(np.int64) << 16) | (flat[:, 1].astype(np.int64) << 8) | flat[:, 2]
+    uk, inv = np.unique(key, return_inverse=True)
+    out = []
+    for k in uk:
+        c = (int(k >> 16 & 255), int(k >> 8 & 255), int(k & 255))
+        if (c, n) not in _STEP:
+            _STEP[(c, n)] = pixel.step(c, n) if c in pixel.LOOKUP else tuple(int(v * (0.8 ** -n if n > 0 else 0.72 ** -n)) if n < 0 else min(255, int(v * 1.15)) for v in c)
+        out.append(_STEP[(c, n)])
+    return np.array(out, np.uint8)[inv.reshape(-1)].reshape(rgb.shape)
+
+
+def tone_frac(rgb):
+    """Where each colour sits on its ramp (0 dark .. 1 light)."""
+    flat = rgb.reshape(-1, 3)
+    key = (flat[:, 0].astype(np.int64) << 16) | (flat[:, 1].astype(np.int64) << 8) | flat[:, 2]
+    uk, inv = np.unique(key, return_inverse=True)
+    out = []
+    for k in uk:
+        c = (int(k >> 16 & 255), int(k >> 8 & 255), int(k & 255))
+        hit = pixel.LOOKUP.get(c)
+        out.append(hit[1] / max(1, len(pixel.RAMPS[hit[0]]) - 1) if hit else sum(c) / 765)
+    return np.array(out)[inv].reshape(rgb.shape[:2])
+
+
+def shifted(a, dy, dx, fill=0):
+    """a moved so that out[y, x] = a[y + dy, x + dx]."""
+    out = np.full_like(a, fill)
+    h, w = a.shape[:2]
+    out[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)] = a[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)]
+    return out
+
+
+def light_of(b, amb=0.2, wrap=0.35):
+    lam = b.N @ LIGHT
+    v = np.clip((lam + wrap) / (1 + wrap), 0, 1)
+    return amb + (1 - amb) * v
+
+
+def spec_of(b, n=24):
+    Hh = _norm(LIGHT + VIEW)
+    return np.clip(b.N @ Hh, 0, 1) ** n
+
+
+def occlusion(b, sigma=2.2, k=7.0):
+    """Contact darkness: a pixel well behind its neighbourhood (beside a nearer part) is in a crevice."""
+    m = b.m.astype(float)
+    d = np.where(b.m, b.depth, 0.0)
+    num, den = ndi.gaussian_filter(d, sigma), ndi.gaussian_filter(m, sigma) + 1e-6
+    return np.where(b.m, np.clip((num / den - b.depth) / k, 0, 1), 0)
+
+
+def cell_mean(key, val, m):
+    """Mean of val over the pixels sharing a key (so a whole scale takes one tone)."""
+    out = np.zeros(val.shape)
+    if not m.any():
+        return out
+    uk, inv = np.unique(key[m], return_inverse=True)
+    s = np.bincount(inv, weights=val[m])
+    c = np.bincount(inv)
+    out[m] = (s / c)[inv]
+    return out
+
+
+def quant(v, n, lo=1, hi=None, jitter=0.0):
+    hi = n - 2 if hi is None else hi
+    return np.clip(np.floor(lo + v * (hi - lo + 0.999) + jitter), lo, hi).astype(int)
+
+
+def inner_lines(img, b, thr=3.5, skip=()):
+    """Where a part passes in front of another, its outline is drawn on the far part: the front
+    part's colour two steps down on the shadow side (right, below), one step on the lit side."""
+    D, m = b.depth, b.m & (img.al > 0)
+    sk = np.isin(b.part, list(skip)) if skip else np.zeros_like(m)
+    todo = []
+    for dy, dx, n in ((0, -1, -2), (-1, 0, -2), (0, 1, -1), (1, 0, -1), (-1, -1, -2), (1, 1, -1)):
+        nD, nm = shifted(D, dy, dx, -1e9), shifted(m, dy, dx, False)
+        far = m & nm & (nD - D > thr) & ~sk & ~shifted(sk, dy, dx, False)
+        if far.any():
+            src = shifted(img.rgb, dy, dx)
+            todo.append((far, step_rgb(src, n)))
+    done = np.zeros_like(m)
+    for far, col in todo:
+        f = far & ~done & ~img.keep
+        img.rgb[f] = col[f]
+        done |= f
+    return done

@@ -826,7 +826,7 @@ def water_frames(F, seed=11):
     foamk = np.clip(np.maximum(foam * 0.75, white * 0.85), 0, 1) * wet
     # the foam pattern: blobs drawn out along the flow, periodic in travel time
     NA, NB = 480, N * 8
-    tex = ploop_noise(NA, NB, 110, 10, seed + 3)
+    tex = ploop_noise(NA, NB, 24, 6, seed + 3, octaves=((1.0, 1), (0.5, 2), (0.2, 4)))
     ai = np.clip((psi * NA).astype(int), 0, NA - 1)
     # standing waves: foam gathers on crests fixed in space, in staggered trains across the rapids
     grp = np.clip((psi * 14).astype(int), 0, 13)
@@ -846,15 +846,17 @@ def water_frames(F, seed=11):
         idx = np.where(thin & moving & (code == 2), np.minimum(idx + 2, 9), idx)
         rgb = WR[idx]
         fv = tex[ai, slot]
-        fm = wet & (fv > 1.0 - foamk * 0.62 - np.clip(crest, 0, 1) * 0.22)
-        fm = ndi.binary_opening(fm, np.array([[1, 1]]))
-        top = fm & ~np.roll(fm, 1, 0)
-        bot = fm & ~np.roll(fm, -1, 0)
+        thr = 1.0 - foamk * 0.5 - np.clip(crest, 0, 1) * 0.2
+        fm = wet & (fv > thr)
+        fm = ndi.binary_opening(fm, np.ones((1, 2))) | (wet & (fv > thr + 0.12))
+        fm = ndi.binary_closing(fm, np.ones((1, 3))) & wet
+        core = fm & (fv > thr + 0.1)
+        core = ndi.binary_opening(core, np.ones((1, 2)))
+        top = core & ~np.roll(core, 1, 0)
         calm = (white < 0.15)[..., None]
-        body = np.where(calm, FR[2], FR[3])
-        rgb = np.where(fm[..., None], body, rgb)
-        rgb = np.where((top & ~bot)[..., None], np.where(calm, FR[3], FR[4]), rgb)
-        rgb = np.where((bot & ~top)[..., None], np.where(calm, FR[1], FR[2]), rgb)
+        rgb = np.where(fm[..., None], np.where(calm, FR[1], FR[2]), rgb)
+        rgb = np.where(core[..., None], np.where(calm, FR[2], FR[3]), rgb)
+        rgb = np.where(top[..., None], np.where(calm, FR[3], FR[4]), rgb)
         under = np.roll(fm, 1, 0) & ~fm & wet
         rgb = np.where(under[..., None], WR[np.maximum(idx - 1, 1)], rgb)
         # lapping lines along the banks

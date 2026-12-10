@@ -140,8 +140,42 @@ def room_view(room, built, d, s=2, with_old=False, extra=None):
     _img(bg, s).save(os.path.join(d, f'room{room}.png'))
 
 
+SEASONS = ['spring', 'rain', 'autumn', 'winter', 'eclipse', 'bloodmoon']
+SEASONAL = {'paper_lantern_a': (2020, False, False), 'paper_lantern_b': (2021, True, True), 'red_lantern': (2022, False, False)}
+
+
+def export_seasons():
+    """The lanterns are repainted for each season (as in the pack's seasons/<s>/props): frame 0, sheet and
+    3x copies in remake/seasons/<s>/props, and their swap records in remake/parts/props_room24_season_swaps.json."""
+    from remake_props_room2 import lantern, F8
+    out = {}
+    for s in SEASONS:
+        recs = []
+        for name, (seed, torn, patch) in SEASONAL.items():
+            rec0 = K.old_record(name)
+            fr = [lantern(seed, torn, f, style=s, patch=patch) for f in range(F8)]
+            fr = K.place(name, fr, 'drop_far', 'none')
+            d = f'room{rec0["room"]}'
+            r = dict(name=name, room=rec0['room'], x=rec0['x'], y=rec0['y'], w=fr[0].shape[1], h=fr[0].shape[0],
+                     frames=len(fr), fps=rec0['fps'])
+            r['file'] = K.save_png(fr[0], f'seasons/{s}/props/{d}/{name}.png')
+            r['sheet'] = K.save_png(K.sheet(fr), f'seasons/{s}/props/{d}/{name}_sheet.png')
+            r['sheet_cols'] = len(fr)
+            K.save_png(fr[0], f'seasons/{s}/props_3x/{d}/{name}.png', 3)
+            K.save_png(K.sheet(fr), f'seasons/{s}/props_3x/{d}/{name}_sheet.png', 3)
+            recs.append(r)
+        out[s] = recs
+    with open(os.path.join(K.OUT, 'parts', 'props_room24_season_swaps.json'), 'w') as f:
+        json.dump(out, f, indent=1)
+
+
 def main():
     args = sys.argv[1:]
+    if '--seasons' in args:
+        export_seasons()
+        args.remove('--seasons')
+        if not args:
+            return
     check = None
     if '--check' in args:
         i = args.index('--check')

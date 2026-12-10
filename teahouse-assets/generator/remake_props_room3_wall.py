@@ -773,14 +773,19 @@ def shelf_art():
     K.put(cv, top, 'wood5'); K.put(cv, top & (Y == 1), 'wood4')
     K.put(cv, front, 'wood3')
     K.put(cv, front & (Y == 2), 'wood4'); K.put(cv, front & (Y == 6), 'wood1')
-    grain_lines(cv, front & (Y > 2) & (Y < 6), 'h', rng, 'wood2', every=2, seg=(8, 30), gap=(4, 14), light='wood4')
+    grain_lines(cv, front & (Y > 2) & (Y < 6), 'h', rng, 'wood2', every=1, seg=(6, 24), gap=(3, 10), light='wood4')
     for x in range(140, 168):                                                   # a split along the front
         cv.px(x + o, 4 + o, 'wood1')
     cv.px(140 + o, 5 + o, 'wood1')
     for (rx, rw) in ((30, 6), (96, 5), (160, 6)):                               # cup rings and dust on the top
         cv.px(rx + o, o, 'wood4'); cv.px(rx + rw + o, o, 'wood4'); cv.px(rx + 1 + o, 1 + o, 'wood3'); cv.px(rx + rw - 1 + o, 1 + o, 'wood3')
-    for x in range(0, w, 7):
-        cv.px(x + (x * 3) % 5 + o, o, 'paper3')
+    for (x0_, x1_) in ((8, 20), (60, 66), (118, 134), (186, 194)):              # drifts of dust on the top
+        for x in range(x0_, x1_):
+            if (x * 7) % 5 < 3:
+                cv.px(x + o, o, 'wood6')
+    for (kx, ky) in ((52, 4), (122, 3)):                                        # knots in the front edge
+        cv.px(kx + o, ky + o, 'wood1'); cv.px(kx + 1 + o, ky + o, 'wood2'); cv.px(kx - 1 + o, ky + o, 'wood2')
+        cv.px(kx + o, ky - 1 + o, 'wood4'); cv.px(kx + o, ky + 1 + o, 'wood2')
     K.put(cv, front & (X == 0), 'wood4'); K.put(cv, front & (X == w - 1), 'wood2')
     # brackets: braces under the board, lit on the left face
     for bx in (12, w // 2 - 4, w - 20):
