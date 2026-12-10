@@ -596,7 +596,7 @@ def build_head(cl, fr, p, zoom, dens=1.6):
     for side in (1, -1):
         base = to_world(fr, np.array([46.5]), np.array([8.4]), np.array([6.6 * side]))[0]
         tip = base + 3.4 * fr[1] + 2.2 * fr[2] + 0.8 * side * fr[3]
-        strand(cl, [base - 1.0 * fr[2], base, tip], 2.3, 1.9, P_NOSE, zoom)
+        strand(cl, [base - 1.0 * fr[2], base, tip], 2.5, 2.1, P_NOSE, zoom)
 
 
 def neck_curve(p, fr):
@@ -860,7 +860,7 @@ def build_guardian(p, zoom=1.0):
     Tc = _norm(np.gradient(cc, axis=0))
     dc = _norm(cc - ctr)
     rc = np.interp(np.linspace(0, 1, len(cc)), [0, 1], [21, 17])
-    sheet(cl, cc + (rc[:, None] - 1) * dc, _norm(dc - 0.6 * Tc), 8 + 6 * np.sin(np.linspace(0, math.pi, len(cc))),
+    sheet(cl, cc + (rc[:, None] - 1) * dc, _norm(dc - 0.6 * Tc), 9 + 9 * np.sin(np.linspace(0, math.pi, len(cc))),
           P_CREST, zoom, edge=ragged(23, 10, 0.35, 0.5), a_tag=2.0)
     build_head(cl, fr, p, zoom)
     build_soft(cl, p, fr, nk, zoom)
@@ -1050,6 +1050,8 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     ti = idx - 2 * rim - 1 * under + 1 * (lip & ~dull & ~missing) + 1 * (bright & lip)
     ti = np.where(missing & ~rim, idx - 1, ti)
     ti = ti - 2 * shadow - np.round(1.6 * ao).astype(int)
+    rimlight = (b.N[..., 0] > 0.55) & (b.N @ VIEW < 0.5) & (b.N @ LIGHT < 0.05)
+    ti = ti + 1 * rimlight + 1 * (rimlight & (b.N @ VIEW < 0.25))
     img.ramp(hide, 'eelhide', ti)
     # old scars across the scales
     for k, (u0, a0, ang, ln) in enumerate(((60, 30, 0.5, 22), (100, -25, -0.4, 18), (40, -40, 0.3, 14),
@@ -1072,7 +1074,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     pa = pu - np.floor(pu)
     pkey = np.floor(pu).astype(np.int64) * 16 + seed
     pv = cell_mean(pkey, v, belly)
-    bi = quant(pv, 7, 1, 4) - 1 * (pa < 0.15) + 1 * ((pa >= 0.15) & (pa < 0.3))
+    bi = quant(pv, 7, 1, 4) - 1 * (pa < 0.15) + 1 * ((pa >= 0.15) & (pa < 0.3) & (pv > 0.5))
     bi = bi - 1 * (fbm(b.u * 0.09, arc * 0.2, 9.0) > 0.66) - 2 * shadow - np.round(1.6 * ao).astype(int)
     img.ramp(belly, 'eelbelly', bi)
     seam = belly & (av < math.pi - belly_w + 0.13)
@@ -1137,13 +1139,13 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     img.ramp(halg, 'algae', np.clip(quant(vh, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
     # bony brow knobs and the brow ridge: old ivory bone showing through
     bone = head & (bump > 3.4)
-    img.ramp(bone, 'eelbelly', quant(vh, 7, 1, 5, 0.3 * face_st) - 1 - 2 * shadow)
+    img.ramp(bone, 'eelhide', quant(vh, 9, 2, 8, 0.3 * face_st) - 2 * shadow)
     img.ramp(head & (bump > 2.4) & (bump <= 3.4), 'eelhide', hi + 1 - 2 * shadow)
     img.ramp(lipband, 'eelbelly', quant(v, 7, 1, 5) - 1 * (rel < 0.9) - 2 * shadow - np.round(1.4 * ao).astype(int))
     # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
     jw = jaw
     wj = H_W(hx) * 0.93
-    under_j = jw & (np.abs(hz) < wj * 0.3) & (rel < -3.0)
+    under_j = jw & (np.abs(hz) < wj * 0.28) & (rel < -7.5)
     vj = v + 0.3 * np.clip(-b.N[..., 1] + 0.25, 0, 1) + 0.08
     jsh = shadow & (rel > -3.5)                                      # only the lip's overhang shades the jaw
     ji = quant(vj, 9, 2, 7, 0.3 * face_st) - 1 * jsh - np.round(1.2 * ao).astype(int)
@@ -1166,8 +1168,8 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     img.ramp(maw, 'maw', np.clip(1 + np.round((hx + 6) / 16).astype(int) + (b.a > 0.5), 0, 4) - shadow)
     # nostrils: tubes with a dark opening
     nose = part == P_NOSE
-    img.ramp(nose, 'eelhide', quant(v, 9, 3, 7) - shadow)
-    img.ramp(nose & (b.u > 0.9) & (b.N @ VIEW > 0.3), 'eelhide', 1)
+    img.ramp(nose, 'eelhide', quant(v, 9, 4, 8) - shadow)
+    img.ramp(nose & (b.u > 0.86) & (b.N @ VIEW > 0.55), 'eelhide', 1)
     # ------------------------------------------------ barbels, weeds
     bar = part == P_BARBEL
     bi_ = quant(v, 9, 2, 7) - shadow
@@ -1188,9 +1190,11 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     vf = 0.42 + 0.55 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1) - 0.1 * b.v
     fi = quant(vf, 7, 1, 6, 0.25 * np.sin(rp * 6.283 + b.v * 3))
     fi = fi - 1 * ray - 1 * (ray & (b.v < 0.5)) - 1 * shadow - np.round(1.2 * ao).astype(int)
+    low = (part == P_CREST) & ((b.a > 1.5) | (b.a < 0.5)) | (part == P_TAILFIN)
+    fi = fi - 1 * low
     tip = b.v > 0.8 + 0.08 * np.sin(rp * 3.1)
     img.ramp(fin & ~tip, 'eelfin', fi)
-    img.ramp(fin & tip, 'finedge', np.clip(fi - 1 + 1 * (b.v > 0.9), 0, 4))
+    img.ramp(fin & tip, 'finedge', np.clip(fi - 1 + 1 * (b.v > 0.9) - 1 * low, 0, 4))
     # ------------------------------------------------ beads, cord, tassel
     bead = part == P_BEAD
     kind = np.floor(b.b / 100 + 1e-3)

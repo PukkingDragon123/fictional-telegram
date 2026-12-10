@@ -34,7 +34,7 @@ async function open(w, h, extra = '') {
     return route.abort();
   });
   const t0 = Date.now();
-  await page.goto(`http://crow.local/crow.html?capture=1&w=${w}&h=${h}${extra}`);
+  await page.goto(`http://crow.local/crow.html?capture=1&w=${w}&h=${h}${process.env.CROW_EXTRA||""}`);
   await page.waitForFunction(() => window.CROW && window.CROW.ready, null, { timeout: 300000 });
   console.log('built in', ((Date.now() - t0) / 1000).toFixed(1), 's');
   return { browser, page };
