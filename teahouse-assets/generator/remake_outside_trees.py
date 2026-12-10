@@ -541,43 +541,45 @@ def cypress(seed=11, k=1.0, back=False):
 
 
 def shrub(seed, w=44, h=26, ramp=None, leaf=None):
-    """A clipped garden shrub: a few lobes of leaves, no trunk showing."""
+    """A garden shrub: a dome of leafy lobes sitting on the ground, no trunk showing."""
     rng = random.Random(seed)
     cx = w / 2
-    nl = max(3, int(w / 11))
-    clumps = []
-    for i in range(nl):
-        t = (i + 0.5) / nl
-        hump = math.sin(math.pi * t) ** 0.7
-        rx = w * 0.17 + 2
-        ry = h * 0.22 + 2 + hump * h * 0.12
-        clumps.append((cx + (t - 0.5) * (w - 2 * rx - 2) + rng.uniform(-1.5, 1.5), h - 2 - ry - hump * h * 0.32 + 2,
-                       rx, ry, rng.uniform(-0.2, 0.3)))
-    clumps.append((cx + rng.uniform(-3, 3), h - 2 - h * 0.62, w * 0.22, h * 0.24, 0.4))
-    return Tree(w, h, (int(cx), h - 2), [(cx, h - 2, 0.1), (cx, h - 3, 0.1)], [], clumps, leaf or A.BROAD,
+    lobes = [(0.0, 0.56, 0.3, 0.36, 0.0), (-0.27, 0.7, 0.2, 0.27, 0.2), (0.27, 0.68, 0.2, 0.27, -0.1),
+             (-0.08, 0.34, 0.22, 0.24, 0.3), (0.12, 0.42, 0.2, 0.22, -0.2), (0.04, 0.78, 0.28, 0.2, 0.5)]
+    clumps = [(cx + (x + rng.uniform(-0.03, 0.03)) * w, (y + rng.uniform(-0.03, 0.03)) * h, rx * w, ry * h, z)
+              for (x, y, rx, ry, z) in lobes]
+    return Tree(w, h, (int(cx), h - 2), [(cx, h - 2, 0.1)], [], clumps, leaf or A.BROAD,
                 [ramp or LEAF_FRONT], BARK_BROWN, seed, spacing=(5.4, 3.8), sway=0.6)
 
 
 class Hydrangea(Tree):
-    """A shrub crowned with mopheads of blue and violet florets, sunlit on their upper left."""
+    """A shrub crowned with mopheads of blue and violet florets, each head apart from the next,
+    sunlit on the upper left and a step darker in the shade."""
 
     def draw(self, f):
         a = Tree.draw(self, f)
         rng = random.Random(self.seed + 5)
-        for (cx, cy, rx, ry, z) in self.clumps:
-            for _ in range(max(2, int(rx * ry / 40))):
-                lx, ly = rng.uniform(-0.75, 0.75), rng.uniform(-0.8, 0.35)
-                t = rng.choice(A.HYDRANGEA)
-                x, y = int(cx + lx * rx), int(cy + ly * ry)
-                for yy in range(t.h):
-                    for xx in range(t.w):
-                        if t.mask[yy, xx]:
-                            X, Y = x - t.ax + xx, y - t.ay + yy
-                            if 0 <= X < self.w and 0 <= Y < self.h and a[Y, X, 3]:
-                                c = t.cols[yy, xx]
-                                if ly > 0.1 or lx > 0.4:                 # heads in the shade: a step darker
-                                    c = np.array(AP.darker(tuple(c), 1), np.uint8)
-                                a[Y, X, :3] = c
+        heads = []
+        for _ in range(40):
+            x = rng.uniform(self.w * 0.15, self.w * 0.85)
+            y = rng.uniform(self.h * 0.2, self.h * 0.62)
+            if all((x - hx) ** 2 + (y - hy) ** 2 > 52 for hx, hy, _ in heads):
+                heads.append((x, y, rng.choice(A.HYDRANGEA)))
+        heads.sort(key=lambda h_: h_[1])
+        for (x, y, t) in heads:
+            ox = self.offset(f, y)
+            u = (x - self.w / 2) / (self.w / 2)
+            shade = (u > 0.35) or (y > self.h * 0.5)
+            for yy in range(t.h):
+                for xx in range(t.w):
+                    if t.mask[yy, xx]:
+                        X, Y = int(x) + ox - t.ax + xx, int(y) - t.ay + yy
+                        if 0 <= X < self.w and 0 <= Y < self.h:
+                            c = tuple(int(v) for v in t.cols[yy, xx])
+                            if shade:
+                                c = AP.darker(c, 1)
+                            a[Y, X, :3] = c
+                            a[Y, X, 3] = 255
         return a
 
 

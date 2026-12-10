@@ -1,9 +1,8 @@
-{
- "exterior": {
+[
+ {
   "name": "exterior",
+  "scene": "main_menu_wide",
   "layer": "teahouse",
-  "frames": 96,
-  "fps": 12,
   "x": 89,
   "y": 97,
   "w": 312,
@@ -12,12 +11,12 @@
    640,
    516
   ],
-  "sheet": "exterior_sheet.png",
+  "file": "remake/exterior/exterior.png",
+  "sheet": "remake/exterior/exterior_sheet.png",
+  "frames": 96,
+  "fps": 12,
   "sheet_cols": 12,
-  "sheet_columns": 12,
   "sheet_rows": 8,
-  "sheet_order": "row by row, left to right: frame i is at column i % sheet_cols, row i // sheet_cols",
-  "frame0": "exterior.png",
   "loops": true,
   "ground_centre": [
    243,
@@ -66,9 +65,7 @@
   },
   "draw_after": "08_meadow_back",
   "draw_before": "09_meadow_front",
-  "scale": 1.6,
   "replaces": "main_menu_wide/teahouse_big/teahouse.json (same canvas, same place)",
-  "note": "exterior.png is frame 0, cropped like every sheet cell to the box x, y, w, h of the 640x516 working canvas of main_menu_wide/teahouse_big (same coordinates); draw at (x, y). Loops seamlessly over the frames with menu_layout.wind / sway: the noren billows, the lanterns swing, the chime strip flutters, the rain chain swings, the smoke drifts, roof grass and ferns nod, the stone lantern flickers, the window light breathes; the grass at the footings uses the meadow tufts. The ground shadow is see-through (ink at alpha 60 / 105 / 140). ground_centre is the screen point under the middle of the door's shoe stone where it meets the ground.",
-  "dir": "remake/exterior"
+  "desc": "The teahouse from the meadow, remade: every timber a lit box with real cast shadows, deep eave shade over a bold rafter course; peeling vermilion lacquer down to grey wood, rust under the nails, a warped board, patches and a replacement board; cracked, slipped and missing tiles, moss cushions and ferns on the roof; a sagging verdigris gutter and rain chain into a barrel; a torn shoji pane, cobwebs, a patched noren, a worn step, firewood, a mossy stone lantern. Animated: noren, lanterns, chime, rain chain, smoke, roof grass and ferns, lantern flame."
  }
-}
+]

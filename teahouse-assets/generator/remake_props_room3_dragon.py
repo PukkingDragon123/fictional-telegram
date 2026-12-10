@@ -29,53 +29,68 @@ def _bell(press=0, wobble=0, rings=0):
     cv = Canvas(BW, BH)
     yy, xx = K.grid(BH, BW)
     cx, base_y = 25.0, BH - 7
-    # wooden base: a turned disc, lit bevel on top, a dark lower edge, grain
-    bm, bv, bu = K.vessel(BH, BW, cx, base_y - 0.5, base_y + 2.0, lambda t: 15.0 - 0.6 * t, 3.4)
+    # wooden base: a turned disc, a lit bevel on its top edge, the side face in shade
+    bm, bv, bu = K.vessel(BH, BW, cx, base_y - 0.2, base_y + 1.4, lambda t: 15.4 - 0.6 * t, 3.0)
     K.snap(cv, bm, bv, ['wood1', 'wood2', 'wood3', 'wood4'], [0.3, 0.55, 0.85])
-    top = K.ell(BH, BW, cx, base_y - 0.5, 15.0, 3.4)
-    K.put(cv, top, 'wood3'); K.put(cv, top & (xx < cx - 4), 'wood4')
-    K.put(cv, top & ~K.sh(top, 0, 1) & (xx < cx + 6), 'wood5')
-    for k in range(-12, 13, 5):
-        cv.px(int(cx + k), int(base_y) + (1 if k % 2 else 0), 'wood2')
-    # dome: a polished hemisphere
+    top = K.ell(BH, BW, cx, base_y - 0.2, 15.4, 3.0)
+    K.put(cv, top, 'wood4'); K.put(cv, top & (xx > cx + 5), 'wood3')
+    K.put(cv, top & ~K.sh(top, 0, -1) & (xx < cx + 8), 'wood5')                 # the bevel catching the light
+    for (x0_, x1_, y_) in ((int(cx) - 11, int(cx) - 5, base_y + 1), (int(cx) + 3, int(cx) + 9, base_y + 2)):
+        for x in range(x0_, x1_):
+            if bm[y_, x]:
+                cv.px(x, y_, 'wood2')
+    # dome: a polished brass dome, steep at its sides
+    from shade import lathe_shade
     dx = wobble
-    r, dy0 = 11.6, base_y - 2.0 + press
-    hws = [r * math.sqrt(max(0.0, 1 - ((dy0 - (y + 0.5)) / (r * 1.05)) ** 2)) for y in range(int(dy0 - r * 1.05), int(dy0) + 1)]
-    m, v, u = K.turned(BH, BW, cx + dx, int(dy0 - r * 1.05), hws, refl=0.3)
-    K.snap(cv, m, v, ['gold0', 'gold1', 'gold2', 'gold3', 'gold4'], [0.28, 0.48, 0.72, 1.0])
-    # the room mirrored in it: a darker band low down (the counter), a warm bounce under it
-    band = m & (yy >= dy0 - 4) & (yy <= dy0 - 2)
-    K.shift(cv, band & (u > -0.8), -1)
-    K.put(cv, m & (yy == int(dy0)) & (u < 0.6), 'gold2')
+    r, dy0 = 12.0, base_y - 1.5 + press
+    dome = lathe_shade(25, 14, lambda t: 12.3 * math.sqrt(max(0, 1 - (1 - t) ** 2)),
+                       ['gold0', 'gold1', 'gold2', 'gold3', 'gold4'], spec=0.0, wobble=0)
+    y_top = int(dy0) - 13
+    m = np.zeros((BH, BW), bool)
+    sub = dome.a[..., 3] > 0
+    X0 = int(cx + dx) - 12
+    m[y_top:y_top + 14, X0:X0 + 25] = sub
+    cv.blit(dome, X0, y_top)
+    u = np.clip((xx + 0.5 - (cx + dx)) / 12.3, -1, 1)
+    # the room mirrored in the brass: a dark band where it reflects the counter, a warm bounce below it
+    band = m & (yy >= dy0 - 4) & (yy <= dy0 - 3) & (u > -0.75)
+    K.shift(cv, band, -1)
+    K.put(cv, m & (yy == int(dy0)) & (u > -0.6) & (u < 0.5), 'gold2')
     # window glint and a soft second highlight
-    gx, gy = int(cx + dx - 5), int(dy0 - 8)
-    for (ddx, ddy, c) in ((0, 0, 'white'), (1, 0, 'white'), (0, 1, 'white'), (-1, 1, 'gold4'), (2, -1, 'gold4'),
-                          (1, 1, 'gold4'), (-1, 2, 'gold4')):
+    gx, gy = int(cx + dx - 5), int(dy0 - 9)
+    for (ddx, ddy, c) in ((0, 0, 'white'), (1, 0, 'white'), (0, 1, 'white'), (1, 1, 'gold4'), (-1, 1, 'gold4'),
+                          (0, 2, 'gold4'), (2, 0, 'gold4')):
         cv.px(gx + ddx, gy + ddy, c)
-    cv.px(int(cx + dx + 4), int(dy0 - 5), 'gold3')
-    # tarnish round the foot of the dome, a small dent
-    for (tx, ty) in ((-9, -1), (-8, -1), (6, -2), (7, -1), (9, -1), (-3, 0)):
-        p = (int(cx + dx + tx), int(dy0 + ty))
-        if m[p[1], p[0]]:
-            cv.px(p[0], p[1], 'teal0' if tx % 2 else 'gold0')
-    cv.px(int(cx + dx + 4), int(dy0 - 7), 'gold1'); cv.px(int(cx + dx + 5), int(dy0 - 6), 'gold3')
-    K.put(cv, K.ell(BH, BW, cx + dx, dy0, r + 0.4, 1.0) & ~m & (yy >= dy0), 'gold0')   # the dome's rim
+    cv.px(int(cx + dx + 6), int(dy0 - 6), 'gold3'); cv.px(int(cx + dx + 7), int(dy0 - 5), 'gold3')
+    # tarnish gathered round the foot of the dome, a small dent catching a dark edge
+    for (tx, ty, c) in ((-10, -1, 'gold0'), (-9, 0, 'teal0'), (8, -1, 'teal0'), (9, -2, 'gold0'), (10, -1, 'teal0')):
+        X_, Y_ = int(cx + dx + tx), int(dy0 + ty)
+        if m[Y_, X_]:
+            cv.px(X_, Y_, c)
+    cv.px(int(cx + dx + 2), int(dy0 - 9), 'gold1'); cv.px(int(cx + dx + 3), int(dy0 - 8), 'gold4')
+    rim = K.ell(BH, BW, cx + dx, dy0 + 0.6, 12.8, 1.4) & (yy >= int(dy0))
+    K.put(cv, rim, 'gold1'); K.put(cv, rim & (xx < cx + dx - 3), 'gold2'); K.put(cv, rim & (xx > cx + dx + 6), 'gold0')
     # striker: a stem and a knob
-    sy = int(dy0 - r * 1.05) - 4 + press * 2
-    for y in range(sy + 2, int(dy0 - r * 1.05) + 1):
+    sy = y_top - 5 + press * 2
+    for y in range(sy + 2, y_top + 2):
         cv.px(int(cx + dx), y, 'stone3'); cv.px(int(cx + dx) + 1, y, 'stone1')
-    km = K.ell(BH, BW, cx + dx + 0.5, sy + 1.0, 2.6, 1.8)
+    km = K.ell(BH, BW, cx + dx + 0.5, sy + 1.0, 3.2, 1.5)
     K.put(cv, km, 'gold2'); K.put(cv, km & (yy < sy + 1) & (xx < cx + dx + 1), 'gold4')
     K.put(cv, km & (yy > sy + 1), 'gold1')
-    # sound: curved lines spreading out from the dome
+    cv.px(int(cx + dx) - 2, sy, 'white')
+    # sound: curved lines spreading out from the dome, each a continuous arc
     for ri in range(rings):
         rad = 15 + ri * 4
-        for a in range(-48, 49, 6):
-            for sgn in (-1, 1):
+        span = 34 - ri * 5
+        for sgn in (-1, 1):
+            pts = []
+            for a in range(-span, span + 1, 4):
                 x = cx + sgn * rad * math.cos(math.radians(a)) * 0.92
-                y = dy0 - 7 + rad * math.sin(math.radians(a)) * 0.52
-                if 1 <= x < BW - 1 and 1 <= y < BH - 1 and abs(a) < 40 - ri * 4:
-                    cv.px(int(x), int(y), 'paper4' if ri < 2 else 'gold3')
+                y = dy0 - 7 + rad * math.sin(math.radians(a)) * 0.55
+                pts.append((x, y))
+            for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+                if 1 <= xa < BW - 1 and 1 <= xb < BW - 1:
+                    cv.line(xa, ya, xb, yb, 'paper4' if ri < 2 else 'gold3')
     return K.outline(cv, 2, 1)
 
 

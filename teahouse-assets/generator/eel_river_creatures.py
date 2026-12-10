@@ -211,20 +211,16 @@ class Cloud:
     def __init__(self):
         self.chunks = []
 
-    def add(self, P, N, part, u, v, a=None, b=None):
-        P = np.asarray(P, np.float32).reshape(-1, 3)
-        n = len(P)
+    def add(self, P, N, part, u, v, a=None, b=None, mask=None):
+        shp = np.asarray(P).shape[:-1]
+        keep = np.ones(shp, bool) if mask is None else np.broadcast_to(mask, shp)
 
         def f(q):
-            if q is None:
-                return np.zeros(n, np.float32)
-            q = np.asarray(q, np.float32)
-            if q.ndim == 0:
-                return np.full(n, q, np.float32)
-            return np.broadcast_to(q, np.asarray(u).shape).reshape(-1).astype(np.float32)
-        self.chunks.append(dict(P=P, N=np.asarray(N, np.float32).reshape(-1, 3), part=np.full(n, part, np.int16),
-                                u=np.asarray(u, np.float32).reshape(-1), v=np.asarray(v, np.float32).reshape(-1),
-                                a=f(a), b=f(b)))
+            q = np.zeros(shp, np.float32) if q is None else np.asarray(q, np.float32)
+            return np.broadcast_to(q, shp)[keep].astype(np.float32)
+        P = np.asarray(P, np.float32)[keep]
+        self.chunks.append(dict(P=P, N=np.broadcast_to(np.asarray(N, np.float32), shp + (3,))[keep],
+                                part=np.full(len(P), part, np.int16), u=f(u), v=f(v), a=f(a), b=f(b)))
 
     def merged(self):
         return {k: np.concatenate([c[k] for c in self.chunks]) for k in self.chunks[0]}
@@ -271,7 +267,7 @@ class Buffers:
         ii = np.where(self.m, idx, 0)
         for k, arr in cloud.items():
             val = arr[ii]
-            if val.ndim == 1:
+            if arr.ndim == 1:
                 val = np.where(self.m, val, 0)
             else:
                 val = np.where(self.m[..., None], val, 0)
@@ -625,3 +621,210 @@ def tail_curve(p):
     ctr = np.array([-76, 44, 36.0])
     dors = _norm(C - ctr)
     return C, R, dors
+
+
+def ragged(seed, teeth=5, depth=0.22, notch=0.3):
+    """A tattered fin edge: lobes between the rays, a few deep old tears."""
+    rng = random.Random(seed)
+    tears = [(rng.uniform(0.1, 0.9), rng.uniform(0.03, 0.06), rng.uniform(0.2, notch)) for _ in range(2)]
+    ph = rng.uniform(0, 1)
+
+    def f(s):
+        e = 1 - depth * np.abs(np.sin(math.pi * (s * teeth + ph))) ** 0.6
+        for c, w, d in tears:
+            e = e - d * np.exp(-((s - c) / w) ** 2)
+        return np.clip(e, 0.25, 1)
+    return f
+
+
+def build_soft(cl, p, fr, neck, zoom):
+    """Crest, mane, barbels, weeds - everything that drifts in the current."""
+    O, F, U, L = fr
+    T = 2 * math.pi * p['t']
+    sw = p['sway']
+    down = np.array([0, -1.0, 0])
+    cur = np.array([1.0, 0, -0.25])                    # the river runs left to right, a little away
+    # -- the crest along the back of the neck, swept back
+    C, Rn, dors = neck['C'], neck['R'], neck['dors']
+    Tn = _norm(np.gradient(C, axis=0))
+    i0 = np.searchsorted(C[:, 1], -4)
+    i1 = len(C) - 6
+    base = C[i0:i1] + (Rn[i0:i1, None] - 1.2) * dors[i0:i1]
+    out = _norm(dors[i0:i1] - 0.75 * Tn[i0:i1])
+    ln = 9 + 7 * np.linspace(0, 1, len(base)) ** 1.5
+    wave = lambda s, t, P: (np.sin(T + s * 9.0)[..., None] * (1.2 * sw * t ** 1.5)[..., None] * L[None, None, :])
+    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(3, teeth=9, depth=0.3, notch=0.45))
+    # -- the crest over the crown: tall rays streaming back
+    xs = np.linspace(8, -26, 12)
+    base = to_world(fr, xs, H_TOP(xs) + 1.0, np.zeros_like(xs))
+    ang = np.linspace(0.75, 0.25, len(xs))
+    out = _norm(np.cos(ang)[:, None] * -F + np.sin(ang)[:, None] * U)
+    ln = np.interp(xs, [-26, -14, 0, 8], [30, 34, 22, 9])
+    wave = lambda s, t, P: ((np.sin(T + 1.3 + s * 6.0) * 2.2 * sw * t ** 1.6)[..., None] * L[None, None, :]
+                            + (5.0 * t ** 2)[..., None] * down[None, None, :])
+    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(7, teeth=6, depth=0.34, notch=0.5), a_tag=1.0)
+    # -- the mane: three tattered lobes behind each cheek, fanning back and out
+    for side in (1, -1):
+        for k, (y0, y1, oy, lnk) in enumerate(((13, 2, 0.5, 34), (5, -8, 0.0, 42), (-3, -19, -0.48, 38))):
+            ys = np.linspace(y0, y1, 6)
+            xs = np.linspace(-6 - 2 * k, -12 - 2 * k, 6)
+            zs = side * (H_W(xs) - 2.5 + 0.5 * k)
+            base = to_world(fr, xs, ys, zs)
+            o = _norm(-0.78 * F + oy * U + side * 0.62 * L)
+            out = np.repeat(o[None, :], 6, 0) + np.linspace(-0.12, 0.12, 6)[:, None] * U
+            ph = T + side * 0.9 + k * 1.7
+            wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 4.0) * 3.0 * sw * t ** 1.4)[..., None] * L[None, None, :] * side
+                                               + (7.0 * t ** 2)[..., None] * down[None, None, :]
+                                               + (3.5 * t ** 2 * p['drift'])[..., None] * cur[None, None, :]))(ph)
+            sheet(cl, base, out, np.full(6, lnk), P_MANE, zoom, wave=wave,
+                  edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=4, depth=0.3, notch=0.45), a_tag=k)
+    # -- barbels: the long pair from the upper lip, the shorter pair from the mouth corners, a chin pair
+    for side in (1, -1):
+        sd = side
+        for kind, root, first, n, seg, r0 in (('long', (34.0, -1.2, 12.0), (5, -2.5, 8.5), 8, 13.5, 2.1),
+                                              ('corner', (-3.0, -7.0, 26.5), (2, -4, 6), 4, 10.0, 1.6),
+                                              ('chin', (31.0, -7.6, 4.2), (1.5, -4, 1.0), 3, 8.0, 1.25)):
+            x, y, z = root
+            P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z * sd]))[0]
+            P1 = to_world(fr, np.array([x + first[0]]), np.array([y + first[1]]), np.array([(z + first[2]) * sd]))[0]
+            pts = [P0, P1]
+            d = _norm(P1 - P0)
+            for j in range(n):
+                f = (j + 1) / n
+                ph = T + sd * 1.1 + j * 0.55 + (kind == 'corner') * 2.0
+                swing = np.array([math.sin(ph) * 1.6, 0.0, math.cos(ph * 0.9) * 1.2]) * sw * (0.4 + f)
+                d = _norm(d * (1 - 0.45) + down * 0.45 + cur * 0.08 * p['drift'] + swing * 0.05)
+                pts.append(pts[-1] + d * seg + swing)
+            strand(cl, pts, r0, 0.45, P_BARBEL, zoom, tag={'long': 0, 'corner': 1, 'chin': 2}[kind])
+    # -- hair algae hanging off the jaw like a beard
+    rng = random.Random(5)
+    for j in range(26):
+        x = rng.uniform(-10, 30)
+        zz = rng.uniform(-0.75, 0.75)
+        y = H_BOT(np.array([x]))[0] + 1.5
+        z = zz * H_W(np.array([x]))[0] * 0.8 * (1 - 0.3 * abs(zz))
+        P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z]))[0]
+        n = rng.randint(3, 5)
+        pts = [P0]
+        ln = rng.uniform(5, 9) * (1.25 if abs(x - 10) < 12 else 0.8)
+        for k in range(n):
+            ph = T + j * 0.7 + k * 0.6
+            pts.append(pts[-1] + np.array([math.sin(ph) * 1.1 * sw + 0.6 * p['drift'], -ln, math.cos(ph) * 0.8 * sw]))
+        strand(cl, pts, 0.9, 0.5, P_ALGAE, zoom, tag=rng.random())
+    # -- algae trailing from the crest and the coil (draped weeds)
+    for j, (sidx, ln, n) in enumerate(((0.55, 7, 4), (0.7, 8, 5), (0.82, 6, 4), (0.42, 7, 3))):
+        i = int(sidx * (len(C) - 1))
+        P0 = C[i] + (Rn[i] - 0.5) * dors[i] + 3.0 * Tn[i]
+        pts = [P0]
+        for k in range(n):
+            ph = T + j * 1.9 + k * 0.5
+            pts.append(pts[-1] + np.array([math.sin(ph) * 1.0 * sw + 1.2, -ln, 0.6]))
+        strand(cl, pts, 1.0, 0.5, P_ALGAE, zoom, tag=0.2 + 0.2 * j)
+
+
+def bead_path(neck, p):
+    """Two turns of beads round the neck, the lower one sagging at the front."""
+    C, Rn, dors = neck['C'], neck['R'], neck['dors']
+    Tn = _norm(np.gradient(C, axis=0))
+    out = []
+    for turn, (yc, sag) in enumerate(((150.0, 7.0), (128.0, 15.0))):
+        i = int(np.argmin(np.abs(C[:, 1] - yc)))
+        c, T, D = C[i], Tn[i], dors[i]
+        B = np.cross(T, D)
+        for a in np.linspace(0, 2 * math.pi, 240, endpoint=False):
+            front = 0.5 - 0.5 * math.cos(a)           # 0 at the back, 1 at the belly side
+            r = Rn[i] + 3.6 + 1.2 * front ** 2
+            q = c + r * (math.cos(a) * D + math.sin(a) * B) - sag * front ** 1.6 * T
+            out.append(q)
+    return np.array(out)
+
+
+BEAD_R = 4.5
+
+
+def build_beads(cl, p, neck, zoom):
+    path = bead_path(neck, p)
+    T = 2 * math.pi * p['t']
+    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    s = np.r_[0, np.cumsum(seg)]
+    n = len(path) // 2
+    beads = []
+    pos = 2.0
+    k = 0
+    guru_s = s[n + n // 2]
+    while pos < s[-1] - 4:
+        if abs(pos - guru_s) < 7.5:
+            pos = guru_s + 8.6
+            continue
+        c = np.array([np.interp(pos, s, path[:, j]) for j in range(3)])
+        c2 = np.array([np.interp(pos + 1, s, path[:, j]) for j in range(3)])
+        kind = 1 if k % 5 == 2 else (2 if k % 7 == 5 else 0)          # 0 wood, 1 jade, 2 basalt
+        beads.append((c, c2 - c, BEAD_R - 0.35 * (k % 3 == 1), kind, k))
+        pos += 2 * BEAD_R + 0.4
+        k += 1
+    gc = np.array([np.interp(guru_s, s, path[:, j]) for j in range(3)])
+    gc2 = np.array([np.interp(guru_s + 1, s, path[:, j]) for j in range(3)])
+    for c, ax, r, kind, k in beads:
+        sphere(cl, c, r, P_BEAD, zoom, axis=ax, squash=0.82, tag=kind * 100 + k)
+    sphere(cl, gc, 7.0, P_BEAD, zoom, axis=gc2 - gc, squash=0.9, tag=300)
+    # the cord, seen between the beads
+    strand(cl, list(path[::6]) + [path[-1]], 0.75, 0.75, P_CORD, zoom)
+    # the guru bead's knot and tassel
+    knot = gc + np.array([0.3, -8.2, 0.8])
+    sphere(cl, knot, 2.4, P_KNOT, zoom, tag=0)
+    rng = random.Random(2)
+    for j in range(11):
+        a = 2 * math.pi * j / 11
+        top = knot + np.array([math.cos(a) * 1.4, -1.6, math.sin(a) * 1.4])
+        pts = [top]
+        ln = rng.uniform(19, 25)
+        for k in range(4):
+            f = (k + 1) / 4
+            ph = T + 0.4 * k + j * 0.2
+            pts.append(top + np.array([math.cos(a) * 2.4 * f + math.sin(ph) * 1.4 * f * p['sway'] + 0.8 * f,
+                                       -ln * f, math.sin(a) * 2.0 * f]))
+        strand(cl, pts, 0.85, 0.6, P_TASSEL, zoom, tag=j)
+    # kelp ribbons hanging off the beads
+    for j, (frac, ln) in enumerate(((0.32, 26), (0.61, 34), (0.86, 22))):
+        i = int(frac * (len(path) - 1))
+        c = path[i]
+        wdir = _norm(np.cross([0, 1.0, 0], path[min(len(path) - 1, i + 1)] - path[i]))
+        base = np.array([c - 2.4 * wdir, c + 2.4 * wdir])
+        out = np.array([[0, -1.0, 0], [0, -1.0, 0]])
+        ph = T + j * 2.1
+        wave = (lambda ph: lambda s, t, P: (np.sin(ph + t * 5.0) * 2.2 * t * p['sway'])[..., None] * np.array([1.0, 0, 0.3])
+                + (np.sin(t * 9 + s * 3) * 0.6)[..., None] * np.array([0, 0, 1.0]))(ph)
+        sheet(cl, base, out, np.array([ln, ln * 0.92]), P_KELP, zoom, wave=wave, edge=ragged(40 + j, 2, 0.1, 0.1), a_tag=j)
+    return gc
+
+
+def build_guardian(p, zoom=1.0):
+    cl = Cloud()
+    fr = head_frame(p)
+    C, R, dors = neck_curve(p, fr)
+    neck = tube(cl, C, R, dors, P_NECK, zoom, flat=np.interp(np.linspace(0, 1, len(C)), [0, 0.5, 1], [0.9, 0.95, 1.0]))
+    neck['C_ctrl'], neck['R_ctrl'], neck['dors'] = C, R, dors
+    nk = dict(C=C, R=R, dors=dors)
+    cc = catmull(COIL_PTS, 12)
+    ctr = np.array([94.0, -4.0, -62.0])
+    tube(cl, cc, np.interp(np.linspace(0, 1, len(cc)), [0, 1], [21, 17]), _norm(cc - ctr), P_COIL, zoom,
+         flat=np.full(len(cc), 0.9))
+    tc, tr, td = tail_curve(p)
+    tube(cl, tc, tr, td, P_TAIL, zoom)
+    # the tail fin along the outside of the curl, and the coil's crest
+    Tt = _norm(np.gradient(tc, axis=0))
+    i0 = len(tc) // 4
+    sheet(cl, tc[i0:] + (tr[i0:, None] - 0.8) * td[i0:], _norm(td[i0:] - 0.5 * Tt[i0:]),
+          np.linspace(7, 13, len(tc) - i0), P_TAILFIN, zoom, edge=ragged(21, 6, 0.25, 0.3))
+    Tc = _norm(np.gradient(cc, axis=0))
+    dc = _norm(cc - ctr)
+    rc = np.interp(np.linspace(0, 1, len(cc)), [0, 1], [21, 17])
+    sheet(cl, cc + (rc[:, None] - 1) * dc, _norm(dc - 0.6 * Tc), 8 + 6 * np.sin(np.linspace(0, math.pi, len(cc))),
+          P_CREST, zoom, edge=ragged(23, 10, 0.35, 0.5), a_tag=2.0)
+    build_head(cl, fr, p, zoom)
+    build_soft(cl, p, fr, nk, zoom)
+    guru = build_beads(cl, p, nk, zoom)
+    if p['rise']:
+        for ch in cl.chunks:
+            ch['P'] = ch['P'] - np.array([0, p['rise'], 0], np.float32)
+    return cl, dict(fr=fr, neck=nk, guru=guru)

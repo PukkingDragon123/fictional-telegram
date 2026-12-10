@@ -1388,6 +1388,324 @@ def crow_closeups():
     record('crow', 'crow_close', 'smoke_ring', frames, 8, (88, 175), 'front', extra=CROW_SP)
 
 
+# ---------------------------------------------------------------- the far crow, v3: traced from the reference
+# The silhouette and its parts were traced from the reference photo of a puffed-up bird (side on), then given
+# crow features: h head, r the puffed collar, w the folded wing, b breast and belly, t tail.
+CROW3_MAP = G("""
+.
+................................h.h
+...............................bhhhhh
+.........................wwwbbbhhhhhhh
+.......................wwwwwbbhhhhhhhhh
+...................bwwwwwwwwbbhhhhhhhhhh
+..................wwwwwwwwwwwbhhhhhhhhhh
+.................wwwwwwwwwwwwrhhhhhhhhhh
+.................wwwwwwwwwwwwrrhhhhhhhhh
+................wwwwwwwwwwwwwwrhhhhhhhhhr
+...............wwwwwwwwwwwwwwwrrhhhhhhrrrr
+..............wwwwwwwwwwwwwwwwrrrrrrrrrrrr
+..............wwwwwwwwwwwwwwwwwrrrrrrrrrrrr
+.............wwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
+............wwwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
+...........wwwwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
+...........wwwwwwwwwwwwwwwwwwwwrrrrrrrrrrr
+..........wwwwwwwwwwwwwwwwwwwwwrrrrrrrrrrb
+..........wwwwwwwwwwwwwwwwwwwwwrrrrrrrrrbb
+.........wwwwwwwwwwwwwwwwwwwwwwrrrrrrrbbbb
+.........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
+........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbbb
+........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
+........wwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
+........wwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
+........wwwwwwwwwwwwwwwwwwwbbbbbbbbbbb
+.......wwwwwwwwwwwwwwwwwwbbbbbbbbbbbb
+.......wwwwwwwwwwwwwwwwbbbbbbbbbbbbb
+......wwwwwwwwwwwwwwwbbbbbbbbbbbbbb
+......wwwwwwwwwwwwwbbbbbbbbbbbbbbb
+.....wwwwwwwwwwwwbbbbbbbbbbbbbbbb
+....wwwwwwwwwwwwbbbbbbbbbbbbbbbbb
+....wwwwwwwwwwbbbbtbbbbbbbbbbbbb
+...wwwwwwwwwbbbbtttbbbbbbbbbbbbb
+..wwwwwwwwwbbbbttttbbbbbbbbbbbb
+..wwwwwwwwbbbttttttbbbbbbbbbbb
+..wwwwwwwbbbtttttttbbbbbbbbbb
+.wwwwwwbbbbtttttttbbbbbbbb
+..wwww.....tttttttbbbbbb
+...........ttttttb
+..........tttttt
+..........ttttt
+..........ttttt
+.........tttttt
+.........ttttt
+.........ttttt
+.........tttt
+.........ttt
+........tttt
+........tttt
+.......ttttt
+.......tttt
+......ttttt
+......tttt
+""")
+CROW3_EYE = dict(
+    open=G("""
+.gg.
+gWkg
+gkkG
+.GG.
+"""), half=G("""
+.dd.
+ddda
+gkkG
+.GG.
+"""), closed=G("""
+....
+.dd.
+d..d
+....
+"""), wide=G("""
+.gg.
+gWkg
+gkkg
+.gG.
+"""), happy=G("""
+....
+.dd.
+d..d
+....
+"""), smug=G("""
+....
+dddd
+gWkG
+.GG.
+"""), annoyed=G("""
+dd..
+gddd
+gkkG
+.GG.
+"""), sleepy=G("""
+....
+dddd
+dkkd
+.GG.
+"""))
+CROW3_EYE_PAL = dict(g='gold3', G='gold2', k='ink0', W='ash8', d='char0', a='ash1')
+CROW3_BEAK = [G("""
+nnBBBr....
+nkkkkkBBr.
+.KkkkkkkkB
+.KKKKKKk..
+"""), G("""
+nnBBBr....
+nkkkkkBBr.
+.KkkkkkkkB
+.mmmmm....
+.KKKKKk...
+"""), G("""
+nnBBBr....
+nkkkkkBBr.
+.Kmmmmkkk.
+.mmttm....
+.mmmm.....
+.KKKKk....
+"""), G("""
+.nBBBr....
+nkkkkkBBr.
+.mmmmmkkkB
+.mttttm...
+.mmtmm....
+.mmm......
+.KKKKk....
+""")]
+CROW3_BEAK_DOWN = G("""
+nnB...
+nkkB..
+.kkkB.
+..kkB.
+..KkkB
+...KkB
+....Kk
+""")
+CROW3_BEAK_PAL = dict(n='char2', B='ash2', r='ash3', k='char1', K='char0', m='bark0', t='bark2')
+
+
+def _crow3_paint(sq=0, fluff=0.0, ruffle=0, wing=True):
+    """The body painted from the traced map (no head): bands on the breast with rows of feather tips, the
+    collar in hair-strokes, the wing patterned along its axis, the tail feathers."""
+    rows = CROW3_MAP
+    H, W = len(rows), max(len(r) for r in rows)
+    a = new(W + 4, H + 4)
+    part = np.full((H + 4, W + 4), '.', dtype='<U1')
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r):
+            part[y + 2, x + 2] = c
+    ox, oy = 2, 2
+    HH, WW = part.shape
+    yy, xx = np.mgrid[0:HH, 0:WW]
+    # global ball shading for the body
+    u = (xx + 0.5 - (ox + 24)) / 22.0
+    v = (yy + 0.5 - (oy + 20)) / 20.0
+    d2 = np.clip(u * u + v * v, 0, 1)
+    sh = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(1 - d2)
+    body_cols = ['char1', 'char2', 'ash1', 'ash2', 'ash3']
+    bi = np.digitize(sh, [-0.25, 0.12, 0.45, 0.75])
+    mb = part == 'b'
+    for y_, x_ in zip(*np.nonzero(mb)):
+        c = bi[y_, x_]
+        if (y_ % 3 == 2) and ((x_ + 2 * ((y_ // 3) % 2)) % 4 == 0) and c > 0:
+            c -= 1                                         # the tips of the breast feathers
+        a[y_, x_, :3] = PAL[body_cols[c]]
+        a[y_, x_, 3] = 255
+    # the tail: three long feathers, a sheen down one, a dark band at the end
+    mt = part == 't'
+    S, T = np.array([ox + 17, oy + 33]), np.array([ox + 7, oy + 52])
+    ax = (T - S) / np.linalg.norm(T - S)
+    nrm = np.array([-ax[1], ax[0]])
+    for y_, x_ in zip(*np.nonzero(mt)):
+        p = np.array([x_ + 0.5, y_ + 0.5]) - S
+        uu = p @ ax / np.linalg.norm(T - S)
+        vv = p @ nrm
+        fi = int(np.floor(vv / 1.9))
+        edge = abs(vv / 1.9 - round(vv / 1.9)) < 0.22
+        c = 'char2' if fi % 2 else 'ash1'
+        if fi <= -1:
+            c = 'ash2' if not edge else 'char1'
+        if fi == 0 and 0.2 < uu < 0.8:
+            c = 'gloss2'
+        if edge:
+            c = 'char0'
+        if uu > 0.86:
+            c = 'char0' if not (fi % 2) else 'char1'
+        a[y_, x_, :3] = PAL[c]
+        a[y_, x_, 3] = 255
+    # the folded wing, patterned along its length: lesser coverts, a dark bar, greater coverts, a second bar,
+    # then the long flight feathers with clear separations and a sheen along the top
+    mw = part == 'w'
+    S, T = np.array([ox + 28.0, oy + 4.0]), np.array([ox + 1.0, oy + 38.0])
+    L = np.linalg.norm(T - S)
+    ax = (T - S) / L
+    nrm = np.array([-ax[1], ax[0]])
+    for y_, x_ in zip(*np.nonzero(mw)):
+        p = np.array([x_ + 0.5, y_ + 0.5]) - S
+        uu = p @ ax / L
+        vv = p @ nrm
+        lit = vv > 3.5                                     # the upper edge of the wing faces the light
+        if uu < 0.3 or 0.36 <= uu < 0.5:
+            # covert scales: rows across the wing, each scale lit on top, dark along its lower rim
+            ru = (p @ ax) / 3.0
+            rv = vv / 3.0 + 0.5 * (int(np.floor(ru)) % 2)
+            fu, fv = ru - np.floor(ru), rv - np.floor(rv)
+            c = 'ash1'
+            if fu > 0.72:
+                c = 'char1'
+            elif fu < 0.3 and fv < 0.55:
+                c = 'ash3' if lit else 'ash2'
+            if ((int(np.floor(ru)) * 3 + int(np.floor(rv))) % 7 == 0) and c == 'ash1':
+                c = 'gloss3'                               # a few coverts catch the violet-blue sheen
+        elif uu < 0.36 or uu < 0.56:
+            c = 'char0' if (x_ + y_) % 3 else 'gloss2'     # the two dark bars
+        else:
+            fi = int(np.floor((vv + 9) / 2.6))
+            edge = abs((vv + 9) / 2.6 - round((vv + 9) / 2.6)) < 0.2
+            c = 'char2' if fi % 2 else 'ash1'
+            if lit and not edge:
+                c = 'gloss3' if fi % 2 else 'ash2'
+            if edge:
+                c = 'char0'
+            if uu > 0.9:
+                c = 'char0' if edge else 'char1'
+        if vv > 7.6 and uu < 0.6:
+            c = 'gloss2'                                   # the sheen along the wing's leading edge
+        a[y_, x_, :3] = PAL[c]
+        a[y_, x_, 3] = 255
+    # the collar: dark base, then hair-strokes in tiers radiating from the base of the head
+    mr = part == 'r'
+    for y_, x_ in zip(*np.nonzero(mr)):
+        a[y_, x_, :3] = PAL['char2' if sh[y_, x_] < 0.2 else 'ash1']
+        a[y_, x_, 3] = 255
+    oxr, oyr = ox + 35.0, oy + 8.5
+    for tier, r0 in enumerate((10.5, 8.0, 5.5, 3.2)):
+        n = int(2 * math.pi * r0 / 1.7)
+        for j in range(n):
+            t = 2 * math.pi * (j + 0.5 * (tier % 2)) / n
+            dx, dy = math.cos(t), math.sin(t)
+            lit_ = -dx * 0.55 - dy * 0.7
+            if lit_ > 0.35:
+                tones = ('ash2', 'ash3', 'ash4')
+            elif dy > -0.2 and dx > -0.5:
+                tones = ('gloss2', 'gloss3', 'spirit3' if (j + tier) % 5 == 0 else 'gloss4')
+            elif lit_ > -0.3:
+                tones = ('ash1', 'gloss2', 'gloss3')
+            else:
+                tones = ('char1', 'char2', 'ash1')
+            for k_ in range(3):
+                x_ = int(round(oxr + dx * (r0 + k_ * 1.0)))
+                y_ = int(round(oyr + dy * (r0 + k_ * 1.0) * 0.95))
+                if 0 <= x_ < WW and 0 <= y_ < HH and mr[y_, x_]:
+                    a[y_, x_, :3] = PAL[tones[k_]]
+    return a, part
+
+
+def _crow3_head(a, part, eye='open', beak=0, dx=0, dy=0, beak_down=False):
+    """The head from the map, moved by (dx, dy), with the golden eye and the strong beak."""
+    ox, oy = 2, 2
+    mh = part == 'h'
+    HH, WW = part.shape
+    yy, xx = np.mgrid[0:HH, 0:WW]
+    u = (xx + 0.5 - (ox + 35)) / 6.0
+    v = (yy + 0.5 - (oy + 6)) / 5.5
+    sh = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(np.clip(1 - u * u - v * v, 0, 1))
+    cols = ['char2', 'ash1', 'ash2', 'ash3']
+    hi = np.digitize(sh, [-0.1, 0.3, 0.62])
+    lay = new(WW, HH)
+    for y_, x_ in zip(*np.nonzero(mh)):
+        lay[y_, x_, :3] = PAL[cols[hi[y_, x_]]]
+        lay[y_, x_, 3] = 255
+    for (x_, y_, c) in ((34, 1, 'ash3'), (32, 1, 'ash2'), (33, 2, 'ash3'), (36, 2, 'ash2')):
+        px(lay, ox + x_, oy + y_, c)                       # the little crest
+    stamp(lay, CROW3_EYE[eye], CROW3_EYE_PAL, ox + 33, oy + 5)
+    if beak_down:
+        stamp(lay, CROW3_BEAK_DOWN, CROW3_BEAK_PAL, ox + 39, oy + 7)
+    else:
+        stamp(lay, CROW3_BEAK[beak], CROW3_BEAK_PAL, ox + 40, oy + 6)
+    shifted = np.zeros_like(lay)
+    h, w = lay.shape[:2]
+    shifted[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = lay[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+    if dy < 0:                                             # lifted: the neck feathers follow up
+        for y_ in range(h + dy, h):
+            pass
+    m = shifted[..., 3] > 0
+    a[m] = shifted[m]
+    return a
+
+
+def _crow3_legs(a, step=0, lift=0):
+    """Short black legs with real crow feet: scaled shanks, three long toes forward with claws, one back."""
+    ox, oy = 2, 2
+    for (x0, near, st) in ((21, False, -step), (24, True, step)):
+        lit, dk, claw = ('ash2', 'char1', 'ash3') if near else ('char2', 'char0', 'ash2')
+        for y_ in range(oy + 37, oy + 40 - lift):
+            px(a, ox + x0 + (st if y_ > oy + 38 else 0), y_, lit if y_ % 2 else dk)
+            px(a, ox + x0 + 1 + (st if y_ > oy + 38 else 0), y_, dk)
+        fy = oy + 40 - lift
+        fx = ox + x0 + st
+        px(a, fx - 1, fy, dk)
+        for k_ in range(3):
+            px(a, fx + k_, fy, dk)
+        px(a, fx + 3, fy, claw)
+        px(a, fx - 2, fy, claw)
+
+
+def crow3_test():
+    frames = []
+    for eye, beak in (('open', 0), ('half', 1), ('wide', 3), ('annoyed', 0)):
+        a, part = _crow3_paint()
+        _crow3_legs(a)
+        _crow3_head(a, part, eye=eye, beak=beak)
+        frames.append(outline(a))
+    record('crow', 'crow', 'test3', frames, 8, (25, 42), 'right')
+
+
 def crow_test():
     frames = [crow_close('neutral'), crow_close('surprised', beak=1.0), crow_close('laugh', beak=0.6),
               crow_close('annoyed', ember=True)]

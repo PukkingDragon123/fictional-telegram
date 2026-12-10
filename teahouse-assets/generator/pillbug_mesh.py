@@ -275,12 +275,40 @@ class GLB:
         self.g['materials'].append(mat)
         return len(self.g['materials']) - 1
 
+    def _view_strided(self, data, stride, target):
+        while len(self.bin) % 4:
+            self.bin += b'\0'
+        off = len(self.bin)
+        self.bin += data
+        self.views.append(dict(buffer=0, byteOffset=off, byteLength=len(data), byteStride=stride, target=target))
+        return len(self.views) - 1
+
     def mesh(self, name, prims):
-        """prims: list of (v, n, c, f, material index)."""
+        """prims: list of (v, n, c, f, material index). Positions are stored as
+        int16 and normals as int8 (KHR_mesh_quantization); returns (mesh index,
+        centre, half extent) - the node holding it must apply that scale."""
+        allv = np.concatenate([p[0] for p in prims])
+        lo, hi = allv.min(0), allv.max(0)
+        ctr = (lo + hi) / 2
+        half = max(float((hi - lo).max() / 2), 1e-6)
+        ext = self.g.setdefault('extensionsUsed', [])
+        if 'KHR_mesh_quantization' not in ext:
+            ext.append('KHR_mesh_quantization')
+            self.g.setdefault('extensionsRequired', []).append('KHR_mesh_quantization')
         P = []
         for v, n, c, f, mi in prims:
-            pa = self.acc(v.astype(np.float32), 5126, 'VEC3', 34962, minmax=True)
-            na = self.acc(n.astype(np.float32), 5126, 'VEC3', 34962)
+            q = np.clip(np.round((v - ctr) / half * 32767), -32767, 32767).astype(np.int16)
+            q4 = np.zeros((len(q), 4), np.int16)
+            q4[:, :3] = q
+            bv = self._view_strided(q4.tobytes(), 8, 34962)
+            self.accs.append(dict(bufferView=bv, componentType=5122, count=len(q), type='VEC3', normalized=True,
+                                  min=[float(x) / 32767 for x in q.min(0)], max=[float(x) / 32767 for x in q.max(0)]))
+            pa = len(self.accs) - 1
+            nq = np.zeros((len(n), 4), np.int8)
+            nq[:, :3] = np.clip(np.round(n * 127), -127, 127)
+            bv = self._view_strided(nq.tobytes(), 4, 34962)
+            self.accs.append(dict(bufferView=bv, componentType=5120, count=len(n), type='VEC3', normalized=True))
+            na = len(self.accs) - 1
             col = np.clip(np.round(c * 255), 0, 255).astype(np.uint8)
             col = np.concatenate([col, np.full((len(col), 1), 255, np.uint8)], 1)
             ca = self.acc(col, 5121, 'VEC4', 34962, normalized=True)
@@ -288,7 +316,7 @@ class GLB:
             ia = self.acc(idx, 5123 if len(v) < 65536 else 5125, 'SCALAR', 34963)
             P.append(dict(attributes=dict(POSITION=pa, NORMAL=na, COLOR_0=ca), indices=ia, material=mi))
         self.g['meshes'].append(dict(name=name, primitives=P))
-        return len(self.g['meshes']) - 1
+        return len(self.g['meshes']) - 1, ctr, half
 
     def node(self, name, t=None, q=None, s=None, mesh=None, children=None):
         n = dict(name=name)
@@ -379,7 +407,11 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
         mesh_of[nm] = g.mesh(nm, plist)
     for nm in order:
         t, q = trs[nm]
-        idx[nm] = g.node(nm, t * UNIT, q, mesh=mesh_of.get(nm))
+        kids = None
+        if nm in mesh_of:                       # the mesh hangs on a child that undoes the quantization
+            mi, ctr, half = mesh_of[nm]
+            kids = [g.node(nm + '_mesh', ctr, None, (half, half, half), mesh=mi)]
+        idx[nm] = g.node(nm, t * UNIT, q, children=kids)
     for nm in order:
         p = par.get(nm)
         if p is not None:

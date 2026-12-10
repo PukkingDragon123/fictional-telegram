@@ -971,3 +971,482 @@ def render_terrain(M, G):
     M['screen_h'] = hs
     M['snow_s'], M['rock_s'] = snow, rock
     return out, D
+
+
+# ====================================================================== sprites (index arrays, -1 clear)
+def outline_idx(spr, steps=2, lit_steps=1, corners=False):
+    """Selective outline round an index sprite: each new edge pixel is the touching colour stepped
+    down its own ramp; softer on the lit (upper-left) side. Leave a 1 px clear margin."""
+    a = spr
+    al = a >= 0
+    out = a.copy()
+    nb = [(0, 1), (0, -1), (1, 0), (-1, 0)] + ([(1, 1), (1, -1), (-1, 1), (-1, -1)] if corners else [])
+    for dy, dx in nb:
+        src = shifted(a, -dy, -dx, -1)       # the neighbour at (y+dy, x+dx)
+        todo = (src >= 0) & ~al & (out < 0)
+        if not todo.any():
+            continue
+        lit = (dy, dx) in ((1, 0), (0, 1), (1, 1))
+        out[todo] = stepi(src[todo], -(lit_steps if lit else steps))
+    return out
+
+
+def _new(w, h):
+    return np.full((h, w), -1, np.int16)
+
+
+def sp_crown(r, ramp, seed, trunk='wood', squash=1.0, lobes=True, base_i=3):
+    """A broadleaf tree from above-and-front: a lumpy round crown lit from the upper left, a trunk
+    showing under it. Returns (sprite, anchor x, anchor y) with the anchor at the trunk foot."""
+    rnd = random.Random(seed)
+    th = 1 if r < 3 else 2
+    w = int(2 * r + 5)
+    hgt = int(2 * r * squash + th + 5)
+    s = _new(w, hgt)
+    cx, cy = w / 2, r * squash + 2
+    yy, xx = np.mgrid[0:hgt, 0:w]
+    px, py = xx + 0.5 - cx, (yy + 0.5 - cy) / squash
+    ang = np.arctan2(py, px)
+    n = rnd.choice((3, 4, 5))
+    lob = 1 + (0.13 * np.sin(n * ang + rnd.uniform(0, 6)) if lobes else 0)
+    d = np.hypot(px, py) / (r * lob)
+    inside = d <= 1.0
+    nx, ny = px / (r * 1.0), py / (r * 1.0)
+    nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1))
+    l = -0.62 * nx - 0.55 * ny + 0.56 * nz
+    b = ci(f'{ramp}{base_i}')
+    t = np.zeros(s.shape, np.int16)
+    t[l > 0.62] = 1
+    t[l < 0.30] = -1
+    t[l < 0.02] = -2
+    # a few leaf clumps: a darker notch under each one on the lit side reads as separate masses
+    for _ in range(max(1, int(r) - 1)):
+        a0 = rnd.uniform(-2.6, 0.2)
+        rr0 = rnd.uniform(0.2, 0.55) * r
+        qx, qy = cx + math.cos(a0) * rr0, cy + math.sin(a0) * rr0 * squash
+        m = (np.abs(yy + 0.5 - (qy + 1.2)) < 0.6) & (np.abs(xx + 0.5 - qx) < max(1.0, r * 0.35))
+        t[m & inside & (t >= 0)] -= 1
+    if r >= 3:
+        hx, hy = int(cx - r * 0.35), int(cy - r * 0.45 * squash)
+        if 0 <= hy < hgt and 0 <= hx < w and inside[hy, hx]:
+            t[hy, hx] = 2
+    s[inside] = stepi(b, t[inside])
+    # trunk
+    ty0 = int(cy + r * squash * 0.75)
+    tx = int(cx - 0.5)
+    for yy_ in range(ty0, min(hgt - 1, ty0 + th + 1)):
+        if s[yy_, tx] < 0:
+            s[yy_, tx] = ci(f'{trunk}2')
+        if th > 1 and s[yy_, tx + 1] < 0:
+            s[yy_, tx + 1] = ci(f'{trunk}1')
+    s = outline_idx(s)
+    ys, xs_ = np.nonzero(s >= 0)
+    return s, tx, int(ys.max())
+
+
+def sp_conifer(hgt, w, ramp='jade', seed=0, snowy=False, base_i=2):
+    """A fir in three-quarter view: stacked tiers, lit on the left, dark on the right."""
+    rnd = random.Random(seed)
+    W_ = w + 4
+    s = _new(W_, hgt + 4)
+    cx = W_ // 2
+    tiers = max(2, hgt // 3)
+    b = ci(f'{ramp}{base_i}')
+    for y in range(hgt):
+        f = y / max(1, hgt - 1)
+        tier_f = (y * tiers / hgt) % 1.0
+        half = (0.5 + f * (w / 2 - 0.5)) * (0.72 + 0.28 * tier_f)
+        half = max(0.5, half)
+        for x in range(W_):
+            dx = x + 0.5 - (cx + 0.5)
+            if abs(dx) <= half:
+                if dx < -half * 0.25:
+                    t = 1
+                elif dx > half * 0.35:
+                    t = -1
+                else:
+                    t = 0
+                if tier_f > 0.82:
+                    t -= 1
+                s[y + 1, x] = stepi(b, t)
+                if snowy and tier_f < 0.25 and dx < 0:
+                    s[y + 1, x] = ci('snow4')
+    s[hgt + 1, cx] = ci('wood1')
+    s = outline_idx(s)
+    ys, xs_ = np.nonzero(s >= 0)
+    return s, cx, int(ys.max())
+
+
+def sp_poplar(hgt, seed=0):
+    """A tall narrow poplar / cypress for river banks and avenues."""
+    w = 3 if hgt < 9 else 4
+    s = _new(w + 4, hgt + 4)
+    for y in range(hgt):
+        f = y / (hgt - 1)
+        half = 0.6 + (w / 2 - 0.4) * math.sin(math.pi * min(1, f * 1.15)) ** 0.7
+        for x in range(w + 4):
+            dx = x + 0.5 - (w + 4) / 2
+            if abs(dx) <= half:
+                t = 1 if dx < -0.3 else (-1 if dx > 0.6 else 0)
+                if y % 3 == 2:
+                    t -= 1
+                s[y + 1, x] = stepi(ci('leaf2'), t)
+    cx = (w + 4) // 2
+    s[hgt + 1, cx] = ci('wood1')
+    s = outline_idx(s)
+    ys, _ = np.nonzero(s >= 0)
+    return s, cx, int(ys.max())
+
+
+def sp_willow(r, seed=0):
+    """A weeping willow: a soft dome with hanging strands, pale yellow-green."""
+    s, ax, ay = sp_crown(r, 'leaf', seed, squash=0.9, base_i=4)
+    rnd = random.Random(seed)
+    h_, w_ = s.shape
+    s2 = _new(w_, h_ + 3)
+    s2[:h_] = s
+    for x in range(1, w_ - 1):
+        col = np.nonzero(s2[:, x] >= 0)[0]
+        if len(col) == 0 or rnd.random() < 0.35:
+            continue
+        yb = col.max()
+        for k in range(rnd.choice((1, 2, 3))):
+            if yb + 1 + k < h_ + 3:
+                s2[yb + 1 + k, x] = ci('leaf3') if x < w_ / 2 else ci('leaf2')
+    ys, _ = np.nonzero(s2 >= 0)
+    return outline_idx(np.where(s2 == stepi(ci('leaf4'), -2), s2, s2)), ax, int(ys.max())
+
+
+def sp_deadash(hgt, seed=0, spirit=False):
+    """A dead ash of the Ashwood seen from above-and-front: a pale silver trunk forking into bare
+    limbs, a few clinging tufts of ashen leaves, sometimes a last violet leaf."""
+    rnd = random.Random(seed)
+    w = hgt + 2
+    s = _new(w + 4, hgt + 5)
+    cx = (w + 4) // 2
+    base_y = hgt + 2
+    trunk_top = base_y - rnd.randint(3, 4)
+    for y in range(trunk_top, base_y + 1):
+        s[y, cx] = ci('ash5')
+        s[y, cx + 1] = ci('ash3')
+    limbs = []
+    for k in range(rnd.choice((3, 4, 4, 5))):
+        a = math.radians(-90 + rnd.uniform(-60, 60) + (k - 2) * 18)
+        L = rnd.uniform(hgt * 0.45, hgt * 0.75)
+        x0, y0 = cx + 0.5, trunk_top + 0.5
+        x1, y1 = x0 + math.cos(a) * L, y0 + math.sin(a) * L
+        limbs.append((x1, y1))
+        n = int(L * 2) + 1
+        for i in range(n + 1):
+            t = i / n
+            x = x0 + (x1 - x0) * t
+            y = y0 + (y1 - y0) * t
+            xi, yi = int(x), int(y)
+            if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
+                s[yi, xi] = ci('ash6') if x < cx else ci('ash4')
+    # tufts of ashen leaves at the limb ends
+    for (x1, y1) in limbs:
+        if rnd.random() < 0.7:
+            for dy in range(-1, 2):
+                for dx in range(-1, 2):
+                    if abs(dx) + abs(dy) <= 1 + (rnd.random() < 0.3):
+                        xi, yi = int(x1) + dx, int(y1) + dy
+                        if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
+                            s[yi, xi] = ci('ashleaf4') if dx + dy < 0 else ci('ashleaf3')
+    if spirit:
+        x1, y1 = limbs[rnd.randrange(len(limbs))]
+        for dx, dy in ((0, 0), (1, 0), (0, 1)):
+            xi, yi = int(x1) + dx, int(y1) + dy
+            if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
+                s[yi, xi] = ci('spirit3') if dx == 0 and dy == 0 else ci('spirit2')
+    s = outline_idx(s, steps=2, lit_steps=2)
+    ys, _ = np.nonzero(s >= 0)
+    return s, cx, int(ys.max())
+
+
+def sp_shrub(r, ramp='leaf', seed=0, base_i=3):
+    s, ax, ay = sp_crown(r, ramp, seed, squash=0.75, base_i=base_i)
+    # no trunk: drop the lowest trunk rows
+    return s, ax, ay - 1
+
+
+class Painter:
+    """Draws sprites into the screen image back to front, hidden where the terrain is in front."""
+
+    def __init__(self, S, D, M):
+        self.S, self.D, self.M = S, D, M
+        self.items = []          # (depth, order, kind, payload)
+        self.shadow = np.zeros((H, W), np.int8)
+        self.occupied = np.zeros((H, W), bool)   # world footprint already taken by something
+
+    def screen_pos(self, x, y):
+        hh = self.M['h'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
+        return x, y - K * hh
+
+    def add(self, spr, ax, ay, x, y, depth=None, shadow=None, lift=0.0, z=0):
+        sx, sy = self.screen_pos(x, y)
+        self.items.append((y if depth is None else depth, z, len(self.items), spr, ax, ay, sx,
+                           sy - lift))
+        if shadow is not None:
+            rx, ry, ox, oy, st = shadow
+            self.add_shadow(sx + ox, sy + oy, rx, ry, st)
+
+    def add_shadow(self, cx, cy, rx, ry, st=1):
+        x0, x1 = int(cx - rx - 1), int(cx + rx + 2)
+        y0, y1 = int(cy - ry - 1), int(cy + ry + 2)
+        x0c, y0c, x1c, y1c = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+        if x0c >= x1c or y0c >= y1c:
+            return
+        yy, xx = np.mgrid[y0c:y1c, x0c:x1c]
+        m = ((xx + 0.5 - cx) / max(rx, 0.5)) ** 2 + ((yy + 0.5 - cy) / max(ry, 0.5)) ** 2 <= 1
+        sub = self.shadow[y0c:y1c, x0c:x1c]
+        sub[m] = np.maximum(sub[m], st)
+
+    def add_shadow_mask(self, m, st=1):
+        self.shadow[m] = np.maximum(self.shadow[m], st)
+
+    def flush_shadows(self, protect=None):
+        m = self.shadow > 0
+        if protect is not None:
+            m &= ~protect
+        self.S[m] = stepi(self.S[m], -self.shadow[m].astype(np.int16))
+        self.shadow[:] = 0
+
+    def draw(self):
+        self.items.sort(key=lambda t: (t[1], t[0], t[2]))
+        S, D = self.S, self.D
+        for depth, z, _, spr, ax, ay, sx, sy in self.items:
+            x0 = int(round(sx)) - ax
+            y0 = int(round(sy)) - ay
+            hh, ww = spr.shape
+            xs0, ys0 = max(0, x0), max(0, y0)
+            xs1, ys1 = min(W, x0 + ww), min(H, y0 + hh)
+            if xs0 >= xs1 or ys0 >= ys1:
+                continue
+            sub = spr[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
+            m = sub >= 0
+            if z == 0:
+                m &= D[ys0:ys1, xs0:xs1] <= depth + 2.5
+            S[ys0:ys1, xs0:xs1][m] = sub[m]
+        self.items = []
+
+
+# ====================================================================== trees
+_SPR = {}
+
+
+def tree(kind, size, var):
+    key = (kind, size, var)
+    if key not in _SPR:
+        sd = hash(key) & 0xffff
+        if kind == 'oak':
+            _SPR[key] = sp_crown(size, 'leaf', sd, base_i=3)
+        elif kind == 'oakd':
+            _SPR[key] = sp_crown(size, 'leaf', sd, base_i=2)
+        elif kind == 'olive':
+            _SPR[key] = sp_crown(size, 'sage', sd, base_i=4)
+        elif kind == 'birch':
+            _SPR[key] = sp_crown(size, 'leaf', sd, trunk='cloud', base_i=4)
+        elif kind == 'cherry':
+            _SPR[key] = sp_crown(size, 'pink', sd, trunk='bark', base_i=2)
+        elif kind == 'maple':
+            _SPR[key] = sp_crown(size, 'red', sd, trunk='bark', base_i=3)
+        elif kind == 'pine':
+            _SPR[key] = sp_conifer(int(size * 2.4), int(size * 1.6) | 1, 'jade', sd)
+        elif kind == 'spruce':
+            _SPR[key] = sp_conifer(int(size * 2.6), int(size * 1.5) | 1, 'jade', sd, base_i=1)
+        elif kind == 'snowpine':
+            _SPR[key] = sp_conifer(int(size * 2.4), int(size * 1.6) | 1, 'jade', sd, snowy=True, base_i=1)
+        elif kind == 'poplar':
+            _SPR[key] = sp_poplar(int(size), sd)
+        elif kind == 'willow':
+            _SPR[key] = sp_willow(size, sd)
+        elif kind == 'deadash':
+            _SPR[key] = sp_deadash(int(size), sd, spirit=False)
+        elif kind == 'spiritash':
+            _SPR[key] = sp_deadash(int(size), sd, spirit=True)
+        elif kind == 'shrub':
+            _SPR[key] = sp_shrub(size, 'leaf', sd, base_i=3)
+        elif kind == 'sageshrub':
+            _SPR[key] = sp_shrub(size, 'sage', sd, base_i=3)
+        elif kind == 'burnt':
+            _SPR[key] = sp_deadash(int(size), sd)
+    return _SPR[key]
+
+
+def put_tree(P, kind, size, x, y, rnd):
+    spr, ax, ay = tree(kind, size, rnd.randrange(6))
+    w = spr.shape[1]
+    if kind in ('pine', 'spruce', 'snowpine', 'poplar'):
+        sh = (w * 0.42, 1.4, w * 0.5, 0.0, 1)
+    elif kind in ('deadash', 'spiritash', 'burnt'):
+        sh = (w * 0.35, 1.0, w * 0.35, 0.0, 1)
+    else:
+        sh = (size * 1.0 + 0.6, size * 0.55 + 0.6, size * 0.85, 0.2, 1)
+    P.add(spr, ax, ay, x, y, shadow=sh)
+    P.occupied[int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))] = True
+
+
+def site_mask(M):
+    """Places that keep their ground clear: the landmarks and their yards."""
+    yy, xx = M['yy'], M['xx']
+    m = np.zeros((H, W), bool)
+    for (x, y), r in ((TEAHOUSE, 16), (MILL, 9), (WINDMILL, 9), (SHELTER, 16), (CAVE, 10),
+                      (LIGHTHOUSE, 10), (TUNNEL, 8), (STATION, 14), (CAMP, 18), (LOGGING, 6)):
+        m |= np.hypot(xx - x, (yy - y) * 1.2) < r
+    return m
+
+
+def plant_trees(M, P):
+    yy, xx = M['yy'], M['xx']
+    h, mat = M['h'], M['mat']
+    rnd = random.Random(7)
+    sites = site_mask(M)
+    M['sites'] = sites
+    forbid = (M['water'] | dilate(M['road'], 1) | M['fields'] | dilate(M['city'], 3) | M['beach']
+              | (M['rail_d'] < 5) | sites | dilate(M['water'], 1) | M['cliff'])
+    forbid |= M['volcano_r'] < VOLCANO['R'] * 0.86
+    M['forbid'] = forbid
+    n1 = noise((H, W), 16, 61)
+    n2 = noise((H, W), 6, 62)
+    species = noise((H, W), 22, 63)
+    used = np.zeros((H, W), bool)
+
+    def zone(mask, r, chooser, seed):
+        pts = poisson(mask & ~forbid & ~used, r, seed)
+        for (x, y) in pts:
+            k = chooser(int(x), int(y))
+            if k is None:
+                continue
+            kind, size = k
+            put_tree(P, kind, size, x, y, rnd)
+        zm = dilate(mask & ~forbid, 1)
+        used[zm] = True
+
+    # 1. the north woods above Ketropolis (the sketch's trees), oaks with stands of pine
+    north = poly_mask([(676, 196), (720, 150), (800, 136), (880, 116), (930, 118), (1000, 140),
+                       (1056, 150), (1060, 306), (1010, 318), (960, 304), (900, 296), (840, 300),
+                       (776, 290), (708, 288), (668, 262)])
+    north &= (n1 + 0.4 * n2 > -0.55)
+    clear = np.hypot(xx - 1000, yy - 290) < 26          # the edge the city is felling
+    north &= ~clear
+    M['felled'] = clear & ~forbid
+
+    def ch_north(x, y):
+        if species[y, x] > 0.25:
+            return ('pine', rnd.choice((3, 3.5, 4)))
+        if species[y, x] < -0.45:
+            return ('oakd', rnd.choice((3, 3.5, 4)))
+        return ('oak', rnd.choice((3, 3.5, 4, 4.5)))
+    zone(north, 5.2, ch_north, 101)
+
+    # 2. conifers on the lower slopes of the northern ranges and round their feet
+    mtn = (mat == 1) & (h > 0.5)
+    sharpz = np.zeros((H, W), bool)
+    for (x, y, hh, R, style) in PEAKS:
+        if style == 'sharp':
+            sharpz |= np.hypot(xx - x, yy - y) < R
+    foot = dilate(mtn & sharpz, 10) & (h < 18) & ~(mtn & (M['slope'] > 0.9))
+    foot &= (n1 + 0.5 * n2 > -0.35)
+
+    def ch_foot(x, y):
+        if h[y, x] > 12:
+            return ('snowpine' if rnd.random() < 0.15 else 'spruce', rnd.choice((3, 3.5)))
+        return ('pine' if species[y, x] > -0.3 else 'spruce', rnd.choice((3, 3.5, 4)))
+    zone(foot & (yy < 210), 5.0, ch_foot, 102)
+
+    # 3. the round ridge: wooded flanks, open grassy tops
+    ridge = (mat == 1) & ~sharpz & (h > 0.5) & (h < 34) & (yy > 180)
+    ridge |= dilate((mat == 1) & ~sharpz & (h > 0.5), 6) & (h < 1) & (yy > 180) & (yy < 360)
+    ridge &= (n1 + 0.5 * n2 > -0.4)
+
+    def ch_ridge(x, y):
+        if species[y, x] > 0.0 or h[y, x] > 20:
+            return ('pine', rnd.choice((3, 3.5, 4)))
+        return ('oak', rnd.choice((3, 3.5, 4)))
+    zone(ridge, 5.4, ch_ridge, 103)
+
+    # 4. the west woods (under the fog) and coastal pines in the far south-west
+    west = poly_mask([(-4, 352), (60, 360), (100, 380), (112, 430), (96, 470), (104, 540),
+                      (80, 590), (-4, 590)]) & (n1 + 0.5 * n2 > -0.25)
+    zone(west, 5.0, lambda x, y: ('oak', rnd.choice((3, 3.5, 4))) if species[y, x] < 0.3
+         else ('pine', 3.5), 104)
+    swc = poly_mask([(-4, 588), (90, 600), (150, 616), (120, 640), (-4, 640)]) & (n2 > -0.4)
+    zone(swc, 6.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 105)
+
+    # 5. the Ashwood: dead silver ash, close together, a few still holding a violet leaf
+    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 20)
+    ashz &= ~((yy > 646) & (M['sea_d'] < 6))
+
+    def ch_ash(x, y):
+        if rnd.random() < 0.10:
+            return ('spiritash', rnd.choice((9, 10, 11)))
+        if rnd.random() < 0.07:
+            return ('sageshrub', 2.5)
+        return ('deadash', rnd.choice((8, 9, 10, 11, 12)))
+    zone(ashz, 5.6, ch_ash, 106)
+    # the forest edge thins out into the iron road strip
+    ashedge = (xx > 1140) & ~M['ash'] & (n2 > 0.1) & (yy > 150)
+    zone(ashedge, 9.0, lambda x, y: ('deadash', rnd.choice((8, 9))), 107)
+
+    # 6. river banks: poplars and willows in a loose line, never on roads or in the city
+    for key, line, wfun, every in (('gr', GREAT_RIVER, lambda t: interp_w(GR_WIDTH, t), 15),
+                                   ('eel', EEL_RIVER, lambda t: interp_w(EEL_WIDTH, t), 13)):
+        pts, ts = resample(catmull(line, per=20), every)
+        for i, ((x, y), t) in enumerate(zip(pts, ts)):
+            if i + 1 >= len(pts):
+                break
+            dx, dy = pts[i + 1] - pts[i]
+            ln = math.hypot(dx, dy) + 1e-9
+            nx, ny = -dy / ln, dx / ln
+            side = 1 if (i % 2) else -1
+            off = wfun(t) / 2 + 3 + rnd.uniform(0, 2)
+            tx, ty = x + nx * off * side, y + ny * off * side
+            ix, iy = int(tx), int(ty)
+            if not (0 <= ix < W and 0 <= iy < H) or forbid[iy, ix] or used[iy, ix] or rnd.random() < 0.25:
+                continue
+            if M['h'][iy, ix] > 6:
+                continue
+            kind = rnd.choice(('poplar', 'willow', 'oak')) if key == 'gr' else rnd.choice(('willow', 'oak', 'shrub'))
+            size = {'poplar': rnd.choice((8, 9, 10)), 'willow': 3.5, 'oak': 3, 'shrub': 2}[kind]
+            put_tree(P, kind, size, tx, ty, rnd)
+
+    # 7. groves on the open meadows: a few trees together, never one lone dot
+    open_m = M['land'] & ~forbid & ~used & (h < 1.5) & ~M['ash'] & (yy > 160)
+    centres = poisson(open_m & (n1 > -0.2), 34, 108)
+    for (cx, cy) in centres:
+        if rnd.random() < 0.35:
+            continue
+        kind = rnd.choice(('oak', 'oak', 'oakd', 'pine', 'olive', 'birch'))
+        for _ in range(rnd.randint(3, 7)):
+            x, y = cx + rnd.gauss(0, 5), cy + rnd.gauss(0, 3.5)
+            ix, iy = int(x), int(y)
+            if 0 <= ix < W and 0 <= iy < H and open_m[iy, ix] and not P.occupied[max(0, iy - 2):iy + 3, max(0, ix - 2):ix + 3].any():
+                put_tree(P, kind, rnd.choice((2.5, 3, 3.5)), x, y, rnd)
+        used[int(cy) - 8:int(cy) + 8, int(cx) - 10:int(cx) + 10] = True
+
+    # 8. hedgerow trees along the field edges
+    hedge = dilate(M['fields'], 1) & ~M['fields'] & ~forbid
+    for (x, y) in poisson(hedge, 11, 109):
+        if rnd.random() < 0.55:
+            put_tree(P, rnd.choice(('oak', 'shrub', 'poplar')), rnd.choice((2.5, 3)) if rnd.random() < 0.7 else 7,
+                     x, y, rnd)
+
+    # 9. the volcano's lower skirt: a few burnt snags and hardy pines
+    skirt = (M['volcano_r'] > VOLCANO['R'] * 0.86) & (M['volcano_r'] < VOLCANO['R'] * 1.08) & (n2 > 0.2)
+    zone(skirt, 9.0, lambda x, y: ('burnt', 8) if rnd.random() < 0.5 else ('pine', 3), 110)
+
+    # 10. the iron road strip: scattered pines
+    strip = (xx > 1062) & (xx < 1170) & (yy > 140) & (yy < 640) & (n1 > 0.1) & ~M['ash']
+    zone(strip, 10.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 111)
+    # stumps where the city has been felling the north woods and the Ashwood's edge
+    stumps = (M['felled'] | (np.hypot(xx - LOGGING[0], yy - LOGGING[1]) < 22)) & ~forbid
+    for (x, y) in poisson(stumps, 5, 112):
+        P.add(STUMP, 1, 2, x, y, shadow=(1.5, 0.8, 1.2, 0, 1))
+    M['stumps'] = stumps
+    return used
+
+
+STUMP = np.array([[-1, -1, -1, -1], [-1, 0, 0, -1], [-1, 0, 0, -1], [-1, -1, -1, -1]], np.int16)
+STUMP[1, 1], STUMP[1, 2] = ci('hinoki3'), ci('hinoki2')
+STUMP[2, 1], STUMP[2, 2] = ci('wood2'), ci('wood1')

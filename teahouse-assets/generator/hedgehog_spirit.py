@@ -685,15 +685,16 @@ class Hog:
         breathes per frame)."""
         rng = random.Random(61)
         lumps = []
-        x = -58.0
-        while x < 58:
-            rx = rng.uniform(3.4, 6.2)
-            lumps.append(dict(x=x + rx * 0.8, y=rng.uniform(-2.4, 0.6) + (0.0 if abs(x) < 30 else 0.8),
-                              rx=rx, ry=rng.uniform(2.4, 3.6), heat=rng.uniform(0.3, 0.9), ph=rng.uniform(0, 6.28),
-                              tilt=rng.uniform(-0.3, 0.3)))
-            x += rx * 1.45
-        for _ in range(10):                                         # a second, lower row
-            lumps.append(dict(x=rng.uniform(-56, 56), y=rng.uniform(2.6, 4.6), rx=rng.uniform(3.6, 6.4),
+        x = -48.0
+        while x < 48:
+            ax = abs(x)
+            rx = rng.uniform(3.4, 6.0) * (1.0 if ax < 34 else 0.8)
+            y = (-1.4 - 2.2 * min(1.0, ax / 26.0)) if ax < 34 else (-3.6 + (ax - 34) * 0.22)
+            lumps.append(dict(x=x + rx * 0.8, y=y + rng.uniform(-0.7, 0.7), rx=rx, ry=rng.uniform(2.4, 3.6),
+                              heat=rng.uniform(0.45, 1.0), ph=rng.uniform(0, 6.28), tilt=rng.uniform(-0.3, 0.3)))
+            x += rx * 1.35
+        for _ in range(12):                                         # a second, lower row
+            lumps.append(dict(x=rng.uniform(-46, 46), y=rng.uniform(1.6, 4.0), rx=rng.uniform(3.6, 6.4),
                               ry=rng.uniform(2.2, 3.2), heat=rng.uniform(0.4, 1.0), ph=rng.uniform(0, 6.28),
                               tilt=rng.uniform(-0.3, 0.3)))
         lumps.sort(key=lambda l: l['y'])
@@ -710,12 +711,12 @@ class Hog:
                 ((np.abs(u2) ** 2.6 + np.abs(v) ** 2.2 <= 1) & (P.Y > l['y'] - l['ry'] * 0.2))
             under = v + 0.25 * np.abs(u)
             g = h * (0.5 + 0.6 * np.clip(under, 0, None))
-            crack = ((np.floor(P.X * 1.7 + P.Y * 2.3 + l['ph'] * 5).astype(int) % 7) == 0) & (u * u + v * v < 0.7)
+            crack = ((np.floor(P.X * 1.7 * self.s + P.Y * 2.3 * self.s + l['ph'] * 5).astype(int) % 4) == 0) & (u * u + v * v < 0.8)
             idx = np.full(P.X.shape, -1)
             idx[(g > 0.45) & (under > 0.35)] = 4
             idx[(g > 0.62) & (under > 0.2)] = 5
             idx[(g > 0.8) & (under > 0.2)] = 6
-            idx[crack & (h > 0.45)] = 6 if h > 0.65 else 5
+            idx[crack & (h > 0.3)] = 6 if h > 0.6 else 5
             for i in range(4, 8):
                 P.put(m & (idx == i), heat[i])
             dark = m & (idx < 0)
@@ -726,11 +727,11 @@ class Hog:
         return P
 
     PAW = {   # her right front paw (mirrored for the left): (x, y), kind - resting = gripping the coals
-        'rest': ((6.4, -3.4), 'rest'), 'fist': ((6.2, -3.6), 'fist'), 'lift': ((8.4, -8.2), 'rest'),
+        'rest': ((6.4, -3.4), 'rest'), 'fist': ((6.2, -3.6), 'fist'), 'lift': ((7.0, -5.4), 'rest'),
         'tap': ((6.6, -6.2), 'point'), 'pat': ((6.0, -5.4), 'rest'), 'hold': ((2.9, -6.8), 'hold'),
-        'together': ((2.8, -5.0), 'fist'),
+        'together': ((3.2, -4.0), 'fist'),
     }
-    PAW_ALIAS = {'side': 'rest', 'wave': 'lift', 'up': 'lift', 'reach': 'rest', 'hip': 'fist', 'mouth': 'hold',
+    PAW_ALIAS = {'side': 'rest', 'wave': 'lift', 'up': 'lift', 'reach': 'rest', 'hip': 'fist', 'mouth': 'pat',
                  'cheek': 'lift', 'cross': 'together', 'wring': 'together', 'cheer': 'lift'}
 
     def paw_spec(self, a):
@@ -754,7 +755,7 @@ class Hog:
                 for t in np.linspace(0, 1, 7):
                     wx, wy = x + side * 1.2 * t, y + 1.2 + t * (2.0 - y)
                     m |= P.ell(wx, wy, 2.2, 2.0)
-                z = np.where(P.X * side < x * side, 4 if side < 0 else 3, 3 if side < 0 else 2)
+                z = np.where(P.X * side < x * side, 5 if side < 0 else 4, 4 if side < 0 else 3)
                 paint_tones(P, m, z, FUR)
             pm = self._paw_shape(P, x, y, kind, side)
             mm = m | pm
@@ -1837,30 +1838,28 @@ def _chomp(f, n=10):
 
 
 def _angry(f, n=24):
-    """She wants your attention: frowns, puffs her cheeks, stomps, waves her fists and taps,
-    quills bristling, steam out of her ears, flames flicking up on her back."""
+    """She wants your attention: a fierce frown, red-hot face, cheeks puffed, little hops out of
+    the coals, head shakes, paws drumming on the coals, quills bristling, steam out of her ears and
+    flames flicking up on her back."""
     ph = f % 8
-    stomp_l = [0, 1.6, 2.2, 0, 0, 0, 0, 0][ph]
-    stomp_r = [0, 0, 0, 0, 1.6, 2.2, 0, 0][ph]
-    jolt = 1 if ph in (3, 7) else 0
-    if f < 8:
-        al, ar, mouth = 'fist', 'fist', 'pout'
-    elif f < 16:
-        k = [0.2, 0.7, 1.0, 0.7, 0.2, 0.7, 1.0, 0.7][ph]
-        al, ar, mouth = ('fist', 'up', k), ('fist', 'up', 1.0 - k), 'shout'
-    else:
-        al, ar, mouth = 'hip', ('tap', 'tap', 0) if ph % 2 else ('hip', 'tap', 0.6), 'pout' if ph < 4 else 'shout'
+    if f < 8:                                             # two little hops, cheeks puffed
+        dy, hdx, mouth = [0, -2, -3, -1, 0, -2, -3, -1][ph], 0, 'pout'
+        al, ar = 'fist', 'fist'
+    elif f < 16:                                          # shakes her head and shouts
+        dy, hdx, mouth = 0, [1, -1, 1, -1, 1, -1, 0, 0][ph], 'shout'
+        al, ar = ('tap', 'rest', 0.0) if ph % 2 else 'rest', 'rest' if ph % 2 else ('tap', 'rest', 0.0)
+    else:                                                 # one more hop, drumming her paws
+        dy, hdx, mouth = [0, -2, -3, -1, 0, 0, 0, 0][ph], 0, 'shout' if ph < 4 else 'pout'
+        al, ar = ('tap' if ph % 2 else 'fist'), ('fist' if ph % 2 else 'tap')
     return pose(eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
-                flush=0.9,
-                puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, foot_l=stomp_l, foot_r=stomp_r, dy=jolt,
+                flush=0.9, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, dy=dy, head_dx=hdx,
                 arm_l=al, arm_r=ar, steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
-                flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25,
-                head_dx=[0, 0, 0, 1, 0, 0, 0, -1][ph] if f >= 16 else 0, bow=1.0 * _cyc(f, 8))
+                flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25, bow=1.0 * _cyc(f, 8))
 
 
 def _spit(f, n=36):
-    """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks and belly
-    swell), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
+    """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks puff, quills
+    bristle), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
     while she pats her belly, satisfied."""
     tx, ty = 33.0, -6.0
     if f <= 9:

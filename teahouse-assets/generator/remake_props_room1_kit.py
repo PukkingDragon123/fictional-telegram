@@ -584,3 +584,20 @@ def soot(cv, m, t, starts, amp=0.06, scale=7.0, seed=0.0, dither_rows=True):
         hit = m & (tt > st)
         edge = m & (tt > st - 0.035) & ~hit & (((xx + yy).astype(int) % 2) == 0) if dither_rows else np.zeros_like(m)
         sh_mask(cv, hit | edge, -1)
+
+
+def burlap(cv, m, ramp_name='paper'):
+    """Burlap weave on the shaded pixels of mask m: a darker thread crossing
+    every few pixels in the middle tones, a lit thread on the lit tones."""
+    h, w = m.shape
+    for (y, x) in zip(*np.nonzero(m)):
+        hit = LOOKUP.get(cv.get(x, y)[:3])
+        if not hit or hit[0] != ramp_name:
+            continue
+        i = hit[1]
+        if (x + 2 * y) % 5 == 0 and i >= 1:
+            sh(cv, x, y, -1)
+        elif (2 * x - y) % 7 == 0 and i >= 2:
+            sh(cv, x, y, -1)
+        elif (x + 2 * y) % 5 == 2 and 1 <= i <= 3 and (x // 3 + y) % 2:
+            sh(cv, x, y, 1)

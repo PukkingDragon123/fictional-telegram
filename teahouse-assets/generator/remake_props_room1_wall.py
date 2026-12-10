@@ -248,13 +248,8 @@ def sack_shape(rng, w, h, base='paper', tie='red2', mark=True, spill=None, seed=
            (1, h - 3), (0.5, h * 0.64), (cx - w * 0.3, neck_y + h * 0.16), (cx - 3, neck_y), (cx - 4, neck_y - 2)]
     m = poly(w, h, pts)
     BUR = [T(base, i) for i in range(0, 5)]
-    K.shade_mask(cv, m, BUR, R=w * 0.32, profile='soft', amb=0.2, cuts=[0.2, 0.42, 0.64, 0.86])
-    # weave: a light thread every other row on the lit flank, darker crossing threads in the middle tones
-    yy, xx = np.mgrid[0:h, 0:w]
-    weave = m & (((xx + (yy // 2) * 2) % 4) == 0) & (yy > neck_y + 2)
-    for (y, x) in zip(*np.nonzero(weave)):
-        if cv.get(x, y)[:3] in (K.rgb(BUR[2]), K.rgb(BUR[3])):
-            sh(cv, x, y, -1)
+    K.shade_mask(cv, m, BUR, R=w * 0.32, profile='soft', amb=0.32, cuts=[0.3, 0.46, 0.64, 0.84])
+    K.burlap(cv, m, base)
     # creases running up into the gathered neck
     for (x0, y0, x1, y1) in ((cx - 1, neck_y + 1, cx - w * 0.22, h * 0.62), (cx + 1, neck_y + 1, cx + w * 0.18, h * 0.55),
                              (cx, neck_y + 2, cx - 1, h * 0.45)):
@@ -317,9 +312,20 @@ def recipe_board():
         fall = np.clip(np.minimum(xx - x0, x1 - xx) / 14.0, 0, 1)
         haze += amp * np.exp(-((yy - yc) / wd) ** 2) * fall
     haze += 0.15 * (K.WG.noise2(xx / 23.0, yy / 9.0, 3.0) - 0.5)
-    dens = np.clip(haze, 0, 0.62)
-    wipe = slate & ((K.BAYER4[yy % 4, xx % 4] + 0.47) < dens * 0.8)
-    put(cv, wipe, 'teal1')
+    # the haze is laid down as the rag left it: short horizontal smears, denser where it lingered
+    dens = np.clip(haze, 0, 0.7)
+    for y in range(F + 2, H - F - 1):
+        x = F + 1 + (y * 7) % 5
+        while x < W - F - 2:
+            hsh = K.WG._hash(float(x), float(y), 13.0)
+            ln = 2 + int(hsh * 7)
+            if hsh < dens[y, x] * 1.15 and slate[y, x]:
+                for k in range(ln):
+                    if x + k < W - F - 1 and (k < ln - 1 or hsh > 0.3):
+                        px(cv, x + k, y, 'teal1')
+                x += ln + 2 + int(K.WG._hash(float(x), float(y), 17.0) * 6)
+            else:
+                x += 3 + int(hsh * 5)
     # where the rag turned, a firmer streak
     for (x0, y0, x1, y1) in ((40, 58, 120, 52), (128, 34, 196, 40), (60, 88, 150, 92)):
         for (x, y) in stroke(Canvas(W, H), K.smooth_path([(x0, y0), ((x0 + x1) / 2, (y0 + y1) / 2 + 2), (x1, y1)], 8),
@@ -678,8 +684,15 @@ def wall_shelf():
         px(cv, x, 4 + sag(x), 'wood1')
         if x % 3 == 0:
             px(cv, x, 5 + sag(x), 'wood4')
-    for (mx, mw) in ((40, 7), (196, 9), (330, 6)):
-        moss.clump(cv, random.Random(mx), mx, 1 + sag(mx), mw, 3, mode='ledge', spores=0.0)
+    for (mx, shape) in ((40, '.##.###.'), (196, '..##.####..'), (330, '.###..##')):
+        for i, ch in enumerate(shape):                        # little moss tufts on the front edge
+            if ch == '#':
+                y = sag(mx + i)
+                px(cv, mx + i, y, 'leaf3' if i < len(shape) // 2 else 'leaf2')
+                px(cv, mx + i, y + 1, 'leaf2')
+                if shape[max(0, i - 1)] == '#' and shape[min(len(shape) - 1, i + 1)] == '#':
+                    px(cv, mx + i, y - 1, 'leaf3')
+        px(cv, mx + 1, sag(mx) + 2, 'leaf1')
     K.cobweb(cv, W - 21, 9 + sag(W - 21), 8, 'stone3', 'stone2', 'tr') if hasattr(K, 'cobweb') else None
     return K.finish(K.margin(cv))
 
@@ -953,23 +966,25 @@ def apothecary_chest():
             # a small paper label under a brass holder, a rune name
             lx, ly = x + 4, y + 2
             for i in range(dw - 8):
-                for j in range(4):
-                    tone = 3 if (i < 3 and j < 2) else 2
-                    if (i + j * 3 + c * 5 + r) % 11 == 0:
+                for j in range(5):
+                    tone = 4 if (i < 3 and j < 2) else 3
+                    if j == 4 or i == dw - 9:
+                        tone = 2
+                    if (i + j * 3 + c * 5 + r) % 13 == 0:
                         tone -= 1                                # a stain on the old label
                     px(cv, lx + i, ly + j, T('paper', tone))
             for i in range(-1, dw - 7):
                 px(cv, lx + i, ly - 1, 'gold3' if i < dw // 2 - 2 else 'gold2')
             px(cv, lx - 1, ly, 'gold2'); px(cv, lx + dw - 8, ly, 'gold1')
-            gr = random.Random(r * 5 + c)
-            for k in range(2):
-                gx = lx + 1 + k * 4
-                for (ddx, ddy) in gr.sample([(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2), (0, 2), (2, 2)], 4):
-                    px(cv, gx + ddx, ly + ddy + 1 - (ddy == 2), 'wood1')
+            g = pixel.RUNES['ABCDEFGHKLMNOPQSTUVXYZ'[(r * 5 + c * 3) % 22]]
+            for gy_, row_ in enumerate(g):
+                for gx_, v_ in enumerate(row_):
+                    if v_ == '#' and gy_ < 4:
+                        px(cv, lx + 3 + gx_, ly + gy_, 'wood1' if gy_ < 3 else 'wood2')
             if (c + r) % 4 == 1:
-                px(cv, lx + dw - 9, ly + 3, 'paper4'); px(cv, lx + dw - 9, ly + 2, 'paper1')   # a peeling corner
+                px(cv, lx + dw - 9, ly + 4, None if False else 'paper4'); px(cv, lx + dw - 9, ly + 3, 'paper1')  # peeling corner
             # brass drop ring on a rosette
-            rx_, ry_ = x + dw // 2, y + 8
+            rx_, ry_ = x + dw // 2, y + 9
             for (dx, dy, cc) in ((-1, 0, 'gold2'), (0, 0, 'gold3'), (1, 0, 'gold1'), (0, -1, 'gold2')):
                 px(cv, rx_ + dx, ry_ + dy, cc)
             for (dx, dy, cc) in ((-2, 1, 'gold4'), (-2, 2, 'gold3'), (-2, 3, 'gold2'), (-1, 4, 'gold2'), (0, 4, 'gold1'),

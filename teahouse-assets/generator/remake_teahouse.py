@@ -69,7 +69,7 @@ BAYER4 = ROOM.BAYER4
 
 # ---------------------------------------------------------------- scale
 # The size of the wide menu's big teahouse (1.6x the menu's), at the pack's pixel density.
-S = float(os.environ.get('TEAHOUSE_SCALE', '1.6'))
+S = float(os.environ.get('REMAKE_TEAHOUSE_SCALE', '1.6'))   # tuned for 1.6
 H = H + int(260 * (S - 1))         # the bigger house gets a taller working canvas, so its smoke stays on it
 _JIT = dict(cache=False)
 
@@ -585,6 +585,7 @@ def front_wall(rng):
     win = lambda X, Y: not (WIN[0] - 3 <= X <= WIN[1] + 3 and r(WIN[3]) - 3 <= Y <= r(WIN[2]) + 3)
     keep = lambda X, Y: door(X, Y) and win(X, Y)
     streaks(cv, rng, 0, w, r(HEAD[0]), si(4), (6, 22), keep)
+    cv.a = AP.despeckle(cv.a)                         # clusters, not specks, before the fine detail goes in
     # peeling: mostly low on the boards, where the sun and the splashing rain get at them
     for _ in range(si(9)):
         pw, ph = rng.randint(3, 6), rng.randint(5, 12)
@@ -742,6 +743,7 @@ def side_wall(rng):
                             lit_edge=False)
     bleach(cv, rng, boards, 0, rail, 0.45)
     streaks(cv, rng, 0, w, r(HEAD[0]), si(3), (5, 18))
+    cv.a = AP.despeckle(cv.a)
     for (px_, py_, pw, ph) in ((22, r(HEAD[0]) + 4, 6, 6), (28, rail - 9, 6, 7), (2, rail - 14, 7, 11)):
         peel(cv, rng, px_, py_, pw, ph, grey=('stone2', 'stone3', 'stone4'))
     grime(cv, rng, 0, w, rail, 3)
@@ -2885,10 +2887,23 @@ def export(out_dir=OUT_DIR, frames=None):
     }
     with open(os.path.join(out_dir, 'exterior.json'), 'w') as fh:
         json.dump(rec, fh, indent=1)
-    part = dict(rec)
-    part['dir'] = 'remake/exterior'
+    part = {
+        'name': 'exterior', 'scene': 'main_menu_wide', 'layer': 'teahouse',
+        'x': x0, 'y': y0, 'w': w, 'h': h, 'screen': [W, H],
+        'file': 'remake/exterior/exterior.png', 'sheet': 'remake/exterior/exterior_sheet.png',
+        'frames': len(frames), 'fps': FPS, 'sheet_cols': SHEET_COLS, 'sheet_rows': rows, 'loops': True,
+        'ground_centre': rec['ground_centre'], 'door': rec['door'], 'porch': rec['porch'],
+        'draw_after': rec['draw_after'], 'draw_before': rec['draw_before'],
+        'replaces': rec['replaces'],
+        'desc': ('The teahouse from the meadow, remade: every timber a lit box with real cast shadows, deep eave '
+                 'shade over a bold rafter course; peeling vermilion lacquer down to grey wood, rust under the '
+                 'nails, a warped board, patches and a replacement board; cracked, slipped and missing tiles, '
+                 'moss cushions and ferns on the roof; a sagging verdigris gutter and rain chain into a barrel; '
+                 'a torn shoji pane, cobwebs, a patched noren, a worn step, firewood, a mossy stone lantern. '
+                 'Animated: noren, lanterns, chime, rain chain, smoke, roof grass and ferns, lantern flame.'),
+    }
     with open(PARTS, 'w') as fh:
-        json.dump({'exterior': part}, fh, indent=1)
+        json.dump([part], fh, indent=1)
     compare(crops[0], (x0, y0), os.path.join(out_dir, 'compare_old_new_3x.png'))
     compare_details(frames[0], os.path.join(out_dir, 'compare_details_3x.png'))
     return rec

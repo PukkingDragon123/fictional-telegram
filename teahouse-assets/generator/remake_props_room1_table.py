@@ -308,9 +308,8 @@ def balance_scale():
     bl, br = (4, 12), (48, 8)
     for (x, y) in stroke(Canvas(W, H), [bl, br], 'white'):
         px(cv, x, y, 'gold3'); px(cv, x, y + 1, 'gold1')
-    for x in range(bl[0], br[0] + 1, 6):
-        yb = bl[1] + (br[1] - bl[1]) * (x - bl[0]) / (br[0] - bl[0])
-        px(cv, x, int(round(yb)), 'gold4')
+    for (hx, hy) in (bl, br):
+        px(cv, hx, hy - 1, 'gold3'); px(cv, hx, hy + 2, 'gold2')       # the hanger eyes
     for k in range(4):
         px(cv, cx, 8 - k, 'gold2' if k < 3 else 'gold3')         # pointer
     pv = ell(W, H, cx + 0.5, 10, 2.6, 2.4)
@@ -319,9 +318,9 @@ def balance_scale():
     # chains and pans
     for (hx, hy), load in ((bl, 'weights'), (br, 'leaves')):
         py = hy + 15
-        for dx in (-6, 0, 6):
-            for (x, y) in stroke(Canvas(W, H), [(hx, hy + 1), (hx + dx, py)], 'white'):
-                px(cv, x, y, 'gold2' if (x + y) % 2 else 'gold0')
+        for dx in (-7, 7):
+            for (x, y) in stroke(Canvas(W, H), [(hx, hy + 2), (hx + dx, py)], 'white'):
+                px(cv, x, y, 'gold3' if (y % 2) else 'gold1')
         px(cv, hx, hy + 1, 'gold3')
         pan = lathe(cv, hx, py, 4, lambda t: 8.5 - t * 3.5, BR, amb=0.22, refl=0.16, spec=0.12, spec_col='white', cuts=BC)
         for x in range(hx - 8, hx + 9):
@@ -413,15 +412,9 @@ def big_sack(w, h, seed=5, mark='TEA', tag=True, torn=False, tie_c=('wood1', 'wo
                (cx + 16, h - 1), (cx + 20.5, h - 4), (cx + 19.5, 30), (cx + 13, 19), (cx + 8, 14), (cx + 4, 9)]
     m = poly(w, h, pts)
     BUR = ['paper0', 'paper1', 'paper2', 'paper3', 'paper4']
-    K.shade_mask(cv, m, BUR, R=w * 0.3, profile='soft', amb=0.18, cuts=[0.22, 0.42, 0.62, 0.84])
+    K.shade_mask(cv, m, BUR, R=w * 0.3, profile='soft', amb=0.3, cuts=[0.3, 0.46, 0.64, 0.84])
     # burlap weave: threads catch the light on the lit flank, darker crossings in the body
-    yy, xx = np.mgrid[0:h, 0:w]
-    for (y, x) in zip(*np.nonzero(m)):
-        c = cv.get(x, y)[:3]
-        if (x + 2 * (y // 2)) % 4 == 0 and c in (K.rgb('paper2'), K.rgb('paper3')):
-            sh(cv, x, y, -1)
-        elif (x % 4 == 2) and (y % 2 == 0) and c == K.rgb('paper3'):
-            sh(cv, x, y, 1)
+    K.burlap(cv, m, 'paper')
     # heavy folds and creases into the neck
     folds = [((cx - 3, 15), (cx - 10, 26), (cx - 12, 40)), ((cx + 4, 15), (cx + 9, 24), (cx + 11, 37)),
              ((cx, 16), (cx - 1, 24), (cx + 1, 31)), ((cx - 16, 30), (cx - 14, 38), (cx - 15, h - 4))]
@@ -467,11 +460,13 @@ def big_sack(w, h, seed=5, mark='TEA', tag=True, torn=False, tie_c=('wood1', 'wo
         for y in range(38, 44):
             for x in range(int(cx - 17), int(cx - 10)):
                 if m[y, x]:
-                    px(cv, x, y, 'paper2' if (x + y) % 2 else 'paper1')
+                    px(cv, x, y, 'paper1' if x > cx - 13 or y > 42 else 'paper2')
         for x in range(int(cx - 17), int(cx - 10)):
-            px(cv, x, 37, 'wood2' if x % 2 else 'paper1')
+            if x % 2:
+                px(cv, x, 37, 'wood1'); px(cv, x, 38, 'paper3')   # big tacking stitches round it
         for y in range(38, 44):
-            px(cv, cx - 18, y, 'wood2' if y % 2 else 'paper1')
+            if y % 2:
+                px(cv, cx - 18, y, 'wood1'); px(cv, cx - 17, y, 'paper3')
     # paper tag on a string
     if tag:
         tx, ty = int(cx + 12), 18
@@ -611,8 +606,8 @@ def bucket():
             d = [0, 1, -1, 0, 1, 0, -1, 1, 0, -1, 0][k % 11]
             if d:
                 sh(cv, x, y, d)
-            if (y * 3 + k * 7) % 17 == 0:
-                sh(cv, x, y, -1)
+            if fr > 0.55 and fr < 0.62 and (y // 3 + k) % 3 == 0:
+                sh(cv, x, y, -1)                                  # a grain line down the stave
     # wet, dark foot and a tide line
     K.soot(cv, S.m, S.t, [0.82], amp=0.05, seed=3.0)
     # copper hoops with rivets, the lower one gone green
@@ -623,9 +618,10 @@ def bucket():
               spec=0.14, spec_col='gold4', cuts=[0.24, 0.42, 0.58, 0.72])
         for x in range(int(cx - hw), int(cx + hw)):
             sh(cv, x, y0 + 3, -1)
-            if green and (x * 3) % 7 == 0:
-                px(cv, x, y0 + 2, 'teal2')
-                px(cv, x, y0 + 3, 'teal1')
+            if green and (6 < x < 13 or 24 < x < 28):
+                px(cv, x, y0 + 2, 'teal2' if x % 3 else 'teal3')
+                if x % 2:
+                    px(cv, x, y0 + 3, 'teal1')
         px(cv, cx - hw * 0.5, y0 + 1, 'copper4'); px(cv, cx + hw * 0.4, y0 + 1, 'copper1')
     # the rim: the stave tops seen from above, water inside with the light on it
     rim = ell(W, H, cx, 7, 19.5, 4.8)
@@ -648,7 +644,7 @@ def bucket():
     # drips down the side, moss at the foot
     for (x0, ln) in ((10, 6), (27, 4)):
         for j in range(ln):
-            px(cv, x0, 16 + j, 'wood1' if j < ln - 1 else 'water1')
+            sh(cv, x0, 16 + j, -1)                               # damp runs down the staves
     moss.clump(cv, random.Random(11), 4, H - 1, 9, 3, mode='ledge', spores=0.0)
     return K.finish(K.margin(cv))
 
