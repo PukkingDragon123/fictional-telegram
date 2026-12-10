@@ -1,5 +1,5 @@
 {
- "name": "Teahouse lighting",
+ "name": "Ashwood Lumber Hut lighting",
  "version": 1,
  "native_resolution": [
   1920,
@@ -30,7 +30,7 @@
     "phaser_pixi": "blendMode MULTIPLY (premultiplied alpha)",
     "unity": "Blend DstColor OneMinusSrcAlpha with premultiplied src"
    },
-   "what": "ambient occlusion in the creases, under the counter overhang, table, desk, shelves and bed; soft shadows of every placed prop, cast away from each light and softer as they reach; the far side of each room deeper and blue-violet, warm near the fire"
+   "what": "ambient occlusion in the log-wall creases, under the workbench, the counter and the shelves; soft shadows of every placed prop, cast away from each light and softer as they reach; the far side of each room deeper and blue-violet, warm near the hearth"
   },
   {
    "name": "60_light_add",
@@ -48,7 +48,7 @@
     "phaser_pixi": "blendMode ADD",
     "unity": "Blend SrcAlpha One"
    },
-   "what": "sun pools through each window (mullions as bars), sun shafts with dust, warm bounce, the furnace, lanterns and candle (inverse-square falloff, flickering in step with the fire sprite: 12 frames at 10 fps = its loop), rims on props facing a light or the window, a faint sheen on the glass"
+   "what": "grey daylight pools through the shop window and the storage window (mullions as bars), shafts with dust, warm bounce, the hearth fire, the lanterns and the candle (inverse-square falloff, flickering in step with the fire sprite), rims on props facing a light or the window, a faint sheen on the glass"
   }
  ],
  "grade": {
@@ -137,16 +137,10 @@
    "dx": 0.04,
    "dy": 0.56,
    "dz": -1
-  },
-  "4": {
-   "dx": 0.25,
-   "dy": 0.5,
-   "dz": -1
   }
  },
  "alpha": "straight (not premultiplied) PNG alpha in both layers",
  "frame_sync": "frame f of 60_light_add goes with frame f of the furnace_fire sprite (both 12 frames at 10 fps): start them together and the firelight breathes with the flames",
  "dynamic_props": "The layers are baked for the default placements in scene.json. A prop you drag keeps its own small contact shadow; the lights list above gives the position, colour and reach of each light if you want a dynamic light for a moved lantern or candle.",
- "palette_note": "every rgb in the layers is a colour of the pack palette (pixel.RAMPS); only alpha varies",
- "seasons_note": "made for the base (summer) scene; the seasonal 40_light_overlay files still work for the other seasons"
+ "palette_note": "every rgb in the layers is a colour of the pack palette (pixel.RAMPS); only alpha varies"
 }

@@ -86,6 +86,18 @@ def remap_rgb(a):
     return a
 
 
+def gold_to_wood(a):
+    """The teahouse's gilded window trim (and brass fittings) on the shell as pale peeled wood: gold tone i
+    becomes ashsoil i+1. Only for the shell; the fire and the light keep their gold."""
+    a = a.copy()
+    rgb = a[..., :3].astype(np.int32)
+    key = (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
+    for i, c in enumerate(RAMPS['gold']):
+        m = (key == ((c[0] << 16) | (c[1] << 8) | c[2])) & (a[..., 3] > 0)
+        a[m, :3] = RAMPS['ashsoil'][min(i + 1, len(RAMPS['ashsoil']) - 1)]
+    return a
+
+
 # ---------------------------------------------------------------- the hut's log walls
 LOGH = 12                         # one log, in back-wall pixels
 LOG_PROF = [3, 4, 5, 5, 5, 4, 4, 4, 3, 3, 2, 0]          # its rows, top to bottom (ash steps): lit crown, shaded belly, chink
@@ -228,7 +240,7 @@ def build_shell(seed=7):
     RS._webs(cv, random.Random(seed + 5))
     _moss(cv, random.Random(seed + 101))
     cv.a[:, HW:] = 0
-    cv.a = remap_rgb(cv.a)
+    cv.a = gold_to_wood(remap_rgb(cv.a))
     cv.a = RK.despeckle_in(cv.a, cv.a[..., 3] == 255)
     cv.rooms = rooms
     return cv

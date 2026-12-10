@@ -446,6 +446,84 @@ def service_bell(w=10):
     return out
 
 
+def service_bell_states(w=12):
+    """The counter bell as the engine's states: 'idle' (one frame) and 'ring' (10 frames): struck, it
+    rocks on its foot and rings out, a pair of arcs of sound either side of it, fading as they spread."""
+    b = service_bell(w)
+    W_, H_ = w + 10, w + 5
+
+    def frame(dx=0):
+        cv = Canvas(W_, H_)
+        cv.blit(b, 5 + dx, 5)
+        return cv
+    idle = [frame()]
+    ring = []
+    shake = (0, -1, 1, -1, 1, 0, -1, 0, 0, 0)
+    for f in range(10):
+        cv = frame(shake[f])
+        if 1 <= f <= 8:
+            sp = (f - 1) // 2                                       # the arcs spread out and fade
+            c = ('paper4', 'paper3', 'paper2', 'paper1')[sp]
+            y0 = 4 - sp // 2
+            xl, xr = 3 - sp, 5 + w + sp
+            for (x, y) in ((xl + 1, y0), (xl, y0 + 1), (xl, y0 + 2), (xl + 1, y0 + 3)):
+                cv.px(x, y, c)
+            for (x, y) in ((xr - 1, y0), (xr, y0 + 1), (xr, y0 + 2), (xr - 1, y0 + 3)):
+                cv.px(x, y, c)
+        ring.append(cv)
+    return idle, ring
+
+
+def crow_wake_frames(n=16):
+    """The crow woken: its head comes up out of the shoulder, a pale eye opens, it caws twice (the beak
+    gaping, two strokes of sound) and tucks itself back in. Same frame as crow_frames2."""
+    out = []
+    for f in range(n):
+        t = min(1.0, f / 3.0) if f < n - 4 else max(0.0, (n - 1 - f) / 4.0)
+        t = t * t * (3 - 2 * t)
+        caw = f in (5, 6, 9, 10)
+        cv = Canvas(40, 40)
+        for x in range(0, 40):                                    # the crooked perch
+            y = 31 + int(round(1.5 * math.sin(x / 7.0)))
+            cv.px(x, y, 'ash5'); cv.px(x, y + 1, 'ash4'); cv.px(x, y + 2, 'char2' if x % 6 else 'ash2')
+        hx, hy = 26 + 3 * t, 14 - 7 * t
+        body = _ell(40, 40, 20, 22, 9.5, 9.0)
+        body |= _ell(40, 40, (20 + hx) / 2 + 1, (22 + hy) / 2, 5.0, 5.5)     # the neck
+        body |= _ell(40, 40, hx, hy, 5.6 - 0.6 * t, 5.0)
+        tail = np.zeros((40, 40), bool)
+        for k in range(10):
+            tail[24 + k, max(0, 8 - k // 2):12 - k // 3] = True
+        PR._paint(body | tail, ['char0', 'char1', 'char2', 'ash2', 'ash3', 'ash4'], cv, R=6)
+        for k in range(8):
+            cv.px(13 + k, 18 + k // 2, 'ash3' if k % 4 else 'spirit2')
+            cv.px(13 + k, 19 + k // 2, 'char0')
+        ix, iy = int(round(hx)), int(round(hy))
+        if t > 0.5:
+            cv.px(ix + 1, iy - 1, 'ash7')                            # the eye open: a pale ring, dark pupil
+            cv.px(ix + 2, iy - 1, 'char0')
+            bx = ix + 5
+            if caw:
+                for k in range(5):
+                    cv.px(bx + k, iy - 1 - k // 2, 'ash5')
+                    cv.px(bx + k, iy + 1 + k // 3, 'ash3')
+                    if k < 3:
+                        cv.px(bx + k, iy - k // 2 + (0 if k else 0), 'char0')
+                for j, c in enumerate(('paper3', 'paper2')):         # the caw
+                    sx = bx + 7 + j * 2
+                    cv.px(sx, iy - 3, c); cv.px(sx + 1, iy - 2, c); cv.px(sx + 1, iy - 1, c); cv.px(sx, iy, c)
+            else:
+                for k in range(5):
+                    cv.px(bx + k, iy - 1 + k // 3, 'ash5' if k < 4 else 'ash4')
+                    cv.px(bx + k, iy + k // 3, 'ash3')
+        else:
+            cv.px(27, 12, 'ash5'); cv.px(28, 12, 'ash4')
+            for k in range(6):
+                cv.px(30 + k // 2, 13 + k // 2, 'ash5' if k % 2 == 0 else 'ash3')
+        cv.px(17, 30, 'ash3'); cv.px(18, 30, 'ash2'); cv.px(23, 30, 'ash3'); cv.px(24, 30, 'ash2')
+        out.append(cv)
+    return out
+
+
 def candle(h, flick=1.0, f=0):
     """A tallow candle on a clay dish, its flame leaning and breathing."""
     w = max(7, int(h * 0.6))

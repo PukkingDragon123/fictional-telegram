@@ -1,0 +1,1591 @@
+{
+ "title": "Ashwood Lumber Hut",
+ "place": "The Ashwood Forest: the woodcutter's hut and shop, its first location",
+ "screen": [
+  640,
+  360
+ ],
+ "strip": [
+  1920,
+  360
+ ],
+ "start": "shop",
+ "currency": "coins",
+ "goods": [
+  {
+   "id": "ash_bark",
+   "name": "Ashwood Bark",
+   "price": 4,
+   "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+   "kind": "ingredient",
+   "icon": "../items/ash_bark_32.png"
+  },
+  {
+   "id": "charred_bark",
+   "name": "Charred Bark",
+   "price": 6,
+   "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+   "kind": "bark",
+   "icon": "../items/charred_bark_32.png"
+  },
+  {
+   "id": "heartbark",
+   "name": "Violet Heartbark",
+   "price": 18,
+   "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+   "kind": "bark",
+   "icon": "../items/heartbark_32.png"
+  },
+  {
+   "id": "ash_syrup_bottle",
+   "name": "Ash Syrup",
+   "price": 9,
+   "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+   "kind": "syrup",
+   "icon": "../items/ash_syrup_bottle_32.png"
+  },
+  {
+   "id": "ash_syrup_jar",
+   "name": "Jar of Ash Syrup",
+   "price": 14,
+   "desc": "A whole jar of it, thick enough to stand a spoon in.",
+   "kind": "syrup",
+   "icon": "../items/ash_syrup_jar_32.png"
+  },
+  {
+   "id": "firewood_bundle",
+   "name": "Firewood Bundle",
+   "price": 3,
+   "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+   "kind": "wood",
+   "icon": "../items/firewood_bundle_32.png"
+  },
+  {
+   "id": "ash_planks",
+   "name": "Ash Planks",
+   "price": 7,
+   "desc": "Sawn and stacked a season to dry. Silver grain, straight and true.",
+   "kind": "wood",
+   "icon": "../items/ash_planks_32.png"
+  },
+  {
+   "id": "carved_bowl",
+   "name": "Carved Ash Bowl",
+   "price": 12,
+   "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+   "kind": "carved",
+   "icon": "../items/carved_bowl_32.png"
+  },
+  {
+   "id": "spirit_charm",
+   "name": "Spirit Charm",
+   "price": 10,
+   "desc": "A little forest spirit cut from ash, for the ones who left.",
+   "kind": "carved",
+   "icon": "../items/spirit_charm_32.png"
+  },
+  {
+   "id": "lantern_cap",
+   "name": "Lantern Cap",
+   "price": 5,
+   "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+   "kind": "mushroom",
+   "icon": "../items/lantern_cap_32.png"
+  },
+  {
+   "id": "ghostgill",
+   "name": "Ghostgill",
+   "price": 6,
+   "desc": "Pale as mist, gills you can see through. Mild and cool.",
+   "kind": "mushroom",
+   "icon": "../items/ghostgill_32.png"
+  },
+  {
+   "id": "violet_ear",
+   "name": "Violet Ear",
+   "price": 8,
+   "desc": "Shelf fungus that only takes on wood the spirits touched.",
+   "kind": "mushroom",
+   "icon": "../items/violet_ear_32.png"
+  },
+  {
+   "id": "ashpuff",
+   "name": "Ashpuff",
+   "price": 4,
+   "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
+   "kind": "mushroom",
+   "icon": "../items/ashpuff_32.png"
+  },
+  {
+   "id": "silence_root",
+   "name": "Silence Root",
+   "price": 5,
+   "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+   "kind": "ingredient",
+   "icon": "../items/silence_root_32.png"
+  },
+  {
+   "id": "mistberry",
+   "name": "Mistberry",
+   "price": 3,
+   "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+   "kind": "ingredient",
+   "icon": "../items/mistberry_32.png"
+  }
+ ],
+ "thanks": [
+  "Mind the step on your way out. And come back when the mist lifts.",
+  "That'll keep you warm. The ash gives what it has left, and we don't waste it.",
+  "Good choice. Tap the syrup jar before you open it - it settles.",
+  "Bark's best brewed slow. Don't let anyone tell you otherwise.",
+  "Thank you kindly. The spirits are gone, but the wood remembers them."
+ ],
+ "views": {
+  "workshop": {
+   "title": "Workshop",
+   "kind": "room",
+   "x0": 0,
+   "cam": 0,
+   "hotspots": [
+    {
+     "id": "drying_tray_workshop",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      261,
+      139,
+      56,
+      24
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_strips_drying_a",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      51,
+      60,
+      32,
+      48
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "bark_strips_drying_b",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      103,
+      60,
+      27,
+      58
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "bark_strips_drying_c",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      153,
+      60,
+      37,
+      48
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "bark_strips_drying_d",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      203,
+      60,
+      27,
+      58
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "plank_rack",
+     "item": "ash_planks",
+     "name": "Ash Planks",
+     "desc": "Sawn and stacked a season to dry. Silver grain, straight and true.",
+     "price": 7,
+     "rect": [
+      587,
+      181,
+      42,
+      122
+     ],
+     "icon": "../items/ash_planks_32.png",
+     "layer": "floor"
+    },
+    {
+     "id": "spirit_figure_mantel",
+     "item": "spirit_charm",
+     "name": "Spirit Charm",
+     "desc": "A little forest spirit cut from ash, for the ones who left.",
+     "price": 10,
+     "rect": [
+      149,
+      186,
+      16,
+      26
+     ],
+     "icon": "../items/spirit_charm_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "spoons_in_crock",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      187,
+      176,
+      28,
+      36
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "half_carved_bowl",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      299,
+      261,
+      48,
+      25
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "spoon_blanks",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      489,
+      274,
+      32,
+      12
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "finished_spoons",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      409,
+      277,
+      42,
+      12
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "kindling_basket",
+     "item": "firewood_bundle",
+     "name": "Firewood Bundle",
+     "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+     "price": 3,
+     "rect": [
+      295,
+      304,
+      42,
+      34
+     ],
+     "icon": "../items/firewood_bundle_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "firewood_bundle_0",
+     "item": "firewood_bundle",
+     "name": "Firewood Bundle",
+     "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+     "price": 3,
+     "rect": [
+      351,
+      312,
+      34,
+      26
+     ],
+     "icon": "../items/firewood_bundle_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "firewood_bundle_1",
+     "item": "firewood_bundle",
+     "name": "Firewood Bundle",
+     "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+     "price": 3,
+     "rect": [
+      385,
+      312,
+      34,
+      26
+     ],
+     "icon": "../items/firewood_bundle_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "firewood_bundle_2",
+     "item": "firewood_bundle",
+     "name": "Firewood Bundle",
+     "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+     "price": 3,
+     "rect": [
+      419,
+      312,
+      34,
+      26
+     ],
+     "icon": "../items/firewood_bundle_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "crate_bark_curls",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      469,
+      306,
+      50,
+      32
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "charred_bark_bundle",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      527,
+      318,
+      40,
+      20
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "counter"
+    }
+   ],
+   "doors": [
+    {
+     "id": "right",
+     "to": "shop",
+     "rect": [
+      612,
+      120,
+      28,
+      120
+     ],
+     "label": "To the shop",
+     "arrow": "right"
+    }
+   ]
+  },
+  "shop": {
+   "title": "Shop",
+   "kind": "room",
+   "x0": 640,
+   "cam": 640,
+   "hotspots": [
+    {
+     "id": "syrup_bottle_0",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      29,
+      77,
+      13,
+      26
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_1",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      43,
+      74,
+      21,
+      29
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_2",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      65,
+      71,
+      21,
+      32
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_3",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      87,
+      77,
+      17,
+      26
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_4",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      105,
+      74,
+      15,
+      29
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_5",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      121,
+      71,
+      23,
+      32
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_0",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      29,
+      129,
+      19,
+      20
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_1",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      49,
+      127,
+      18,
+      22
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_2",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      68,
+      125,
+      22,
+      24
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_3",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      91,
+      127,
+      19,
+      22
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_4",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      111,
+      129,
+      16,
+      20
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_left_5",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      128,
+      131,
+      17,
+      18
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_6",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      29,
+      171,
+      17,
+      24
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_7",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      48,
+      167,
+      15,
+      28
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_8",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      65,
+      171,
+      15,
+      24
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "syrup_bottle_9",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      82,
+      167,
+      21,
+      28
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "lantern_caps_shelf",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      107,
+      175,
+      22,
+      20
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_bundle_shelf_0",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      491,
+      109,
+      36,
+      20
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_bundle_shelf_1",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      527,
+      109,
+      36,
+      20
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_bundle_shelf_2",
+     "item": "heartbark",
+     "name": "Violet Heartbark",
+     "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+     "price": 18,
+     "rect": [
+      563,
+      109,
+      36,
+      20
+     ],
+     "icon": "../items/heartbark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "carved_goods_0",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      491,
+      160,
+      30,
+      17
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "carved_goods_1",
+     "item": "spirit_charm",
+     "name": "Spirit Charm",
+     "desc": "A little forest spirit cut from ash, for the ones who left.",
+     "price": 10,
+     "rect": [
+      522,
+      153,
+      15,
+      24
+     ],
+     "icon": "../items/spirit_charm_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "carved_goods_2",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      538,
+      163,
+      24,
+      14
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "carved_goods_3",
+     "item": "spirit_charm",
+     "name": "Spirit Charm",
+     "desc": "A little forest spirit cut from ash, for the ones who left.",
+     "price": 10,
+     "rect": [
+      563,
+      157,
+      13,
+      20
+     ],
+     "icon": "../items/spirit_charm_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "potted_silence_root",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      169,
+      178,
+      28,
+      36
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "jar_lantern_caps",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      299,
+      190,
+      19,
+      24
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "mistberry_sprig",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      399,
+      180,
+      24,
+      34
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "silence_bundle_0",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      59,
+      43,
+      25,
+      36
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "silence_bundle_1",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      83,
+      43,
+      28,
+      42
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "silence_bundle_2",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      559,
+      43,
+      25,
+      36
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "silence_bundle_3",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      581,
+      43,
+      28,
+      42
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "ghostgill_garland",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      219,
+      47,
+      202,
+      24
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "basket_mistberries",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      179,
+      270,
+      48,
+      24
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "silence_root_counter",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      411,
+      274,
+      38,
+      20
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "syrup_jar_counter",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      459,
+      272,
+      20,
+      22
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "bark_bundle_counter",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      529,
+      272,
+      42,
+      22
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "spoons_crock_counter",
+     "item": "carved_bowl",
+     "name": "Carved Ash Bowl",
+     "desc": "Turned on the pole lathe, the spirit marks inlaid by hand.",
+     "price": 12,
+     "rect": [
+      581,
+      252,
+      32,
+      42
+     ],
+     "icon": "../items/carved_bowl_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "crate_lantern_caps",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      19,
+      325,
+      54,
+      36
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "basket_ashpuffs",
+     "item": "ashpuff",
+     "name": "Ashpuff",
+     "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
+     "price": 4,
+     "rect": [
+      75,
+      337,
+      48,
+      24
+     ],
+     "icon": "../items/ashpuff_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "syrup_barrel_tap",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      583,
+      313,
+      42,
+      48
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "front"
+    }
+   ],
+   "doors": [
+    {
+     "id": "left",
+     "to": "workshop",
+     "rect": [
+      0,
+      120,
+      28,
+      120
+     ],
+     "label": "To the workshop",
+     "arrow": "left"
+    },
+    {
+     "id": "right",
+     "to": "storage",
+     "rect": [
+      612,
+      120,
+      28,
+      120
+     ],
+     "label": "To the storage",
+     "arrow": "right"
+    },
+    {
+     "id": "out",
+     "to": "outside",
+     "rect": [
+      290,
+      334,
+      60,
+      26
+     ],
+     "label": "Out to the clearing",
+     "arrow": "down"
+    }
+   ]
+  },
+  "storage": {
+   "title": "Storage",
+   "kind": "room",
+   "x0": 1280,
+   "cam": 1444,
+   "hotspots": [
+    {
+     "id": "mushroom_grow_rack",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      53,
+      69,
+      98,
+      152
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_strips_peg_0",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      169,
+      63,
+      37,
+      72
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_strips_peg_1",
+     "item": "heartbark",
+     "name": "Violet Heartbark",
+     "desc": "Cut close to the heart, where the old violet still shows. Rare.",
+     "price": 18,
+     "rect": [
+      205,
+      63,
+      37,
+      84
+     ],
+     "icon": "../items/heartbark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_0",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      265,
+      125,
+      18,
+      22
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_1",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      284,
+      129,
+      14,
+      18
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "store_shelf_5",
+     "item": "ashpuff",
+     "name": "Ashpuff",
+     "desc": "Squeeze it and it sighs out grey dust. Earthy, a little sweet.",
+     "price": 4,
+     "rect": [
+      359,
+      127,
+      16,
+      20
+     ],
+     "icon": "../items/ashpuff_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "drying_tray_store",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      171,
+      169,
+      72,
+      31
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "hanging_basket",
+     "item": "ghostgill",
+     "name": "Ghostgill",
+     "desc": "Pale as mist, gills you can see through. Mild and cool.",
+     "price": 6,
+     "rect": [
+      261,
+      175,
+      38,
+      33
+     ],
+     "icon": "../items/ghostgill_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_strips_peg_2",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      313,
+      169,
+      32,
+      66
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "bark_strips_peg_3",
+     "item": "charred_bark",
+     "name": "Charred Bark",
+     "desc": "Bark from the burnt stand, black right through. Smoky in a pot.",
+     "price": 6,
+     "rect": [
+      349,
+      169,
+      32,
+      76
+     ],
+     "icon": "../items/charred_bark_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "silence_bundle_wall",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      393,
+      177,
+      26,
+      38
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "silence_bundle_store_0",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      59,
+      43,
+      23,
+      32
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "silence_bundle_store_1",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      599,
+      43,
+      23,
+      32
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "violet_ear_garland",
+     "item": "violet_ear",
+     "name": "Violet Ear",
+     "desc": "Shelf fungus that only takes on wood the spirits touched.",
+     "price": 8,
+     "rect": [
+      149,
+      45,
+      152,
+      24
+     ],
+     "icon": "../items/violet_ear_32.png",
+     "layer": "ceiling"
+    },
+    {
+     "id": "crate_stack_bench",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      559,
+      222,
+      62,
+      72
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "sack_bench",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      499,
+      252,
+      38,
+      42
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "bark_curls_sorting",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      39,
+      276,
+      62,
+      18
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "sieve_mistberries",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      119,
+      278,
+      42,
+      16
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "bench_jar_0",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      179,
+      274,
+      19,
+      20
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "bench_jar_1",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      201,
+      270,
+      13,
+      24
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "counter"
+    },
+    {
+     "id": "sack_ashwood_bark",
+     "item": "ash_bark",
+     "name": "Ashwood Bark",
+     "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
+     "price": 4,
+     "rect": [
+      29,
+      299,
+      64,
+      58
+     ],
+     "icon": "../items/ash_bark_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "sack_silence_root",
+     "item": "silence_root",
+     "name": "Silence Root",
+     "desc": "Bone-white root that hushes a busy head. Dried on the beam.",
+     "price": 5,
+     "rect": [
+      99,
+      305,
+      60,
+      54
+     ],
+     "icon": "../items/silence_root_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "crate_mistberries",
+     "item": "mistberry",
+     "name": "Mistberry",
+     "desc": "Dusky berries with a bloom like fog. Tart, then honeyed.",
+     "price": 3,
+     "rect": [
+      169,
+      321,
+      56,
+      34
+     ],
+     "icon": "../items/mistberry_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "grow_logs_floor",
+     "item": "lantern_cap",
+     "name": "Lantern Cap",
+     "desc": "Glows amber on a dark night. Grows on the old logs by the step.",
+     "price": 5,
+     "rect": [
+      249,
+      317,
+      72,
+      36
+     ],
+     "icon": "../items/lantern_cap_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "syrup_barrel_0",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      519,
+      295,
+      36,
+      46
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "syrup_barrel_1",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      559,
+      303,
+      36,
+      46
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "syrup_barrel_tapped",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      469,
+      313,
+      42,
+      48
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "front"
+    }
+   ],
+   "doors": [
+    {
+     "id": "left",
+     "to": "shop",
+     "rect": [
+      0,
+      120,
+      28,
+      120
+     ],
+     "label": "To the shop",
+     "arrow": "left"
+    }
+   ]
+  },
+  "outside": {
+   "title": "Outside",
+   "kind": "yard",
+   "hotspots": [
+    {
+     "id": "sap_tree_1",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      601,
+      193,
+      40,
+      67
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "woodpile",
+     "item": "firewood_bundle",
+     "name": "Firewood Bundle",
+     "desc": "Split ash rounds, dry and tied. Burns long, smells of smoke and rain.",
+     "price": 3,
+     "rect": [
+      25,
+      247,
+      114,
+      56
+     ],
+     "icon": "../items/firewood_bundle_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "sap_tree_0",
+     "item": "ash_syrup_bottle",
+     "name": "Ash Syrup",
+     "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+     "price": 9,
+     "rect": [
+      543,
+      194,
+      40,
+      75
+     ],
+     "icon": "../items/ash_syrup_bottle_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "plank_stack",
+     "item": "ash_planks",
+     "name": "Ash Planks",
+     "desc": "Sawn and stacked a season to dry. Silver grain, straight and true.",
+     "price": 7,
+     "rect": [
+      194,
+      315,
+      50,
+      22
+     ],
+     "icon": "../items/ash_planks_32.png",
+     "layer": "front"
+    },
+    {
+     "id": "syrup_kettle",
+     "item": "ash_syrup_jar",
+     "name": "Jar of Ash Syrup",
+     "desc": "A whole jar of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      425,
+      283,
+      45,
+      59
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
+     "layer": "front"
+    }
+   ],
+   "doors": [
+    {
+     "id": "door",
+     "to": "shop",
+     "rect": [
+      265,
+      252,
+      28,
+      46
+     ],
+     "label": "Into the shop",
+     "arrow": "up"
+    }
+   ]
+  }
+ },
+ "note": "Rooms are hut/scene.json (the teahouse format); hotspot rects are in each view's 640x360 coordinates (rooms: strip x minus the room's x0). The clearing is the exterior sprite and the yard props (hut/exterior, hut/yard_props) in front of ashwood_forest/window_view."
+}

@@ -1,10 +1,10 @@
 {
  "name": "chopping_block",
- "frames": 1,
- "fps": 0,
+ "frames": 24,
+ "fps": 8,
  "w": 100,
  "h": 79,
- "sheet_cols": 1,
+ "sheet_cols": 24,
  "sheet_rows": 1,
  "sheet": "chopping_block_sheet.png",
  "frame0": "chopping_block.png",
@@ -13,5 +13,5 @@
   77
  ],
  "loops": true,
- "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot"
+ "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot; violet spirit motes still lift off the rings (24 frames at 8 fps)"
 }

@@ -1,10 +1,10 @@
 {
  "name": "plank_stack",
- "frames": 1,
- "fps": 0,
- "w": 48,
+ "frames": 24,
+ "fps": 8,
+ "w": 50,
  "h": 22,
- "sheet_cols": 1,
+ "sheet_cols": 24,
  "sheet_rows": 1,
  "sheet": "plank_stack_sheet.png",
  "frame0": "plank_stack.png",
@@ -13,5 +13,5 @@
   19
  ],
  "loops": true,
- "desc": "Sawn ash planks stacked to dry"
+ "desc": "Sawn ash planks stacked to dry, a buyer's paper tag on a string turning in the breeze (24 frames at 8 fps)"
 }

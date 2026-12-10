@@ -156,12 +156,81 @@ def yard():
     d = os.path.join(OUT, 'yard_props')
     recs = {}
 
-    def still(name, spr, desc, anchor=None):
+    def animated(name, spr, desc, anim, n=24, fps=8, pad=(2, 2, 2, 2)):
+        """A painted prop and a small loop drawn over it: anim(cv, f, ox, oy) with (ox, oy) the
+        painter's (0, 0) in the frame."""
         o = K.outlined(spr)
-        a = np.zeros((o.h + 4, o.w + 4, 4), np.uint8)
-        a[2:2 + o.h, 2:2 + o.w] = o.a
-        anc = anchor or (a.shape[1] // 2, 2 + o.h - 2)
-        recs[name] = write_sprite(d, name, [a], 0, anc, extra=dict(desc=desc))
+        l, t, r, b = pad
+        base = np.zeros((o.h + t + b, o.w + l + r, 4), np.uint8)
+        base[t:t + o.h, l:l + o.w] = o.a
+        frames = []
+        for f in range(n):
+            cv = Canvas(base.shape[1], base.shape[0])
+            cv.a = base.copy()
+            anim(cv, f, l + 1, t + 1)
+            frames.append(cv.a)
+        recs[name] = write_sprite(d, name, frames, fps, (l + o.w // 2, t + o.h - 2),
+                                  extra=dict(desc=desc + f' ({n} frames at {fps} fps)'))
+
+    def sawdust(cv, f, ox, oy):
+        """Sawdust still sifting out of the cut onto its heap (the log's underside is at y 20)."""
+        cx, y0, y1 = 36, 21, 30
+        for k in range(3):
+            y = y0 + (f * 9 // 8 + k * 4) % (y1 - y0 + 4)
+            if y <= y1:
+                cv.px(ox + cx + (k == 1), oy + y, 'ashsoil6' if k != 2 else 'ashsoil5')
+
+    def spider(cv, f, ox, oy):
+        """A spider letting itself down from the lean-to's eave on a thread and climbing back."""
+        x, top = 21, 10
+        s = math.sin(2 * math.pi * f / 24)
+        L = int(round(9 + 7 * s))
+        for y in range(top, top + L):
+            cv.px(ox + x, oy + y, 'ash2')
+        y = top + L
+        for (dx, dy, c) in ((-2, 0, 'ash1'), (0, 0, 'char1'), (2, 0, 'ash1'),
+                            (-1, 1, 'ash1'), (0, 1, 'char0'), (1, 1, 'ash1'),
+                            (-2, 2, 'ash1'), (-1, 2, 'char0'), (0, 2, 'char0'), (1, 2, 'char0'), (2, 2, 'ash1'),
+                            (-1, 3, 'char1'), (0, 3, 'char0'), (1, 3, 'char1'), (-2, 4, 'ash1'), (2, 4, 'ash1'),
+                            (-1, 2, 'spirit2')):
+            cv.px(ox + x + dx, oy + y + dy, c)
+
+    def tag(cv, f, ox, oy):
+        """The buyer's tag on a string at the end of the top plank, turning in the breeze."""
+        x, y = 42, 2                                                # a nail in the top plank's end
+        sw = (0, 1, 1, 1, 0, -1, -1, -1)[f % 8] if f % 24 < 16 else 0
+        cv.px(ox + x, oy + y, 'ash1')
+        for j in range(1, 4):                                       # the string
+            cv.px(ox + x + 1 + (sw * j) // 3, oy + y + j, 'paper1')
+        tx, ty = ox + x - 1 + sw, oy + y + 4
+        for j in range(6):
+            for i in range(5):
+                if (i, j) in ((0, 0), (4, 0)):
+                    continue                                        # clipped corners
+                c = 'paper3'
+                if i == 0 or j == 0:
+                    c = 'paper4'
+                if i == 4 or j == 5:
+                    c = 'paper1'
+                cv.px(tx + i, ty + j, c)
+        cv.px(tx + 2, ty + 1, 'ash3')                               # the punched hole
+        cv.hline(tx + 1, tx + 3, ty + 3, 'ash3')                    # the woodcutter's mark
+        cv.px(tx + 2, ty + 4, 'ash3')
+
+    def chopping_anim(top_x, top_y):
+        def anim(cv, f, ox, oy):
+            """Spirit motes still lifting off the old wood's rings: the forest's last breath."""
+            for k in range(2):
+                ph = (f + k * 12) % 24
+                if ph >= 16:
+                    continue
+                x = top_x + k * 5 - 3 + int(round(1.5 * math.sin(ph * 0.5 + k)))
+                y = top_y - 2 - ph
+                c = ('spirit5', 'spirit4', 'spirit4', 'spirit3', 'spirit3', 'spirit2')[min(5, ph // 3)]
+                cv.px(x, y, c)
+                if ph < 6:
+                    cv.px(x, y + 1, 'spirit2')
+        return anim
     import ash_scenery as SCN
     stump = SCN.flora('stump_sawn')
     a0 = stump['frames'][0]
@@ -178,12 +247,23 @@ def yard():
         PR.split_end(w_, 7, 7, 5.0, a0_, 1.7)
         tmp.blit(K.outlined(w_), x - 7, y - 8)
     anc = (10 + stump['anchor'][0], 40 + stump['anchor'][1])
-    recs['chopping_block'] = write_sprite(d, 'chopping_block', [tmp.a], 0, anc,
+    motes = chopping_anim(cb.shape[1] // 2 - 4, top_y + 2)
+    frames = []
+    for f in range(24):
+        cv = Canvas(tmp.a.shape[1], tmp.a.shape[0])
+        cv.a = tmp.a.copy()
+        motes(cv, f, 0, 0)
+        frames.append(cv.a)
+    recs['chopping_block'] = write_sprite(d, 'chopping_block', frames, 8, anc,
                                           extra=dict(desc='The chopping block: a sawn ash stump, its top a disc of rings, '
-                                                          'the axe sunk in it, split wedges round its foot'))
-    still('sawhorse', PR.sawhorse(70, 34, 4), 'A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut')
-    still('woodpile', PR.woodpile(110, 52, 3), 'Cut ash rounds stacked between stakes under a little bark-shingle roof')
-    still('plank_stack', PR.plank_stack(44, 18, 5), 'Sawn ash planks stacked to dry')
+                                                          'the axe sunk in it, split wedges round its foot; violet spirit '
+                                                          'motes still lift off the rings (24 frames at 8 fps)'))
+    animated('sawhorse', PR.sawhorse(70, 34, 4), 'A sawhorse of crossed ash poles, a log across it sawn halfway, the saw '
+             'in the cut, sawdust still sifting down onto its heap', sawdust)
+    animated('woodpile', PR.woodpile(110, 52, 3), 'Cut ash rounds stacked between stakes under a little bark-shingle '
+             'roof; a spider lets itself down from the eave and climbs back', spider)
+    animated('plank_stack', PR.plank_stack(44, 18, 5), 'Sawn ash planks stacked to dry, a buyer\'s paper tag on a string '
+             'turning in the breeze', tag, pad=(2, 2, 6, 6))
     # the sap-tapped trees (the forest's own wrungbark and lantern ashes) with a spile and a bucket each
     for i, nm in enumerate(('wrungbark_ash', 'lantern_ash')):
         tree = SCN.flora(nm)

@@ -1,10 +1,10 @@
 {
  "name": "woodpile",
- "frames": 1,
- "fps": 0,
+ "frames": 24,
+ "fps": 8,
  "w": 114,
  "h": 56,
- "sheet_cols": 1,
+ "sheet_cols": 24,
  "sheet_rows": 1,
  "sheet": "woodpile_sheet.png",
  "frame0": "woodpile.png",
@@ -13,5 +13,5 @@
   53
  ],
  "loops": true,
- "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof"
+ "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof; a spider lets itself down from the eave and climbs back (24 frames at 8 fps)"
 }

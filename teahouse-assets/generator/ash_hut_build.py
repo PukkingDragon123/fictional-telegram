@@ -325,8 +325,23 @@ def lighting(sc):
     tj = os.path.join(tmp, 'out', 'lighting.json')
     if os.path.exists(tj):
         lj = json.load(open(tj))
+        lj['name'] = 'Ashwood Lumber Hut lighting'
         lj['native_resolution'] = [HW, LY.H]
         lj['note'] = rec['note']
+        lj['lights'] = [li for li in lj.get('lights', []) if li.get('room', 1) <= 3]       # not the stand-in room
+        lj.get('sun', {}).pop('4', None)
+        lj.pop('seasons_note', None)
+        what = {'50_shadow_multiply': 'ambient occlusion in the log-wall creases, under the workbench, the counter '
+                                      'and the shelves; soft shadows of every placed prop, cast away from each '
+                                      'light and softer as they reach; the far side of each room deeper and '
+                                      'blue-violet, warm near the hearth',
+                '60_light_add': 'grey daylight pools through the shop window and the storage window (mullions as '
+                                'bars), shafts with dust, warm bounce, the hearth fire, the lanterns and the '
+                                'candle (inverse-square falloff, flickering in step with the fire sprite), rims '
+                                'on props facing a light or the window, a faint sheen on the glass'}
+        for ly in lj.get('layers', []):
+            if ly.get('name') in what:
+                ly['what'] = what[ly['name']]
         lj['grade']['files'] = [os.path.basename(p) for p in rec['luts']]
         with open(os.path.join(OUT, 'lighting', 'lighting.json'), 'w') as fh:
             json.dump(lj, fh, indent=1)

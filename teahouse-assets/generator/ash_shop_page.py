@@ -34,6 +34,7 @@ THANKS = [
     "Bark's best brewed slow. Don't let anyone tell you otherwise.",
     "Thank you kindly. The spirits are gone, but the wood remembers them.",
 ]
+ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter', 'crow_on_perch': 'Wake the crow'}
 # the clearing outside: (sprite, anchor x, anchor y, item or None)
 YARD = [('sap_tree_1', 600, 292, 'ash_syrup_bottle'), ('woodpile', 82, 300, 'firewood_bundle'),
         ('sap_tree_0', 516, 304, 'ash_syrup_bottle'), ('exterior', 300, 318, None),
@@ -112,7 +113,8 @@ def build(hut_dir):
     for l in scene['layers']:
         fr = _frames_of(l, hut_dir)
         if l['file'].startswith('layers/outside/'):
-            key = S.add('out:' + l['name'], fr, l.get('fps', 8), max_frames=8)
+            light_layer = any(s in l['name'] for s in ('mist', 'wind', 'life'))      # small sheets: keep every frame
+            key = S.add('out:' + l['name'], fr, l.get('fps', 8), max_frames=None if light_layer else 8)
             outs.append(dict(key=key, parallax=l['parallax'], x=l.get('x', 0), y=l.get('y', 0)))
         elif l['name'] in ('10_room_shell', '20_counter', '30_foreground'):
             room_layers[l['name']] = S.add('room:' + l['name'], fr, l.get('fps', 6), max_frames=8)
@@ -121,7 +123,14 @@ def build(hut_dir):
         if not p.get('placed_by_default', True):
             continue
         key = S.add('prop:' + p['name'], _frames_of(p, hut_dir), p.get('fps', 6), max_frames=24)
-        props.append(dict(key=key, layer=p['layer'], x=p['x'], y=p['y']))
+        rec = dict(name=p['name'], key=key, layer=p['layer'], x=p['x'], y=p['y'])
+        if p.get('anims'):                                       # the engine's named states, played on a click
+            rec['anims'] = {}
+            for state, an in p['anims'].items():
+                sh = _load(os.path.join(hut_dir, an['sheet']))
+                n, w = an['frames'], sh.shape[1] // an['frames']
+                rec['anims'][state] = S.add(f'anim:{p["name"]}:{state}', [sh[:, i * w:(i + 1) * w] for i in range(n)], an['fps'])
+        props.append(rec)
     lt = scene.get('lighting')
     light = None
     if lt:
@@ -130,8 +139,11 @@ def build(hut_dir):
         ls = _load(os.path.join(hut_dir, lt['light_sheet']))
         n = lt['light_frames']
         h = ls.shape[0] // n
-        S.add('light:add', [ls[i * h:(i + 1) * h] for i in range(n)], lt['light_fps'], max_frames=4)
-        light = dict(shadow='light:shadow', add='light:add')
+        S.add('light:add', [ls[i * h:(i + 1) * h] for i in range(n)], lt['light_fps'], max_frames=6)
+        # each room's grade LUT (256x16, blue slices left to right), raw RGB bytes for the page's post pass
+        luts = [base64.b64encode(np.ascontiguousarray(_load(os.path.join(hut_dir, p))[..., :3]).tobytes()).decode('ascii')
+                for p in lt.get('luts', [])]
+        light = dict(shadow='light:shadow', add='light:add', luts=luts)
     # hotspots per room: every prop that is a good
     views = {}
     for (vid, title, x0) in ROOMS:
@@ -153,7 +165,10 @@ def build(hut_dir):
                               arrow='right'))
         if vid == 'shop':
             doors.append(dict(id='out', to='outside', rect=[290, 334, 60, 26], label='Out to the clearing', arrow='down'))
-        views[vid] = dict(title=title, kind='room', x0=x0, cam=CAMS[vid], hotspots=hs, doors=doors)
+        acts = [dict(id=p['name'], label=ACTION_LABELS.get(p['name'], 'Click it'), on_click=p['on_click'],
+                     rect=[p['x'] - x0, p['y'], p['w'], p['h']])
+                for p in scene['props'] if p.get('on_click') and x0 <= p['x'] + p['w'] / 2 < x0 + 640]
+        views[vid] = dict(title=title, kind='room', x0=x0, cam=CAMS[vid], hotspots=hs, doors=doors, actions=acts)
     # the clearing outside: the forest, the cabin, the yard
     yard_dir = os.path.join(hut_dir, 'yard_props')
     ext_dir = os.path.join(hut_dir, 'exterior')
@@ -182,7 +197,7 @@ def build(hut_dir):
         if name == 'exterior':
             door = rec['door']
             ext_door = [x + door[0] - 14, y + door[1] - 44, 28, 46]
-    views['outside'] = dict(title='Outside', kind='yard', hotspots=yhs,
+    views['outside'] = dict(title='Outside', kind='yard', hotspots=yhs, actions=[],
                             doors=[dict(id='door', to='shop', rect=ext_door, label='Into the shop', arrow='up')])
     shop = dict(title='Ashwood Lumber Hut', place="The Ashwood Forest: the woodcutter's hut and shop, its first location",
                 screen=[640, 360], strip=[1920, 360], start='shop', currency='coins',
@@ -231,7 +246,7 @@ header p { margin: 0; color: var(--ink-dim); font-size: 14px; }
 .tabs button[aria-selected="true"] { border-color: var(--violet); color: #fff; background: #3a3044; }
 .tabs button:focus-visible, .basket button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-@media (min-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
+@media (min-width: 1660px) { .layout { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
 .stage-wrap { position: relative; display: flex; justify-content: center; min-width: 0; }
 .stage { position: relative; line-height: 0; }
 canvas#view { image-rendering: pixelated; image-rendering: crisp-edges; display: block; max-width: 100%; height: auto;
@@ -284,7 +299,7 @@ footer { margin-top: 12px; color: var(--ink-dim); font-size: 13px; }
       <div class="thanks" id="thanks"></div>
     </aside>
   </div>
-  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing.</footer>
+  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing. Ring the bell on the counter if nobody comes, though it wakes the crow in the storage.</footer>
 </main>
 <script>
 const SHOP = __SHOP__;
@@ -292,12 +307,13 @@ const DRAW = __DRAW__;
 const IMGS = __IMAGES__;
 const W = 640, H = 360;
 const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const cv = document.getElementById('view'), ctx = cv.getContext('2d');
+const cv = document.getElementById('view'), ctx = cv.getContext('2d', { willReadFrequently: true });
 ctx.imageSmoothingEnabled = false;
 const tip = document.getElementById('tip');
 const img = {};
 let view = SHOP.start, hover = null, selected = null, t0 = performance.now(), touchMode = false;
 const basket = new Map();
+const playing = {};          // prop name -> {play, t0}: a state from the prop's anims, then back to its loop
 const goods = Object.fromEntries(SHOP.goods.map(g => [g.id, g]));
 function load(src) { return new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = src; }); }
 async function loadAll() { await Promise.all(Object.keys(IMGS).map(async k => { img[k] = await load(IMGS[k].uri); })); }
@@ -321,14 +337,48 @@ function drawRoom(v, t) {
   const order = ['wall', 'ceiling', '@counter', 'npc', 'floor', 'counter', 'front'];
   for (const L of order) {
     if (L === '@counter') { blit(DRAW.room_layers['20_counter'], -x0, 0, t); continue; }
-    for (const p of DRAW.props) if (p.layer === L && p.x + IMGS[p.key].w > x0 && p.x < x0 + W) blit(p.key, p.x - x0, p.y, t);
+    for (const p of DRAW.props) {
+      if (p.layer !== L || p.x + IMGS[p.key].w <= x0 || p.x >= x0 + W) continue;
+      const pl = playing[p.name];
+      if (pl && p.anims && p.anims[pl.play]) {
+        const k = p.anims[pl.play], m = IMGS[k], i = Math.floor((t - pl.t0) * m.fps);
+        if (i < m.n) { ctx.drawImage(img[k], (i % m.cols) * m.w, Math.floor(i / m.cols) * m.h, m.w, m.h, p.x - x0, p.y, m.w, m.h); continue; }
+        delete playing[p.name];
+      }
+      blit(p.key, p.x - x0, p.y, t);
+    }
   }
   blit(DRAW.room_layers['30_foreground'], -x0, 0, t);
   if (DRAW.light) {
     ctx.globalCompositeOperation = 'multiply'; blit(DRAW.light.shadow, -x0, 0, t);
     ctx.globalCompositeOperation = 'lighter'; blit(DRAW.light.add, -x0, 0, t);
     ctx.globalCompositeOperation = 'source-over';
+    const lut = LUTS[Math.round(x0 / W)];
+    if (lut) grade(lut);
   }
+}
+// the room's grade: room_light.py's 16x16x16 LUT, sampled trilinearly as a shader would
+const LUTS = ((DRAW.light && DRAW.light.luts) || []).map(b64 => {
+  const s = atob(b64), a = new Float32Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+});
+function grade(L) {
+  const d = ctx.getImageData(0, 0, W, H), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i] * 15 / 255, g = p[i + 1] * 15 / 255, b = p[i + 2] * 15 / 255;
+    const r0 = r | 0, g0 = g | 0, b0 = b | 0;
+    const r1 = Math.min(r0 + 1, 15), g1 = Math.min(g0 + 1, 15), b1 = Math.min(b0 + 1, 15);
+    const fr = r - r0, fg = g - g0, fb = b - b0;
+    const a00 = (g0 * 256 + b0 * 16) * 3, a10 = (g1 * 256 + b0 * 16) * 3, a01 = (g0 * 256 + b1 * 16) * 3, a11 = (g1 * 256 + b1 * 16) * 3;
+    const x0 = r0 * 3, x1 = r1 * 3;
+    for (let c = 0; c < 3; c++) {
+      const v0 = (L[a00 + x0 + c] * (1 - fr) + L[a00 + x1 + c] * fr) * (1 - fg) + (L[a10 + x0 + c] * (1 - fr) + L[a10 + x1 + c] * fr) * fg;
+      const v1 = (L[a01 + x0 + c] * (1 - fr) + L[a01 + x1 + c] * fr) * (1 - fg) + (L[a11 + x0 + c] * (1 - fr) + L[a11 + x1 + c] * fr) * fg;
+      p[i + c] = v0 * (1 - fb) + v1 * fb + 0.5;
+    }
+  }
+  ctx.putImageData(d, 0, 0);
 }
 function drawYard(t) {
   for (const o of DRAW.forest) {
@@ -366,13 +416,14 @@ function tick() { draw(); if (!reduce) setTimeout(() => requestAnimationFrame(ti
 function at(px, py) {
   const v = SHOP.views[view];
   for (const d of v.doors) { const [x, y, w, h] = d.rect; if (px >= x && px < x + w && py >= y && py < y + h) return { kind: 'door', ...d }; }
+  for (const a of v.actions) { const [x, y, w, h] = a.rect; if (px >= x && px < x + w && py >= y && py < y + h) return { kind: 'action', ...a }; }
   for (const h of v.hotspots.slice().reverse()) { const [x, y, w, hh] = h.rect; if (px >= x && px < x + w && py >= y && py < y + hh) return { kind: 'good', ...h }; }
   return null;
 }
 function fitCanvas() {
   const wrap = document.querySelector('.stage-wrap');
   let s = Math.max(160, wrap.clientWidth - 4) / W;
-  if (s >= 1) s = Math.max(1, Math.floor(s * 2) / 2);
+  if (s >= 1) s = Math.floor(s);                       // whole pixels whenever the screen allows
   s = Math.min(s, 3);
   cv.style.width = Math.round(W * s) + 'px'; cv.style.height = Math.round(H * s) + 'px';
 }
@@ -380,6 +431,7 @@ function toCanvas(e) { const r = cv.getBoundingClientRect(); return [(e.clientX 
 function showTip(h, touch) {
   if (!h) { tip.classList.remove('on'); return; }
   if (h.kind === 'door') tip.innerHTML = `<b>${h.label}</b><div class="hint">${touch ? 'Tap again to go' : 'Click to go'}</div>`;
+  else if (h.kind === 'action') tip.innerHTML = `<b>${h.label}</b>`;
   else {
     const g = goods[h.item];
     tip.innerHTML = `<div class="row"><img alt="" src="${IMGS['icon:' + g.id].uri}"><div><b>${g.name}</b><span class="price">${g.price} coins</span></div></div>` +
@@ -394,6 +446,11 @@ function showTip(h, touch) {
   tip.style.left = left + 'px'; tip.style.top = top + 'px';
   tip.style.pointerEvents = touch ? 'auto' : 'none';
   tip.classList.add('on');
+}
+function act(a) {
+  const t = (performance.now() - t0) / 1000;
+  for (const c of a.on_click) playing[c.prop] = { play: c.play, t0: t };
+  if (reduce) { draw(); setTimeout(() => { for (const c of a.on_click) delete playing[c.prop]; draw(); }, 1200); }
 }
 function go(to) { view = to; hover = selected = null; showTip(null); setTabs(); draw(); }
 function add(id) { basket.set(id, (basket.get(id) || 0) + 1); document.getElementById('thanks').classList.remove('on'); renderBasket(); }
@@ -439,6 +496,7 @@ cv.addEventListener('pointerup', e => {
   const [x, y] = toCanvas(e); const h = at(x, y);
   touchMode = e.pointerType !== 'mouse';
   if (!h) { selected = null; showTip(null); draw(); return; }
+  if (h.kind === 'action') { act(h); return; }
   if (touchMode) {
     if (selected && selected.id === h.id) { if (h.kind === 'door') go(h.to); else add(h.item); return; }
     selected = h; showTip(h, true); draw(); return;

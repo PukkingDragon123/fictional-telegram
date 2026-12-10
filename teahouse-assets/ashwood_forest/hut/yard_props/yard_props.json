@@ -1,11 +1,11 @@
 [
  {
   "name": "chopping_block",
-  "frames": 1,
-  "fps": 0,
+  "frames": 24,
+  "fps": 8,
   "w": 100,
   "h": 79,
-  "sheet_cols": 1,
+  "sheet_cols": 24,
   "sheet_rows": 1,
   "sheet": "chopping_block_sheet.png",
   "frame0": "chopping_block.png",
@@ -14,15 +14,15 @@
    77
   ],
   "loops": true,
-  "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot"
+  "desc": "The chopping block: a sawn ash stump, its top a disc of rings, the axe sunk in it, split wedges round its foot; violet spirit motes still lift off the rings (24 frames at 8 fps)"
  },
  {
   "name": "sawhorse",
-  "frames": 1,
-  "fps": 0,
+  "frames": 24,
+  "fps": 8,
   "w": 72,
   "h": 35,
-  "sheet_cols": 1,
+  "sheet_cols": 24,
   "sheet_rows": 1,
   "sheet": "sawhorse_sheet.png",
   "frame0": "sawhorse.png",
@@ -31,15 +31,15 @@
    32
   ],
   "loops": true,
-  "desc": "A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut"
+  "desc": "A sawhorse of crossed ash poles, a log across it sawn halfway, the saw in the cut, sawdust still sifting down onto its heap (24 frames at 8 fps)"
  },
  {
   "name": "woodpile",
-  "frames": 1,
-  "fps": 0,
+  "frames": 24,
+  "fps": 8,
   "w": 114,
   "h": 56,
-  "sheet_cols": 1,
+  "sheet_cols": 24,
   "sheet_rows": 1,
   "sheet": "woodpile_sheet.png",
   "frame0": "woodpile.png",
@@ -48,15 +48,15 @@
    53
   ],
   "loops": true,
-  "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof"
+  "desc": "Cut ash rounds stacked between stakes under a little bark-shingle roof; a spider lets itself down from the eave and climbs back (24 frames at 8 fps)"
  },
  {
   "name": "plank_stack",
-  "frames": 1,
-  "fps": 0,
-  "w": 48,
+  "frames": 24,
+  "fps": 8,
+  "w": 50,
   "h": 22,
-  "sheet_cols": 1,
+  "sheet_cols": 24,
   "sheet_rows": 1,
   "sheet": "plank_stack_sheet.png",
   "frame0": "plank_stack.png",
@@ -65,7 +65,7 @@
    19
   ],
   "loops": true,
-  "desc": "Sawn ash planks stacked to dry"
+  "desc": "Sawn ash planks stacked to dry, a buyer's paper tag on a string turning in the breeze (24 frames at 8 fps)"
  },
  {
   "name": "sap_tree_0",

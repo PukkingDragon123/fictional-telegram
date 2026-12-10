@@ -28,16 +28,25 @@ import layout as LY                                                  # noqa: E40
 PROPS = []          # (record, frames)
 
 
-def add(name, room, layer, x, y, frames, desc, fps=None, item=None, draggable=True, outline=True, placed=True):
+def add(name, room, layer, x, y, frames, desc, fps=None, item=None, draggable=True, outline=True, placed=True,
+        anims=None, on_click=None):
+    """anims: {state: (frames, fps)} - the engine's named states (the teahouse's "anims"), each written as
+    its own sheet; on_click: the teahouse's list of {prop, play, then}."""
     fr = frames if isinstance(frames, list) else [frames]
     fr = [K.outlined(f) if outline else f for f in fr]
-    w = max(f.w for f in fr)
-    h = max(f.h for f in fr)
-    arrs = []
-    for f in fr:
-        a = np.zeros((h, w, 4), np.uint8)
-        a[:f.h, :f.w] = f.a
-        arrs.append(a)
+    st = {k: ([K.outlined(f) if outline else f for f in v[0]], v[1]) for k, v in (anims or {}).items()}
+    every = fr + [f for v in st.values() for f in v[0]]
+    w = max(f.w for f in every)
+    h = max(f.h for f in every)
+
+    def pad(fs):
+        out = []
+        for f in fs:
+            a = np.zeros((h, w, 4), np.uint8)
+            a[:f.h, :f.w] = f.a
+            out.append(a)
+        return out
+    arrs = pad(fr)
     rec = dict(name=name, room=room, layer=layer, x=int(x) - 1 if outline else int(x), y=int(y) - 1 if outline else int(y),
                w=w, h=h, draggable=draggable, desc=desc, placed_by_default=placed)
     if len(arrs) > 1:
@@ -45,6 +54,10 @@ def add(name, room, layer, x, y, frames, desc, fps=None, item=None, draggable=Tr
         rec['fps'] = fps or 6
     if item:
         rec['item'] = item
+    if st:
+        rec['_anims'] = {k: (pad(v[0]), v[1]) for k, v in st.items()}
+    if on_click:
+        rec['on_click'] = on_click
     PROPS.append((rec, arrs))
     return rec
 
@@ -278,7 +291,11 @@ def room2():
     sj = PR.syrup_jar(20, 7)
     add('syrup_jar_counter', R, 'counter', ox + 460, on(cy, sj), sj, 'A jar of syrup to taste from', item='ash_syrup_jar')
     bl = HP.service_bell(12)
-    add('service_bell', R, 'counter', ox + 500, on(cy, bl), bl, 'A brass bell to ring for the woodcutter')
+    bidle, bring = HP.service_bell_states(12)
+    add('service_bell', R, 'counter', ox + 500 - 5, on(cy, bl) - 5, bidle,
+        'A brass bell to ring for the woodcutter; click it and it rings (anims idle / ring)',
+        anims={'idle': (bidle, 12), 'ring': (bring, 12)},
+        on_click=[dict(prop='service_bell', play='ring', then='idle'), dict(prop='crow_on_perch', play='wake', then='idle')])
     bb = PR.bark_bundle(40, 20, 'ash', 20)
     add('bark_bundle_counter', R, 'counter', ox + 530, on(cy, bb), bb, 'A bundle of ashwood bark', item='ash_bark')
     spc = Canvas(30, 40)
@@ -330,7 +347,11 @@ def room3():
         item = ('violet_ear', 'ghostgill', None, None, None, 'ashpuff', None)[i]
         add(f'store_shelf_{i}', R, 'wall', x, on(145, spr), spr, 'On the storage shelf: jars in brine, a spare axe head', item=item)
         x += spr.w + 3
-    add('crow_on_perch', R, 'wall', ox + 326, 84, HP.crow_frames2(8), 'The woodcutter\'s crow asleep on its perch, breathing (8 frames)', fps=4)
+    crow = HP.crow_frames2(8)
+    add('crow_on_perch', R, 'wall', ox + 326, 84, crow, 'The woodcutter\'s crow asleep on its perch, breathing (8 '
+        'frames); click it, or ring the bell, and it wakes and caws (anims idle / wake)', fps=4,
+        anims={'idle': (crow, 4), 'wake': (HP.crow_wake_frames(16), 8)},
+        on_click=[dict(prop='crow_on_perch', play='wake', then='idle')])
     for i, x in enumerate((ox + 60, ox + 600)):
         sb = HP.silence_bundle(30, i + 5)
         add(f'silence_bundle_store_{i}', R, 'ceiling', x, 44, HP.swing(sb, 8, 1.1, i), 'Silence root drying (8 frames)', fps=6,
@@ -428,5 +449,15 @@ def export(base, props=None):
             Image.fromarray(sh, 'RGBA').resize((sh.shape[1] * 3, sh.shape[0] * 3), Image.NEAREST).save(
                 os.path.join(d3, rec['name'] + '_sheet.png'), optimize=True)
             rec['sheet'] = f'props/{rd}/{rec["name"]}_sheet.png'
+        if '_anims' in rec:
+            anims = {}
+            for state, (fr, fps) in rec.pop('_anims').items():
+                sh = np.concatenate(fr, axis=1)
+                nm = f'{rec["name"]}_{state}_sheet.png'
+                Image.fromarray(sh, 'RGBA').save(os.path.join(d, nm), optimize=True)
+                Image.fromarray(sh, 'RGBA').resize((sh.shape[1] * 3, sh.shape[0] * 3), Image.NEAREST).save(
+                    os.path.join(d3, nm), optimize=True)
+                anims[state] = dict(frames=len(fr), fps=fps, sheet=f'props/{rd}/{nm}')
+            rec['anims'] = anims
         recs.append(rec)
     return recs
