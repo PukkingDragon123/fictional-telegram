@@ -92,6 +92,21 @@ def shade(legend, n):
     return out
 
 
+def over(a, rows, legend, x, y, line='ash2', sides=((0, 1), (0, -1), (1, 0), (-1, 0)), flip=False):
+    """Stamp a part (a raised paw, a near leg) over the body and draw an internal line where it overlaps,
+    so the two forms separate the way a pixel artist draws them."""
+    layer = new(a.shape[1], a.shape[0])
+    stamp(layer, rows, legend, x, y, flip=flip)
+    m = layer[..., 3] > 0
+    ring = np.zeros_like(m)
+    for dy, dx in sides:
+        ring |= np.roll(np.roll(m, dy, 0), dx, 1)
+    ring &= ~m & (a[..., 3] > 0)
+    a[ring, :3] = rgb(line)
+    a[m] = layer[m]
+    return a
+
+
 def flip(a):
     return a[:, ::-1].copy()
 
@@ -356,98 +371,81 @@ def cat_walk():
     record('pets', 'cat', 'walk', frames, 10, (12, 16), 'right')
 
 
-# sitting, side on: the body without head (the head grid goes on at column 8). Rows 10-15: haunch on the
-# left with its lit arc, a shadow crease, then the near foreleg (white sock) and the far foreleg behind it.
+# sitting, side on: the body without head (the head grid goes on at column 9). Rows 10-15: the haunch with
+# its lit arc and a stripe following it, a shadow crease, the near foreleg (white sock), the far foreleg.
 CAT_SIT = G("""
-.................
-.................
-.................
-.................
-.................
-.......hl........
-......hlld.......
-.....hlldllwW....
-....hlldlllwWW...
-...hllldllswWW...
-..hlldlhhlmlsm...
-..hldhhlldmlsm...
-.hldhlldlsmlsm...
-.hdhlldllsmWwm...
-.lhllldlssmWwm...
-.sllssWWwsmWWw...
+...................
+...................
+...................
+...................
+...................
+........h..........
+.......hlll........
+......hdllllwW.....
+.....hdldlllwW.....
+....hlldldlswW.....
+...hlhhhllmlsm.....
+..hlhllllsmlsm.....
+..hhlddllsmlsm.....
+..lhdlllssmWwm.....
+..lldllsssmWwm.....
+...slssWWwmWWw.....
 """)
-# the same with the near foreleg lifted away (grooming): the far foreleg carries the chest
-CAT_SIT_NOLEG = G("""
-.................
-.................
-.................
-.................
-.................
-.......hl........
-......hlld.......
-.....hlldllwW....
-....hlldlllwWW...
-...hllldllswWW...
-..hlldlhhlmssm...
-..hldhhlldmmsm...
-.hldhlldlsm.sm...
-.hdhlldllsm.sm...
-.lhllldlssm.sm...
-.sllssWWwsm.ww...
-""")
+# the near foreleg lifted away (grooming): the far foreleg carries the chest
+CAT_SIT_NOLEG = [r[:11] + {9: 'swW', 10: 'msm', 11: 'msm', 12: 'msm', 13: 'm.m', 14: 'm.m', 15: 'm.w'}.get(i, r[11:14])
+                 + r[14:] for i, r in enumerate(CAT_SIT)]
 # the tail along the ground in front of the paws: resting, lifting, flicked up, curled back
 CAT_SIT_TAIL = [G("""
-...............
-...............
-hhdhhdhhdhhhdd.
-lssdssdssdsss..
+...................
+...................
+.hhdhhdhhdhhdhhhdd.
+..ssdssdssdssdsss..
 """), G("""
-...............
-............dd.
-hhdhhdhhdhhh...
-lssdssdssdss...
+...................
+................dd.
+.hhdhhdhhdhhdhhh...
+..ssdssdssdssdss...
 """), G("""
-.............d.
-............dd.
-hhdhhdhhdhhh...
-lssdssdssdss...
+.................d.
+................dd.
+.hhdhhdhhdhhdhhh...
+..ssdssdssdssdss...
 """), G("""
-...........dd..
-............d..
-hhdhhdhhdhhh...
-lssdssdssdss...
+...............dd..
+................d..
+.hhdhhdhhdhhdhhh...
+..ssdssdssdssdss...
 """)]
 CAT_HEAD_LICK = G("""
-.d.h....
-.dmhl...
-mhhhhhl.
+.d..h...
+.dmhlm..
+mhhhhhh.
 mldhhhhl
-mdllmmhl
-.mlllwww
-..mlwwwn
-...mwWp.
+mdlmmhhl
+.mllllww
+..mllwwn
+....mWp.
 """)
 CAT_HEAD_WIPE = G("""
-........
-.d.h....
-.dmhl...
-mhhhhhl.
+.d..h...
+.dmhlm..
+mhhhhhh.
 mldhhhhl
-mdllmmhl
-.mlllwww
-..mlwwwn
+mdlmmhhl
+.mllllww
+..mllwwn
+....mwo.
 """)
-# the near foreleg raised: to the mouth (lick) and up over the face (wipe)
+# the near foreleg raised: up to the mouth (lick), and over the eye (wipe); grey leg, white paw
 CAT_PAW_LICK = G("""
-..WW
-.lW.
-ls..
-ls..
+...WW
+..sWw
+.ls..
+ls...
 """)
 CAT_PAW_WIPE = G("""
-...WW
-..lW.
-..l..
+..WW.
+.sWw.
 .ls..
 ls...
 ls...
@@ -459,34 +457,35 @@ def cat_sit():
     tail = [0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0]
     frames = []
     for f in range(N):
-        a = new(19, 20)
+        a = new(21, 20)
         ox, oy = 1, 1
         stamp(a, CAT_SIT, CAT, ox, oy)
-        stamp(a, CAT_HEAD_BLINK if f in (12, 13) else CAT_HEAD, CAT, ox + 8, oy)
-        stamp(a, CAT_SIT_TAIL[tail[f]], CAT, ox + 0, oy + 14)
+        stamp(a, CAT_HEAD_BLINK if f in (12, 13) else CAT_HEAD, CAT, ox + 9, oy)
+        stamp(a, CAT_SIT_TAIL[tail[f]], CAT, ox, oy + 14)
         frames.append(outline(a))
-    record('pets', 'cat', 'sit', frames, 8, (9, 18), 'right')
+    record('pets', 'cat', 'sit', frames, 8, (10, 18), 'right')
 
 
 def cat_groom():
-    """Lick the raised paw twice (head bobbing, tongue out), wipe it over the face, lick again."""
-    keys = ['lick', 'lick2', 'lick', 'lick2', 'lick', 'wipe', 'wipe2', 'wipe', 'lick', 'lick2', 'lick', 'lick2']
+    """Lick the raised paw (head bobbing, tongue out), wipe it over the eye, lick again."""
+    keys = ['lick', 'lick2', 'lick', 'lick2', 'lick', 'wipe', 'wipe2', 'wipe2', 'wipe', 'lick', 'lick2', 'lick']
     frames = []
     for k in keys:
-        a = new(19, 20)
+        a = new(21, 20)
         ox, oy = 1, 1
         stamp(a, CAT_SIT_NOLEG, CAT, ox, oy)
-        stamp(a, CAT_SIT_TAIL[0], CAT, ox + 0, oy + 14)
+        stamp(a, CAT_SIT_TAIL[0], CAT, ox, oy + 14)
+        d = 1 if k.endswith('2') else 0
         if k.startswith('lick'):
-            stamp(a, CAT_HEAD_LICK, CAT, ox + 8, oy + (1 if k == 'lick2' else 0))
-            if k == 'lick2':                                   # tongue in on the up-stroke
-                px(a, ox + 14, oy + 8, CAT['W'])
-            stamp(a, CAT_PAW_LICK, CAT, ox + 11, oy + 8 + (1 if k == 'lick2' else 0))
+            stamp(a, CAT_HEAD_LICK, CAT, ox + 9, oy + 1 + d)
+            if d:                                              # tongue in on the down-stroke
+                px(a, ox + 15, oy + 9, CAT['W'])
+            over(a, CAT_PAW_LICK, CAT, ox + 11, oy + 9 + d, line='ash3')
         else:
-            stamp(a, CAT_HEAD_WIPE, CAT, ox + 8, oy + (1 if k == 'wipe2' else 0))
-            stamp(a, CAT_PAW_WIPE, CAT, ox + 10 + (1 if k == 'wipe2' else 0), oy + 2 + (0 if k == 'wipe2' else 2))
+            stamp(a, CAT_HEAD_WIPE, CAT, ox + 9, oy + 1)
+            over(a, CAT_PAW_WIPE, CAT, ox + 11, oy + 4 + d, line='ash3')
         frames.append(outline(a))
-    record('pets', 'cat', 'groom', frames, 8, (9, 18), 'right')
+    record('pets', 'cat', 'groom', frames, 8, (10, 18), 'right')
 
 
 # curled up asleep, head tucked on the right, the tail round the front with its tip over the nose
@@ -524,3 +523,111 @@ def cat_sleep():
             px(a, ox + 16, oy + 1, CAT['h'])
         frames.append(outline(a))
     record('pets', 'cat', 'sleep', frames, 8, (9, 10), 'right')
+
+
+# ================================================================ PETS: the dog
+# A shaggy fawn farm dog: coat in falling clumps (lit tip, body, shadow), a fringe over the eyes, a long
+# hanging ear, cream beard and feet, a plume of a tail. Facing right.
+DOG = dict(k='char0', o='wood1', d='wood2', m='wood3', l='wood4', h='wood5', H='wood6', c='paper2', C='paper3',
+           W='paper4', t='scarlet3', g='ash6')
+
+DOG_TORSO = G("""
+.....hHHhhHhhhHh....
+..hhHhlhhHlhhlhhh...
+.hHlhllmhllhlmlhll..
+hhlmlhlmllhlmllhlml.
+hlmlllmllmlllmlllml.
+lmllmllmlmllmlmllmm.
+.mmlmmdmmlmmdmmlmm..
+..mdmdmmdmdmmdmdmd..
+...d.dd.d..d.dd.d...
+""")
+DOG_HEAD = G("""
+....hHHh....
+..hHHhHhh...
+.hHhhlhhHh..
+.mlhllhkhhh.
+.mdlllhhCWWk
+.mdmllhCWWCo
+.ddmlmmCCCC.
+.dmdm.mCcC..
+..dmd.......
+...d........
+""")
+DOG_HEAD_PANT = G("""
+....hHHh....
+..hHHhHhh...
+.hHhhlhhHh..
+.mlhllhkhhh.
+.mdlllhhCWWk
+.mdmllhCWWCo
+.ddmlmmCooo.
+.dmdm.mCtt..
+..dmd...t...
+...d........
+""")
+DOG_TAIL = [G("""
+..hHh...
+.hHhlh..
+hHhlmh..
+hhlmm...
+.lmm....
+..mlm...
+...mlm..
+....mll.
+.....mll
+"""), G("""
+...hHh..
+..hHhlh.
+.hHhlmh.
+.hhlmm..
+..lmm...
+..mlm...
+...mlm..
+....mll.
+.....mll
+"""), G("""
+....hHh.
+...hHhlh
+..hHhlm.
+..hlmm..
+..lmm...
+..mlm...
+...mlm..
+....mll.
+.....mll
+""")]
+
+DFORE = [(1, 2, 0), (1, 1, 0), (0, 0, 0), (0, -1, 0), (-1, -2, 0), (-1, -2, 1), (0, 0, 2), (1, 2, 1)]
+DHIND = [(-1, 1, 0), (-1, 0, 0), (-1, -1, 0), (-2, -2, 0), (-2, -3, 0), (-2, -3, 1), (-1, -1, 2), (-1, 0, 1)]
+
+
+def _dog_legs(a, ox, oy, f, b, layer, offs, N=8):
+    near = (PAL['wood4'], PAL['wood3'], PAL['paper3'])
+    far = (PAL['wood2'], PAL['wood1'], PAL['paper1'])
+    g = oy + 19
+    if layer == 'far':
+        _hind(a, ox + 7, oy + 13 + b, g, (f + offs['fh']) % N, far, keys=DHIND, w=2)
+        _fore(a, ox + 21, oy + 13 + b, g, (f + offs['ff']) % N, far, keys=DFORE, w=2)
+    else:
+        _hind(a, ox + 5, oy + 13 + b, g, (f + offs['nh']) % N, near, keys=DHIND, w=3)
+        _fore(a, ox + 19, oy + 13 + b, g, (f + offs['nf']) % N, near, keys=DFORE, w=3)
+
+
+def dog_walk():
+    N = 8
+    bob = [0, 1, 1, 0, 0, 1, 1, 0]
+    hbob = [0, 0, 1, 1, 0, 0, 1, 1]
+    offs = dict(nh=0, ff=1, fh=4, nf=5)
+    frames = []
+    for f in range(N):
+        a = new(32, 22)
+        ox, oy = 1, 1
+        b = bob[f]
+        _dog_legs(a, ox, oy, f, b, 'far', offs)
+        stamp(a, DOG_TAIL[[0, 1, 2, 1][f // 2]], DOG, ox + 0, oy + 0 + b)
+        stamp(a, DOG_TORSO, DOG, ox + 3, oy + 6 + b)
+        _dog_legs(a, ox, oy, f, b, 'near', offs)
+        stamp(a, DOG_HEAD, DOG, ox + 18, oy + 1 + hbob[f])
+        frames.append(outline(a))
+    record('pets', 'dog', 'walk', frames, 10, (15, 20), 'right')
