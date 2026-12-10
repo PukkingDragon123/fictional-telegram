@@ -749,6 +749,9 @@ def side_wall(rng):
         if rng.random() < 0.6:
             nail(cv, x + 1, r(HEAD[0]) + 2, rust=rng.choice((1, 3, 4)))
     replacement_board(cv, rng, w - 12, 4, r(si(48)), rail, seed=8.8)
+    wb = [b for b in boards if 4 <= b[0] <= 8]
+    if wb:
+        warped_board(cv, wb[0][0], r(si(56)), r(si(44)), amp=2)
     tin_patch(cv, 9, rail - 8, 5, 5)
     jade_rail(cv, rng, 0, w, rail)
     wainscot(cv, rng, 0, w, rail + 3, r(si(13)), r(FLOOR), seed=6.0, lit=1)
@@ -1622,7 +1625,7 @@ def step_box(dst, gb, rng):
 
 # ---------------------------------------------------------------- firewood against the sunny side wall
 WOOD_X0, WOOD_X1 = -sf(11.5), -1.0
-WOOD_Z0, WOOD_Z1 = sf(9.0), sf(36.0)
+WOOD_Z0, WOOD_Z1 = sf(9.0), sf(27.0)
 
 
 def firewood(cv, rng):
@@ -1658,9 +1661,7 @@ def firewood(cv, rng):
                     lit = -0.7 * u - 0.7 * v
                     ang = math.atan2(v, u)
                     fis = math.sin(ang * 7 + sd * 9) > 0.55          # bark fissures run along the log
-                    c = 'wood2' if lit > 0.45 else ('wood1' if lit > -0.35 else 'wood0')
-                    if lit > 0.8:
-                        c = 'wood3'
+                    c = 'wood3' if lit > 0.5 else ('wood2' if lit > -0.25 else ('wood1' if lit > -0.7 else 'wood0'))
                     if fis:
                         c = stepc(c, -1)
                     cv.px(xx, yy, c)

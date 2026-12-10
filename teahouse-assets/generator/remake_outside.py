@@ -878,25 +878,46 @@ def bed():
     tl = A.TUFT_L + [t.flipped() for t in A.TUFT_L]
     ro = A.ROSETTE + [t.flipped() for t in A.ROSETTE]
     fe = A.FERN + [t.flipped() for t in A.FERN]
-    flowers = ['daisy', 'daisy', 'bell', 'cosmos', 'lavender', 'buttercup', 'susuki', 'foxtail', 'daisy', 'cosmos']
     tx_ = A.TUFT_XL + [t.flipped() for t in A.TUFT_XL]
-    # rows back to front: (y, spacing, tone, scale)
-    for (yo, spc, tone, big) in ((-2, 7, 2, 0), (1, 8, 3, 1), (4, 9, 3, 1), (7, 10, 4, 1)):
+    # drifts: stretches of the bed where one flower grows thick
+    kinds = ['daisy', 'cosmos', 'bell', 'lavender', 'daisy', 'buttercup', 'cosmos', 'daisy', 'bell']
+    drifts = []
+    x = 0.0
+    while x < W:
+        drifts.append((x, x + rng.uniform(30, 80), rng.choice(kinds)))
+        x += rng.uniform(55, 120)
+
+    def drift_at(x):
+        for (a0, a1, k) in drifts:
+            if a0 <= x < a1:
+                return k
+        return None
+    # rows back to front: (y offset, spacing, tone, what grows there)
+    for (yo, spc, tone, row) in ((-3, 6, 2, 'tall'), (0, 6, 3, 'mid'), (4, 7, 3, 'mid'), (8, 8, 4, 'low')):
         x = rng.uniform(0, spc)
         while x < W:
             y = BED + yo + rng.randint(-1, 1)
-            r = rng.random()
             gust = -2 * math.pi * x / (W / 4.0)
-            if r < 0.2:
-                items.append(('flower', x, y, rng.choice(flowers), tone, rng.uniform(0, 6.3), gust, rng.randint(14, 28)))
-            elif r < 0.3:
-                items.append(('tpl', x, y, rng.choice(fe), tone, rng.uniform(0, 6.3), gust, 0))
-            elif r < 0.38:
-                items.append(('tpl', x, y, rng.choice(ro), tone, rng.uniform(0, 6.3), gust, 0))
+            ph = rng.uniform(0, 6.3)
+            k = drift_at(x)
+            r = rng.random()
+            if row == 'tall':
+                if r < 0.07:
+                    items.append(('flower', x, y, 'susuki', tone, ph, gust, rng.randint(18, 26)))
+                elif r < 0.13:
+                    items.append(('flower', x, y, 'foxtail', tone, ph, gust, rng.randint(14, 22)))
+                else:
+                    items.append(('tpl', x, y, rng.choice(tx_ if r < 0.6 else tl), tone, ph, gust, 0))
+            elif k and r < (0.45 if row == 'mid' else 0.2):
+                hh = rng.randint(8, 22) if row == 'mid' else rng.randint(5, 12)
+                items.append(('flower', x, y, k, tone, ph, gust, hh))
+            elif r < 0.62:
+                pick = tl if row == 'mid' and rng.random() < 0.5 else tm
+                items.append(('tpl', x, y, rng.choice(pick), tone, ph, gust, 0))
+            elif r < 0.8:
+                items.append(('tpl', x, y, rng.choice(fe), tone, ph, gust, 0))
             else:
-                q = rng.random()
-                pick = tx_ if (big and q < 0.22) else (tl if big and q < 0.6 else tm)
-                items.append(('tpl', x, y, rng.choice(pick), tone, rng.uniform(0, 6.3), gust, 0))
+                items.append(('tpl', x, y, rng.choice(ro), tone, ph, gust, 0))
             x += spc * rng.uniform(0.55, 1.15)
     items.sort(key=lambda it: it[2])
     # the ground under the bed: dark grass, tufts all over it
@@ -926,7 +947,7 @@ def bed():
                     _stamp_sway(a, A.SUSUKI, tx + int(round(sw * 0.6)), ty + A.SUSUKI.h - 1, 0, None)
                 continue
             leafs = ((0.35, 1), (0.6, -1)) if what != 'lavender' else ((0.3, 1),)
-            tx, ty = _stem(a, int(x), y - 1, hh, fn, 3, BED_R, leafs)
+            tx, ty = _stem(a, int(x), y - 1, hh, fn, 2 if hh < 12 else 3, BED_R, leafs if hh > 9 else ())
             head = {'daisy': A.DAISY_L[int(ph * 3) % 2] if hh > 18 else A.DAISY[int(ph) % 2],
                     'bell': A.BELL_L if hh > 20 else A.BELL[int(ph) % 2],
                     'cosmos': A.COSMOS_L[int(ph * 3) % 2] if hh > 18 else A.COSMOS[int(ph) % 2],

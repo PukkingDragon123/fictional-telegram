@@ -873,14 +873,19 @@ def make_skirt(T, B, rng):
     runs.append((start, cols[-1]))
     a = np.zeros((h, w, 4), np.uint8)
     k = max(T.k, 0.5)
+    bx = T.base[0]
     for (x0, x1) in runs:
-        pad = int(4 + 3 * k)
+        pad = int(5 + 4 * k)
         xs = np.arange(max(0, x0 - pad), min(w, x1 + pad + 1))
         t = (xs - xs[0]) / max(1, xs[-1] - xs[0])
         ph = rng.uniform(0, 6.3)
-        env = np.sin(np.pi * t) ** 0.5
-        hgt = env * (2.4 + 1.3 * np.sin(xs / 6.1 + ph) + 0.8 * np.sin(xs / 2.9 + 2 * ph)) * k
-        hgt = hgt + ((xs >= x0) & (xs <= x1)) * 2.5 * k
+        env = np.sin(np.pi * t) ** 0.6
+        hgt = env * (2.2 + 1.1 * np.sin(xs / 6.1 + ph) + 0.7 * np.sin(xs / 2.9 + 2 * ph)) * k
+        if x0 - 2 <= bx <= x1 + 2:                                   # heaped up against the trunk's foot
+            half = max(bx - xs[0], xs[-1] - bx, 1)
+            hgt = hgt + 10.0 * k * np.clip(1 - np.abs(xs - bx) / (half * 0.8), 0, 1) ** 1.4
+        else:
+            hgt = hgt + 1.5 * k
         hgt = np.round(np.maximum(hgt, 0)).astype(int)
         top = {}
         for i, x in enumerate(xs):
@@ -905,8 +910,16 @@ def make_skirt(T, B, rng):
         if not top:
             continue
         tx = sorted(top)
+        for _ in range(len(tx) // 9):                                 # clods in the soil: lit on top, dark below
+            X = rng.choice(tx)
+            Y = rng.randint(top[X] + 1, G - 1) if G - 1 > top[X] + 1 else None
+            if Y is None:
+                continue
+            for (dx, dy, col) in ((0, 0, 'ashsoil3'), (1, 0, 'ashsoil3'), (0, 1, 'ashsoil1'), (1, 1, 'ashsoil1')):
+                if a[Y + dy, X + dx, 3]:
+                    a[Y + dy, X + dx] = (*C(col), 255)
         # cushions of ashmoss on the mound
-        for _ in range(max(1, len(tx) // 28)):
+        for _ in range(max(1, len(tx) // 24)):
             c = rng.choice(tx)
             bw = rng.randint(3, 6)
             for dx in range(bw):
@@ -919,13 +932,14 @@ def make_skirt(T, B, rng):
                     if 0 <= Y < h:
                         col = ('ashmoss4' if dx < bw * 0.6 else 'ashmoss3') if j == hh else ('ashmoss2' if j == 0 else 'ashmoss3')
                         a[Y, X] = (*C(col), 255)
-        # fallen leaves lying on it
-        for _ in range(max(1, len(tx) // 16)):
+        # fallen leaves lying on it, thicker near the trunk
+        for _ in range(max(2, len(tx) // 7)):
             X = rng.choice(tx)
-            ramp, base = rng.choice((('ashleaf', 3), ('ashleaf', 4), ('ashsoil', 4), ('ashleaf', 3), ('spirit', 2)))
+            ramp, base = rng.choice((('ashleaf', 3), ('ashleaf', 4), ('ashsoil', 4), ('ashleaf', 3), ('ashsoil', 5),
+                                     ('spirit', 2)))
             leg = {'l': f'{ramp}{base + 1}', 'm': f'{ramp}{base}', 'd': f'{ramp}{base - 1}'}
             for (dx, dy, col) in tpl(FLAT_LEAF[rng.randrange(len(FLAT_LEAF))], leg, 1, 1, rng.random() < 0.5):
-                Y, XX = top[X] + dy, X + dx
+                Y, XX = top[X] + dy + rng.choice((0, 0, 1)), X + dx
                 if 0 <= Y < h and 0 <= XX < w and Y <= G:
                     a[Y, XX] = (*C(col), 255)
     return a
@@ -1575,12 +1589,12 @@ def heartscar_ash(k=0.95, far=False):
     trunk = T.hand([(178, 386, 27), (177, 372, 24), (175, 352, 21.5), (172, 326, 20), (176, 298, 19),
                     (184, 270, 18), (186, 242, 17.5), (182, 214, 16.5), (178, 196, 15.5)], z=0, ground=G, gnarl=0.05)
     # finger roots: out over the soil, then down into it
-    for ctrl, z in (([(164, 356, 12), (148, 362, 10), (134, 366, 8.5), (122, 372, 6.5), (112, 380, 4.5)], 3),
-                    ([(192, 354, 12), (208, 360, 10), (224, 364, 8), (238, 371, 5.5), (246, 380, 3.5)], 3),
-                    ([(170, 366, 9), (162, 374, 7.5), (156, 382, 5)], 12),
-                    ([(186, 366, 8), (198, 374, 6.5), (206, 382, 4)], -4),
-                    ([(160, 344, 8), (140, 348, 6.5), (124, 356, 5), (110, 366, 3.6), (100, 378, 2.6)], -9),
-                    ([(196, 344, 7), (216, 350, 5.5), (232, 358, 4), (244, 368, 3), (252, 380, 2.2)], -10)):
+    for ctrl, z in (([(164, 350, 12.5), (150, 358, 10.5), (138, 366, 9), (130, 376, 7), (126, 386, 5)], 3),
+                    ([(192, 348, 12.5), (206, 356, 10.5), (218, 364, 8.5), (226, 374, 6.5), (230, 386, 4.5)], 3),
+                    ([(170, 362, 9), (164, 372, 7.5), (160, 384, 5.5)], 12),
+                    ([(186, 362, 8.5), (196, 372, 7), (202, 384, 5)], -4),
+                    ([(160, 338, 8), (142, 344, 6.5), (126, 352, 5.2), (114, 364, 4), (108, 380, 3)], -9),
+                    ([(196, 338, 7.5), (214, 344, 6), (230, 352, 4.6), (240, 364, 3.6), (246, 380, 2.6)], -10)):
         T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.06)
     L1 = T.hand([(172, 212, 12), (150, 192, 10.5), (126, 180, 9), (102, 164, 7.6), (80, 144, 6.2), (62, 120, 4.8),
                  (48, 96, 3.6), (40, 74, 2.6), (36, 56, 1.8)], trunk, z=4, gnarl=0.06)
