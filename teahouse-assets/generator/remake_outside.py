@@ -246,24 +246,40 @@ def _voxel(Tz, y_of_z, Hh, Ww):
     return zbuf
 
 
-def _peaks_field(Z, peaks, seed, gully=6.0, gcells=22, round_=0.0):
-    """A height field made of hand-placed peaks: each a pyramid (four faces, ridges running down
-    its corners, turned a little) or, with round_, a softer dome; ridged noise cuts gullies into
-    the faces. peaks: [(x, z, height, half-width x, half-depth z, turn)]."""
+def _peaks_field(Z, peaks, seed, gully=6.0, gcells=22, round_=0.0, massif=0.4, subs=2, warp=5.0):
+    """A height field made of hand-placed peaks: each a pyramid (faces meeting in sharp ridges, turned a
+    little) or, with round_, a softer dome, with a few lower sub-peaks on its flanks so spurs run down
+    from it; a continuous massif joins them into one range; ridged noise cuts gullies into the faces
+    and a gentle warp keeps the faces from being flat planes. peaks: [(x, z, height, half-width x,
+    half-depth z, turn)]."""
+    rng = random.Random(seed)
     zz, xx = np.mgrid[0:Z, 0:W].astype(float)
+    wx_ = xx + warp * (fbm(xx, zz * 4, 16, seed + 9, octaves=2) - 0.5) * 2
     Tz = np.zeros((Z, W))
+    allp = []
     for (px, pz, ph, wx, wz, rot) in peaks:
-        dx = (xx - px + W / 2) % W - W / 2
+        allp.append((px, pz, ph, wx, wz, rot))
+        for _ in range(subs):
+            side = rng.choice((-1, 1))
+            allp.append((px + side * wx * rng.uniform(0.35, 0.6), pz + rng.uniform(-wz * 0.3, wz * 0.4),
+                         ph * rng.uniform(0.45, 0.68), wx * rng.uniform(0.4, 0.55), wz * rng.uniform(0.5, 0.7),
+                         rot + rng.uniform(-0.5, 0.5)))
+    for (px, pz, ph, wx, wz, rot) in allp:
+        dx = (wx_ - px + W / 2) % W - W / 2
         dz = zz - pz
         c, s_ = math.cos(rot), math.sin(rot)
         u, v = (dx * c - dz * s_ * 3) / wx, (dx * s_ / 3 + dz * c) / wz
-        pyr = 1 - (np.abs(u) + np.abs(v))                  # four faces, sharp ridges on the diagonals
+        pyr = 1 - (np.abs(u) + np.abs(v))
         dome = 1 - (u * u + v * v)
-        f = np.clip(pyr * (1 - round_) + dome * round_, 0, None) ** 1.15
+        f = np.clip(pyr * (1 - round_) + dome * round_, 0, None) ** 1.1
         Tz = np.maximum(Tz, ph * f)
-    g = fbm(xx, zz * 5, gcells, seed, octaves=3, gain=0.5, ridged=True)
-    shape = fbm(xx, zz * 3, 6, seed + 3, octaves=2)
-    Tz = Tz * (0.82 + 0.3 * shape) - gully * (1 - g) * np.clip(Tz / 25, 0, 1)
+    if massif:
+        mh = np.mean([p[2] for p in peaks]) * massif * (0.7 + 0.6 * fbm(xx, zz * 0, 9, seed + 4, octaves=2))
+        mz = np.mean([p[1] for p in peaks])
+        mw = np.mean([p[4] for p in peaks]) * 1.1
+        Tz = np.maximum(Tz, mh * np.clip(1 - np.abs(zz - mz) / mw, 0, None))
+    g = fbm(wx_, zz * 5, gcells, seed, octaves=3, gain=0.45, ridged=True)
+    Tz = Tz - gully * (1 - g) * np.clip(Tz / 25, 0, 1)
     return np.clip(Tz, 0, None)
 
 
@@ -303,7 +319,7 @@ def mountains():
     yy, xx = np.mgrid[0:H, 0:W]
     out = []
     # far: high and pale with distance; snow on the peaks, bright where it faces the light
-    T1 = _peaks_field(60, FAR_PEAKS, 21, gully=9, gcells=20)
+    T1 = _peaks_field(60, FAR_PEAKS, 21, gully=7, gcells=18)
     y1 = np.linspace(163, 167, 60)
     zb1 = _voxel(T1, y1, H, W)
     lit1, h1, _ = _shade_range(T1, zb1, y1)
@@ -311,21 +327,21 @@ def mountains():
     t1 = _tones(lit1, (0.05, 0.35, 0.62))
     a[m1, :3] = ramp_arr(('haze0', 'haze1', 'haze2', 'haze3'))[t1[m1]]
     a[m1, 3] = 255
-    snowline = 56 + 8 * fbm(xx, xx * 0, 7, 4) + 7 * (fbm(xx, yy * 3, 30, 8) - 0.5)
+    snowline = 50 + 8 * fbm(xx, xx * 0, 7, 4) + 9 * (fbm(xx, yy * 3, 30, 8) - 0.5)
     snow = m1 & (h1 > snowline) & (lit1 > -0.25)
     st = _tones(lit1, (0.0, 0.3, 0.58))
     a[snow, :3] = ramp_arr(('haze2', 'cloud1', 'cloud2', 'cloud3'))[st[snow]]
     # middle: nearer, bluer and darker, no snow
-    T2 = _peaks_field(50, MID_PEAKS, 33, gully=5, gcells=26, round_=0.3)
+    T2 = _peaks_field(50, MID_PEAKS, 33, gully=4, gcells=24, round_=0.35)
     y2 = np.linspace(158, 164, 50)
     zb2 = _voxel(T2, y2, H, W)
     lit2, h2, _ = _shade_range(T2, zb2, y2)
     m2 = zb2 >= 0
     t2 = _tones(lit2, (0.05, 0.33, 0.6))
-    a[m2, :3] = ramp_arr(('indigo2', 'haze0', 'haze1', 'haze2'))[t2[m2]]
+    a[m2, :3] = ramp_arr(('indigo3', 'haze0', 'sky1', 'haze1'))[t2[m2]]
     a[m2, 3] = 255
     # the green foothills
-    T3 = _peaks_field(40, HILL_PEAKS, 47, gully=2, gcells=30, round_=0.8)
+    T3 = _peaks_field(40, HILL_PEAKS, 47, gully=2, gcells=30, round_=0.8, subs=1, massif=0.5)
     y3 = np.linspace(154, 160, 40)
     zb3 = _voxel(T3, y3, H, W)
     lit3, h3, z3 = _shade_range(T3, zb3, y3)

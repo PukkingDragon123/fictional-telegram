@@ -1403,51 +1403,61 @@ def _flier(group, name, species, flap, flap_fps, n, box, terms, note, flip_with_
 
 
 # --- the lantern moth: ash-grey wings, a violet eye-spot on each forewing, a warm glowing abdomen
-MOTH = dict(a='ash4', k='ash2', b='ash7', h='ash5', l='ash4', m='ash3', v='spirit1', V='spirit3', W='spirit5',
-            L='lamp4', M='lamp2')
+MOTH = dict(a='ash5', k='ash3', b='ash7', h='ash6', l='ash4', m='ash2', z='ash3', v='spirit1', V='spirit3',
+            W='spirit5', L='lamp4', M='lamp2')
+# from above: swept forewings with a zigzag band, rounded hindwings carrying the violet eye-spots, a fuzzy
+# pale thorax and a long abdomen that glows like a lantern
 MOTH_FLAP = [G("""
-.a.......a.
-..a.....a..
-.hhhhkhhhh.
-hhvvhbhvvhh
-hvVWvbvWVvh
-mhvvhbhvvhm
-.mmllLllmm.
-..mm.M.mm..
+.....a...a.....
+......a.a......
+.hhhhhhkhhhhhh.
+hhlzllhbhllzlhh
+.mlllzlblzlllm.
+..mmlvVbVvlmm..
+...mvWVLVWvm...
+....mvvLvvm....
+.....mmLmm.....
+.......M.......
 """), G("""
-..a.....a..
-...a...a...
-..hhhkhhh..
-.hvvhbhvvh.
-.vVWvbvWVv.
-.mvvhbhvvm.
-..mllLllm..
-...m.M.m...
+.....a...a.....
+......a.a......
+...hhhhkhhhh...
+..hlzlhbhlzlh..
+...mllzbzllm...
+...mlvVbVvlm...
+....vWVLVWv....
+....mvvLvvm....
+.....mmLmm.....
+.......M.......
 """), G("""
-...a...a...
-....a.a....
-....hkh....
-....hbh....
-....vbv....
-....mbm....
-.....L.....
-.....M.....
+.....a...a.....
+......a.a......
+......hkh......
+......hbh......
+......lbl......
+......vbv......
+.......L.......
+.......L.......
+.......L.......
+.......M.......
 """), G("""
-..a.....a..
-...a...a...
-..hhhkhhh..
-.hvvhbhvvh.
-.vVWvbvWVv.
-.mvvhbhvvm.
-..mllLllm..
-...m.M.m...
+.....a...a.....
+......a.a......
+...hhhhkhhhh...
+..hlzlhbhlzlh..
+...mllzbzllm...
+...mlvVbVvlm...
+....vWVLVWv....
+....mvvLvvm....
+.....mmLmm.....
+.......M.......
 """)]
 
 
 def lantern_moth():
     frames = []
     for i, g in enumerate(MOTH_FLAP):
-        a = new(13, 10)
+        a = new(17, 12)
         pal = dict(MOTH)
         if i in (1, 2):
             pal['L'] = 'lamp5'                                 # the lantern pulses
@@ -1460,55 +1470,50 @@ def lantern_moth():
 
 # --- the glimmer beetle: an iridescent shell patterned with gold studs and sheen bands; tripod gait
 BEETLE = dict(a='char2', h='mistberry1', H='mistberry4', p='mistberry1', P='spirit3', e='mistberry0', E='teal2',
-              G='gold3', g='gold4', k='char0', l='char1')
+              G='gold3', g='gold4', k='char0', s='mistberry5')
+# the shell, from above: a domed pronotum with a sheen, and the wing-cases split by a dark seam, each with a
+# band of iridescent sheen, two gold studs and a white glint where the light catches the dome
 BEETLE_BODY = G("""
-...hHh...
-..pPpPp..
-..ppkpp..
-.eEgkgEe.
-.eEekeEe.
-.eGekeGe.
-.eEekeEe.
-..eEkEe..
-...eke...
+..hHh..
+.pPpPp.
+.ppkpp.
+eEgkgEe
+esekeEe
+eGekeGe
+eEekeEe
+.eEkEe.
+..eke..
 """)
-BEETLE_LEGS = [R((2, 1, 'l'), (1, 0, 'l'), (2, 7, 'l'), (3, 8, 'l'), (4, 0, 'l'), (5, 0, 'l'), (4, 8, 'l'),
-                 (5, 9, 'l'), (7, 1, 'l'), (8, 0, 'l'), (7, 7, 'l'), (8, 8, 'l')),
-               R((2, 1, 'l'), (3, 0, 'l'), (2, 7, 'l'), (1, 8, 'l'), (4, 0, 'l'), (3, 0, 'l'), (4, 8, 'l'),
-                 (5, 8, 'l'), (7, 1, 'l'), (6, 0, 'l'), (7, 7, 'l'), (8, 8, 'l'))]
 SHEEN = ['teal2', 'teal3', 'mistberry3', 'spirit3', 'mistberry3', 'teal3']
 
 
 def glimmer_beetle():
-    """Walking up (top view): tripod gait in two steps with the in-betweens, antennae feeling ahead, the
-    iridescent bands shifting colour as it moves."""
+    """Walking up (top view): tripod gait (left fore, right middle, left hind against the other three), the
+    antennae feeling ahead, the iridescent band shifting colour as it moves."""
     frames = []
-    legs_a = [(-1, 2, 'fwd'), (1, 4, 'back'), (-1, 7, 'fwd'), (1, 2, 'back'), (-1, 4, 'back'), (1, 7, 'back')]
     for f in range(6):
-        a = new(13, 15)
-        ox, oy = 2, 3
+        a = new(13, 14)
+        ox, oy = 3, 3
         pal = dict(BEETLE)
         pal['E'] = SHEEN[f]
         pal['P'] = SHEEN[(f + 2) % 6]
-        # legs: tripod L1 R2 L3 against R1 L2 R3, each reaching forward then sweeping back
+        stamp(a, BEETLE_BODY, pal, ox, oy)
+        a = outline(a)
         step = [0, 1, 2, 3, 2, 1][f]
         for side in (-1, 1):
-            for k, row in enumerate((2, 4, 7)):
+            for k, row in enumerate((2, 4, 6)):
                 tri = (k % 2 == 0) == (side < 0)               # which tripod this leg belongs to
                 ph = step if tri else 3 - step
                 dy = [-1, 0, 0, 1][ph]
-                x0 = ox + (1 if side < 0 else 7)
-                x1 = x0 + side
-                x2 = x1 + side
+                x1 = ox + (-2 if side < 0 else 8)
                 px(a, x1, oy + row + dy, 'char1')
-                px(a, x2, oy + row + dy + (1 if k == 2 else (-1 if k == 0 else 0)), 'char1')
-        stamp(a, BEETLE_BODY, pal, ox, oy)
-        ant = [(0, 0), (0, 0), (1, 0), (0, 0), (0, 0), (-1, 0)][f]
-        for side, bx_ in ((-1, ox + 3), (1, ox + 5)):
-            px(a, bx_ + side, oy - 1, 'char2')
-            px(a, bx_ + 2 * side + (ant[0] if side < 0 else -ant[0]), oy - 2, 'char2')
-        frames.append(outline(a))
-    record('bugs', 'glimmer_beetle', 'walk', frames, 10, (6, 9), 'up', extra=dict(species='glimmer beetle'),
+                px(a, x1 + side, oy + row + dy + (k - 1), 'char1')
+        ant = [0, 0, 1, 0, 0, -1][f]
+        for side, bx_ in ((-1, ox + 2), (1, ox + 4)):
+            px(a, bx_ + side * 0, oy - 2, 'char1')
+            px(a, bx_ + side + (ant if side < 0 else -ant), oy - 3, 'char1')
+        frames.append(a)
+    record('bugs', 'glimmer_beetle', 'walk', frames, 10, (6, 8), 'up', extra=dict(species='glimmer beetle'),
            note='top view, walking up; move it up about 3 px per loop')
 
 

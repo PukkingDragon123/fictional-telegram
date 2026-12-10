@@ -2141,6 +2141,9 @@ class Stroke:
         self.tipcol = tipcol
 
 
+_MIRROR = [False]
+
+
 class Plant:
     """A hand-authored plant: strokes, plus stamps hung on stroke points; frames() draws it in the wind."""
 
@@ -2159,6 +2162,8 @@ class Plant:
         self.zstroke = {}
 
     def stroke(self, ctrl, *a, **kw):
+        if _MIRROR[0]:
+            ctrl = [(-x, y) for (x, y) in ctrl]
         s = Stroke([(self.root[0] + x, self.root[1] + y) for (x, y) in ctrl], *a, **kw)
         self.strokes.append(s)
         return len(self.strokes) - 1
@@ -2704,7 +2709,21 @@ def head(name, mirror=False):
 
 
 def flower(species, variant=0):
-    """the nine flowers, each a hand-placed set of stems with its hand-pixelled heads and leaves"""
+    """the nine flowers, each a hand-placed set of stems with its hand-pixelled heads and leaves; variant 1
+    grows the same stems the other way (re-lit from the upper left, heads kept as drawn)"""
+    _MIRROR[0] = variant == 1
+    try:
+        P = _flower(species, variant)
+    finally:
+        _MIRROR[0] = False
+    if variant == 1:
+        P.root = (P.w - 1 - P.root[0], P.root[1])
+        for st in P.strokes:
+            st.ctrl = [(x + P.root[0] - (P.w - 1 - P.root[0]), y) for (x, y) in st.ctrl]
+    return P
+
+
+def _flower(species, variant=0):
     rng = random.Random(600 + hash(species) % 100 + variant)
     v = variant
     if species == 'moonlily':
@@ -3015,8 +3034,9 @@ def mossy_rock(name):
         o = np.argsort(d)
         f = seeds[o[0]][1]
         col = FACET[f]
-        if d[o[1]] - d[o[0]] < 0.9:
-            col = 'stone0' if f != 'top' else 'stone2'              # the crack between two facets
+        pair = tuple(sorted((int(o[0]), int(o[1]))))
+        if d[o[1]] - d[o[0]] < 0.9 and hsh(pair[0] * 7.1, pair[1] * 3.3) < 0.4:
+            col = 'stone0' if f != 'top' else 'stone2'              # a crack between some of the facets
         a[y, x] = (*C(col), 255)
     # the moss cap: bumps along the top edge
     rng = random.Random(hash(name) % 997)
@@ -3143,8 +3163,9 @@ def build(out=OUT, log=print):
         P = silence_root(i)
         export(P.name, 'silence_root', P.frames(), P.root, species=P.species)
     for sp in FLOWERS:
-        P = flower(sp)
-        export(P.name, 'flowers', P.frames(), P.root, species=P.species)
+        for v in (0, 1):
+            P = flower(sp, v)
+            export(P.name, 'flowers', P.frames(), P.root, species=P.species)
     for n in FUNGUS_CLUSTERS:
         sp, fr, anc = fungus_cluster(n)
         export(n, 'fungi', [fr], anc, species=sp)
@@ -3179,7 +3200,7 @@ def contact_sheet(out, scale=3, width=1120):
     for kind in order:
         items = [r for r in RECORDS if r['kind'] == kind]
         for r in items:
-            w = max(r['w'], len(r['name']) * 6 + 2) + 10
+            w = max(r['w'], int(len(r['name']) * 2.7) + 4) + 10
             if row and (rw + w > width or row[0]['kind'] != kind):
                 rows.append(row)
                 row, rw = [], 0
@@ -3203,7 +3224,7 @@ def contact_sheet(out, scale=3, width=1120):
             m = f[..., 3] > 0
             sub[m] = f[m, :3]
             places.append((x, y + rh + 1, r['name']))
-            x += max(ww, len(r['name']) * 6 + 2) + 10
+            x += max(ww, int(len(r['name']) * 2.7) + 4) + 10
         y += rh + 8 + lab
     im = Image.fromarray(img).resize(((width + 20) * scale, H * scale), Image.NEAREST)
     dr = ImageDraw.Draw(im)

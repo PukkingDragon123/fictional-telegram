@@ -482,10 +482,10 @@ def _leaf_px(cv, x, y, ang, ln, wd, ramp, lit=True, tr=None):
 
 HERB = {
     # kind: (strands, half spread at the bottom, where the heads start (0..1 down the strand))
-    'sage': (8, 5.0, 0.2),
-    'lavender': (12, 5.0, 0.38),
-    'yarrow': (8, 5.5, 0.5),
-    'chilli': (7, 5.0, 0.35),
+    'sage': (10, 6.5, 0.15),
+    'lavender': (13, 6.0, 0.3),
+    'yarrow': (9, 6.5, 0.28),
+    'chilli': (7, 6.0, 0.22),
 }
 
 
@@ -495,7 +495,7 @@ def _strands(kind, seed, L, tie):
     out = []
     for k in range(n):
         f = (k + rng.uniform(0.2, 0.8)) / n * 2 - 1           # -1 .. 1 across the fan
-        tx = f * 1.6
+        tx = f * 1.1
         ex = f * hw + rng.uniform(-0.7, 0.7)
         ey = L - 2 - rng.choice((0, 1, 2, 3, 5, 7))
         if kind == 'chilli':
@@ -537,18 +537,24 @@ def herb_frames(kind, seed, L, n=8):
             pts = []
             for y in range(y0, int(y1) + 1):
                 t = (y - y0) / max(1, y1 - y0)
-                pts.append((st['tx'] + (st['ex'] - st['tx']) * t ** 0.75, y, t))
+                pts.append((st['tx'] + (st['ex'] - st['tx']) * (1 - (1 - t) ** 2.2), y, t))
             for (x, y, t) in pts:
-                if t < h0 + 0.1 or kind in ('sage', 'chilli'):
+                if kind == 'sage':
+                    c = T('leaf', 2 + dt) if t < 0.35 else (T('jade', 3 + dt) if t < 0.62 else
+                                                           (T('paper', 1 + dt) if t < 0.85 else T('paper', 2 + dt)))
+                    P(x, y, c)
+                    if t > 0.3 and not back:
+                        P(x + (-1 if st['f'] < 0 else 1), y, c)
+                elif t < h0 + 0.1 or kind == 'chilli':
                     P(x, y, T('leaf', 2 + dt) if kind != 'chilli' else (T('leaf', 1 + dt) if t < 0.5 else T('wood', 2 + dt)))
             if kind == 'sage':
                 ramp = [T('leaf', 1 + dt), T('jade', 2 + dt), T('jade', 3 + dt), 'paper2' if not back else 'jade3']
                 dry = ['leaf1', 'paper0', 'paper1', 'paper2'] if not back else ['leaf0', 'leaf1', 'paper0', 'paper1']
-                for j in range(2, len(pts), 4):
+                for j in range(3, len(pts), 5):
                     x, y, t = pts[j]
-                    if t < h0:
+                    if t < h0 or back:
                         continue
-                    side = -1 if (j // 4 + int(st['seed'])) % 2 else 1
+                    side = -1 if (j // 5 + int(st['seed'])) % 2 else 1
                     ang = math.pi / 2 + side * (0.8 - t * 0.35) + st['f'] * 0.3
                     _leaf_px(cv, x, y, ang, 3 + (j % 2), 1.0, dry if t > 0.6 else ramp, lit=side < 0, tr=tr)
             elif kind == 'lavender':
@@ -565,7 +571,7 @@ def herb_frames(kind, seed, L, n=8):
                     elif k == 1:
                         P(x + 1, y, T('purp', 0 + dt + 1))
             elif kind == 'yarrow':
-                heads = [(pts[int(len(pts) * f_)], o) for f_, o in ((0.5, -1.5), (0.72, 1.5), (0.999, 0))]
+                heads = [(pts[int(len(pts) * f_)], o) for f_, o in ((0.4, -1.5), (0.62, 1.5), (0.82, -1), (0.999, 0.5))]
                 for (x, y, t), o in heads:
                     for (dx, dy) in ((-2, 0), (-1, -1), (0, -1), (1, -1), (2, 0), (-1, 0), (0, 0), (1, 0),
                                      (-1, 1), (0, 1), (1, 1), (-3, 1), (3, 1), (-2, 1), (2, 1), (0, 2)):
