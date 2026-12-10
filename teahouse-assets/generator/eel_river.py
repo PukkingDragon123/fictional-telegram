@@ -34,7 +34,7 @@ RAMPS = {
                 (152, 144, 146), (184, 174, 168), (214, 204, 190), (238, 230, 212)],
     'erslate': [(18, 24, 34), (28, 36, 50), (40, 52, 66), (56, 70, 84), (76, 92, 104), (100, 116, 126),
                 (128, 142, 148), (160, 172, 172), (192, 200, 194), (222, 226, 214)],
-    'erwet':   [(14, 18, 28), (20, 28, 40), (28, 40, 52), (40, 54, 66), (56, 72, 82), (78, 96, 104), (106, 126, 130)],
+    'erwet':   [(18, 24, 34), (26, 36, 48), (36, 50, 62), (50, 66, 78), (68, 86, 96), (92, 112, 118), (124, 146, 146)],
     'ermoss':  [(16, 34, 30), (24, 50, 34), (34, 70, 38), (50, 92, 42), (76, 116, 46), (110, 142, 56),
                 (150, 170, 78), (190, 198, 108)],
     'erleaf':  [(12, 30, 32), (18, 48, 40), (28, 70, 46), (42, 96, 52), (68, 126, 58), (106, 158, 70),
@@ -305,7 +305,7 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
         sel = FID == f
         I = 0.08 + 0.7 * lam[sel].mean() + 0.18 * up[sel].mean() + 0.16 * fill[sel].mean()
         cyf = (np.nonzero(sel)[0].mean() - top) / hgt
-        I -= 0.16 * max(0.0, cyf - 0.55) / 0.45
+        I -= 0.08 * max(0.0, cyf - 0.6) / 0.4
         idx[sel] = int(round(lo + np.clip(I, 0, 1) * (hi - lo))) - dark
     idx = np.clip(idx, 0, nr - 1)
     # ridges: the lit facet's edge against a darker facet below/right of it catches the light
@@ -1021,7 +1021,7 @@ def river_rock(r):
 def bank_top(x):
     x = np.asarray(x, float)
     t = 2 * np.pi * x / TW
-    return 162 + 5 * np.sin(2 * t + 1.0) + 3 * np.sin(5 * t + 0.3) + 2 * np.sin(11 * t + 2.0) + 1.2 * np.sin(23 * t)
+    return 176 + 6 * np.sin(2 * t + 1.0) + 4 * np.sin(5 * t + 0.3) + 2.5 * np.sin(11 * t + 2.0) + 1.5 * np.sin(23 * t)
 
 
 def soil_bank(seed=3):
@@ -1036,7 +1036,7 @@ def soil_bank(seed=3):
     for x in xs:
         for y in range(top[x], min(H, bot[x])):
             d = (y - top[x]) / max(1, bot[x] - top[x])
-            k = 4 if d < 0.08 else (3 if d < 0.3 else (2 if d < 0.65 else 1))
+            k = 3 if d < 0.1 else (2 if d < 0.35 else (1 if d < 0.7 else 0))
             if (y + int(3 * math.sin(x * 0.05))) % 7 == 0 and d > 0.1:
                 k -= 1
             a[y, x, :3] = so[max(0, k)]
@@ -1107,17 +1107,17 @@ def bank_plane(seed=31):
     placed = []
     x = 0.0
     while x < TW:
-        rx = rng.uniform(7, 20)
+        rx = rng.uniform(8, 24)
         if 548 < x < 760:
             x += rx
             continue
         h = rx * rng.uniform(0.7, 1.2)
         wl = far_y(x) + rng.uniform(1, 4)
         placed.append((wl, x, rx, h))
-        if rng.random() < 0.45:
-            r2 = rng.uniform(5, 11)
-            placed.append((bank_top(x) + rng.uniform(6, 16), x + rng.uniform(-6, 6), r2, r2 * 0.9))
-        x += rx * rng.uniform(1.3, 2.4)
+        if rng.random() < 0.6:
+            r2 = rng.uniform(6, 14)
+            placed.append((bank_top(x) + rng.uniform(4, 12), x + rng.uniform(-8, 8), r2, r2 * 1.1))
+        x += rx * rng.uniform(1.0, 1.8)
     placed.sort()
     for i, (wl, x, rx, h) in enumerate(placed):
         rr = dict(x=x, y=wl, rx=rx, h=h, seed=400 + i, kind='boulder' if rx > 9 else 'pebble',
@@ -1256,7 +1256,7 @@ def _sheet_edges():
           lambda y: 671 + (y - FALLS_TOP) * 0.12 + 1.0 * math.sin(y * 0.27 + 1), [])
     lo = (FALLS_LEDGE + 6, POOL_BACK + 4, lambda y: 612 - (y - FALLS_LEDGE) * 0.22 + 1.5 * math.sin(y * 0.21),
           lambda y: 694 + (y - FALLS_LEDGE) * 0.2 + 1.5 * math.sin(y * 0.19 + 2),
-          [(629, 7, 146), (675, 6, 152)])
+          [])
     return [up, lo]
 
 
@@ -1626,7 +1626,7 @@ def brow(a, seed=71):
             for k in range(int(2 + h2(seed + 5, x) * 5)):
                 put(a, x, t + lip + 2 + k, lf[2] if k < 3 else lf[1])
     # roots down the earth face, some to the water
-    for _ in range(46):
+    for _ in range(18):
         x = rng.uniform(0, TW)
         if 548 < x < 760:
             continue
@@ -1713,14 +1713,14 @@ def trunk(a, pts, r0, r1, seed, ramp='erbark', plates=True, roots=None):
     return P
 
 
-def pine(w, h, base, path, pads, seed, limbs=()):
+def pine(w, h, base, path, pads, seed, limbs=(), r0=6.5, r1=2.0):
     """An old Japanese black pine: a twisting plated trunk, limbs out to flat cloud-pads of needles
     (lit on top, a dark shelf beneath, needle strokes along the upper rim). Coordinates in the
     sprite."""
     a = blank(h, w)
-    trunk(a, [base] + path, 6.5, 2.0, seed)
+    trunk(a, [base] + path, r0, r1, seed)
     for i, lp in enumerate(limbs):
-        trunk(a, lp, 2.4, 0.8, seed + 10 + i, plates=False)
+        trunk(a, lp, max(1.6, r1 * 1.1), 0.8, seed + 10 + i, plates=False)
     rng = random.Random(seed)
     for (cx, cy, rx, ry) in sorted(pads, key=lambda p: p[1]):
         # the pad: a shelf of sub-clumps, its underside in shadow
@@ -2020,12 +2020,12 @@ def ridges(seed=93):
     return a
 
 
-def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged=0.5):
+def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged=0.5, patchy=0.0):
     """A drifting bank of mist across the tile: soft-edged, its density in ordered-dither steps."""
     yy, xx = np.mgrid[0:H, 0:TW]
     n = tnoise(xx, yy, 90, 22, seed) * 0.65 + tnoise(xx, yy, 30, 9, seed + 3) * 0.35
     prof = np.exp(-((yy - yc - (n - 0.5) * thick * ragged) / thick) ** 2)
-    dens = np.clip(prof * (0.55 + 0.9 * n) - 0.12, 0, 1) * alpha
+    dens = np.clip(prof * (0.55 + 0.9 * n) - 0.12 - patchy * (1 - n) * 1.4, 0, 1) * alpha
     q = np.floor(dens * levels + BAYER[yy % 4, xx % 4]) / levels
     a = blank(H, TW)
     mr = R('ermist')
@@ -2309,12 +2309,12 @@ PINE_POOL = dict(x0=420, y0=56, w=210, h=150, base=(478, 192),
                  pads=[(468, 150, 12, 5), (490, 124, 16, 6), (526, 101, 20, 7), (570, 91, 19, 6), (606, 86, 13, 5),
                        (548, 117, 12, 5), (452, 128, 12, 5)],
                  limbs=[[(477, 154), (464, 146), (455, 131)], [(538, 104), (549, 116)]])
-PINE_NEAR = dict(x0=1080, y0=40, w=190, h=300, base=(1238, 338),
-                 path=[(1231, 302), (1219, 254), (1212, 206), (1196, 160), (1168, 120), (1128, 92)],
-                 pads=[(1122, 86, 20, 7), (1160, 104, 16, 6), (1196, 138, 15, 6), (1142, 122, 13, 5),
-                       (1218, 176, 12, 5), (1100, 100, 12, 5), (1186, 86, 12, 5)],
-                 limbs=[[(1207, 190), (1216, 178)], [(1187, 146), (1197, 138)], [(1150, 104), (1140, 120)],
-                        [(1165, 117), (1186, 88)]])
+PINE_NEAR = dict(x0=1060, y0=70, w=210, h=276, base=(1240, 344), r0=9.0, r1=3.0,
+                 path=[(1228, 316), (1232, 286), (1214, 250), (1190, 226), (1176, 196), (1150, 170), (1118, 156)],
+                 pads=[(1110, 148, 22, 7), (1146, 160, 18, 6), (1184, 186, 20, 7), (1214, 214, 16, 6),
+                       (1132, 132, 16, 6), (1170, 142, 14, 5), (1088, 160, 13, 5), (1224, 192, 11, 4)],
+                 limbs=[[(1196, 228), (1210, 214)], [(1180, 202), (1184, 186)], [(1160, 176), (1146, 160)],
+                        [(1150, 170), (1134, 134)], [(1166, 182), (1172, 142)]])
 MAPLE_CLIFF = dict(x0=630, y0=0, w=170, h=96, base=(742, 76), path=[(736, 58), (722, 42), (702, 32)],
                    limbs=[[(724, 46), (700, 52), (676, 64)], [(712, 36), (748, 26)]])
 ROPE = ((405, 200), (446, 238), 7)                    # the sacred rope's ends on the two rocks, and its sag
@@ -2327,8 +2327,9 @@ def _sprite_at(spec, kind):
     rel = lambda p: (p[0] - o[0], p[1] - o[1])
     if kind == 'pine':
         spr = pine(spec['w'], spec['h'], rel(spec['base']), [rel(p) for p in spec['path']],
-                   [(p[0] - o[0], p[1] - o[1], p[2], p[3]) for p in spec['pads']], hash(spec['x0']) % 1000,
-                   limbs=[[rel(p) for p in lp] for lp in spec['limbs']])
+                   [(p[0] - o[0], p[1] - o[1], p[2], p[3]) for p in spec['pads']], spec['x0'] % 997,
+                   limbs=[[rel(p) for p in lp] for lp in spec['limbs']], r0=spec.get('r0', 6.5),
+                   r1=spec.get('r1', 2.0))
     else:
         rng = random.Random(7)
         crown = []
@@ -2408,7 +2409,7 @@ def rocks_plane(seed=111):
             y -= 4
     spr, o = _sprite_at(PINE_NEAR, 'pine')
     paste(a, spr, *o)
-    roots_over_water(a, 1238, 336, 9, n=5, reach=6)
+    roots_over_water(a, 1240, 342, 9, n=6, reach=8)
     return a
 
 
@@ -2441,7 +2442,6 @@ def build_planes(verbose=True):
     log('bank')
     water = water_frames(F)
     eddies(water, F)
-    floating_leaves(water, F)
     falls = falls_frames()
     pool_fx(water, F, bank, falls)
     river = []
@@ -2468,7 +2468,7 @@ def build_planes(verbose=True):
         rocks=dict(frames=[rocks]),
         spray=dict(frames=spray),
         life=dict(frames=dragonflies()),
-        mist_low=dict(frames=[mist_band(222, 9, 11, alpha=0.38, ramp_lo=3, ramp_hi=4, ragged=0.8)]),
+        mist_low=dict(frames=[mist_band(214, 12, 11, alpha=0.42, ramp_lo=3, ramp_hi=4, ragged=1.2, patchy=0.45)]),
         front=dict(frames=[front_plane()]),
         leaves=dict(frames=leaves_plane()),
         shafts=dict(frames=shafts(), screen=True),

@@ -2435,6 +2435,14 @@ def place_landmarks(M, P):
     pts, tang, nrm, t = _along(RAIL, 22.0)
     for (x, y), (nx, ny) in zip(pts[1:], nrm[1:]):
         P.add(pole, 1, 4, x + nx * 5 if nx > 0 else x - nx * 5, y + ny * 5, shadow=(0.6, 0.6, 2.5, 0, 1))
+    # the log depot: a long shed over the iron road where the trains are loaded
+    dx_, dy0, _, dy1 = DEPOT
+    L = dy1 - dy0
+    rows = ["kkkkkkkkkkk"] + ["kQRRRkrrrqk" if i % 4 else "kRRRRkrrrqk" for i in range(L - 2)] + \
+        ["kkkkkkkkkkk", "kPpPpPpPpPk", "kpPpnnnpPpk", "kkkkkkkkkkk"]
+    shed = art(rows)
+    P.add(shed, 5, shed.shape[0] - 1, dx_, dy1 + 3, depth=dy1 + 3)
+    P.add_shadow(dx_ + 9, (dy0 + dy1) / 2 + 2, 4, L / 2, 1)
     # the lighthouse on its headland
     lx, ly = LIGHTHOUSE
     place_art(P, LIGHTHOUSE_ART, lx, ly)
@@ -2772,5 +2780,288 @@ def water_frames(M, S):
             k = (f + ph) % 8
             if k < 3:
                 put(out, x, y, ci('glow5') if k == 1 else ci('glow3'))
+        frames.append(out)
+    return frames
+
+
+# ====================================================================== life (96 frames)
+SMOKE_TONES = {   # lit, mid, shade
+    'tea': ('cloud3', 'cloud2', 'cloud1'), 'chimney': ('cloud2', 'cloud1', 'cloud0'),
+    'hut': ('cloud3', 'cloud2', 'cloud1'), 'stack': ('smoke2', 'smoke1', 'smoke0'),
+    'volcano': ('stone3', 'smoke2', 'smoke1'), 'steam': ('cloud3', 'cloud3', 'cloud2'),
+    'train': ('cloud3', 'cloud2', 'cloud1'), 'fire': ('smoke2', 'smoke1', 'smoke0'),
+}
+
+
+def puff(out, cx, cy, r, tones, dis=0.0, glow=0.0):
+    """One smoke puff: lit top-left, shaded below, eaten away by an ordered dither as it fades."""
+    x0, x1 = int(cx - r - 1), int(cx + r + 2)
+    y0, y1 = int(cy - r - 1), int(cy + r + 2)
+    xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if xs0 >= xs1 or ys0 >= ys1:
+        return
+    Y, X = np.mgrid[ys0:ys1, xs0:xs1]
+    dx, dy = (X + 0.5 - cx) / max(r, 0.6), (Y + 0.5 - cy) / max(r, 0.6)
+    d2 = dx * dx + dy * dy
+    m = d2 <= 1.0
+    if dis > 0:
+        m &= BAYER[Y % 4, X % 4] >= dis
+    l = -dx * 0.6 - dy * 0.7
+    c = np.where(l > 0.25, ci(tones[0]), np.where(l > -0.35, ci(tones[1]), ci(tones[2])))
+    if glow > 0:
+        c = np.where((dy > 0.2) & (BAYER[Y % 4, X % 4] < glow), ci('glow2'), c)
+    sub = out[ys0:ys1, xs0:xs1]
+    sub[m] = c[m]
+
+
+def smoke_column(out, f, x, y, kind, seed, n=LIFE_N):
+    rnd = random.Random(seed)
+    if kind == 'volcano':
+        T, L, rise, wind, r0, r1 = 6, 66, 1.0, 0.55, 3.0, 13.0
+    elif kind == 'stack':
+        T, L, rise, wind, r0, r1 = 8, 40, 0.7, 0.55, 1.5, 5.0
+    elif kind == 'steam':
+        T, L, rise, wind, r0, r1 = 12, 24, 0.45, 0.2, 0.8, 2.6
+    elif kind == 'train':
+        T, L, rise, wind, r0, r1 = 4, 16, 0.5, 0.3, 1.0, 3.0
+    else:
+        T, L, rise, wind, r0, r1 = 12, 36, 0.5, 0.35, 1.0, 3.6
+    ph = rnd.randrange(T)
+    tones = SMOKE_TONES.get(kind, SMOKE_TONES['chimney'])
+    for k in range(n // T):
+        age = (f - k * T - ph) % n
+        if age >= L:
+            continue
+        a = age / L
+        wob = math.sin(age * 0.35 + k * 1.7) * (0.6 + a * 1.5)
+        px = x + wind * age + wob
+        py = y - rise * age * (1 - 0.35 * a)
+        r = r0 + (r1 - r0) * math.sqrt(a)
+        dis = max(0.0, (a - 0.55) / 0.45)
+        glow = 0.5 * max(0.0, 1 - age / 10) if kind == 'volcano' else 0.0
+        puff(out, px, py, r, tones, dis * 1.05, glow)
+
+
+def draw_px(out, pts, c):
+    for (x, y) in pts:
+        put(out, x, y, c)
+
+
+BIRD = {0: [(-2, -1), (-1, 0), (0, 0), (1, 0), (2, -1)], 1: [(-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0)],
+        2: [(-2, 1), (-1, 0), (0, 0), (1, 0), (2, 1)], 3: [(-1, -1), (0, 0), (1, -1)]}
+
+
+def sp_boat(sail=True, colour='paper4'):
+    rows = ["....k....", "...kZk...", "...kZuk..", "...kZEuk.", "kkkkpkkkk", "kbFFFFFfk", ".kpppppk."] if sail else \
+        [".........", ".........", ".........", ".........", "..kkkkk..", ".kbFFFfk.", "..kpppk.."]
+    return art(rows, {'Z': colour})
+
+
+def train_frame(out, M, f):
+    """Loco and three cars on the iron road, out of the tunnel and into the log depot."""
+    rail = M['life']['rail']
+    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(rail, axis=0).T))]
+    s_tunnel = 0.0
+    s_d0 = float(np.interp(DEPOT[1], rail[:, 1], seg))
+    s_d1 = float(np.interp(DEPOT[3], rail[:, 1], seg))
+    length = 34
+    start, end = s_tunnel - 2, s_d1 - 3
+    head = start + (end - start) * f / LIFE_N
+    cars = [('loco', 9), ('pass', 8), ('logs', 7), ('logs', 7)]
+    s = head
+    smoke_at = None
+    for kind, ln in cars:
+        for u in np.arange(0, ln, 0.5):
+            ss = s - u
+            if ss < s_tunnel + 1 or (s_d0 + 1 < ss < s_d1 + 3):
+                continue
+            i = int(np.clip(np.searchsorted(seg, ss), 1, len(seg) - 1))
+            t = (ss - seg[i - 1]) / max(1e-6, seg[i] - seg[i - 1])
+            p = rail[i - 1] + (rail[i] - rail[i - 1]) * t
+            tg = rail[i] - rail[i - 1]
+            tg = tg / (np.linalg.norm(tg) + 1e-9)
+            nv = np.array([-tg[1], tg[0]])
+            for v in (-1.5, -0.5, 0.5, 1.5):
+                q = p + nv * v
+                edge = abs(v) > 1 or u < 0.6 or u > ln - 1.1
+                side = v * (1 if nv[0] >= 0 else -1)
+                if kind == 'loco':
+                    c = 'ink1' if edge else ('red3' if u < 2 else ('stone1' if side < 0 else 'stone0'))
+                    if 2 <= u < 3 and not edge:
+                        c = 'gold3'
+                elif kind == 'pass':
+                    c = 'jade1' if edge else ('jade4' if side < 0 else 'jade3')
+                    if not edge and int(u) % 2 == 0 and abs(v) < 1:
+                        c = 'jade3' if side < 0 else 'jade2'
+                else:
+                    c = 'wood1' if edge else ('ash5' if (int(u * 2) % 3) else 'ash3')
+                put(out, round(q[0]), round(q[1]), ci(c))
+        if kind == 'loco' and s - 1 > s_tunnel + 2 and not (s_d0 < s - 1 < s_d1 + 3):
+            i = int(np.clip(np.searchsorted(seg, s - 2), 1, len(seg) - 1))
+            smoke_at = rail[i]
+        s -= ln + 1
+    return smoke_at
+
+
+def life_frames(M, S):
+    life = M['life']
+    rnd = random.Random(91)
+    frames = []
+    # volcano crater in screen space
+    v = VOLCANO
+    rim = v['H'] * (1 - v['crater'] / v['R']) ** 1.35
+    crater = (v['cx'] + 2, v['cy'] - K * rim - 4)
+    smokes = [(x, y, k) for (x, y, k) in life.get('smoke', [])]
+    steams = life.get('steam', [])
+    # boats at the docks and out in the bay
+    boats = [(748, 676, True, 'paper4'), (812, 670, False, None), (796, 676, True, 'red4'),
+             (868, 668, True, 'paper4'), (520, 646, True, 'paper4'), (612, 666, False, None),
+             (458, 676, True, 'gold4'), (690, 690, True, 'paper4'), (210, 620, False, None)]
+    boats = [(x, y, sl, c) for (x, y, sl, c) in boats if M['sea'][int(min(H - 1, y)), int(x)]]
+    sprites = {}
+    birds = [  # centre, radii, count, kind, loops per cycle
+        ((560, 640), (60, 22), 4, 'gull', 1), ((860, 380), (70, 40), 5, 'crow', 1),
+        ((150, 120), (54, 30), 1, 'eagle', 1), ((230, 440), (40, 18), 3, 'swallow', 2),
+        ((420, 250), (50, 28), 2, 'crow', 1), ((1000, 620), (40, 16), 3, 'gull', 1)]
+    gl_mask = M['ash'] & (M['h'] < 6)
+    glints = [(x, y, rnd.randrange(32)) for (x, y) in poisson(gl_mask, 11, 92)]
+    eels = [(rnd.uniform(0.15, 0.75), rnd.choice((-1, 1)), rnd.randrange(LIFE_N)) for _ in range(3)]
+    eel_line = resample(catmull(EEL_RIVER, per=20), 1.0)[0]
+    splashes = [(x, y, rnd.randrange(48)) for (x, y) in ((480, 660), (640, 680), (900, 690), (560, 700))]
+    for f in range(LIFE_N):
+        out = np.full((H, W), -1, np.int16)
+        # smoke from every chimney, the stacks, the tea house, the huts and the volcano
+        for i, (x, y, k) in enumerate(smokes):
+            smoke_column(out, f, x, y, k, 200 + i)
+        for i, (x, y) in enumerate(steams):
+            smoke_column(out, f, x, y - 1, 'steam', 300 + i)
+        smoke_column(out, f, crater[0] - 3, crater[1], 'volcano', 400)
+        smoke_column(out, f, crater[0] + 4, crater[1] + 1, 'volcano', 401)
+        # the mill wheel turning in the stream
+        mx, my = life['mill_wheel']
+        a0 = 2 * math.pi * f / 24
+        for k in range(8):
+            a = a0 + k * math.pi / 4
+            for rr in (1, 2, 3):
+                put(out, round(mx + math.cos(a) * rr), round(my + math.sin(a) * rr * 0.9),
+                    ci('wood2') if rr < 3 else ci('wood4'))
+        put(out, mx, my, ci('wood1'))
+        # the windmill's sails
+        wx, wy = life['windmill']
+        a0 = 2 * math.pi * f / 48
+        for k in range(4):
+            a = a0 + k * math.pi / 2
+            ca, sa = math.cos(a), math.sin(a)
+            for rr in range(1, 9):
+                put(out, round(wx + ca * rr), round(wy + sa * rr), ci('wood1'))
+                if rr > 2:
+                    put(out, round(wx + ca * rr - sa * 1.2), round(wy + sa * rr + ca * 1.2),
+                        ci('paper4') if (ca - sa) < 0 else ci('paper2'))
+        put(out, wx, wy, ci('ink1'))
+        # the train
+        sm = train_frame(out, M, f)
+        if sm is not None:
+            puff(out, sm[0] + 1.5, sm[1] - 2.5, 1.4, SMOKE_TONES['train'])
+            puff(out, sm[0] + 3.0, sm[1] - 5.0, 1.9, SMOKE_TONES['train'], 0.3)
+        # boats bobbing, ripples lapping at the hull
+        for i, (x, y, sl, c) in enumerate(boats):
+            key = (sl, c)
+            if key not in sprites:
+                sprites[key] = sp_boat(sl, c or 'paper4')
+            spr = sprites[key]
+            bob = round(math.sin(2 * math.pi * (f / 24 + i * 0.23)))
+            hh, ww = spr.shape
+            x0, y0 = int(x - ww // 2), int(y - hh + 1 + bob)
+            sub = out[max(0, y0):y0 + hh, max(0, x0):x0 + ww]
+            sm_ = spr[max(0, -y0):max(0, -y0) + sub.shape[0], max(0, -x0):max(0, -x0) + sub.shape[1]]
+            sub[sm_ >= 0] = sm_[sm_ >= 0]
+            if (f // 6 + i) % 2 == 0:
+                put(out, x - ww // 2 - 1, y + 1, ci('cloud3'))
+                put(out, x + ww // 2 + 1, y + 1, ci('cloud2'))
+            else:
+                put(out, x - ww // 2, y + 2, ci('cloud2'))
+                put(out, x + ww // 2, y + 2, ci('cloud3'))
+        # a sailboat tacking round the bay
+        a = 2 * math.pi * f / LIFE_N
+        sx, sy = 560 + 70 * math.cos(a), 668 + 12 * math.sin(a)
+        spr = sprites.setdefault(('sail', 'red'), sp_boat(True, 'red4'))
+        if -math.sin(a) < 0:
+            spr = spr[:, ::-1]
+        hh, ww = spr.shape
+        x0, y0 = int(sx - ww // 2), int(sy - hh + 1)
+        sub = out[y0:y0 + hh, x0:x0 + ww]
+        sub[spr[:sub.shape[0], :sub.shape[1]] >= 0] = spr[:sub.shape[0], :sub.shape[1]][spr[:sub.shape[0], :sub.shape[1]] >= 0]
+        for k in range(1, 4):
+            put(out, round(sx - math.cos(a + 0.5) * 0 + (5 + k * 2) * (1 if math.sin(a) > 0 else -1)), round(sy + 1),
+                ci('cloud2') if k % 2 else ci('cloud3'))
+        # birds on their loops
+        for bi, ((cx, cy), (rx, ry), n, kind, loops) in enumerate(birds):
+            for j in range(n):
+                a = 2 * math.pi * (loops * f / LIFE_N + j * 0.07 + bi * 0.31)
+                bx = cx + rx * math.cos(a) + 3 * math.sin(j * 2.1 + f * 0.05)
+                by = cy + ry * math.sin(a) + 2 * math.cos(j * 1.3)
+                pose = ((f // 2) + j) % 4 if kind != 'eagle' else (0 if (f // 12) % 3 else 1)
+                shape = BIRD[3] if kind == 'swallow' else BIRD[{0: 0, 1: 1, 2: 2, 3: 1}[pose]]
+                col = {'gull': 'cloud3', 'crow': 'ink1', 'eagle': 'wood1', 'swallow': 'indigo1'}[kind]
+                for (dx, dy) in shape:
+                    put(out, round(bx + dx * (1.5 if kind == 'eagle' else 1)), round(by + dy), ci(col))
+                if kind == 'eagle':
+                    put(out, round(bx), round(by) - 1, ci('paper4'))
+        # the lighthouse lamp
+        lx, ly = life['lighthouse']
+        if (f // 12) % 2 == 0:
+            for (dx, dy, c) in ((0, 0, 'cloud3'), (-1, 0, 'lamp4'), (1, 0, 'lamp4'), (-3, 0, 'lamp3'),
+                                (3, 0, 'lamp3'), (-5, 0, 'lamp2'), (5, 0, 'lamp2')):
+                put(out, lx + dx, ly + dy, ci(c))
+        # violet glints drifting up in the Ashwood
+        for (x, y, ph) in glints:
+            k = (f + ph) % 32
+            if k < 8:
+                yy_ = int(y - k * 0.5)
+                c = ('spirit3', 'spirit4', 'spirit5', 'spirit5', 'spirit4', 'spirit4', 'spirit3', 'spirit2')[k]
+                put(out, x, yy_, ci(c))
+                if 2 <= k <= 4:
+                    put(out, x - 1, yy_, ci('spirit3'))
+                    put(out, x + 1, yy_, ci('spirit3'))
+        # the tribe's fire, and the torches at the cave mouth
+        cx, cy = life['campfire']
+        fl = (f // 2) % 3
+        for (dx, dy, c) in ((0, 0, 'lamp5'), (-1, 0, 'lamp4'), (1, 0, 'lamp3'), (0, -1, 'lamp4'),
+                            (0, -2 - (fl == 1), 'lamp3'), (fl - 1, -2, 'lamp2')):
+            put(out, cx + dx, cy + dy, ci(c))
+        smoke_column(out, f, cx, cy - 3, 'fire', 500)
+        kx, ky = life['cave']
+        for tx in (kx - 9, kx + 8):
+            put(out, tx, ky - 5, ci('wood1'))
+            put(out, tx, ky - 6, ci('lamp4' if (f // 3 + tx) % 2 else 'lamp5'))
+            put(out, tx, ky - 7 - ((f // 3) % 2), ci('lamp3'))
+        # eels slipping along the eel river
+        for (t0, dirn, ph) in eels:
+            k = (f + ph) % LIFE_N
+            if k >= 56:
+                continue
+            i = int(np.clip((t0 + dirn * k / len(eel_line) * 0.9) * len(eel_line), 2, len(eel_line) - 6))
+            for j in range(4):
+                p = eel_line[min(len(eel_line) - 1, i + j * dirn if dirn > 0 else i - j)]
+                wig = math.sin(f * 0.8 + j * 1.6) * 0.8
+                put(out, round(p[0] + wig), round(p[1] - wig * 0.5), ci('ink1') if j else ci('water0'))
+        # fish jumping in the bay
+        for (x, y, ph) in splashes:
+            k = (f + ph) % 48
+            if k < 6:
+                rr = [0, 1, 1.5, 2.5, 3.5, 4.5][k]
+                for a in np.linspace(0, 2 * math.pi, 12, endpoint=False):
+                    if k == 0 or (k > 1 and (a < math.pi * 0.2 or a > math.pi * 0.8)):
+                        pass
+                    put(out, round(x + math.cos(a) * rr), round(y + math.sin(a) * rr * 0.5),
+                        ci('cloud3') if k < 3 else ci('cloud2'))
+                if 1 <= k <= 2:
+                    put(out, x, y - 2, ci('copper4'))
+                    put(out, x + 1, y - 2, ci('copper3'))
+        # the plaza fountain
+        fx, fy = life['fountain']
+        for (dx, dy) in ((0, -2), (-1, -1), (1, -1), (0, -3)):
+            if (f // 2 + dx + dy) % 2 == 0:
+                put(out, fx + dx, fy + dy, ci('cloud3'))
         frames.append(out)
     return frames
