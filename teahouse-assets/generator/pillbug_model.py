@@ -183,6 +183,7 @@ def body_nodes(design, pose):
     walk_pitch = design.head_pitch
     tuck = smooth(pose.curl * 1.4)
     pitch_world = walk_pitch + (pose.head or 0.0)
+    hp = np.asarray(hp, float) * (1 - getattr(design, 'head_pull', 0.0) * tuck)   # drawn in as it rolls up
     head_walk = affine(rot_z(pitch_world), (t1 @ np.array((*hp, 1.0)))[:3])
     ball_head = t1 @ affine(rot_z(design.head_tuck), hp)
     # blend the head rotation from level-in-the-world to tucked into T1

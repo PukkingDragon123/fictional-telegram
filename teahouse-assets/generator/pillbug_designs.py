@@ -96,6 +96,7 @@ class Design:
     bulge_ball = 0.3            # ... and how much of that is left in the ball
     rim_w = 0.14
     head_tuck = 0.0
+    head_pull = 0.3             # rolled up, the head draws this much of the way in toward the middle
     head_at = (0.47, -0.21)     # the head's pivot, forward of and below the roll axis (walking)
     scoop = dict(c=(0.74, -0.36), r=(0.22, 0.44, 0.41), rnd=0.15, k=0.04)  # the cave under the hood's brim
     ant_spread, ant_raise, ant_bend = 0.7, -0.12, 0.25
@@ -164,7 +165,8 @@ class Design:
             sc = self.scoop                          # (given level, walking: into T1's frame)
             Ti = np.linalg.inv(self.T1w)
             cb = (Ti @ np.array((sc['c'][0] * sx, sc['c'][1], 0.0, 1.0)))[:3]
-            c.box(cb, sc['r'], R=Ti[:3, :3], rnd=sc['rnd'], k=sc['k'], op=SUB)
+            r = (sc['r'][0], sc['r'][1] * (1 - 0.8 * cu), sc['r'][2])   # rolled up, the hood closes over the face
+            c.box(cb, r, R=Ti[:3, :3], rnd=sc['rnd'] * (1 - 0.6 * cu), k=sc['k'], op=SUB)
         lw = self.lip_w
         if self.lip_h > 0:
             c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=b.xc[j] - hw + lw / 2,
