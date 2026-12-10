@@ -910,7 +910,12 @@ def shading(a):
     nv = 0.32 + 0.68 * lit(form(a['neck'], 10), (0.2, -0.1))
     nv = nv - 0.2 * (sh(a['head'] | a['jaw'] | a['beard'], 2, 4) & ~a['head'] & ~a['jaw'])   # the head's cast shadow
     nv = nv - 0.3 * (sh(a['spike'], 1, 3) & ~a['spike'])                                   # the ear's
-    nv = nv - 0.1 * (XX > 98)                                                               # the neck turns away
+    nk = a['neck']
+    rows = nk.any(axis=1)
+    lft = np.where(rows, nk.argmax(axis=1), 0)[:, None]
+    rgt = np.where(rows, W - 1 - nk[:, ::-1].argmax(axis=1), 1)[:, None]
+    across = np.clip((XX - lft) / np.maximum(1, rgt - lft), 0, 1)
+    nv = nv + 0.16 - 0.42 * across ** 1.3                                                   # the neck turns away from the light
     put_ramp(cv, a['neck'], FUR, np.clip(nv, 0, 1))
     put_ramp(cv, a['plates'], SCALE, np.clip(0.25 + 0.7 * lit(form(a['plates'], 2)), 0, 1))
     put_ramp(cv, a['beard'], BEARD, np.clip(0.45 + 0.6 * lit(form(a['beard'], 3)) - 0.3 * (sh(a['jaw'], 0, 2) & ~a['jaw']), 0, 1))
@@ -1040,40 +1045,37 @@ def fur(a, cv):
     ys, xs = np.nonzero(mane)
     if len(ys):
         locks = []
-        for gy in range(int(ys.min()) - 2, int(ys.max()), 6):
-            for gx in range(int(xs.min()), int(xs.max()) + 1, 6):
-                X, Y = gx + rng.uniform(0, 5), gy + rng.uniform(0, 5)
+        for r_, gy in enumerate(range(int(ys.min()) - 4, int(ys.max()), 9)):
+            for gx in range(int(xs.min()) - 4 + (r_ % 2) * 4, int(xs.max()) + 1, 8):
+                X, Y = gx + rng.uniform(-2, 6), gy + rng.uniform(-3, 6)
                 xi, yi = int(X), int(Y)
                 if 0 <= yi < H and 0 <= xi < W and mane[yi, xi]:
                     locks.append((X, Y))
-        locks.sort(key=lambda p: (p[1] - p[0] * 0.25))           # lower / further back first
+        locks.sort(key=lambda p: -(p[1] - p[0] * 0.25))          # hair from above falls over the hair below
         idx0 = tones()
-        sgn_light = -1
-        for (X, Y) in locks[::-1][::-1]:
-            L = rng.uniform(9, 17)
-            ddx, ddy = 0.38 + rng.uniform(-0.12, 0.12), 1.0
+        cur = idx0.copy()
+        for (X, Y) in locks:
+            L = rng.uniform(9, 16)
+            ddx, ddy = 0.42 + rng.uniform(-0.2, 0.15), 1.0
             nn = math.hypot(ddx, ddy)
             ddx, ddy = ddx / nn, ddy / nn
-            bend = rng.uniform(-0.3, 0.3)
+            bend = rng.uniform(-0.35, 0.35)
             pts = [(X, Y), (X + ddx * L * 0.5 + ddy * bend * 3, Y + ddy * L * 0.5 - ddx * bend * 3), (X + ddx * L, Y + ddy * L)]
-            m, acr, alg = _lock(pts, rng.uniform(2.2, 3.0), 0.6)
+            m, acr, alg = _lock(pts, rng.uniform(3.0, 4.2), 0.4)
             m &= mane
             if not m.any():
                 continue
-            base = idx0.copy()
-            # lit on the side toward the light (left / up), darker on the far side, a parting line on its edge
-            lit = m & (acr > 0.15) & (alg > 0.2)
-            dark = m & (acr < -0.45)
-            part = m & (acr < -0.75)
-            root = m & (alg < 0.12)
-            t = base.copy()
-            t[m] = np.clip(base[m], 0, 5)
-            t[lit] = np.clip(base[lit] + 1, 0, 5)
-            t[dark] = np.clip(base[dark] - 1, 0, 5)
-            t[part] = np.clip(base[part] - 2, 0, 5)
-            t[root & ~lit] = np.clip(base[root & ~lit] - 1, 0, 5)
-            sel = m & (base >= 0)
-            rgb[sel] = np.array(furc, np.uint8)[t[sel]]
+            # the lock's cast shadow on the hair below it, then the lock itself: lit toward its tip
+            shd = (sh(m, 1, 1) | sh(m, 0, 1)) & ~m & mane & (idx0 >= 0)
+            cur[shd] = np.clip(idx0[shd] - 1, 0, 5)
+            body_ = m & (idx0 >= 0)
+            cur[body_] = idx0[body_]
+            lit = body_ & (alg > 0.3) & (acr > -0.35)
+            cur[lit] = np.clip(idx0[lit] + 1, 0, 5)
+            tip = body_ & (alg > 0.62) & (acr > 0.1)
+            cur[tip] = np.clip(idx0[tip] + 2, 0, 5)
+        sel = mane & (cur >= 0)
+        rgb[sel] = np.array(furc, np.uint8)[cur[sel]]
     # 3. beard: long strands, dark partings between them
     bd = a['beard']
     _step(rgb, bd & (XX % 3 == 0) & ((YY + XX // 3) % 7 != 0), -1)
@@ -1206,8 +1208,8 @@ def final(a, cv):
     solid = cv.a[..., 3] == 255
     rgb = cv.a[..., :3]
     out = edge(solid)
-    put(cv, out, 'stone2')
-    put(cv, out & (~sh(solid, -1, 0) | ~sh(solid, 0, -1)), 'stone1')      # darker only on the shadow side
+    put(cv, out, 'stone1')
+    put(cv, out & (~sh(solid, -1, 0) | ~sh(solid, 0, -1)), 'stone0')      # darker on the shadow side: a bolder silhouette
     for front, back, k in (('head', 'neck', -1), ('jaw', 'neck', -1), ('horn_near', 'head', -2), ('horn_near', 'neck', -2),
                            ('spike', 'neck', -1), ('spike', 'head', -1), ('beard', 'neck', -1), ('jaw', 'beard', -1),
                            ('wrist', 'neck', -2), ('horn_near', 'horn_far', -1), ('frills', 'neck', -2),

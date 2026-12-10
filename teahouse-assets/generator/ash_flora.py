@@ -883,7 +883,7 @@ def make_skirt(T, B, rng):
         hgt = env * (2.2 + 1.1 * np.sin(xs / 6.1 + ph) + 0.7 * np.sin(xs / 2.9 + 2 * ph)) * k
         if x0 - 2 <= bx <= x1 + 2:                                   # heaped up against the trunk's foot
             half = max(bx - xs[0], xs[-1] - bx, 1)
-            hgt = hgt + 10.0 * k * np.clip(1 - np.abs(xs - bx) / (half * 0.8), 0, 1) ** 1.4
+            hgt = hgt + 13.0 * k * np.clip(1 - np.abs(xs - bx) / (half * 0.8), 0, 1) ** 1.3
         else:
             hgt = hgt + 1.5 * k
         hgt = np.round(np.maximum(hgt, 0)).astype(int)
@@ -1382,7 +1382,7 @@ def hang_cells(art, legend, thread, bx=2):
     return cells
 
 
-def leafy_points(T, lid, start=0.35, every=(3.5, 6.0)):
+def leafy_points(T, lid, start=0.35, every=(6.0, 9.5)):
     L = T.limbs[lid]
     pos = L.u[-1] * start
     out = []
@@ -1397,7 +1397,7 @@ def place_leaves(T, rng, density=0.8, pairs=(1, 3), size='l', droop=(0.14, 0.3),
     for lid, L in enumerate(T.limbs):
         if L.leafy <= 0 or L.bare:
             continue
-        ks = leafy_points(T, lid, start)
+        ks = leafy_points(T, lid, start, every=(6.0, 9.5))
         for i, k in enumerate(ks):
             tg = L.tangent(k)
             la = math.atan2(tg[1], tg[0])
@@ -1412,7 +1412,88 @@ def place_leaves(T, rng, density=0.8, pairs=(1, 3), size='l', droop=(0.14, 0.3),
             add_compound(T, rng, lid, k, math.atan2(tg[1], tg[0]) + rng.uniform(-0.3, 0.3), pairs, size, droop)
 
 
+# Hand-designed leaf clumps: which leaflet (direction, size) sits where (its stalk end, from the twig
+# point). Each clump is then shaded as one mass: its top edge lit, its underside dark.
+CLUMPS = {
+    'droop': [('W', 's', -3, -1), ('SW', 'l', -2, 0), ('E', 's', 3, -1), ('SE', 'l', 2, 0), ('S', 'l', 0, 1)],
+    'tuft': [('W', 's', -2, 1), ('E', 's', 2, 1), ('S', 's', 0, 2), ('NW', 'l', -1, 0), ('NE', 'l', 1, 0),
+             ('N', 'l', 0, -1)],
+    'spray': [('S', 's', 0, 2), ('SE', 's', 4, 2), ('SE', 'l', 1, 1), ('E', 'l', 0, 0), ('NE', 's', 1, -2),
+              ('E', 's', 4, -1)],
+    'bunch': [('SW', 's', -3, 1), ('S', 's', 0, 4), ('SW', 's', 1, 4), ('S', 'l', -1, 0), ('S', 'l', 2, 1),
+              ('SE', 'l', 3, -1)],
+    'round': [('SW', 's', -2, 2), ('SE', 's', 2, 2), ('W', 'l', -1, 0), ('E', 'l', 1, 0), ('NW', 's', -2, -2),
+              ('NE', 's', 2, -2), ('N', 's', 0, -3)],
+    'pair': [('SW', 'l', -1, 0), ('SE', 'l', 1, 0), ('S', 's', 0, 2)],
+}
+_CLUMP_CACHE = {}
+
+
+def clump_cells(name, mirror=False, small=False, flip=False):
+    """one hand-designed clump as cells (dx, dy, tone, leaflet group): the leaflets drawn in order, then the
+    mass shaded as a whole - lit along its top edge (most at the top left), dark along its underside"""
+    key = (name, mirror, small, flip)
+    if key in _CLUMP_CACHE:
+        return _CLUMP_CACHE[key]
+    grid = {}
+    m = -1 if mirror else 1
+    mirror_dir = {'E': 'W', 'W': 'E', 'NE': 'NW', 'NW': 'NE', 'SE': 'SW', 'SW': 'SE', 'N': 'N', 'S': 'S'}
+    for g, (d, sz, dx, dy) in enumerate(CLUMPS[name]):
+        d = mirror_dir[d] if mirror else d
+        ang = dict(DIRS)[d]
+        cl, nm = leaflet_cells(ang, 's' if small else sz)
+        ux, uy = _dirvec(nm)
+        for (cx, cy, v) in cl:
+            grid[(dx * m + ux + cx, dy + uy + cy)] = (v, g)
+    out = []
+    for (x, y), (v, g) in grid.items():
+        up, dn, dn2, lf = (x, y - 1) in grid, (x, y + 1) in grid, (x, y + 2) in grid, (x - 1, y) in grid
+        if not up:
+            v = max(v, 2 if not lf else 1)
+        elif not dn:
+            v = min(v, -2 if not dn2 else -1)
+        elif not dn2 and v > 0:
+            v = 0
+        out.append((x, y, v + (1 if flip else 0), 0.0, g))
+    out.sort(key=lambda c: (c[4], c[1]))
+    _CLUMP_CACHE[key] = out
+    return out
+
+
+def pick_clump(ang, rng):
+    """a clump that suits the way the twig points: hanging ones below, tufts above, sprays to the side"""
+    dx, dy = math.cos(ang), math.sin(ang)
+    if dy > 0.45:
+        name = rng.choice(('droop', 'bunch', 'droop', 'pair'))
+    elif dy < -0.6:
+        name = rng.choice(('tuft', 'round', 'tuft'))
+    else:
+        name = rng.choice(('spray', 'round', 'droop', 'spray'))
+    return name, dx < 0
+
+
 def add_compound(T, rng, lid, k, ang, pairs, size, droop):
+    """a hand-designed clump of ash leaflets on this twig point (sometimes just one stray leaflet)"""
+    L = T.limbs[lid]
+    z = L.z[k] + (rng.uniform(1, 4) if rng.random() > 0.3 else -rng.uniform(1, 4))
+    lf = Leaf(lid, k, z, 'spirit' if rng.random() < T.p_violet else 'ashleaf')
+    small = size == 's'
+    if rng.random() < 0.12:                                       # a stray leaf breaking the silhouette
+        cl, nm = leaflet_cells(ang + math.pi / 2 * 0.3, 'l' if not small else 's')
+        ux, uy = _dirvec(nm)
+        lf.cells = [(ux + cx, uy + cy, v, 0.0, 0) for (cx, cy, v) in cl]
+    else:
+        dr = rng.uniform(*droop) if isinstance(droop, tuple) else droop
+        name, mir = pick_clump(ang + dr * 2 * (1 if math.cos(ang) > 0 else -1), rng)
+        lf.cells = clump_cells(name, mir, small)
+        if rng.random() < 0.16:
+            lf.flutter = (rng.choice((2, 3, 4)), rng.uniform(0, 6.3))
+            lf.flip_cells = clump_cells(name, mir, small, flip=True)
+    T.leaves.append(lf)
+    return lf
+
+
+def _old_compound(T, rng, lid, k, ang, pairs, size, droop):
     L = T.limbs[lid]
     z = L.z[k] + (rng.uniform(1, 4) if rng.random() > 0.3 else -rng.uniform(1, 4))
     lf = Leaf(lid, k, z, 'spirit' if rng.random() < T.p_violet else 'ashleaf')

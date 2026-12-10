@@ -793,13 +793,16 @@ def tsubo():
 # ================================================================ tenugui towel
 def towel_frames(n=12):
     """An indigo tenugui laid on the table and hanging over its front edge. The
-    hanging part is a height field of soft vertical folds that stir in the heat
-    of the hearth; white dots (shibori), a white end band, a frayed hem."""
+    part on the table lies flat in the light, foreshortened, with a wrinkle or
+    two; it rolls over the edge in a bright fold; the hanging part has two soft
+    folds that deepen toward the hem and stir in the heat of the hearth. White
+    shibori dots, a white end band with an indigo stripe, a frayed hem."""
     W, H = 46, 74
-    lie0, edge = 15, 23                    # it lies on the top from lie0 to the edge, then hangs
-    x0, x1 = 9, 37
-    frames = []
+    lie0, edge = 14, 23
+    x0, x1 = 10, 37
     INDIGO = ['indigo0', 'indigo1', 'indigo2', 'indigo3', 'indigo4']
+    WHITE = ['paper1', 'paper2', 'paper3', 'paper4', 'white']
+    frames = []
     for f in range(n):
         ph = 2 * math.pi * f / n
         cv = Canvas(W, H)
@@ -809,70 +812,73 @@ def towel_frames(n=12):
         vv = np.zeros((H, W))
         for y in range(lie0, H):
             if y <= edge:
-                # on the table: foreshortened, a little narrower at the back, a few wrinkles
                 t = (y - lie0) / (edge - lie0)
-                l, r = x0 + 1 - t, x1 - 1 + t
-                v = 0.12 * t
+                l, r = x0 + 1.5 * (1 - t), x1 - 1.5 * (1 - t)
+                v = 0.25 * t
             else:
                 d = (y - edge) / (H - edge)
-                sway = math.sin(ph - d * 2.4) * 1.6 * d ** 1.3
-                l = x0 + sway - d * 1.2 + math.sin(d * 7 + ph) * 0.5 * d
-                r = x1 + sway + d * 1.5 + math.sin(d * 6 + ph + 1) * 0.6 * d
-                v = 0.12 + d * 0.88
-            hem = H - 3 + int(round(math.sin(ph + (y * 0)) * 0))
+                sway = math.sin(ph - d * 2.2) * 1.5 * d ** 1.4
+                l = x0 + sway - d * 1.5 + math.sin(d * 5 + ph) * 0.6 * d
+                r = x1 + sway + d * 2.0 + math.sin(d * 4 + ph + 1.3) * 0.7 * d
+                v = 0.25 + d * 0.75
             for x in range(int(math.floor(l)), int(math.ceil(r))):
-                if x < 0 or x >= W:
+                if not 0 <= x < W:
                     continue
                 u = (x + 0.5 - l) / max(1, r - l)
                 if y > edge:
                     d = (y - edge) / (H - edge)
-                    hemy = H - 3 + 1.2 * math.sin(u * 7 + ph * 1.0 - 1) * d
+                    hemy = H - 3 + 1.4 * math.sin(u * 6.5 + ph - 1) * d
                     if y > hemy + 2:
                         continue
-                    if y > hemy and int(x) % 2 == 0:
+                    if y > hemy and x % 2 == 0:
                         continue                                 # frayed threads
-                    zz = (math.sin(u * 2 * math.pi * 2.2 + ph * 0.5 + d * 1.5) * 1.6 * (0.3 + d)
-                          + math.sin(u * 2 * math.pi * 4.1 - ph + d * 3) * 0.6 * d)
+                    amp = 0.35 + 1.7 * d
+                    zz = amp * math.sin(u * 2 * math.pi * 1.25 + 0.6 + math.sin(ph) * 0.5 * d)                         + 0.35 * d * math.sin(u * 2 * math.pi * 3.1 - ph + d * 2)
                 else:
-                    zz = math.sin(u * 13 + 1) * 0.25
+                    zz = 0.0
                 z[y, x] = zz
                 mask[y, x] = True
                 uu[y, x], vv[y, x] = u, v
         gy, gx = np.gradient(z)
-        nrm = np.dstack([-gx * 1.4, -gy * 0.6, np.ones_like(z)])
+        nrm = np.dstack([-gx * 1.6, -gy * 0.5, np.ones_like(z)])
         nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
         lv = np.clip(nrm @ K.LIGHT, 0, 1)
-        top = np.zeros((H, W), bool)
-        top[lie0:edge + 1] = True
-        lv = np.where(top, lv + 0.18, lv)                        # the part on the table faces up into the light
-        idx = K.quant(lv, 5, cuts=[0.3, 0.42, 0.52, 0.64])
-        # pattern: white end bands, dotted shibori in between
-        band = (vv > 0.83) & (vv < 0.97)
-        stripe = (vv > 0.86) & (vv < 0.875)
-        dots = (((uu * 9).astype(int) + (vv * 26).astype(int)) % 2 == 0) & (((vv * 26) % 1) < 0.34) & \
-               (((uu * 9) % 1) < 0.3) & ~band
-        cols = np.empty((H, W), object)
+        idx = K.quant(lv, 5, cuts=[0.2, 0.35, 0.5, 0.63])
+        flat = np.zeros((H, W), bool)
+        flat[lie0:edge + 1] = True
+        idx = np.where(flat, 3, idx)                             # lying flat, facing up into the light
+        band = (vv > 0.84) & (vv < 0.97)
+        stripe = (vv > 0.875) & (vv < 0.895)
+        gu, gv = uu * 6.5, vv * 24
+        dots = ((gu.astype(int) + gv.astype(int)) % 2 == 0) & ((gv % 1) < 0.5) & ((gu % 1) < 0.42) & ~band
         for (y, x) in zip(*np.nonzero(mask)):
             i = idx[y, x]
             if band[y, x] and not stripe[y, x]:
-                c = ['paper1', 'paper2', 'paper3', 'paper4', 'white'][i]
+                c = WHITE[i]
             elif dots[y, x]:
-                c = ['indigo3', 'paper1', 'paper2', 'paper3', 'paper4'][i]
+                c = WHITE[min(4, i + 1)] if i > 0 else 'indigo3'
             else:
                 c = INDIGO[i]
             px(cv, x, y, c)
-        # the fold over the table edge catches the light
-        for x in range(x0, x1 + 1):
+        # the far edge of the part on the table, a wrinkle across it
+        for x in range(x0 + 2, x1 - 1):
+            if mask[lie0, x]:
+                px(cv, x, lie0, 'indigo4')
+            if mask[lie0 + 4, x] and 14 < x < 30:
+                px(cv, x, lie0 + 4, 'indigo2'); px(cv, x, lie0 + 5, 'indigo4') if x % 3 else None
+        # rolling over the table edge: a bright crest, then the shade just under it
+        for x in range(W):
             if mask[edge, x]:
-                px(cv, x, edge, 'indigo4' if x < x1 - 6 else 'indigo3')
-                if mask[edge + 1, x]:
-                    px(cv, x, edge + 1, 'indigo3' if x < x1 - 6 else 'indigo2')
-            if mask[edge + 3, x]:
+                px(cv, x, edge, 'indigo4' if x < x1 - 5 else 'indigo3')
+            if mask[edge + 1, x]:
+                px(cv, x, edge + 1, 'indigo3' if x < x1 - 5 else 'indigo2')
+            if mask[edge + 2, x]:
+                sh(cv, x, edge + 2, -1)
                 sh(cv, x, edge + 3, -1)
-        # a darned spot and a tea stain
-        for (x, y) in ((16, 38), (17, 38), (16, 39), (17, 39)):
+        # a darned spot
+        for (x, y) in ((17, 40), (18, 40), (17, 41), (18, 41), (19, 41)):
             if mask[y, x]:
-                px(cv, x, y, 'indigo1')
+                px(cv, x, y, 'indigo1' if (x + y) % 2 else 'indigo3')
         frames.append(K.finish(cv))
     return frames
 

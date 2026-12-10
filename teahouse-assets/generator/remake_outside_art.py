@@ -731,3 +731,66 @@ def preview(path, scale=10):
 if __name__ == '__main__':
     import sys
     preview(sys.argv[1] if len(sys.argv) > 1 else 'templates.png')
+
+
+# ---------------------------------------------------------------- tall grass from hand-placed blade strokes
+# Each blade is a stroke list: control points from the root (y 0) up to the tip, placed by hand.
+# A '*' as the first item marks a blade standing behind the others (drawn a step darker).
+TALL_BLADES = [
+    [[(8, 0), (7, -8), (5, -16), (2, -22)], [(9, 0), (9, -10), (10, -18), (11, -25)],
+     [(10, 0), (12, -7), (15, -13), (18, -16)], ['*', (7, 0), (5, -5), (2, -9), (0, -11)],
+     ['*', (9, 0), (8, -12), (8, -20)], [(11, 0), (11, -6), (13, -12), (13, -19)], ['*', (12, 0), (14, -4), (17, -7)]],
+    [[(6, 0), (6, -9), (4, -17), (3, -23)], [(7, 0), (9, -9), (12, -15), (16, -18)], ['*', (5, 0), (3, -6), (0, -9)],
+     [(8, 0), (8, -11), (9, -21), (8, -27)], ['*', (7, 0), (10, -6), (11, -13)], [(5, 0), (4, -4), (1, -6)]],
+    [[(9, 0), (8, -6), (6, -13), (6, -20)], ['*', (10, 0), (11, -9), (14, -16), (15, -22)], [(8, 0), (5, -6), (2, -10)],
+     [(10, 0), (13, -5), (17, -8), (19, -9)], ['*', (9, 0), (9, -8), (10, -15)], [(11, 0), (12, -10), (11, -17)],
+     [(7, 0), (6, -10), (3, -15), (1, -16)]],
+    [[(5, 0), (5, -10), (6, -18), (8, -24)], [(6, 0), (3, -8), (1, -13)], ['*', (7, 0), (9, -10), (12, -16)],
+     [(6, 0), (7, -6), (10, -10), (13, -12)], ['*', (5, 0), (4, -9), (4, -17)]],
+]
+
+
+def _blade_cells(pts):
+    """Points along a blade stroke at unit steps (linear between the hand-placed points)."""
+    out = []
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+        for i in range(n):
+            t = i / n
+            out.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
+    out.append(pts[-1])
+    return out
+
+
+def blades_tpl(blades):
+    """Render a stroke-list tuft to a tone template: blades 2 px wide at the root and 1 px at the tip,
+    the left (lit) edge a step up, the tip catching the light; back blades a step down."""
+    cells = {}
+    order = sorted(blades, key=lambda b: 0 if b[0] == '*' else 1)
+    for b in order:
+        back = b[0] == '*'
+        pts = b[1:] if back else b
+        line = _blade_cells(pts)
+        n = len(line)
+        for i, (x, y) in enumerate(line):
+            t = i / max(1, n - 1)
+            X, Y = int(round(x)), int(round(y))
+            if t < 0.55:
+                cells[(X, Y)] = 'D' if back else 'L'
+                cells[(X + 1, Y)] = 'O' if back else 'M'
+            else:
+                cells[(X, Y)] = ('M' if back else ('H' if t > 0.88 else 'L'))
+    xs = [c[0] for c in cells]
+    ys = [c[1] for c in cells]
+    x0, y0 = min(xs), min(ys)
+    w, h = max(xs) - x0 + 1, max(ys) - y0 + 1
+    rows = [['.'] * w for _ in range(h)]
+    for (x, y), ch in cells.items():
+        rows[y - y0][x - x0] = ch
+    for x in range(w):                                     # the roots sit in shade
+        if rows[h - 1][x] != '.':
+            rows[h - 1][x] = 'D'
+    return Tpl([''.join(r) for r in rows])
+
+
+TUFT_TALL = [blades_tpl(b) for b in TALL_BLADES]

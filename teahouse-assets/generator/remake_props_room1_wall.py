@@ -63,7 +63,7 @@ def glass_jar(rng, w, h, fill, fill_frac=0.72, lid='cork', word=None, label=True
     lid, a twine tie and a paper label. open_top: lid off, we look into the mouth
     (it stands below the eye line)."""
     cv = Canvas(w, h)
-    lid_h = 0 if open_top else max(3, h // 7)
+    lid_h = max(3, h // 7)
     neck = 0.64
     cx = w / 2
 
@@ -92,21 +92,39 @@ def glass_jar(rng, w, h, fill, fill_frac=0.72, lid='cork', word=None, label=True
         if len(row) > 2:
             inner[y, row[0] + 1:row[-1]] = True
     n = len(fill)
+    # contents: a dark bed, then small shapes packed in from the bottom up - rolled leaves, berries, florets
+    for (y, x) in zip(*np.nonzero(inner)):
+        px(cv, x, y, step(K.rgb(fill[0]), -1))
+    ys, xs = np.nonzero(inner)
+    cr = random.Random(int(w * 31 + h * 7 + n))
+    cells = list(zip(ys, xs))
+    cr.shuffle(cells)
+    for (y, x) in cells[:max(1, len(cells) * 2 // 3)]:
+        if content == 'berry':
+            for (dx, dy, k) in ((0, 0, 1), (1, 0, 0), (0, 1, 0), (1, 1, -1)):
+                if inner[min(h - 1, y + dy), min(w - 1, x + dx)]:
+                    px(cv, x + dx, y + dy, fill[0] if k == 0 else (fill[1] if k > 0 else fill[-1]))
+            if cr.random() < 0.35:
+                px(cv, x, y, 'red5')
+        elif content == 'blossom':
+            c = fill[cr.randrange(n)]
+            for (dx, dy) in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+                if inner[max(0, min(h - 1, y + dy)), max(0, min(w - 1, x + dx))]:
+                    px(cv, x + dx, y + dy, c)
+            px(cv, x, y, 'gold3' if cr.random() < 0.5 else 'paper4')
+        else:
+            dx, dy = cr.choice(((1, 0), (1, 1), (1, -1), (0, 1)))
+            c0, c1 = fill[cr.randrange(n)], fill[cr.randrange(n)]
+            for k in range(3):
+                X, Y = x + dx * k, y + dy * k
+                if 0 <= Y < h and 0 <= X < w and inner[Y, X]:
+                    px(cv, X, Y, c0 if k < 2 else c1)
     for (y, x) in zip(*np.nonzero(inner)):
         u = (x + 0.5 - cx) / (w / 2)
-        if content == 'berry':
-            k = ((x // 2) * 5 + (y // 2) * 3 + (x // 2 + y // 2) % 2) % n
-            c = fill[k]
-            if (x % 2 == 0) and (y % 2 == 0):
-                c = fill[-1]
-        elif content == 'blossom':
-            k = (x * 3 + y * 7 + (x // 3) * 2) % n
-            c = fill[k]
-        else:                                                  # leaves: short curled dashes in clusters
-            k = (x // 2 + (y // 2) * 3 + ((x + y) // 3) % 2) % n
-            c = fill[k]
-        tone_shift = -1 if u > 0.55 else (1 if -0.65 < u < -0.3 and (x + y) % 3 == 0 else 0)
-        px(cv, x, y, step(K.rgb(c), tone_shift))
+        if u > 0.5:
+            sh(cv, x, y, -1)                                     # the far side of the jar, in shade
+        elif u < -0.55 and (x + y) % 2 == 0:
+            sh(cv, x, y, 1)
     for x in range(1, w - 1):                                  # the heaped top of the contents
         if inner[top_fill, x] and rng.random() < 0.55:
             px(cv, x, top_fill - 1, fill[(x * 2) % n])
@@ -132,13 +150,13 @@ def glass_jar(rng, w, h, fill, fill_frac=0.72, lid='cork', word=None, label=True
     nw = w - 2 * nx0
     if open_top:
         # the mouth, seen from above: the rim and the contents inside
-        rim = K.ell(w, h, cx, 2.2, w / 2 * neck + 0.6, 2.0)
-        inn = K.ell(w, h, cx, 2.4, w / 2 * neck - 0.6, 1.2)
+        rim = K.ell(w, h, cx, lid_h + 1.2, w / 2 * neck + 0.6, 2.0)
+        inn = K.ell(w, h, cx, lid_h + 1.4, w / 2 * neck - 0.6, 1.2)
         put(cv, rim & ~inn, 'sky3')
         for (y, x) in zip(*np.nonzero(rim & ~inn)):
             if x > cx + 2:
                 px(cv, x, y, 'sky2')
-            if y <= 1 and x < cx:
+            if y <= lid_h and x < cx:
                 px(cv, x, y, 'sky4')
         for (y, x) in zip(*np.nonzero(inn)):
             px(cv, x, y, fill[(x + y) % n] if x < cx + 2 else step(K.rgb(fill[(x + y) % n]), -1))
@@ -196,14 +214,17 @@ def tin(rng, w, h, base, band=None, dent=False, word='CHA'):
         stamp_y = b0 + 8
     else:
         stamp_y = h // 2
-    # stamped rune mark in a little cartouche
-    if word:
-        tw = len(word) * 4 - 1
-        x0 = int(cx - tw / 2) - 1
-        if tw + 2 < w - 2:
-            pixel.text(cv, x0 + 1, stamp_y, word, T(base, 0), rng)
-            for x in range(x0, x0 + tw + 2):
-                sh(cv, x, stamp_y - 2, 1)
+    # a paper label with a big brush glyph
+    if word is not None:
+        lw, lh = min(w - 6, 10), 9
+        lx, ly = int(cx - lw / 2), stamp_y - 1
+        paper_label(cv, rng, lx, ly, lw, lh, None)
+        gr = random.Random(len(word) + w)
+        gx, gy = lx + lw // 2 - 3, ly + 2
+        for (x0, y0, x1, y1) in ((0, 0, 5, 0), (2, 0, 2, 4), (0, 2, 5, 2), (1, 4, 4, 4), (5, 0, 5, 3)):
+            if gr.random() < 0.8:
+                for (x, y) in stroke(Canvas(w, h), [(gx + x0, gy + y0), (gx + x1, gy + y1)], 'white'):
+                    px(cv, x, y, 'ink' if (x + y) % 4 else 'wood0')
     # scratches through the lacquer, rust at the bottom seam
     for (x0, y0, x1, y1) in ((3, h - 6, 6, h - 4), (w - 6, 8, w - 4, 11)):
         for (x, y) in stroke(Canvas(w, h), [(x0, y0), (x1, y1)], 'white'):
@@ -491,7 +512,7 @@ def recipe_card(seed, icon, W, H):
         if m[fy + 1, x]:
             px(cv, x, fy + 1, 'paper4')
     # a tea ring and a few foxing spots
-    rx, ry_, rr = rng.randint(6, W - 10), rng.randint(top + ph // 2, H - 10), rng.randint(3, 4)
+    rx, ry_, rr = W - 7, top + 13, 3
     for a in range(0, 360, 10):
         X, Y = rx + math.cos(math.radians(a)) * rr, ry_ + math.sin(math.radians(a)) * rr * 0.85
         if m[int(Y), int(X)] and (a // 10) % 5:
@@ -552,20 +573,21 @@ def recipe_card(seed, icon, W, H):
         for k in range(3):                                      # steam
             px(cv, ix + 9 + (k % 2), iy - 4 - k, 'paper2')
     elif icon == 'flower':
-        for a in range(5):
-            r = math.radians(a * 72 - 90)
-            fx_, fy_ = ix + math.cos(r) * 2.6, iy + 1 + math.sin(r) * 2.4
-            px(cv, fx_, fy_, 'red3'); px(cv, fx_ + (1 if a in (1, 2) else 0), fy_ + (1 if a in (2, 3) else 0), 'red2')
-        px(cv, ix, iy + 1, 'gold3'); px(cv, ix - 1, iy, 'red4')
-        for y in range(iy + 4, iy + 9):
+        for y in range(iy + 3, iy + 9):                          # stem and a leaf
             px(cv, ix + (1 if y > iy + 6 else 0), y, 'leaf2')
-        px(cv, ix - 1, iy + 6, 'leaf3'); px(cv, ix - 2, iy + 6, 'leaf2'); px(cv, ix + 2, iy + 7, 'leaf2')
+        px(cv, ix - 1, iy + 6, 'leaf3'); px(cv, ix - 2, iy + 5, 'leaf3'); px(cv, ix - 1, iy + 5, 'leaf2')
+        for (dx, dy, c) in ((-1, -2, 'red4'), (0, -2, 'red3'), (1, -1, 'red3'), (2, -1, 'red2'), (-2, -1, 'red4'),
+                            (-2, 0, 'red3'), (2, 0, 'red2'), (-1, 1, 'red3'), (0, 2, 'red2'), (1, 1, 'red2'),
+                            (-1, -1, 'red3'), (1, 0, 'red3'), (-1, 0, 'red3'), (0, 1, 'red3'), (0, -1, 'red3'),
+                            (1, 2, 'red1'), (-1, 2, 'red2')):
+            px(cv, ix + dx, iy + dy, c)
+        px(cv, ix, iy, 'gold3'); px(cv, ix - 1, iy - 1, 'red4')
     elif icon == 'drops':
         for k in range(3):
             dx_ = ix - 7 + k * 6
-            dy_ = iy + (1 if k == 1 else 0)
-            for (x, y, c) in ((0, 0, 'water2'), (0, 1, 'water2'), (-1, 2, 'water2'), (0, 2, 'water1'), (1, 2, 'water1'),
-                              (-1, 3, 'water1'), (0, 3, 'water1'), (1, 3, 'water0'), (0, 4, 'water0'), (-1, 2, 'sky4')):
+            dy_ = iy - 1 + (1 if k == 1 else 0)
+            for (x, y, c) in ((0, 0, 'water2'), (0, 1, 'water2'), (-1, 2, 'sky4'), (0, 2, 'water2'), (1, 2, 'water1'),
+                              (-1, 3, 'water2'), (0, 3, 'water1'), (1, 3, 'water0'), (0, 4, 'water0')):
                 px(cv, dx_ + x, dy_ + y, c)
     else:
         pixel.text(cv, ix - 4, iy - 1, '?!', 'red2', rng, True)
@@ -832,10 +854,10 @@ def _mortar(rng):
               wob=0.4, seed=4)
     # granite: speckles in clusters, chisel marks round the belly
     for (y, x) in zip(*np.nonzero(S.m)):
-        h_ = K.WG._hash(float(x), float(y), 6.0)
-        if h_ > 0.9:
+        h_ = K.WG._hash(float(x // 2), float(y), 6.0)
+        if h_ > 0.95:
             sh(cv, x, y, -1)
-        elif h_ < 0.06:
+        elif h_ < 0.03 and S.u[y, x] < 0.3:
             sh(cv, x, y, 1)
     for y in (14, 18, 22):
         row = S.rows.get(y)
@@ -861,7 +883,7 @@ SHELF_ITEMS = {
     'jar_goji': (286, 43, lambda r: glass_jar(r, 16, 22, ('red3', 'red4', 'red2', 'red1'), lid='metal', label=False,
                                               content='berry')),
     'tin_red': (306, 39, lambda r: tin(r, 20, 26, 'red', 'gold', word='CHA')),
-    'tin_jade': (330, 43, lambda r: tin(r, 18, 22, 'jade', 'paper', dent=True, word='')),
+    'tin_jade': (330, 43, lambda r: tin(r, 18, 22, 'jade', None, dent=True, word='MAT')),
     'sack_leaves_small': (352, 33, lambda r: sack_shape(r, 30, 32, spill=('leaf2', 'leaf3', 'leaf4'))),
     'sack_roasted': (384, 37, lambda r: sack_shape(r, 26, 28, tie='indigo2', mark=False)),
     'bottle_amber': (412, 33, _bottle),

@@ -888,6 +888,7 @@ def bed():
     ro = A.ROSETTE + [t.flipped() for t in A.ROSETTE]
     fe = A.FERN + [t.flipped() for t in A.FERN]
     tx_ = A.TUFT_XL + [t.flipped() for t in A.TUFT_XL]
+    tt_ = A.TUFT_TALL + [t.flipped() for t in A.TUFT_TALL]
     # drifts: stretches of the bed where one flower grows thick
     kinds = ['daisy', 'cosmos', 'bell', 'lavender', 'daisy', 'buttercup', 'cosmos', 'daisy', 'bell']
     drifts = []
@@ -916,12 +917,13 @@ def bed():
                 elif r < 0.13:
                     items.append(('flower', x, y, 'foxtail', tone, ph, gust, rng.randint(14, 22)))
                 else:
-                    items.append(('tpl', x, y, rng.choice(tx_ if r < 0.6 else tl), tone, ph, gust, 0))
+                    items.append(('tpl', x, y, rng.choice(tt_ if r < 0.55 else (tx_ if r < 0.8 else tl)), tone, ph, gust, 0))
             elif k and r < (0.45 if row == 'mid' else 0.2):
-                hh = rng.randint(8, 22) if row == 'mid' else rng.randint(5, 12)
+                hh = rng.randint(16, 30) if row == 'mid' else rng.randint(9, 16)
                 items.append(('flower', x, y, k, tone, ph, gust, hh))
             elif r < 0.62:
-                pick = tl if row == 'mid' and rng.random() < 0.5 else tm
+                q = rng.random()
+                pick = (tt_ if q < 0.3 else tl) if row == 'mid' and q < 0.65 else tm
                 items.append(('tpl', x, y, rng.choice(pick), tone, ph, gust, 0))
             elif r < 0.8:
                 items.append(('tpl', x, y, rng.choice(fe), tone, ph, gust, 0))

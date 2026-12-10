@@ -59,9 +59,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'world_map')
 
 # ====================================================================== palette (indexed)
+# A few extra ramps for the map, each strung together from colours already in the pack's ramps
+# (no new colours): hue-shifted rock with cool shadows and warm lights, and snow.
+_P = pixel.PAL
+LOCAL_RAMPS = {
+    'rock': [_P['stone0'], _P['stone1'], _P['stone2'], _P['ashsoil4'], _P['ashsoil5'], _P['ashsoil6'],
+             _P['paper4']],
+    'snow': [_P['stone2'], _P['cloud0'], _P['cloud1'], _P['cloud2'], _P['cloud3']],
+    'basalt': [_P['char0'], _P['char1'], _P['ash1'], _P['ash2'], _P['ash3'], _P['ash4'], _P['ash5']],
+    'glow': [_P['blood1'], _P['blood2'], _P['fire2'], _P['fire3'], _P['fire4'], _P['fire5']],
+}
 NAMES, PALARR, RAMP_OF = [], [], []
 PI = {}
-for _r, _cols in pixel.RAMPS.items():
+ALL_RAMPS = dict(pixel.RAMPS)
+ALL_RAMPS.update(LOCAL_RAMPS)
+for _r, _cols in ALL_RAMPS.items():
     for _i, _c in enumerate(_cols):
         PI[f'{_r}{_i}'] = len(NAMES)
         NAMES.append(f'{_r}{_i}')
@@ -72,7 +84,7 @@ NP = len(NAMES)
 STEPS = 5                       # step table covers -5..+5
 STEP = np.zeros((NP, 2 * STEPS + 1), np.int16)
 for _k, (_r, _i) in enumerate(RAMP_OF):
-    _n = len(pixel.RAMPS[_r])
+    _n = len(ALL_RAMPS[_r])
     for _s in range(-STEPS, STEPS + 1):
         STEP[_k, _s + STEPS] = PI[f'{_r}{max(0, min(_n - 1, _i + _s))}']
 DARKEST = np.array([PI[f'{r}0'] for r, _ in RAMP_OF], np.int16)
@@ -349,9 +361,6 @@ PEAKS = [
 ]
 # range spines that tie the peaks together: (polyline, height)
 SPINES = [
-    ([(236, 118), (300, 96), (360, 92), (430, 102), (500, 96), (560, 104), (640, 100), (700, 88),
-      (770, 60), (820, 30)], 34, 'sharp'),
-    ([(920, 70), (990, 56), (1060, 74), (1120, 88), (1180, 70), (1290, 70)], 32, 'sharp'),
     ([(262, 304), (298, 268), (348, 240), (402, 222), (458, 234), (512, 258), (556, 290),
       (586, 320)], 30, 'round'),
 ]
@@ -533,11 +542,25 @@ def _tent_peak(cx, cy, hh, R, style, seed):
         slope = hh / R * (r.uniform(1.15, 1.45) if sharp else r.uniform(0.9, 1.1))
         h = np.maximum(h, prof - slope * d)
     if sharp:
-        # gullies: shallow ribs running straight down the faces, strongest mid-slope
-        n = max(7, int(2 * math.pi * R / 9))
-        ribs = np.abs(np.sin(n / 2 * (th + 0.05 * np.sin(rr / 7.0)) + r.uniform(0, 3)))
-        q = np.clip(rr / R, 0, 1)
-        h = h + 2.4 * (ribs - 0.6) * q * (1 - q) * 4 * (h > 4)
+        # one or two short spurs part-way down the front face: the creases a painter adds
+        for _ in range(r.choice((1, 2, 2))):
+            a = math.radians(90 + r.uniform(-70, 70))
+            st = r.uniform(0.3, 0.5)
+            L = R * r.uniform(0.45, 0.6)
+            sx, sy = cx + math.cos(a) * R * st * 0.6, cy + math.sin(a) * R * st * 0.6
+            ts = np.linspace(0, 1, 14)
+            px = sx + ts * L * math.cos(a)
+            py = sy + ts * L * math.sin(a)
+            d = np.full(X.shape, 1e9)
+            tt = np.zeros(X.shape)
+            for k in range(len(ts)):
+                dk = (X - px[k]) ** 2 + (Y - py[k]) ** 2
+                m = dk < d
+                d[m] = dk[m]
+                tt[m] = ts[k]
+            d = np.sqrt(d)
+            top = hh * (1 - st) ** 1.15 * 0.92
+            h = np.maximum(h, top * (1 - tt) - hh / R * 1.4 * d)
     h = np.clip(h, 0, None)
     if not sharp:
         h = ndi.gaussian_filter(h, 2.0)
@@ -593,8 +616,8 @@ def build_height(M):
     vh = np.where(inner, rim - 12 * (1 - (rr / v['crater']) ** 2), np.minimum(vh, rim + 1.5))
     # gullies: ribs that wander a little as they run down the cone
     wander = 0.035 * np.sin(rr / 17.0 + 1.3) + 0.02 * np.sin(rr / 6.0 + th * 3)
-    ribs = np.abs(np.sin(15 * (th + wander)))
-    amp = 5.0 * np.clip(rr / v['R'], 0, 1) * np.clip(q * 3, 0, 1) * (~inner)
+    ribs = np.abs(np.sin(9 * (th + wander)))
+    amp = 6.0 * np.clip(rr / v['R'], 0, 1) * np.clip(q * 3, 0, 1) * (~inner)
     vh = vh + amp * (ribs - 0.6)
     # the lava channels are cut a little into the slope
     lava_d = np.full((H, W), 99.0)
@@ -853,102 +876,98 @@ def _project(G, h, k, sub):
     return S, D
 
 
-def light_world(M, G):
-    """Choose rock / snow / grass on the mountains, light every slope from the upper left in
-    stepped tones, accent ridges and creases, and lay the terrain's cast shadows."""
-    h, mat = M['h'], M['mat']
+def _sample(F, D, xs):
+    """Sample a world field at (x, world y = D) with linear interpolation in y."""
+    y0 = np.clip(np.floor(D).astype(int), 0, H - 1)
+    y1 = np.clip(y0 + 1, 0, H - 1)
+    fy = np.clip(D - y0, 0, 1)
+    return F[y0, xs] * (1 - fy) + F[y1, xs] * fy
+
+
+def render_terrain(M, G):
+    """Tilt the world into the map view and paint every screen pixel: the ground from the painted
+    world image, the mountains, hills and the volcano by material and stepped light, worked out per
+    screen pixel (so steep faces never smear). Returns screen indices and the depth buffer."""
+    h = M['h'].astype(np.float64)
+    S0, D = _project(G, h, K, 4)
+    xs = np.broadcast_to(np.arange(W), (H, W))
     yy, xx = M['yy'], M['xx']
-    gx, gy = M['gx'], M['gy']
-    nrm = np.stack([-gx, -gy, np.ones_like(h)], -1)
+    hs = _sample(h, D, xs)
+    gx = _sample(M['gx'], D, xs)
+    gy = _sample(M['gy'], D, xs)
+    nrm = np.stack([-gx, -gy, np.ones_like(gx)], -1)
     nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
-    lam = nrm @ LIGHT
-    rel = lam - LIGHT[2]
-    slope = M['slope']
-    nz = noise((H, W), 4, 51)
-    nz2 = noise((H, W), 9, 52)
-    Gl = G.copy()
-    mount = (mat == 1) & (h > 1.0)
-    volc = (mat == 2) & (h > 0.8)
-    hill = (mat == 3) & (h > 0.6)
-    # mountain material: rock on the steep and the high, grass low down, snow on the tops
+    # pixel-art face light: west faces lit, south faces mid, east faces dark
+    L = np.array([-0.82, -0.10, 0.56])
+    L /= np.linalg.norm(L)
+    lam = nrm @ L
+    slope = np.hypot(gx, gy)
+    mat = M['mat'][np.clip(np.round(D).astype(int), 0, H - 1), xs]
+    nz = _sample(noise((H, W), 4, 51), D, xs)
+    nz2 = _sample(noise((H, W), 9, 52), D, xs)
+    lap = _sample(ndi.laplace(ndi.gaussian_filter(M['h'], 1.0)), D, xs)
+    # which peaks are snowy, and how high each pixel sits on its own peak
+    peak_top = np.zeros((H, W))
     sharpz = np.zeros((H, W), bool)
     for (x, y, hh, R, style) in PEAKS:
         if style == 'sharp':
-            sharpz |= (np.abs(xx - x) < R) & (np.abs(yy - y) < R) & (np.hypot(xx - x, yy - y) < R)
-    for pts, hh, style in SPINES:
-        if style == 'sharp':
-            d, _ = line_field(catmull(pts, per=16))
-            sharpz |= d < 30
-    rock = mount & (((slope + 0.2 * nz > 0.75) & sharpz) | ((h > 26 + 6 * nz2) & sharpz)
-                    | (slope + 0.2 * nz > 1.05))
-    rock = clean_mask(rock, 1) & mount
-    grassm = mount & ~rock
-    peak_snow = np.zeros((H, W))
-    for (x, y, hh, R, style) in PEAKS:
-        if style == 'sharp' and hh >= 50:
             d = np.hypot(xx - x, yy - y)
-            peak_snow = np.maximum(peak_snow, np.where(d < R, hh, 0))
-    lap = ndi.laplace(ndi.gaussian_filter(h, 0.8))
-    snowline = peak_snow * 0.62 + 3 * nz - 5 * np.clip(-lap, 0, 1.5) + 3 * np.clip(lap, 0, 1)
-    snow = mount & (peak_snow > 0) & (h > snowline) & (h > 30)
-    snow = clean_mask(snow, 1) & mount
-    base = np.full((H, W), -1, np.int16)
-    base[grassm] = ci('leaf3')
-    base[grassm & (h > 14 + 5 * nz2)] = ci('sage4')
-    base[grassm & (h > 24 + 5 * nz2)] = ci('sage3')
-    base[rock] = ci('ashsoil4')
-    base[rock & (h < 20 + 5 * nz2)] = ci('ashsoil3')
-    base[snow] = ci('cloud2')
-    # the volcano: dark basalt, fresh black flows, and the glow of the lava
-    vr = M['volcano_r']
-    base[volc] = ci('ash3')
-    base[volc & (vr < VOLCANO['R'] * 0.40)] = ci('ash2')
-    base[volc & (vr > VOLCANO['R'] * 0.80) & (nz2 > -0.2)] = ci('ashsoil3')
-    # quantise the light
+            sharpz |= d < R
+            if hh >= 48:
+                peak_top = np.maximum(peak_top, np.where(d < R, hh, 0))
+    sharp_s = _sample(sharpz.astype(float), D, xs) > 0.5
+    top_s = _sample(peak_top, D, xs)
+    mount = (mat == 1) & (hs > 0.8)
+    volc = (mat == 2) & (hs > 0.8)
+    hill = (mat == 3) & (hs > 0.5)
+    rock = mount & ((sharp_s & ((slope + 0.25 * nz > 0.55) | (hs > 20 + 6 * nz2)))
+                    | (~sharp_s & (hs > 40 + 5 * nz2) & (slope > 0.5)))
+    snowline = top_s * 0.60 + 3.5 * nz - 6 * np.clip(-lap, 0, 1.2) + 4 * np.clip(lap, 0, 1)
+    snow = mount & (top_s > 0) & (hs > snowline) & (hs > 26)
+    grass = mount & ~rock & ~snow
+    out = S0.copy()
     stp = np.zeros((H, W), np.int16)
-    stp[rel > 0.10] = 1
-    stp[rel > 0.24] = 2
-    stp[rel < -0.12] = -1
-    stp[rel < -0.34] = -2
-    stp[rel < -0.55] = -3
-    # ridges catch the light, creases go dark
-    ridge = (lap < -0.35) & (rel > -0.2)
-    crease = lap > 0.40
-    stp[ridge & (mount | volc)] += 1
-    stp[crease & (mount | volc)] -= 1
-    mm = base >= 0
-    Gl[mm] = stepi(base[mm], stp[mm])
-    # grassy hills and the low ground: gentler steps on whatever grass/field is there
-    low = ~mm & (h > 0.3)
+    stp[lam > 0.12] = 0
+    stp[lam > 0.55] = 1
+    stp[lam > 0.80] = 2
+    stp[lam <= 0.12] = -1
+    stp[lam <= -0.12] = -2
+    ridge = (lap < -0.45) & (lam > 0.3)
+    crease = (lap > 0.45)
+    stp = stp + ridge.astype(np.int16) - crease.astype(np.int16)
+    base = np.full((H, W), -1, np.int16)
+    base[grass] = ci('leaf3')
+    base[grass & (hs > 26 + 5 * nz2) & sharp_s] = ci('sage4')
+    base[rock] = ci('rock3')
+    base[rock & (hs < 14 + 4 * nz2)] = ci('rock2')
+    base[snow] = ci('snow3')
+    vr = _sample(M['volcano_r'], D, xs)
+    base[volc] = ci('basalt4')
+    base[volc & (vr > VOLCANO['R'] * 0.80) & (nz2 > -0.25)] = ci('ashsoil4')
+    m = base >= 0
+    out[m] = stepi(base[m], stp[m])
+    # hills keep their grass / fields and only take a gentle light
     st2 = np.zeros((H, W), np.int16)
-    st2[rel > 0.12] = 1
-    st2[rel < -0.12] = -1
-    st2[rel < -0.36] = -2
-    Gl[low] = stepi(G[low], st2[low])
-    # cast shadows from the terrain onto the land (a high sun so they stay short)
+    st2[lam > 0.70] = 1
+    st2[lam < 0.30] = -1
+    st2[lam < 0.05] = -2
+    hm = hill & ~m
+    out[hm] = stepi(S0[hm], st2[hm])
+    # cast shadows from the terrain onto the ground (a high sun so they stay short)
     lxy = np.hypot(LIGHT[0], LIGHT[1])
-    sh = _cast_shadow(h, LIGHT[0] / lxy, LIGHT[1] / lxy, 1.25, 90.0)
+    sh = _cast_shadow(M['h'], LIGHT[0] / lxy, LIGHT[1] / lxy, 1.3, 90.0)
     sh = clean_mask(sh, 1)
-    Gl[sh] = stepi(Gl[sh], -1)
-    M['shadow'] = sh
-    M['snow'] = snow
-    M['rock'] = rock
-    M['lam'] = lam
-    return Gl
-
-
-def project(M, Gl):
-    S, D = _project(Gl, M['h'].astype(np.float64), K, 4)
-    # silhouettes: where a near ridge hides a far slope, a dark line runs on the far side of it
-    far_above = shifted(D, 1, 0, -1)         # D of the pixel above, seen from each pixel
-    occl = (D - far_above > 5) & (far_above >= 0)
-    line = shifted(occl, -1, 0)              # the far pixel just above the near ridge
-    S2 = S.copy()
-    S2[line] = stepi(S[line], -2)
+    shs = sh[np.clip(np.round(D).astype(int), 0, H - 1), xs] & ~m
+    out[shs] = stepi(out[shs], -1)
+    # silhouettes: where a near ridge hides a far slope, a dark line on the far side of it
+    far_above = shifted(D, 1, 0, -1)
+    occl = (D - far_above > 4) & (far_above >= 0)
+    line = shifted(occl, -1, 0)
     for dx in (1, -1):
         side = shifted(D, 0, dx, -1)
-        occ = (D - side > 6) & (side >= 0)
-        ln = shifted(occ, 0, -dx)
-        ln &= ~line
-        S2[ln] = stepi(S[ln], -2)
-    return S2, D
+        occ = (D - side > 5) & (side >= 0)
+        line |= shifted(occ, 0, -dx)
+    out[line] = stepi(out[line], -1)
+    M['screen_h'] = hs
+    M['snow_s'], M['rock_s'] = snow, rock
+    return out, D

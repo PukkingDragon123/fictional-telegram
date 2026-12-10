@@ -74,7 +74,7 @@ def _project(design, comp, T, v, iters=2):
     return v
 
 
-def finish(design, comp, m, keep_ratio, hidden=None):
+def finish(design, comp, m, target, hidden=None):
     v, f, T = m['v'], m['f'], m['T']
     if hidden is not None:
         f = f[~hidden(comp, v, f)]
@@ -84,8 +84,9 @@ def finish(design, comp, m, keep_ratio, hidden=None):
         v, f = v[used], remap[f]
     if len(f) == 0:
         return None
-    if keep_ratio < 0.98 and len(f) > 400:
-        v, f = fast_simplification.simplify(v.astype(np.float32), f.astype(np.int32), 1 - keep_ratio, agg=6)
+    keep_ratio = target / max(1, len(v))
+    if keep_ratio < 0.95 and len(f) > 400:
+        v, f = fast_simplification.simplify(v.astype(np.float32), f.astype(np.int32), 1 - keep_ratio, agg=5)
         v = v.astype(np.float64)
         f = f.astype(np.int64)
         v = _project(design, comp, T, v, 1)
@@ -134,17 +135,20 @@ def make_hidden(design, comps):
 DETAIL = {'shell': 0.0065, 'belly': 0.009, 'leg': 0.006, 'ant': 0.0045, 'eye': 0.006}
 
 
-def toy_meshes(design, curl=0.0, keep=None, hidden=True, step_scale=1.0):
+def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0):
     comps = design.build(curl)
     hid = make_hidden(design, comps) if hidden else None
     out = []
     for c in comps:
         step = c.step * step_scale
+        if c.name.endswith('_shell') or c.mat == 'belly':
+            step = max(step, 0.0085)
+        elif c.mat == 'eye':
+            step = max(step, 0.0055)
         m = mesh_comp(design, c, step)
         if m is None:
             continue
-        kr = keep(c) if keep else 0.3
-        r = finish(design, c, m, kr, hid)
+        r = finish(design, c, m, target_verts(c), hid)
         if r is None:
             continue
         r['comp'] = c
@@ -152,18 +156,24 @@ def toy_meshes(design, curl=0.0, keep=None, hidden=True, step_scale=1.0):
     return out
 
 
-def keep_ratio(c):
-    if c.mat in ('eye', 'lens'):
-        return 0.35
-    if c.mat in ('gold', 'rivet'):
-        return 0.4
+def target_verts(c):
+    """How many vertices each kind of piece gets (the whole toy lands near 45k)."""
     if c.name.endswith('_shell'):
-        return 0.24
-    if c.mat in ('belly',):
-        return 0.12
-    if c.mat in ('leg', 'ant'):
-        return 0.3
-    return 0.3
+        return 4200 if c.node == 't1' else (2000 if c.node in ('p1', 'p2', 'tel') else 3000)
+    if c.mat == 'eye':
+        return 1400
+    if c.mat == 'belly' or c.name == 'hub':
+        return 380
+    if c.name == 'head':
+        return 1600
+    if c.mat == 'leg':
+        return 220
+    if c.mat == 'ant':
+        return 240
+    if c.name == 'chain':
+        return 3200
+    n = sum(1 for p in c.prims if p[1] != 1)
+    return int(min(4000, 120 + 90 * n))
 
 
 # ---------------------------------------------------------------- glTF binary writer
@@ -443,12 +453,12 @@ def build_toy(name, out_dir, verbose=True):
     t0 = time.time()
     d = D.get(name)
     os.makedirs(out_dir, exist_ok=True)
-    walk = toy_meshes(d, 0.0, keep=keep_ratio, hidden=True)
+    walk = toy_meshes(d, 0.0, hidden=True)
     nv = sum(len(m['v']) for m in walk)
     p = os.path.join(out_dir, f'{name}.glb')
     sz = write_glb(d, walk, p, 0.0, animate=True)
     write_obj(d, walk, os.path.join(out_dir, f'{name}.obj'))
-    ball = toy_meshes(D.get(name), 1.0, keep=keep_ratio, hidden=True)
+    ball = toy_meshes(D.get(name), 1.0, hidden=True)
     pb = os.path.join(out_dir, f'{name}_ball.glb')
     szb = write_glb(D.get(name), ball, pb, 1.0, animate=False)
     if verbose:

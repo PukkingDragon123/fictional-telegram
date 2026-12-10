@@ -1066,9 +1066,10 @@ def _moss(names, m, U, Vc, k, r, qi, salt, blobs, band=1.0, chan=0.3, q=None):
             cv_ = float(np.nanmean(np.where(near, Vc, np.nan)))
             dd = np.hypot((U - cu) / 3.4, (Vc - cv_) / 4.5)
             dens = np.maximum(dens, 1.0 - dd + (n - 0.5) * 0.4)
+    n2 = WG.noise2(U / 2.2, Vc / 1.4, 13.0 + salt)
     for (bu, bv, ru, rv) in blobs:
-        dd = np.hypot((U - bu) / ru, (Vc - bv) / rv)
-        dens = np.maximum(dens, 1.0 - dd + (n - 0.5) * 0.6)
+        dd = np.hypot((U - bu) / (ru * 1.15), (Vc - bv) / rv)
+        dens = np.maximum(dens, 1.0 - dd + (n - 0.5) * 0.5 + (n2 - 0.5) * 0.8)
     grow = m & (dens > 0.0)
     grow = ndimage.binary_closing(grow, np.ones((2, 2), bool)) & m
     grow = ndimage.binary_opening(grow, np.ones((2, 2), bool))
@@ -1095,7 +1096,8 @@ def _moss(names, m, U, Vc, k, r, qi, salt, blobs, band=1.0, chan=0.3, q=None):
 
 
 MOSS_FRONT = ((sf(92), sf(-10), 10, 4), (sf(18), sf(-9), 7, 3), (sf(62), sf(0), 6, 2.6), (sf(40), sf(-12), 7, 3),
-              (sf(110), sf(-3), 6, 2.6), (sf(75), sf(12), 4.5, 2.2), (sf(28), sf(16), 4, 2))
+              (sf(110), sf(-3), 6, 2.6), (sf(75), sf(12), 4.5, 2.2), (sf(28), sf(16), 4, 2),
+              (sf(50), sf(14), 4.5, 2.2), (sf(101), sf(8), 5, 2.4), (sf(6), sf(2), 5, 2.5), (sf(122), sf(11), 4, 2))
 MOSS_HIP = ((sf(14), sf(-8), 7, 3), (sf(30), sf(-12), 5, 2.5), (sf(44), sf(2), 4, 2))
 DAMAGE_FRONT = dict(missing=[(9, 3), (27, 5), (34, 2), (12, 8)], cracked=[(5, 6), (20, 4), (31, 7), (16, 2), (39, 5),
                                                                           (24, 9), (8, 10)],
@@ -1132,6 +1134,12 @@ def shade_roof(s, f, p, rng):
     idx = np.where((tone > 0.42) & (k < 3) & (r > 0), idx + 1, idx)
     idx = np.where((tone < -0.32) & (k < 3) & (r > 0), idx - 1, idx)
     put_idx(m, idx, TILE)
+    # lichen rosettes on a few tile crowns: little pale-gold clusters
+    lh = _hash2(ci, qi, 29)
+    li = m & (lh < 0.014) & (qi > 1)
+    names[li & (k == 1) & ((r == 2) | (r == 3))] = 'gold1'
+    names[li & (k == 2) & (r == 2)] = 'paper2'
+    names[li & (k == 0) & (r == 3)] = 'paper1'
     _damage(names, m, ci, qi, k, r, 1, **DAMAGE_FRONT)
     _moss(names, m, X, Z, k, r, qi, 1, MOSS_FRONT, band=1.0, chan=0.25, q=q)
     # the left hip: lit by the sun
@@ -2882,7 +2890,36 @@ def export(out_dir=OUT_DIR, frames=None):
     with open(PARTS, 'w') as fh:
         json.dump({'exterior': part}, fh, indent=1)
     compare(crops[0], (x0, y0), os.path.join(out_dir, 'compare_old_new_3x.png'))
+    compare_details(frames[0], os.path.join(out_dir, 'compare_details_3x.png'))
     return rec
+
+
+DETAIL_BOXES = ((150, 188, 300, 268), (196, 282, 346, 382), (95, 290, 215, 410), (296, 278, 400, 410))
+
+
+def compare_details(new_full, path):
+    """Old vs new detail crops at 3x (roof, facade, left corner, right corner), old left, new right."""
+    try:
+        meta = json.load(open(os.path.join(OLD_DIR, 'teahouse.json')))
+        old = np.array(Image.open(os.path.join(OLD_DIR, 'teahouse.png')).convert('RGBA'))
+    except OSError:
+        return
+    full_old = np.zeros((H, W, 4), np.uint8)
+    full_old[meta['y']:meta['y'] + old.shape[0], meta['x']:meta['x'] + old.shape[1]] = old
+    rows = []
+    for (x0, y0, x1, y1) in DETAIL_BOXES:
+        a, b = on_grass(full_old[y0:y1, x0:x1], 3), on_grass(new_full[y0:y1, x0:x1], 3)
+        r = Image.new('RGBA', (a.width * 2 + 12, a.height), (40, 40, 40, 255))
+        r.paste(a, (0, 0))
+        r.paste(b, (a.width + 12, 0))
+        rows.append(r)
+    wmax = max(r.width for r in rows)
+    im = Image.new('RGBA', (wmax, sum(r.height for r in rows) + 12 * (len(rows) - 1)), (40, 40, 40, 255))
+    y = 0
+    for r in rows:
+        im.paste(r, (0, y))
+        y += r.height + 12
+    im.save(path)
 
 
 def compare(new, xy, path):

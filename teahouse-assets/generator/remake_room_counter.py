@@ -98,7 +98,7 @@ def stone(P, rng, x, y, w, h, ramp='stone', base=2, clip=None, warm=0.0, soot=No
         ang = rng.uniform(0, math.pi)
         side = (np.cos(ang) * u + np.sin(ang) * v + rng.uniform(-0.2, 0.2)) > 0
         i -= (~bev & side & (light < 0.3)).astype(int)
-    pits = hashf(np.floor(X / 2), np.floor(Y / 1.5), x * 1.3 + y) < 0.07
+    pits = (hashf(np.floor(X / 2), np.floor(Y / 2), x * 1.3 + y) < 0.035) & (light < 0.4)
     i -= (m & pits & ~bev).astype(int)
     full = np.zeros((H, W), bool)
     full[sy_, sx_] = m
@@ -121,11 +121,14 @@ def stone(P, rng, x, y, w, h, ramp='stone', base=2, clip=None, warm=0.0, soot=No
                 P.fill((XX == px_) & (YY == py_), 'stone', 0)
                 if px_ + 1 < W and full[py_, px_ + 1]:
                     P.add((XX == px_ + 1) & (YY == py_), 1)
-    if lichen:
-        lc = full & (vnoise(XX / 2.5, YY / 2.5, x + y) > 0.7) & ~grow(~full, 1)
+    if lichen:                                    # a crust of lichen: a pale rosette with a darker rim
+        lx, ly = rng.uniform(x + 3, x + w - 5), rng.uniform(y + 2, y + h - 4)
+        lr = rng.uniform(2.0, 3.2)
+        d = ell(lx, ly, lr * 1.3, lr)
+        lc = full & (d < 1) & (hashf(XX, YY, 4.0) > 0.12)
         P.fill(lc, 'paper', 2)
-        P.fill(lc & ~sh(lc, -1, 0), 'paper', 1)
-        P.fill(lc & (hashf(XX, YY, 4.0) > 0.8), 'gold', 2)
+        P.fill(lc & (d > 0.55), 'paper', 1)
+        P.fill(lc & (d < 0.25), 'gold', 2)
     return full
 
 
@@ -145,12 +148,12 @@ def stone_face(P, rng, x0, x1, y0, y1, soot=None, skip=None, warm_near=None, row
         while x < x1:
             sw = rng.randint(20, 40) if row % 3 else rng.randint(26, 46)
             ramp, base = 'stone', rng.choice((1, 2, 2, 2, 3))
-            if warm_near is not None and warm_near(x + sw / 2, y + rh / 2) and rng.random() < 0.55:
-                ramp, base = 'copper', rng.choice((1, 1, 2))           # reddened by the heat
+            if warm_near is not None and warm_near(x + sw / 2, y + rh / 2) and rng.random() < 0.4:
+                ramp, base = 'copper', 1                                 # reddened by the heat
             elif rng.random() < 0.1:
                 ramp, base = 'paper', 1                                 # a buff sandstone
             st = stone(P, rng, x + 1, y + 1, sw - 2, rh - 2, ramp, base, clip=clip, soot=soot,
-                       lichen=warm_near is not None and not warm_near(x, y) and rng.random() < 0.12,
+                       lichen=warm_near is not None and not warm_near(x, y) and rng.random() < 0.18,
                        crack=rng.random() < 0.12)
             if st is not None:
                 stones.append((x + 1, y + 1, sw - 2, rh - 2, st))
@@ -197,16 +200,22 @@ def furnace(P, rng):
         return abs(xx - m['cx']) < 78 and yy > m['top'] - 26
 
     sootm = soot(XX, YY)
+    soot2 = sootm & (np.abs(XX + 0.5 - m['cx']) < 40 + (m['top'] - YY) * 0.3) & (YY > m['top'] - 30)
     skip = mouth.copy()
     stones = stone_face(P, rng, x0, x1, sy, H - 6, soot=sootm, skip=None, warm_near=warm)
+    P.add(soot2 & ~mouth & (P.i > 1), -1)
     # plinth: one course of big flat stones
     stone_face(P, random.Random(rng.random()), x0 - 2, x1 + 2, H - 6, H, row_h=(6, 6))
     # a stone fallen out of the left pier, two bricks mortared into an old gap on the right
     hx, hy = x0 + 8, 300
     hole = (ell(hx + 11, hy + 7, 11, 7) <= 1) & rect(x0 + 1, sy, x1, H)
+    P.fill(grow(hole) & ~hole & (YY > hy + 7) & rect(x0, sy, x1, H), 'stone', 3)   # the lower lip, lit
     P.fill(hole, 'ink', 0)
-    P.fill(hole & sh(~hole, -1, 0) & (YY > hy + 7), 'stone', 1)          # its rough floor, lit
-    P.fill(hole & (YY > hy + 10) & (hashf(XX, YY, 2.0) > 0.6), 'stone', 2)
+    P.fill(hole & (YY > hy + 8), 'stone', 0)                             # the rough bed it sat on
+    rub = hole & (ell(hx + 8, hy + 12, 4, 2.2) < 1) | hole & (ell(hx + 15, hy + 12.5, 3, 2) < 1)
+    P.fill(rub, 'stone', 2)
+    P.fill(rub & ~sh(rub, 1, 0), 'stone', 3)
+    P.fill(hole & (YY < hy + 4) & (XX > hx + 3), 'ink', 0)
     for k, (bxx, byy) in enumerate(((x1 - 46, 252), (x1 - 46 + 17, 252), (x1 - 40, 259))):
         b = rect(bxx, byy, bxx + 15, byy + 6)
         P.fill(rect(bxx - 1, byy - 1, bxx + 16, byy + 7), 'stone', 1)
@@ -283,7 +292,7 @@ def furnace(P, rng):
     bx0w, bx1w = back_x(x0 - 4, 0), back_x(x1 + 4, 0)
     top, u, v = trap(x0 - 4, x1 + 4, tf, bx0w, bx1w, tb)
     plank = np.clip((v * 4).astype(int), 0, 3)
-    tone_ = np.choose(plank, [3, 4, 3, 4])
+    tone_ = np.choose(plank, [4, 4, 5, 4])
     P.fill(top, 'wood', tone_)
     lv = WG.levels(XX * 1.0 + plank * 71.0, (v * 4 - plank) * 6, plank * 2.3 + 9.0, 6, ring=3.0)
     P.add(top, np.clip(lv, -2, 1))
@@ -292,10 +301,10 @@ def furnace(P, rng):
     P.add(sh(seam, -1, 0) & top, 1)
     # scorch rings where the pots stood, a black ring and a charred centre
     for (sx, sy_, r) in ((m['cx'] - 50, 210, 17), (m['cx'] + 48, 210, 15)):
-        d = ell(sx, sy_, r, r * 0.3)
-        P.add(top & (d < 1.0) & (d > 0.62), -2)
-        P.add(top & (d <= 0.62), -1)
-        P.add(top & (d < 0.25) & (hashf(XX, YY, 6.0) > 0.5), -1)
+        d = ell(sx, sy_, r, r * 0.3) + 0.35 * (vnoise(XX / 3.0, YY / 2.0, sx) - 0.5)
+        P.add(top & (d < 1.0), -1)                                    # charred where the pot stood
+        P.add(top & (d < 1.0) & (d > 0.7) & (YY > sy_ - 1), -1)         # its sooty rim, thickest in front
+        P.add(top & (d < 0.45), -1)
     P.add(top & (ell(m['cx'] - 4, tf - 4, 30, 3) < 1), -1)            # smoke from the mouth below
     far = top & ~sh(top, 1, 0)
     P.fill(far, 'wood', 1)
@@ -304,9 +313,10 @@ def furnace(P, rng):
     lipm = rect(x0 - 4, tf, x1 + 4, tf + LIP)
     P.fill(lipm, 'wood', 3)
     lv = WG.levels(XX * 1.0, YY - tf, 10.0, LIP, ring=2.8)
-    P.add(lipm, np.clip(lv, -2, 1))
-    P.fill(lipm & (YY == tf), 'wood', 5)
+    P.add(lipm, np.clip(lv, -2, 0))
+    P.fill(lipm & (YY == tf), 'wood', 6)
     P.fill(lipm & (YY == tf + 1), 'wood', 4)
+    P.fill(lipm & (YY == tf + LIP - 2), 'wood', 2)
     P.fill(lipm & (YY == tf + LIP - 1), 'wood', 1)
     P.fill(rect(x0 - 2, tf + LIP, x1 + 2, tf + LIP + 1), 'ink', 0)
     char = lipm & (np.abs(XX - m['cx']) < 30 + 6 * vnoise(YY, 0.0, 1.0)) & (YY > tf + 1)
@@ -517,7 +527,7 @@ def counter(P, rng):
                 continue                                                    # a slat gone
             top_s = ly0 + 4 + (rng.randint(6, 16) if r < 0.11 else 0)       # snapped
             ramp_ = 'hinoki' if 0.11 <= r < 0.15 else 'wood'                 # a pale replacement
-            b = 2 if ramp_ == 'hinoki' else 2
+            b = 0 if ramp_ == 'hinoki' else 2
             sl = rect(sx, top_s, sx + 3, ly1 - 4)
             P.fill(sl & (XX == sx), ramp_, b + 2)
             P.fill(sl & (XX == sx + 1), ramp_, b + 1)

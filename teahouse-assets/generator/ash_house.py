@@ -983,9 +983,9 @@ def backdrop():
     for y in range(H):
         for x in range(W):
             t = y / GROUND_Y
-            v = 5.2 - 1.6 * t + 0.0
+            v = 5.2 - 1.6 * t + 0.25 * math.sin(x / 57.0 + y / 40.0)
             g = math.hypot((x - 470) / 1.4, y - 64)
-            v += 0.9 * max(0.0, 1 - g / 90.0)
+            v += 0.6 * max(0.0, 1 - g / 110.0) ** 2
             b = math.floor(v)
             if v - b > 0.82 and (x + y) % 2 == 0:
                 b += 1

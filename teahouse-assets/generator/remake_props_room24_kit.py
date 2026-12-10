@@ -78,6 +78,13 @@ def rprop(name, shadow='auto', anchor='tl', fps=None, pad=(0, 0)):
 # ---------------------------------------------------------------- colours
 def rgb(c):
     if isinstance(c, str):
+        if c in PAL:
+            return PAL[c]
+        import re
+        mm = re.match(r'([a-z]+)(\d+)$', c)               # a tone past the end of its ramp: clamp it
+        if mm and mm.group(1) in RAMPS:
+            cols = RAMPS[mm.group(1)]
+            return cols[max(0, min(len(cols) - 1, int(mm.group(2))))]
         return PAL[c]
     return tuple(int(v) for v in c[:3])
 
