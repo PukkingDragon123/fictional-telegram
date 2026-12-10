@@ -68,6 +68,7 @@ LOCAL_RAMPS = {
     'snow': [_P['stone2'], _P['cloud0'], _P['cloud1'], _P['cloud2'], _P['cloud3']],
     'basalt': [_P['char0'], _P['char1'], _P['ash1'], _P['ash2'], _P['ash3'], _P['ash4'], _P['ash5']],
     'glow': [_P['blood1'], _P['blood2'], _P['fire2'], _P['fire3'], _P['fire4'], _P['fire5']],
+    'fog': [_P['mist0'], _P['cloud0'], _P['cloud1'], _P['cloud2'], _P['cloud3']],
 }
 NAMES, PALARR, RAMP_OF = [], [], []
 PI = {}
@@ -738,12 +739,12 @@ def paint_ground(M):
     dry = (vr < VOLCANO['R'] * 1.15 + 18 * n2)
     sage = np.where(light, ci('sage5'), np.where(dark, ci('sage3'), ci('sage4')))
     G[dry] = sage[dry]
-    ash = xx > 1172 + 10 * noise((H, W), 12, 23)
+    ash = (xx > 1172 + 10 * noise((H, W), 12, 23)) & (M['h'] < 6) & (yy > 60)
     M['ash'] = ash
     ashg = np.where((n1 + 0.4 * n2) > 0.25, ci('ashsoil2'), np.where((n1 + 0.3 * n2) < -0.35, ci('sage1'),
                                                                      ci('ashsoil1')))
     G[ash] = ashg[ash]
-    edge_ash = (xx > 1150 + 10 * noise((H, W), 12, 23)) & ~ash
+    edge_ash = (xx > 1150 + 10 * noise((H, W), 12, 23)) & ~ash & (M['h'] < 6) & (yy > 60)
     G[edge_ash] = np.where(light, ci('sage3'), ci('sage2'))[edge_ash]
     # fields
     fmask = np.zeros((H, W), bool)
@@ -802,6 +803,7 @@ def paint_ground(M):
     # water bodies
     cd = M['coast_d']
     sea = M['sea']
+    xx, yy = M['xx'], M['yy']
     band = cd + 5.0 * noise((H, W), 13, 41) + 2.0 * noise((H, W), 4, 42)
     seac = np.where(band < 4, ci('teal3'), np.where(band < 11, ci('teal2'), np.where(band < 26, ci('water2'),
                                                                                      np.where(band < 52, ci('water1'),
@@ -809,14 +811,18 @@ def paint_ground(M):
     seac = despeckle_idx(np.where(sea, seac, -1).astype(np.int16), passes=2)
     G[sea] = seac[sea]
     M['sea_band'] = band
-    riv = M['river'] | M['eel'] | M['stream']
-    rcore = riv & (M['water_d'] >= 0)
+    riv = (M['river'] | M['eel'] | M['stream']) & ~sea
+    rcore = riv
     G[rcore] = ci('water1')
     # the river is darker and deeper in the middle, lighter over its shallow edges
     inner = riv & (np.minimum(M['gr_d'], M['eel_d']) < np.where(M['river'], M['gr_w'] * 0.22, 0.8))
     G[inner] = ci('water0')
-    shallow = riv & edge_of(riv)
+    shallow = riv & edge_of(riv) & ~dilate(sea, 1)
     G[shallow] = ci('water2')
+    # the river mouth: muddy shallows fanning into the sea, sand spits either side
+    mouth = sea & (np.hypot(xx - 240, (yy - 640) * 1.4) < 26)
+    plume = mouth & (noise((H, W), 4, 43) > -0.3 + np.hypot(xx - 240, (yy - 640) * 1.4) / 30)
+    G[plume] = ci('teal2')
     lake = M['lake']
     lk = ndi.distance_transform_edt(lake)
     G[lake] = np.where(lk < 2, ci('teal3'), np.where(lk < 6, ci('teal2'), ci('teal1')))[lake]
@@ -963,11 +969,16 @@ def render_terrain(M, G):
     hot = np.where(lt < 0.55, 5, np.where(lt < 0.8, 4, 3))
     flow_c = np.where(ld < lw * 0.45, hot, hot - 1)
     out[flow] = stepi(ci('glow0'), flow_c[flow].astype(np.int16))
+    M['lava_screen'] = (flow & (ld < lw * 0.7), lt)
     cr = VOLCANO['crater']
     inner = on_v & (vr < cr)
     out[inner] = stepi(ci('basalt2'), np.where(lam[inner] > 0.5, 1, -1).astype(np.int16))
     pool = on_v & (vr < cr * 0.55)
     out[pool] = ci('glow4')
+    pys, pxs = np.nonzero(pool)
+    rb = random.Random(5)
+    M['crater_bubbles'] = [(int(pxs[i]), int(pys[i]), rb.randrange(8))
+                           for i in rb.sample(range(len(pxs)), min(10, len(pxs)))] if len(pxs) else []
     out[on_v & (vr < cr * 0.32)] = ci('glow5')
     rim = on_v & (vr >= cr) & (vr < cr + 1.6)
     out[rim] = stepi(ci('basalt4'), np.where(lam[rim] > 0.4, 2, 0).astype(np.int16))
@@ -1450,7 +1461,7 @@ def plant_trees(M, P):
     zone(swc, 6.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 105)
 
     # 5. the Ashwood: dead silver ash standing apart, low mist lying between the trunks
-    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 22)
+    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 22) & (h < 6)
     ashz &= ~((yy > 646) & (M['sea_d'] < 6))
 
     def ch_ash(x, y):
@@ -2465,3 +2476,301 @@ def compose_terrain():
     P.draw()
     M['G'] = G
     return S, D, M
+
+
+# ====================================================================== regions
+def build_regions(M):
+    """Partition the map into the regions: rough polygons refined by the river corridor and the
+    sea, then cleaned so each region is one piece with a smooth border."""
+    yy, xx = M['yy'], M['xx']
+    lab = np.full((H, W), -1, np.int16)
+    order = {r: i for i, r in enumerate(REGION_IDS)}
+    for rid in ('volcano', 'cave', 'eel_river', 'tea_house', 'ra', 'ning', 'ketropolis',
+                'coastal_bay_village', 'iron_roads', 'ashwood'):
+        m = poly_mask(REGION_POLY[rid]) & (lab < 0)
+        lab[m] = order[rid]
+    eel = (M['eel_d'] < 22) & (np.hypot(xx - CAVE[0], yy - CAVE[1]) > 26) & (yy > 140)
+    lab[eel] = order['eel_river']
+    corridor = (M['gr_d'] < 34) & ~M['sea']
+    lab[corridor] = order['great_river']
+    sea = M['sea']
+    lab[sea & (xx < 200)] = order['ning']
+    lab[sea & (xx >= 200) & (xx < 1176)] = order['bay']
+    lab[sea & (xx >= 1176)] = order['ashwood']
+    docks = sea & (xx > 690) & (xx < 1000) & (M['coast_d'] < 26)
+    lab[docks] = order['coastal_bay_village']
+    lab[sea & (np.hypot(xx - 240, yy - 640) < 22)] = order['great_river']
+    # nearest fill, warp the borders so no edge runs ruler-straight, one piece per region, smooth
+    miss = lab < 0
+    if miss.any():
+        _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
+        lab = lab[iy, ix]
+    wx = 13 * noise((H, W), 16, 91)
+    wy = 13 * noise((H, W), 16, 92)
+    sy = np.clip(np.round(yy + wy).astype(int), 0, H - 1)
+    sx = np.clip(np.round(xx + wx).astype(int), 0, W - 1)
+    keep_tea = lab == order['tea_house']
+    lab = lab[sy, sx]
+    for _ in range(2):
+        for i in range(len(REGION_IDS)):
+            comp, n = ndi.label(lab == i)
+            if n > 1:
+                sizes = ndi.sum(np.ones_like(comp), comp, range(1, n + 1))
+                keep = 1 + int(np.argmax(sizes))
+                lab[(comp > 0) & (comp != keep)] = -1
+        miss = lab < 0
+        if miss.any():
+            _, (iy, ix) = ndi.distance_transform_edt(miss, return_indices=True)
+            lab = lab[iy, ix]
+        votes = np.stack([ndi.uniform_filter((lab == i).astype(float), 9) for i in range(len(REGION_IDS))])
+        lab = np.argmax(votes, 0).astype(np.int16)
+    return lab
+
+
+def region_polygon(mask, tol=2.0):
+    from skimage import measure
+    pad = np.pad(mask, 1)
+    cs = measure.find_contours(pad.astype(float), 0.5)
+    c = max(cs, key=len)
+    c = measure.approximate_polygon(c, tol)
+    pts = [(round(float(x) - 1 + 0.5, 1), round(float(y) - 1 + 0.5, 1)) for y, x in c]
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    return pts
+
+
+# ====================================================================== clouds
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
+
+
+def render_puffs(puffs, shape, dissolve=None, seed=0):
+    """Billowy cumulus from puffs (x, y, r[, p]) drawn back to front: each puff lit from the upper
+    left (white crescent, cool shade below), a crease line where it overlaps the puff behind, a
+    lavender outline round the whole mass. p (0..1) dissolves a puff through a 4x4 ordered dither.
+    Returns an index image (-1 clear)."""
+    hh, ww = shape
+    idx = np.full(shape, -1, np.int16)
+    rnd = random.Random(seed)
+    F = [ci(f'fog{i}') for i in range(5)]
+    for pf in sorted(puffs, key=lambda q: q[4] if len(q) > 4 else q[1] + q[2] * 0.35):
+        x, y, r = pf[0], pf[1], pf[2]
+        pdis = pf[3] if len(pf) > 3 else 0.0
+        if r < 1.2:
+            continue
+        x0, x1 = int(x - r - 3), int(x + r + 4)
+        y0, y1 = int(y - r - 3), int(y + r + 4)
+        xs0, ys0, xs1, ys1 = max(0, x0), max(0, y0), min(ww, x1), min(hh, y1)
+        if xs0 >= xs1 or ys0 >= ys1:
+            continue
+        Y, X = np.mgrid[ys0:ys1, xs0:xs1]
+        dx = (X + 0.5 - x) / r
+        dy = (Y + 0.5 - y) / (r * 0.86)
+        ang = np.arctan2(dy, dx)
+        lump = 1 + 0.07 * np.sin(5 * ang + (x * 0.37 + y * 0.11)) + 0.04 * np.sin(9 * ang + x)
+        d2 = (dx * dx + dy * dy) / (lump * lump)
+        inside = d2 <= 1.0
+        dyc = np.clip(dy, -1, 0.78)                     # a flatter underside
+        inside &= dy <= 0.80
+        nz = np.sqrt(np.clip(1 - dx * dx - dyc * dyc, 0, 1))
+        l = -0.55 * dx - 0.66 * dyc + 0.52 * nz
+        tone = np.where(l > 0.78, 4, np.where(l > 0.30, 3, np.where(l > -0.12, 2, 1)))
+        tone = np.where(dy > 0.62, np.minimum(tone, 2), tone)
+        sub = idx[ys0:ys1, xs0:xs1]
+        # the crease: just outside this puff's upper edge, the puff behind goes one shade darker
+        ring = (d2 > 1.0) & (d2 <= (1 + 1.6 / r) ** 2) & (dy < 0.3) & (sub >= 0)
+        if pdis > 0:
+            keep = BAYER[Y % 4, X % 4] >= pdis * 1.08 - 0.04
+            inside &= keep
+            ring &= keep
+        sub[ring] = stepi(sub[ring], -1)
+        sub[inside] = np.array(F, np.int16)[tone[inside]]
+    # outline the whole mass (selective, lavender)
+    al = idx >= 0
+    edge = dilate(al, 1) & ~al
+    out = idx.copy()
+    out[edge] = F[0]
+    lower = edge & shifted(al, -1, 0, False)          # the bottom edge a touch heavier
+    out[lower] = F[0]
+    return out
+
+
+def _covered(puffs, shape, shrink=0.62):
+    cov = np.zeros(shape, bool)
+    for pf in puffs:
+        x, y, r = pf[0], pf[1], pf[2]
+        x0, x1 = max(0, int(x - r)), min(shape[1], int(x + r + 1))
+        y0, y1 = max(0, int(y - r)), min(shape[0], int(y + r + 1))
+        if x0 >= x1 or y0 >= y1:
+            continue
+        Y, X = np.mgrid[y0:y1, x0:x1]
+        cov[y0:y1, x0:x1] |= ((X + 0.5 - x) / r) ** 2 + ((Y + 0.5 - y) / (r * 0.86)) ** 2 <= shrink
+    return cov
+
+
+def cover_puffs(mask, seed):
+    """Cumulus heaps that cover a mask completely: big rounded masses with smaller turrets heaped
+    on their upper side (drawn in front of them), mid puffs round the inside of the border, and
+    billows centred on the border itself so the bank bulges out over its neighbours."""
+    rnd = random.Random(seed)
+    puffs = []
+    dist = ndi.distance_transform_edt(mask)
+    inner = dist > 14
+    for (x, y) in poisson(inner, 22, seed + 1):
+        r = min(rnd.uniform(17, 29), dist[int(y), int(x)] + 8)
+        key = y + r * 0.35
+        puffs.append((x, y, r, 0.0, key))
+        for k in range(rnd.choice((0, 1, 2, 2, 3))):
+            a = rnd.uniform(-2.6, -0.5)
+            rt = r * rnd.uniform(0.42, 0.6)
+            tx, ty = x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.5
+            if 0 <= int(ty) < mask.shape[0] and 0 <= int(tx) < mask.shape[1] and mask[int(ty), int(tx)]:
+                puffs.append((tx, ty, rt, 0.0, key + 0.01 * (k + 1)))
+    ring = mask & (dist <= 14) & (dist > 4)
+    for (x, y) in poisson(ring, 12, seed + 2):
+        r = rnd.uniform(9, 14)
+        puffs.append((x, y, r, 0.0, y + r * 0.35))
+    edge = mask & (dist <= 2)
+    for (x, y) in poisson(edge, 10, seed + 3):
+        r = rnd.uniform(7, 11)
+        puffs.append((x, y, r, 0.0, y + r * 0.35))
+    for it in range(8):
+        gap = mask & ~_covered(puffs, mask.shape, 0.5 if it < 4 else 0.62)
+        if not gap.any():
+            break
+        for (x, y) in poisson(gap, 9 if it < 4 else 5, seed + 10 + it):
+            r = rnd.uniform(9, 13) if it < 4 else rnd.uniform(6, 9)
+            puffs.append((x, y, r, 0.0, y + r * 0.35))
+    return puffs
+
+
+def fog_rgba(idx, shadow_from=None, shadow_alpha=72):
+    """Index clouds -> RGBA, with a soft stepped drop shadow cast down-right onto the map."""
+    out = rgba_of(idx)
+    if shadow_from is not None:
+        al = shadow_from >= 0
+        sh = shifted(al, 8, 3) & ~al
+        sh2 = (shifted(al, 11, 4) & ~al & ~sh)
+        out[sh] = (20, 24, 48, shadow_alpha)
+        out[sh2] = (20, 24, 48, shadow_alpha // 2)
+    return out
+
+
+REVEAL_N = 16
+VEIL_FRAME = 5
+
+
+def reveal_frames(puffs, centre, shape, seed):
+    """The clouds part from the region's centre and drift off east, thinning out: 16 frames."""
+    cx, cy = centre
+    ds = [math.hypot(pf[0] - cx, pf[1] - cy) for pf in puffs]
+    dmax = max(ds) + 1e-6
+    rnd = random.Random(seed)
+    frames = []
+    for f in range(REVEAL_N):
+        t = f / (REVEAL_N - 1)
+        cur = []
+        for pf, d in zip(puffs, ds):
+            x, y, r = pf[0], pf[1], pf[2]
+            key = pf[4] if len(pf) > 4 else y + r * 0.35
+            q = d / dmax
+            p = np.clip((t - 0.42 * q) / 0.58, 0, 1)
+            if d < 1e-3:
+                ux, uy = 1.0, 0.0
+            else:
+                ux, uy = (x - cx) / d, (y - cy) / d
+            e = p ** 1.6
+            push = (26 + 30 * q) * e
+            nx = x + ux * push + 16 * e
+            ny = y + uy * push * 0.8 - 5 * e
+            nr = r * (1 - 0.45 * e)
+            cur.append((nx, ny, nr, min(1.0, p ** 1.15 * 1.05), key + (ny - y)))
+        idx = render_puffs(cur, shape, seed=seed)
+        frames.append(idx)
+    return frames
+
+
+# ====================================================================== water (16 frames)
+WATER_N, WATER_FPS = 16, 8
+LIFE_N, LIFE_FPS = 96, 12
+DEPOT = (1099, 300, 1099, 344)          # the log depot shed over the iron road (x, y0, x, y1)
+
+
+def water_frames(M, S):
+    """River currents, sea glints, breathing foam, lake glints and the lava's pulse: an overlay of
+    palette pixels over the terrain, 16 frames, every motion looping."""
+    yy, xx = M['yy'], M['xx']
+    rnd = random.Random(81)
+    built = dilate(M['built'], 1)
+    frames = []
+    # arc length along each river and a lane index across it
+    gr_len = resample(catmull(GREAT_RIVER, per=20), 1.0)[0].shape[0]
+    eel_len = resample(catmull(EEL_RIVER, per=20), 1.0)[0].shape[0]
+    st_d, st_t = line_field(catmull(STREAM, per=16))
+    st_len = resample(catmull(STREAM, per=16), 1.0)[0].shape[0]
+    riv = (M['river'] & ~M['sea'] & ~built & ~edge_of(M['river']))
+    eel = M['eel'] & ~built & ~edge_of(M['eel']) & ~riv
+    stream = M['stream'] & ~built & ~M['river']
+    s_gr = M['gr_t'] * gr_len
+    s_eel = M['eel_t'] * eel_len
+    s_st = st_t * st_len
+    lane_gr = np.floor(M['gr_d'] / 2.2)
+    sea = M['sea']
+    cd = M['coast_d']
+    glints = [(x, y, rnd.randrange(16), rnd.random() < 0.4) for (x, y) in poisson(sea & (cd > 5), 10, 82)]
+    lglints = [(x, y, rnd.randrange(16)) for (x, y) in poisson(M['lake'] & erode(M['lake'], 2), 9, 83)]
+    phase_x = 0.045 * xx + 1.5 * noise((H, W), 20, 84)
+    fn = noise((H, W), 3, 85)
+    lava = M.get('lava_screen')
+    for f in range(WATER_N):
+        out = np.full((H, W), -1, np.int16)
+        # currents: dashes sliding downstream, staggered lane by lane
+        pat = np.mod(s_gr + 5.0 * lane_gr - f * 2.0, 32.0)
+        m = riv & (pat < 3.0) & (np.mod(lane_gr, 2) == 0)
+        out[m] = stepi(S[m], 1)
+        pat = np.mod(s_eel - f * 1.0, 16.0)
+        m = eel & (pat < 2.0)
+        out[m] = stepi(S[m], 1)
+        pat = np.mod(s_st - f * 1.0, 8.0)
+        m = stream & (pat < 1.0)
+        out[m] = stepi(S[m], 1)
+        # foam breathing in and out along the shore, the wave front travelling along the coast
+        wave = 0.5 + 0.5 * np.sin(2 * np.pi * f / WATER_N + phase_x)
+        front = 1.2 + 3.2 * wave
+        m = sea & (np.abs(cd - front) < 0.7) & (fn > -0.45) & ~built & ~M['cliff']
+        out[m] = ci('cloud3')
+        m2 = sea & (np.abs(cd - front - 2.2) < 0.5) & (fn > 0.15) & ~built
+        out[m2] = ci('cloud2')
+        wet = sea & (cd < front - 0.7) & (cd >= 0) & ~built
+        out[wet & (out < 0)] = stepi(S[wet & (out < 0)], 1)
+        # cliff surf: white water slapping the foot of the cliffs
+        surf = sea & (cd <= 2) & dilate(M['cliff'], 2) & (np.mod(xx + f, 4) < 2)
+        out[surf] = ci('cloud3')
+        # glints on the open sea and the lake
+        for (x, y, ph, big) in glints:
+            k = (f - ph) % WATER_N
+            x, y = int(x), int(y)
+            if k == 0 or k == 2:
+                put(out, x, y, stepi(S[y, x], 2))
+            elif k == 1:
+                put(out, x, y, ci('cloud3'))
+                if big:
+                    put(out, x - 1, y, stepi(S[y, x - 1], 2))
+                    put(out, x + 1, y, stepi(S[y, x + 1], 2))
+        for (x, y, ph) in lglints:
+            k = (f - ph) % WATER_N
+            if k in (0, 1):
+                put(out, x, y, ci('cloud2') if k == 0 else ci('cloud3'))
+        # lava: hot pulses running down the flows, the crater pool bubbling
+        if lava is not None:
+            lm, lt = lava
+            pat = np.mod(lt * 160 - f * 2.0, 16.0)
+            m = lm & (pat < 3.0)
+            out[m] = ci('glow5')
+            m = lm & (pat >= 3.0) & (pat < 5.0)
+            out[m] = ci('glow4')
+        for (x, y, ph) in M.get('crater_bubbles', []):
+            k = (f + ph) % 8
+            if k < 3:
+                put(out, x, y, ci('glow5') if k == 1 else ci('glow3'))
+        frames.append(out)
+    return frames

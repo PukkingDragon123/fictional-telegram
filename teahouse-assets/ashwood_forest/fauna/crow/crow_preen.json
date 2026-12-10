@@ -1,0 +1,17 @@
+{
+ "name": "crow",
+ "anim": "preen",
+ "frames": 11,
+ "fps": 8,
+ "w": 59,
+ "h": 66,
+ "sheet_cols": 11,
+ "anchor": [
+  26,
+  50
+ ],
+ "facing": "right",
+ "species": "the crow (Ashwood smoking crow)",
+ "loop": true,
+ "sheet": "crow_preen_sheet.png"
+}

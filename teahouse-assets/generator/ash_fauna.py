@@ -1,35 +1,43 @@
-"""The Ashwood Forest's animals: the tribe's pets, the wall salamander, forest critters and bugs.
+"""The Ashwood Forest's creatures: the talking crow, the Ashwood deer, the ember-newt on the wall, and the
+small fantasy critters and spirit-bugs of the dead forest.
 
-Everything here is hand-pixelled. Each creature is drawn as string grids of tone letters (one grid per
-pose, or a body grid plus small part grids - head, tail, legs - placed per frame the way a pixel artist
-keys a walk cycle). Letters map to the Ashwood ramps (ash_palette) and the pack's own ramps; nothing is
-generated from noise and nothing is resampled. Light comes from the upper left: tops and left edges get
-the lighter tones, bellies and right edges the darker ones, and every frame gets ash_palette.selout()
-(a selective outline: each edge takes the colour of the part it touches, darker). Bugs of 3-6 px get a
-1 px dark shadow below-right instead, so the outline does not swallow them.
+How they are drawn. Nothing is resampled; 1 art pixel = 1 screen pixel. Every colour comes from the pack's
+ramps plus ash_palette's Ashwood ramps (greys and violets), light from the upper left, and every frame of a
+creature gets ash_palette.selout() (a selective outline: each edge takes the colour of the part it touches,
+darker). Small creatures are hand-placed pixel grids (one string grid per pose or part); the bigger ones are
+painted in clustered tones per part with designed patterns (feather tiers, covert scales, hair strokes laid
+along the coat), never with noise.
 
-Groups and creatures (one folder each under teahouse-assets/ashwood_forest/fauna/):
-    pets       cat (sit, sleep, walk, groom), dog (lie, sit, walk, sniff), hen_russet / hen_silver
-               (peck, walk, flap)
-    salamander climb (seen from above on a wall), pause, crawl (side view on the ground)
-    critters   squirrel, rabbit, fox, deer, owl, woodpecker, frog, hedgehog, snail
-    bugs       ash moth, glow-mites (violet and warm), beetles, butterflies, dragonfly, ladybird,
-               ants, spider in its web, bees at flowers
+    crow        the far view, side on (~50 px): silhouette traced from a reference photo of a puffed-up bird,
+                given crow features (head-long beak with nostril bristles, bead eyes, crest, crow feet) and
+                painted per part; a carved ashwood pipe with a violet ember and smoke. idle, talk, talk_pipe,
+                smoke_ring, smug, surprised, laugh, annoyed, sleepy, head_tilt, hop_right, hop_left, walk,
+                stretch, peck, preen, caw, sleep, fly, takeoff, land
+    crow_close  the close-up facing you (160 x 160, perched): the collar in overlapping tiers of feather clumps
+                with blue and violet sheen, tiled covert scallops, bead eyes, wedge beak, the pipe. idle,
+                talk_<expression> for neutral / smug / surprised / laugh / annoyed / sleepy, smoke_ring
+    deer_far / deer_mid / deer_hero   the Ashwood deer at ~28, ~90 and ~146 px: dappled ash-grey coat painted
+                in hair strokes at the larger sizes, bare-branch antlers with violet glowing tips and caught ash
+                leaves. walk, graze, look, ear_flick, bound
+    ember_newt  climb (on a wall, from above), pause, crawl (side on)
+    critters    barkshell_snail (crawl), mossback_hedgemouse (walk, sniff), mist_hare (sit, hop),
+                stained_glass_butterfly (flap, fly, glide), dew_spinner (web), puffcap (peek)
+    bugs        lantern_moth, glimmer_beetle, ash_wisp, glowmite_violet, glowmite_warm
 
-Files per animation, in <creature>/:
+Files, in fauna/<creature>/ for every animation:
     <creature>_<anim>_sheet.png   frames left to right, wrapping into rows no wider than 4096 px
     <creature>_<anim>.png         frame 0
-    <creature>_<anim>.json        {name, anim, frames, fps, w, h, sheet_cols, anchor, facing, path?, note?}
-    <creature>_<anim>.gif         4x preview on the forest floor and on the mist, looping
-and <creature>/<creature>.json lists every record of the creature. anchor = [x, y] of the ground
-contact under the feet (for wall climbers: the centre of the wall contact). Flying bugs come two
-ways: '<bug>_flap' is the wing cycle in place with a looping 'path' in the JSON ([x, y] per frame of
-the flight loop, frame i uses flap frame i % flap_frames), and '<bug>_fly' is the same flight baked
-into a box sheet whose last frame meets the first.
+    <creature>_<anim>.json        {name, anim, frames, fps, w, h, sheet_cols, anchor, facing, loop, species,
+                                   path?, note?}
+    <creature>_<anim>.gif         4x preview, on the forest floor and on the mist side by side
+plus <creature>/<creature>.json (all its records), fauna/index.json, and fauna/contact/<group>_floor.png and
+_mist.png (4x contact sheets of every frame). anchor = [x, y] of the ground contact under the feet (wall
+climbers: the wall contact; fliers: the body centre). loop = false marks one-shot transitions (takeoff, land,
+look). Flying bugs come two ways: '<bug>_flap' is the wing cycle in place with a looping 'path' in its JSON
+([x, y] per frame of the flight; frame i uses flap frame i % flap_frames), and '<bug>_fly' is the same
+flight baked into a box sheet whose last frame meets the first.
 
-fauna/contact/<group>_floor.png and <group>_mist.png are 4x contact sheets of every frame.
-
-    python3 teahouse-assets/generator/ash_fauna.py           # rebuild everything
+    python3 teahouse-assets/generator/ash_fauna.py           # rebuild everything (build())
 """
 import json
 import math
@@ -279,7 +287,7 @@ def contact(group, scale=4, recs=None, out_dir=None):
     return paths
 
 
-# ================================================================ THE SALAMANDER
+# ================================================================ THE EMBER-NEWT
 # A fire-salamander-like newt, glossy black with pale-gold and violet spots, climbing the wall seen from
 # above (head up). The body is drawn row by row along its spine: each row a span with a lit left edge, a
 # wet highlight down the left of the back, and spots pinned to the skin, so they ride the S-curve.
@@ -415,7 +423,7 @@ def salamander():
             ax = x0 - 1 if side < 0 else x1 + 1
             _sal_leg(a, ax, oy + s, SAL_STEP[k], SAL_LIFT[k], side)
         frames.append(outline(a))
-    record('salamander', 'salamander', 'climb', frames, 10, (9, 14), 'up',
+    record('ember_newt', 'ember_newt', 'climb', frames, 10, (9, 14), 'up', extra=dict(species='ember-newt'),
            note='seen from above on a vertical wall, head up; move it up the wall about 6 px per loop')
     # pause: holds on to the wall; the head turns to one side and back, the throat pumps
     N = 16
@@ -431,7 +439,7 @@ def salamander():
             x0, x1 = edges[s]
             _sal_leg(a, x0 - 1 if side < 0 else x1 + 1, oy + s, pose, False, side)
         frames.append(outline(a))
-    record('salamander', 'salamander', 'pause', frames, 8, (9, 14), 'up')
+    record('ember_newt', 'ember_newt', 'pause', frames, 8, (9, 14), 'up', extra=dict(species='ember-newt'))
 
     _salamander_crawl()
 
@@ -494,7 +502,7 @@ def _salamander_crawl():
         m = near[..., 3] > 0
         a[m] = near[m]
         frames.append(outline(a))
-    record('salamander', 'salamander', 'crawl', frames, 10, (15, 9), 'right',
+    record('ember_newt', 'ember_newt', 'crawl', frames, 10, (15, 9), 'right', extra=dict(species='ember-newt'),
            note='side on, on the ground; move it right about 4 px per loop')
 
 
@@ -1484,7 +1492,7 @@ def crow_close2(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, 
     for k in range(13):                                   # a round-bottomed U, the stem entering low on its side
         yk = byp - 7 + k
         hw = 6.4 if k < 3 else 6.4 * math.sqrt(max(0.0, 1 - ((k - 3) / 10.0) ** 2))
-        bowl |= (np.abs(yy + 0.5 - yk) < 0.5) & (np.abs(xx + 0.5 - bxp) <= hw)
+        bowl |= (yy == int(math.floor(yk))) & (np.abs(xx + 0.5 - bxp) <= hw)
     a[bowl, :3] = PAL['ash5']
     a[bowl, 3] = 255
     rel = (xx + 0.5 - bxp)
@@ -1507,33 +1515,31 @@ def crow_close2(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, 
     a[emb & (np.abs(xx + 0.5 - bxp) < 2.5), :3] = PAL['spirit5' if ember else 'spirit4']
     a = outline(a)
     # after the outline: the ember's glow, smoke curling up from the bowl, and a smoke ring
-    gx, gy = int(round(bowl[0])), int(round(bowl[1] - 12))
-    for k in range(-4 if ember else -3, 5 if ember else 4):
-        px(a, gx + k, gy, 'spirit4' if abs(k) < 2 else 'spirit2')
+    gx, gy = int(round(bxp)), int(round(byp - 10))
+    for k in range(-4, 5):
+        if 0 <= gx + k < W and a[gy, gx + k, 3] == 0:
+            px(a, gx + k, gy, 'spirit2' if abs(k) > 2 else 'spirit3')
     if ember:
-        px(a, gx, gy - 1, 'spirit5')
-        px(a, gx - 1, gy - 1, 'spirit3')
-        px(a, gx + 1, gy - 1, 'spirit3')
-    for strand in range(2):
-        for k in range(34):
-            u = k / 34.0
-            ph = smoke + strand * 0.5
-            x_ = gx + 5 * math.sin(2 * math.pi * (u * 1.4 - ph)) * (0.3 + u) + strand * 2
-            y_ = gy - 2 - u * 52
-            if (k + int(ph * 34)) % 7 < 5 and u < 0.95:
-                c = 'mist6' if u < 0.3 else ('mist5' if u < 0.65 else 'mist4')
-                xi, yi = int(round(x_)), int(round(y_))
-                if 0 <= yi < H and 0 <= xi < W and a[yi, xi, 3] == 0:
-                    px(a, xi, yi, c)
-    if ring is not None:
-        rx_, ry_ = hcx + 4 + ring * 3, hcy + 10 - ring * 7
+        px(a, gx, gy - 1, 'spirit4')
+    for k in range(40):                                    # a wisp of smoke curling up from the bowl
+        u = k / 40.0
+        x_ = gx + 4 * math.sin(2 * math.pi * (u * 1.3 - smoke)) * (0.25 + u)
+        y_ = gy - 2 - u * 46
+        if (k + int(smoke * 40)) % 6 < 4 and 0 <= y_ < H:
+            xi, yi = int(round(x_)), int(round(y_))
+            if 0 <= xi < W and a[yi, xi, 3] == 0:
+                px(a, xi, yi, 'mist6' if u < 0.3 else ('mist5' if u < 0.65 else 'mist4'))
+                if u < 0.5 and xi + 1 < W and a[yi, xi + 1, 3] == 0:
+                    px(a, xi + 1, yi, 'mist5')
+    if ring is not None:                                   # a smoke ring blown from the beak, rising and widening
+        rx_, ry_ = bx0 + 10 + ring * 3, by0 + 4 - ring * 7
         rr = 3 + ring * 1.4
-        for k in range(40):
-            t = 2 * math.pi * k / 40
+        for k in range(48):
+            t = 2 * math.pi * k / 48
             xi, yi = int(round(rx_ + rr * math.cos(t))), int(round(ry_ + rr * 0.55 * math.sin(t)))
             if 0 <= yi < H and 0 <= xi < W:
                 px(a, xi, yi, 'mist6' if math.sin(t) < 0 else 'mist5')
-                if math.sin(t) < -0.3:
+                if math.sin(t) < -0.3 and yi > 0:
                     px(a, xi, yi - 1, 'mist5')
     return a
 
@@ -1565,12 +1571,6 @@ def crow_closeups():
         frames.append(crow_close2('smug' if rg is not None and rg > 1 else 'neutral', beak=b, ember=em, ring=rg,
                                   smoke=f / 12, breath=1.5 if em else 0))
     record('crow', 'crow_close', 'smoke_ring', frames, 8, (80, 157), 'front', extra=CROW_SP)
-
-
-def crow_test():
-    frames = [crow_close2('neutral'), crow_close2('surprised', beak=1.0), crow_close2('smug', beak=0.6),
-              crow_close2('annoyed', ember=True)]
-    record('crow', 'crow', 'test', frames, 8, CROW_ANCHOR, 'right')
 
 
 # ================================================================ THE ASHWOOD DEER
@@ -1905,12 +1905,6 @@ def deer_all():
                 (0, ((-3, 0, 0), (-2, 1, 0.5), (5, 1, 0), (4, 0, 0)))]
         ps = [dict(dy=dy, legs=lg, neck=48, head=-5, ear=165, tail=True, glow=i / 7) for i, (dy, lg) in enumerate(keys)]
         rec('bound', ps, 12, note=f'move it about {round(22 * s)} px per loop')
-
-
-def deer_test():
-    record('deer', 'deer_hero', 'test', [deer(dict(neck=68, head=-12, ear=125), 2.6)], 8, (0, 0), 'right')
-    record('deer', 'deer_mid', 'test', [deer(dict(neck=68, head=-12, ear=125), 1.6), deer(dict(neck=-38, head=-95), 1.6)],
-           8, (0, 0), 'right')
 
 
 
@@ -2487,10 +2481,40 @@ def puffcap():
            note='hides, peeks up between the mushrooms, looks both ways, blinks and ducks')
 
 
-def critters_test():
+# ================================================================ build
+def build(out=None, gifs=True):
+    """Rebuild every Ashwood creature: sheets, frame 0, JSON, GIFs, per-creature JSON and the contact sheets."""
+    global OUT
+    if out:
+        OUT = out
+    RECORDS.clear()
+    crow3_all()
+    crow_closeups()
+    deer_all()
+    salamander()
     barkshell_snail()
     mossback_hedgemouse()
     mist_hare()
     stained_glass_butterfly()
     dew_spinner()
     puffcap()
+    lantern_moth()
+    glimmer_beetle()
+    ash_wisp()
+    glow_mites()
+    export(gifs=gifs)
+    index = {}
+    for r in RECORDS:
+        index.setdefault(r['group'], {}).setdefault(r['creature'], []).append(r['anim'])
+    with open(os.path.join(OUT, 'index.json'), 'w') as fh:
+        json.dump(index, fh, indent=1)
+    for g in sorted(index):
+        contact(g)
+    return index
+
+
+if __name__ == '__main__':
+    t0 = __import__('time').time()
+    idx = build()
+    print('built', sum(len(v) for g in idx.values() for v in g.values()), 'animations in',
+          round(__import__('time').time() - t0, 1), 's ->', OUT)

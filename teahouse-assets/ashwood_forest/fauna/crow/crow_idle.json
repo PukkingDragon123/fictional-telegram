@@ -11,7 +11,8 @@
   50
  ],
  "facing": "right",
- "species": "the crow (Ashwood smoking crow; pigeon-shaped, crow plumage)",
+ "species": "the crow (Ashwood smoking crow)",
  "loop": true,
+ "note": "breathing, a blink, a draw on the pipe, the collar fluffing up and settling",
  "sheet": "crow_idle_sheet.png"
 }

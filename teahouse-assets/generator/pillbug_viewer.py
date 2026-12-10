@@ -148,7 +148,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -194,11 +194,11 @@ wall.position.set(0, 0.3, -0.34); scene.add(wall);
 // the counter: dark old wood, fine straight grain, a tea ring or two
 const woodTex = canvasTex(2048, 1024, (g, w, h) => {
   const r = rng(3);
-  g.fillStyle = '#3a2216'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#2c190f'; g.fillRect(0, 0, w, h);
   const boards = 6;
   for (let b = 0; b < boards; b++) {
     const y0 = b * h / boards, bh = h / boards;
-    g.fillStyle = `hsl(${20 + r() * 6}, ${42 + r() * 10}%, ${13 + r() * 5}%)`; g.fillRect(0, y0, w, bh);
+    g.fillStyle = `hsl(${20 + r() * 6}, ${44 + r() * 10}%, ${9 + r() * 4}%)`; g.fillRect(0, y0, w, bh);
     for (let k = 0; k < 260; k++) {
       const yy = y0 + r() * bh; const a = 0.06 + r() * 0.18;
       g.strokeStyle = r() < 0.55 ? `rgba(16,7,3,${a})` : `rgba(140,84,46,${a * 0.55})`;
@@ -219,7 +219,7 @@ const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.6),
 counter.position.set(0, -0.02, 0); counter.receiveShadow = true; scene.add(counter);
 
 // soft studio light with a warm key
-const key = new THREE.DirectionalLight(0xffd3a1, 2.7);
+const key = new THREE.DirectionalLight(0xffd3a1, 2.4);
 key.position.set(0.22, 0.42, 0.3); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -0.22, right: 0.22, top: 0.22, bottom: -0.22, near: 0.05, far: 1.5 });
@@ -526,7 +526,10 @@ def write_viewer(glb_dir, out_html, names=D.ORDER):
     toys = [toy_meta(n) for n in names]
     glb = {}
     for n in names:
-        with open(os.path.join(glb_dir, n, f'{n}.glb'), 'rb') as fh:
+        p = os.path.join(glb_dir, n, 'model', f'{n}.glb')
+        if not os.path.exists(p):
+            p = os.path.join(glb_dir, n, f'{n}.glb')
+        with open(p, 'rb') as fh:
             glb[n] = base64.b64encode(fh.read()).decode('ascii')
     html = PAGE.replace('__TOYS__', json.dumps(toys)).replace('__GLB__', json.dumps(glb))
     os.makedirs(os.path.dirname(out_html), exist_ok=True)

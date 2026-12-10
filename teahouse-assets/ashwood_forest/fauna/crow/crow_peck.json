@@ -1,0 +1,17 @@
+{
+ "name": "crow",
+ "anim": "peck",
+ "frames": 10,
+ "fps": 10,
+ "w": 59,
+ "h": 66,
+ "sheet_cols": 10,
+ "anchor": [
+  26,
+  50
+ ],
+ "facing": "right",
+ "species": "the crow (Ashwood smoking crow)",
+ "loop": true,
+ "sheet": "crow_peck_sheet.png"
+}

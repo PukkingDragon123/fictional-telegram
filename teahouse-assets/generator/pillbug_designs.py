@@ -394,6 +394,8 @@ class Ashbark(Design):
     def px_paint(self, S):
         mi = self.mat_names.index
         mat, idx = S['mat'], S['idx']
+        gl = S['hit'] & (mat == mi('glow'))
+        idx[gl] = np.clip(idx[gl] - 3, 0, 1)                 # a faint glow, not neon
         for j, nm in enumerate(self.body.names):
             sel = S['hit'] & (S['nodename'] == nm) & (mat == mi('shell'))
             if not sel.any():
@@ -406,9 +408,9 @@ class Ashbark(Design):
             m[fz] = mi('fissure')
             ii[fz] = np.clip(ii[fz] - 1, 0, 3)
             # the violet spirit shows in the deepest fissures
-            deep = (d < 0.045) & (_noise(L, 11.0, 5.0 + j) > 0.6)
+            deep = (d < 0.03) & (_noise(L, 11.0, 5.0 + j) > 0.66)
             m[deep] = mi('glow')
-            ii[deep] = 1
+            ii[deep] = 0
             rim = ~fz & (d < 0.11)                  # the bark ridges catch the light
             ii[rim] = np.minimum(ii[rim] + 1, 6)
             lc = self.lichen(j, L) & ~fz
@@ -576,8 +578,8 @@ class Ember(Design):
     lip_h = 0.0
     plate_round = 0.032
     MATS = {
-        'shell': dict(ramp=[(46, 12, 22), (82, 20, 26), (126, 30, 30), (170, 50, 34), (208, 86, 42), (236, 130, 58),
-                            (252, 184, 96)], base=(0.7, 0.18, 0.12), rough=0.32, metal=0.0),
+        'shell': dict(ramp=[(42, 10, 22), (74, 14, 24), (112, 22, 28), (152, 34, 32), (190, 56, 38), (222, 94, 50),
+                            (244, 144, 74)], base=(0.62, 0.12, 0.1), rough=0.32, metal=0.0),
         'spike': dict(ramp=[(70, 16, 22), (118, 26, 28), (170, 44, 32), (214, 84, 40), (240, 132, 56),
                             (252, 182, 88)], base=(0.86, 0.36, 0.14), rough=0.35, metal=0.0),
         'flame': dict(ramp=[(196, 92, 34), (240, 150, 56), (255, 204, 104), (255, 238, 180)], base=(1.0, 0.62, 0.22),
@@ -658,7 +660,7 @@ class Ember(Design):
             n = _noise(L, 9.0, j * 1.3)
             ii = idx[sel]
             front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
-            shift = np.round(warm * 0.8 + (front - 0.75) * 1.6 + (n - 0.5) * 0.8).astype(int)
+            shift = np.round(warm * 0.9 + (front - 0.5) * 1.2 - 0.9 + (n - 0.5) * 0.8).astype(int)
             idx[sel] = np.clip(ii + shift, 0, 6)
 
     def col3d(self, comp, L, N):
@@ -668,7 +670,8 @@ class Ember(Design):
             u, ang, h, rho = self.plate_coords(j, L)
             warm = np.clip((np.cos(np.clip(ang, -2.5, 2.5)) + 0.2) / 1.2, 0, 1)
             n = _noise(L, 9.0, j * 1.3)
-            t = 0.32 + 0.42 * warm + 0.1 * (n - 0.5)
+            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
+            t = 0.2 + 0.32 * warm + 0.12 * front + 0.1 * (n - 0.5)
             return ramp_at(self.MATS['shell']['ramp'], t)
         if comp.mat == 'spike':
             # the flame spike warms toward its tip
@@ -1001,8 +1004,8 @@ class Amanita(Design):
         for j, nm in enumerate(b.names):
             w = Comp(f'{nm}_warts', nm, 'wart', step=0.004)
             for (x, a, r) in self.warts(j):
-                if not self.on_shell(j, x, a, r):
-                    continue
+                if not self.on_shell(j, x, a, r) or (j == 0 and abs(a) > 0.75 and x > -0.05):
+                    continue                            # none on the brow, over the eyes
                 F = self.surf_frame(j, x, a, -0.004)
                 w.ell(F[:3, 3], (r, 0.034, r * 0.92), R=F[:3, :3] @ rot_y(a * 0.7 + j), k=0.0)
                 w.ell(F[:3, 3] + F[:3, 1] * 0.022, (r * 0.62, 0.02, r * 0.56), R=F[:3, :3] @ rot_y(j * 0.9), k=0.02)
@@ -1076,7 +1079,8 @@ class Amanita(Design):
         if comp.mat == 'shell' and j >= 0 and comp.name != 'hub':
             u, ang, h, rho = self.plate_coords(j, L)
             n = _noise(L, 7.0, j)[:, None]
-            red = ramp_at(self.MATS['shell']['ramp'], 0.5 + 0.12 * (n[:, 0] - 0.5))
+            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
+            red = ramp_at(self.MATS['shell']['ramp'], 0.36 + 0.06 * front + 0.1 * (n[:, 0] - 0.5))
             # the rim: pink gills, finely ridged
             g = (1 - smoothstep(0.05, 0.095, h))[:, None]
             gl = (np.mod(u * 7.0, 1.0) < 0.35)[:, None]

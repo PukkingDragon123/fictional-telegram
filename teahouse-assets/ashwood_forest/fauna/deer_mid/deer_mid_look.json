@@ -1,0 +1,18 @@
+{
+ "name": "deer_mid",
+ "anim": "look",
+ "frames": 12,
+ "fps": 8,
+ "w": 129,
+ "h": 132,
+ "sheet_cols": 12,
+ "anchor": [
+  56,
+  130
+ ],
+ "facing": "right",
+ "species": "Ashwood deer",
+ "loop": false,
+ "note": "one-shot: from graze to alert; continue with ear_flick",
+ "sheet": "deer_mid_look_sheet.png"
+}

@@ -1,0 +1,18 @@
+{
+ "name": "ash_wisp",
+ "anim": "fly",
+ "frames": 64,
+ "fps": 8,
+ "w": 72,
+ "h": 56,
+ "sheet_cols": 56,
+ "anchor": [
+  36,
+  28
+ ],
+ "facing": "up",
+ "species": "ash wisp",
+ "note": "the flap cycle baked into a box; the last frame meets the first",
+ "loop": true,
+ "sheet": "ash_wisp_fly_sheet.png"
+}

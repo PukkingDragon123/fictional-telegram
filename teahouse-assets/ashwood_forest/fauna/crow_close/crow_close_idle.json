@@ -3,16 +3,16 @@
  "anim": "idle",
  "frames": 16,
  "fps": 8,
- "w": 176,
- "h": 176,
+ "w": 160,
+ "h": 160,
  "sheet_cols": 16,
  "anchor": [
-  88,
-  175
+  80,
+  157
  ],
  "facing": "front",
- "species": "the crow (Ashwood smoking crow; pigeon-shaped, crow plumage)",
+ "species": "the crow (Ashwood smoking crow)",
  "loop": true,
- "note": "close-up facing the viewer; anchor = bottom centre",
+ "note": "close-up facing the viewer, perched; anchor = the perch under the feet",
  "sheet": "crow_close_idle_sheet.png"
 }

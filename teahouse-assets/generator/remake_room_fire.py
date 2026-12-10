@@ -172,7 +172,7 @@ def _flames(img, f, tongues, base_off):
         base = BED - base_off
         t = (base - SY) / h
         sway = _t(f, 1, ph) * 2.2 * np.clip(t, 0, 1) ** 1.5 + 1.1 * np.sin(t * 4.5 - 2 * math.pi * f * k / NF + ph)
-        w = (2.6 + hgt * 0.12) * (1 - np.clip(t, 0, 1)) ** 0.7
+        w = (3.4 + hgt * 0.14) * (1 - np.clip(t, 0, 1)) ** 0.6
         v = np.clip(1 - np.abs(SX + 0.5 - x - sway) / np.maximum(w, 0.4), 0, 1) * (1 - np.clip(t, 0, 1)) ** 0.45
         F = np.maximum(F, np.where((t >= -0.1) & (t <= 1), v, 0))
     F *= 0.88 + 0.12 * np.sin(SY * 0.8 + SX * 0.3 + 2 * math.pi * f * 2 / NF)

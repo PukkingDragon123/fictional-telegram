@@ -1,0 +1,17 @@
+{
+ "name": "deer_hero",
+ "anim": "graze",
+ "frames": 16,
+ "fps": 8,
+ "w": 207,
+ "h": 212,
+ "sheet_cols": 16,
+ "anchor": [
+  90,
+  210
+ ],
+ "facing": "right",
+ "species": "Ashwood deer",
+ "loop": true,
+ "sheet": "deer_hero_graze_sheet.png"
+}

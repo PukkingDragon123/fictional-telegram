@@ -1,0 +1,17 @@
+{
+ "name": "crow",
+ "anim": "laugh",
+ "frames": 8,
+ "fps": 10,
+ "w": 59,
+ "h": 66,
+ "sheet_cols": 8,
+ "anchor": [
+  26,
+  50
+ ],
+ "facing": "right",
+ "species": "the crow (Ashwood smoking crow)",
+ "loop": true,
+ "sheet": "crow_laugh_sheet.png"
+}

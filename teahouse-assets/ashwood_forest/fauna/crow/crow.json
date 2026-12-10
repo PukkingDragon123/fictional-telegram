@@ -14,9 +14,360 @@
     50
    ],
    "facing": "right",
-   "species": "the crow (Ashwood smoking crow; pigeon-shaped, crow plumage)",
+   "species": "the crow (Ashwood smoking crow)",
    "loop": true,
+   "note": "breathing, a blink, a draw on the pipe, the collar fluffing up and settling",
    "sheet": "crow_idle_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "talk",
+   "frames": 16,
+   "fps": 12,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 16,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "pipe set aside while he talks",
+   "sheet": "crow_talk_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "talk_pipe",
+   "frames": 16,
+   "fps": 12,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 16,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "mumbling round the pipe stem",
+   "sheet": "crow_talk_pipe_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "smoke_ring",
+   "frames": 12,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 12,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_smoke_ring_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "smug",
+   "frames": 8,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_smug_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "surprised",
+   "frames": 8,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_surprised_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "laugh",
+   "frames": 8,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_laugh_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "annoyed",
+   "frames": 8,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_annoyed_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "sleepy",
+   "frames": 8,
+   "fps": 6,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_sleepy_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "head_tilt",
+   "frames": 10,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 10,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_head_tilt_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "hop_right",
+   "frames": 8,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "move him about 10 px right over the loop",
+   "sheet": "crow_hop_right_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "hop_left",
+   "frames": 8,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    32,
+    50
+   ],
+   "facing": "left",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "move him about 10 px left over the loop",
+   "sheet": "crow_hop_left_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "walk",
+   "frames": 8,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "a waddle; move him about 6 px per loop",
+   "sheet": "crow_walk_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "stretch",
+   "frames": 12,
+   "fps": 10,
+   "w": 59,
+   "h": 80,
+   "sheet_cols": 12,
+   "anchor": [
+    26,
+    64
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "a big stretch and two flaps, then a fluff-up",
+   "sheet": "crow_stretch_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "peck",
+   "frames": 10,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 10,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_peck_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "preen",
+   "frames": 11,
+   "fps": 8,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 11,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_preen_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "caw",
+   "frames": 10,
+   "fps": 10,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 10,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "the big call: beak wide, body squashed down, collar out",
+   "sheet": "crow_caw_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "sleep",
+   "frames": 16,
+   "fps": 6,
+   "w": 59,
+   "h": 66,
+   "sheet_cols": 16,
+   "anchor": [
+    26,
+    50
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "sheet": "crow_sleep_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "fly",
+   "frames": 8,
+   "fps": 12,
+   "w": 59,
+   "h": 88,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    40
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": true,
+   "note": "flight loop in place; anchor = the body centre",
+   "sheet": "crow_fly_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "takeoff",
+   "frames": 8,
+   "fps": 12,
+   "w": 59,
+   "h": 88,
+   "sheet_cols": 8,
+   "anchor": [
+    26,
+    72
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": false,
+   "note": "one-shot: rises 14 px in the frame and ends where the fly loop holds him",
+   "sheet": "crow_takeoff_sheet.png"
+  },
+  {
+   "name": "crow",
+   "anim": "land",
+   "frames": 9,
+   "fps": 12,
+   "w": 59,
+   "h": 88,
+   "sheet_cols": 9,
+   "anchor": [
+    26,
+    72
+   ],
+   "facing": "right",
+   "species": "the crow (Ashwood smoking crow)",
+   "loop": false,
+   "note": "one-shot: starts at the fly loop height",
+   "sheet": "crow_land_sheet.png"
   }
  ]
 }

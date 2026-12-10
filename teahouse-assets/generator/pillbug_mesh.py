@@ -102,10 +102,9 @@ def finish(design, comp, m, target, hidden=None):
 
 
 # ---------------------------------------------------------------- which faces are always buried
-def make_hidden(design, comps):
+def make_hidden(design, comps, poses=(0.0, 0.25, 0.5, 0.75, 1.0)):
     """A test for faces buried inside another plate's shell in the walking,
     half-curled and rolled poses alike (so no pose can show them)."""
-    poses = [0.0, 0.25, 0.5, 0.75, 1.0]
     cs = comps
     worlds = []
     for c in poses:
@@ -135,9 +134,9 @@ def make_hidden(design, comps):
 DETAIL = {'shell': 0.0065, 'belly': 0.009, 'leg': 0.006, 'ant': 0.0045, 'eye': 0.006}
 
 
-def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0):
+def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0, poses=None):
     comps = design.build(curl)
-    hid = make_hidden(design, comps) if hidden else None
+    hid = make_hidden(design, comps, poses or (0.0, 0.25, 0.5, 0.75, 1.0)) if hidden else None
     out = []
     for c in comps:
         step = c.step * step_scale
@@ -495,7 +494,7 @@ def build_toy(name, out_dir, verbose=True):
     p = os.path.join(out_dir, f'{name}.glb')
     sz = write_glb(d, walk, p, 0.0, animate=True)
     write_obj(d, walk, os.path.join(out_dir, f'{name}.obj'))
-    ball = toy_meshes(D.get(name), 1.0, hidden=True)
+    ball = toy_meshes(D.get(name), 1.0, hidden=True, poses=(1.0,))
     pb = os.path.join(out_dir, f'{name}_ball.glb')
     szb = write_glb(D.get(name), ball, pb, 1.0, animate=False)
     if verbose:

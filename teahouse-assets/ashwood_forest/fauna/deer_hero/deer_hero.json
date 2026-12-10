@@ -1,0 +1,93 @@
+{
+ "name": "deer_hero",
+ "animations": [
+  {
+   "name": "deer_hero",
+   "anim": "walk",
+   "frames": 12,
+   "fps": 8,
+   "w": 207,
+   "h": 212,
+   "sheet_cols": 12,
+   "anchor": [
+    90,
+    210
+   ],
+   "facing": "right",
+   "species": "Ashwood deer",
+   "loop": true,
+   "note": "move it about 36 px per loop",
+   "sheet": "deer_hero_walk_sheet.png"
+  },
+  {
+   "name": "deer_hero",
+   "anim": "graze",
+   "frames": 16,
+   "fps": 8,
+   "w": 207,
+   "h": 212,
+   "sheet_cols": 16,
+   "anchor": [
+    90,
+    210
+   ],
+   "facing": "right",
+   "species": "Ashwood deer",
+   "loop": true,
+   "sheet": "deer_hero_graze_sheet.png"
+  },
+  {
+   "name": "deer_hero",
+   "anim": "look",
+   "frames": 12,
+   "fps": 8,
+   "w": 207,
+   "h": 212,
+   "sheet_cols": 12,
+   "anchor": [
+    90,
+    210
+   ],
+   "facing": "right",
+   "species": "Ashwood deer",
+   "loop": false,
+   "note": "one-shot: from graze to alert; continue with ear_flick",
+   "sheet": "deer_hero_look_sheet.png"
+  },
+  {
+   "name": "deer_hero",
+   "anim": "ear_flick",
+   "frames": 10,
+   "fps": 8,
+   "w": 207,
+   "h": 212,
+   "sheet_cols": 10,
+   "anchor": [
+    90,
+    210
+   ],
+   "facing": "right",
+   "species": "Ashwood deer",
+   "loop": true,
+   "sheet": "deer_hero_ear_flick_sheet.png"
+  },
+  {
+   "name": "deer_hero",
+   "anim": "bound",
+   "frames": 7,
+   "fps": 12,
+   "w": 207,
+   "h": 212,
+   "sheet_cols": 7,
+   "anchor": [
+    90,
+    210
+   ],
+   "facing": "right",
+   "species": "Ashwood deer",
+   "loop": true,
+   "note": "move it about 57 px per loop",
+   "sheet": "deer_hero_bound_sheet.png"
+  }
+ ]
+}

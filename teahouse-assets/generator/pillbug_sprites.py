@@ -279,7 +279,8 @@ def anims(design):
                                    fan_extra=0.012 * math.sin(TAU * k / 12), head=0.04 * math.sin(TAU * k / 12 + 0.6)))
                  for k in range(12)]
     A['walk'] = [dict(pose=PM.Pose(ant=_ant(k / 8, 0.1, 0.12, speed=1.0), legs=_legs_wave(k / 8, 0.55, 0.4),
-                                   lift=0.05 + 0.02 * abs(math.sin(TAU * k / 4)), sway=0.035 * math.sin(TAU * k / 8),
+                                   lift=0.085 + 0.05 * abs(math.sin(TAU * k / 4)), sway=0.05 * math.sin(TAU * k / 8),
+                                   tilt=0.035 * math.sin(TAU * k / 4 + 0.8),
                                    head=0.03 * math.sin(TAU * k / 4))) for k in range(8)]
     ru = []
     for k in range(10):
@@ -320,7 +321,7 @@ def anims(design):
     ko = []
     for k in range(12):
         t = k / 12
-        ko.append(dict(pose=PM.Pose(flip=1.0, rock=0.07 * math.sin(TAU * t), ant=_ant(t * 2, 0.45, 0.3, bend=-0.2),
+        ko.append(dict(pose=PM.Pose(flip=1.0, rock=KO_LEAN + 0.07 * math.sin(TAU * t), ant=_ant(t * 2, 0.45, 0.3, bend=-0.2),
                                     legs=_legs_wave(t * 3, 0.5, 0.35, ripple=0.21, base=-0.75)), fx=('dizzy', k)))
     A['ko'] = ko
     vic = []
@@ -335,6 +336,8 @@ def anims(design):
     A['victory'] = vic
     return A
 
+
+KO_LEAN = 0.42                  # on its back, rocked toward the viewer so the belly and legs show
 
 ANIM_ORDER = ['turn', 'idle', 'walk', 'roll_up', 'unroll', 'roll', 'ram', 'hit', 'ko', 'victory']
 

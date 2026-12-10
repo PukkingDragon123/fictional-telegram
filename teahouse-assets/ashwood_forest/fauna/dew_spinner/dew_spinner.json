@@ -1,0 +1,23 @@
+{
+ "name": "dew_spinner",
+ "animations": [
+  {
+   "name": "dew_spinner",
+   "anim": "web",
+   "frames": 12,
+   "fps": 8,
+   "w": 44,
+   "h": 44,
+   "sheet_cols": 12,
+   "anchor": [
+    22,
+    21
+   ],
+   "facing": "up",
+   "species": "dew spinner",
+   "loop": true,
+   "note": "hang it between two stems; the anchor is the spider at the hub",
+   "sheet": "dew_spinner_web_sheet.png"
+  }
+ ]
+}

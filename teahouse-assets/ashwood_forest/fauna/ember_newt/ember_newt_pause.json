@@ -1,0 +1,17 @@
+{
+ "name": "ember_newt",
+ "anim": "pause",
+ "frames": 16,
+ "fps": 8,
+ "w": 18,
+ "h": 30,
+ "sheet_cols": 16,
+ "anchor": [
+  9,
+  14
+ ],
+ "facing": "up",
+ "species": "ember-newt",
+ "loop": true,
+ "sheet": "ember_newt_pause_sheet.png"
+}

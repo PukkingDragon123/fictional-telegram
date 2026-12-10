@@ -128,7 +128,6 @@ def stone(P, rng, x, y, w, h, ramp='stone', base=2, clip=None, warm=0.0, soot=No
         lc = full & (d < 1) & (hashf(XX, YY, 4.0) > 0.12)
         P.fill(lc, 'paper', 2)
         P.fill(lc & (d > 0.55), 'paper', 1)
-        P.fill(lc & (d < 0.25), 'gold', 2)
     return full
 
 
@@ -147,7 +146,7 @@ def stone_face(P, rng, x0, x1, y0, y1, soot=None, skip=None, warm_near=None, row
         x = x0 - rng.randint(4, 22)
         while x < x1:
             sw = rng.randint(20, 40) if row % 3 else rng.randint(26, 46)
-            ramp, base = 'stone', rng.choice((1, 2, 2, 2, 3))
+            ramp, base = 'stone', rng.choice((2, 2, 2, 3, 3, 1))
             if warm_near is not None and warm_near(x + sw / 2, y + rh / 2) and rng.random() < 0.4:
                 ramp, base = 'copper', 1                                 # reddened by the heat
             st = stone(P, rng, x + 1, y + 1, sw - 2, rh - 2, ramp, base, clip=clip, soot=soot,

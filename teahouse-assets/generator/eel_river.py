@@ -1591,3 +1591,931 @@ def shore_plants(a, seed=63, top=None, bot=H, density=1.0, avoid=()):
     tops = [(int(x) % TW, int(y)) for y, x in spots]
     flowers(a, tops, seed + 1, n=int(len(tops) * 0.6))
     return a
+
+
+def brow(a, seed=71):
+    """The far bank's grassy brow: turf hanging over the earth with a shadow under it, ferns, bushes,
+    flowers, and roots trailing down the earth to the water."""
+    rng = random.Random(seed)
+    xs = np.arange(TW)
+    top = bank_top(xs)
+    lf = R('erleaf')
+    so = R('ersoil')
+    # turf lip and its shadow
+    for x in xs:
+        if 556 < x < 752:
+            continue
+        t = int(round(top[x]))
+        lip = 3 + int(2 * h2(seed, x // 3)) + (2 if h2(seed + 1, x // 7) > 0.7 else 0)
+        for k in range(lip):
+            y = t + k
+            if 0 <= y < H:
+                c = lf[4] if k == 0 else (lf[3] if k < lip - 1 else lf[2])
+                a[y, x, :3] = c
+                a[y, x, 3] = 255
+        for k in range(3):
+            y = t + lip + k
+            if 0 <= y < H and a[y, x, 3]:
+                a[y, x, :3] = so[0] if k < 2 else so[1]
+        # grass blades standing on the brow and hanging over its lip
+        if h2(seed + 2, x) > 0.35:
+            hb = 1 + int(h2(seed + 3, x) * 4)
+            for k in range(1, hb + 1):
+                put(a, x + (k // 3) * (1 if x % 2 else -1), t - k, lf[5 if k == hb else 4])
+        if h2(seed + 4, x) > 0.72:
+            for k in range(int(2 + h2(seed + 5, x) * 5)):
+                put(a, x, t + lip + 2 + k, lf[2] if k < 3 else lf[1])
+    # roots down the earth face, some to the water
+    for _ in range(46):
+        x = rng.uniform(0, TW)
+        if 548 < x < 760:
+            continue
+        y = top[int(x)] + 4
+        bottom = far_y(x) + 2 if rng.random() < 0.5 else y + rng.uniform(8, 22)
+        fx = x
+        while y < bottom:
+            putw(a, fx, y, C('erbark', 2))
+            if rng.random() < 0.5:
+                putw(a, fx - 1, y, C('erbark', 4))
+            y += 1
+            fx += rng.choice((-0.5, 0, 0, 0.5))
+            if rng.random() < 0.08:
+                bx, by = fx, y
+                for k in range(rng.randint(2, 5)):
+                    bx += rng.choice((-1, 1))
+                    by += 1
+                    putw(a, bx, by, C('erbark', 1))
+    # bushes, ferns and grass along the brow
+    items = []
+    x = rng.uniform(0, 20)
+    while x < TW:
+        if 556 < x < 752:
+            x += 10
+            continue
+        r = rng.random()
+        if r < 0.38:
+            spr = shrub(rng.randint(14, 30), rng.randint(8, 16), rng.randrange(10 ** 6), bias=rng.uniform(-0.6, 0.4))
+        elif r < 0.72:
+            spr = fern(rng.randint(8, 14), rng.randrange(10 ** 6))
+        else:
+            spr = tuft(rng.randint(6, 10), rng.randrange(10 ** 6))
+        items.append((x, spr))
+        x += rng.uniform(8, 26)
+    for x, spr in items:
+        y = top[int(x) % TW] + 3 - spr.shape[0]
+        paste(a, spr, x - spr.shape[1] / 2, y)
+    flowers(a, [(int(x) % TW, int(top[int(x) % TW]) - 1) for x in rng.sample(range(TW), 140)
+                if not 556 < x < 752], seed + 9, n=90)
+    return a
+
+
+# ---------------------------------------------------------------- trees
+def trunk(a, pts, r0, r1, seed, ramp='erbark', plates=True, roots=None):
+    """A trunk or limb along a spline: lit down its left side, dark down its right, with bark plates
+    (short dark fissures across it and lit plate edges) when `plates`."""
+    rng = random.Random(seed)
+    P = spline(pts)
+    rr = R(ramp)
+    nr = len(rr)
+    n = len(P)
+    seglen = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    total = seglen[-1] or 1
+    h, w = a.shape[:2]
+    fiss = set()
+    for i in range(n):
+        t = seglen[i] / total
+        r = r0 + (r1 - r0) * t
+        if i < n - 1:
+            tx, ty = P[i + 1] - P[i]
+        else:
+            tx, ty = P[i] - P[i - 1]
+        ln = math.hypot(tx, ty) or 1
+        tx, ty = tx / ln, ty / ln
+        nx, ny = -ty, tx
+        if nx > 0:                                      # the normal points to the trunk's right
+            nx, ny = -nx, -ny
+        for k in np.arange(-r - 0.5, r + 0.6, 0.5):
+            X, Y = P[i][0] + nx * k, P[i][1] + ny * k
+            u = k / max(r, 0.5)                          # -1 left (lit) .. +1 right (shade)
+            tone = nr * 0.5 - u * 1.8 * (1 if r > 1.2 else 0.5)
+            if u < -0.75:
+                tone -= 0.6
+            if plates and r > 2:
+                s = int(seglen[i] / 3.2)
+                if (s, int((u + 1) * 2)) not in fiss and h2(seed, s, int((u + 1) * 2)) > 0.7:
+                    tone -= 2
+                elif h2(seed + 1, s) > 0.55 and abs((seglen[i] % 3.2) - 0.2) < 0.4:
+                    tone -= 1.5
+            Xi, Yi = int(round(X)), int(round(Y))
+            if 0 <= Xi < w and 0 <= Yi < h:
+                a[Yi, Xi, :3] = rr[int(np.clip(round(tone), 0, nr - 1))]
+                a[Yi, Xi, 3] = 255
+    return P
+
+
+def pine(w, h, base, path, pads, seed, limbs=()):
+    """An old Japanese black pine: a twisting plated trunk, limbs out to flat cloud-pads of needles
+    (lit on top, a dark shelf beneath, needle strokes along the upper rim). Coordinates in the
+    sprite."""
+    a = blank(h, w)
+    trunk(a, [base] + path, 6.5, 2.0, seed)
+    for i, lp in enumerate(limbs):
+        trunk(a, lp, 2.4, 0.8, seed + 10 + i, plates=False)
+    rng = random.Random(seed)
+    for (cx, cy, rx, ry) in sorted(pads, key=lambda p: p[1]):
+        # the pad: a shelf of sub-clumps, its underside in shadow
+        items = []
+        for k in range(int(rx / 3) + 2):
+            u = -1 + 2 * k / (int(rx / 3) + 1)
+            items.append((cx + u * rx * 0.8, cy + abs(u) * ry * 0.3 - rng.uniform(0, ry * 0.4),
+                          rx * rng.uniform(0.3, 0.45), ry * rng.uniform(0.7, 1.0), rng.uniform(-0.4, 0.4)))
+        # shadow shelf under the pad
+        for X in range(int(cx - rx * 0.9), int(cx + rx * 0.9)):
+            for k in range(2):
+                put(a, X, int(cy + ry * 0.65 + k), C('erpine', 0 if k else 1))
+        clumps(a, items, 'erpine', seed + int(cx), texture='needle', light_bias=0.3)
+    a = outline(a)
+    return clean(a)
+
+
+def maple(w, h, base, path, crown, seed, limbs=()):
+    """A red Japanese maple: smooth grey-brown trunk and limbs, its crown layered clumps of star leaves,
+    crimson in the shade, flame-orange where the sun catches them."""
+    a = blank(h, w)
+    trunk(a, [base] + path, 4.0, 1.5, seed, ramp='erbark', plates=False)
+    for i, lp in enumerate(limbs):
+        trunk(a, lp, 1.8, 0.6, seed + 10 + i, plates=False)
+    clumps(a, crown, 'ermaple', seed, texture='maple', light_bias=0.2)
+    a = outline(a)
+    return clean(a)
+
+
+# ---------------------------------------------------------------- the guardian's shrine, the rope, the beads
+def shrine(seed=81):
+    """A small weathered stone hokora on a rock: a two-step plinth, the little stone house with its dark
+    doorway (a round mirror-stone glints inside), a heavy roof with turned-up eaves and moss on it, a
+    tiny rope and paper streamer across its front, and offerings: a cup of sake, rice cakes, a mikan,
+    a sprig of sakaki in a jar."""
+    w, h = 34, 40
+    a = blank(h, w)
+    S = lambda i: C('ershrine', i)
+    rng = random.Random(seed)
+
+    def box(x0, y0, x1, y1, front, side_w=0, top_h=0, tone=4):
+        # front face (lit), right side face (shade), top face (lightest)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                put(a, x, y, S(tone + (1 if y == y0 else 0)))
+        for y in range(y0 - top_h, y1):
+            for k in range(side_w):
+                yy = y - (top_h * (side_w - k) // max(1, side_w)) if False else y
+                put(a, x1 + k, y - k // 2, S(tone - 2 if y > y0 else tone - 1))
+        for k in range(top_h):
+            for x in range(x0 + k // 2, x1 + side_w - (top_h - k) // 2):
+                put(a, x, y0 - top_h + k, S(tone + 2 if k else tone + 1))
+    # plinth
+    box(6, 33, 28, 38, True, side_w=3, top_h=2, tone=3)
+    box(9, 28, 25, 33, True, side_w=2, top_h=2, tone=4)
+    # the house
+    box(11, 15, 23, 28, True, side_w=3, top_h=0, tone=4)
+    for y in range(18, 27):                               # doorway
+        for x in range(14, 20):
+            put(a, x, y, (16, 14, 22) if y > 18 or x in range(15, 19) else S(1))
+    put(a, 16, 23, S(6)); put(a, 17, 23, S(7)); put(a, 16, 24, S(5)); put(a, 17, 24, S(6))   # the mirror-stone
+    put(a, 16, 22, S(3)); put(a, 17, 22, S(4))
+    # roof: turned-up eaves, ridge, moss
+    for y in range(7, 16):
+        k = y - 7
+        x0 = 15 - k - (1 if y >= 13 else 0)
+        x1 = 19 + k + (1 if y >= 13 else 0) + 3
+        for x in range(x0, x1):
+            tone = 5 if x < 17 + k // 3 else 3
+            if y == 15:
+                tone = 2
+            put(a, x, y, S(tone))
+    for x in range(6, 31):                                # eave lip
+        put(a, x, 15, S(2)); put(a, x, 16, S(1))
+    put(a, 5, 14, S(4)); put(a, 31, 14, S(3)); put(a, 4, 13, S(5)); put(a, 32, 13, S(3))
+    for x in range(14, 23):                               # ridge
+        put(a, x, 6, S(6)); put(a, x, 7, S(5))
+    for x in range(9, 27):                                # moss along the roof
+        if h2(seed, x) > 0.35:
+            put(a, x, 9 + abs(x - 18) // 2 - 1 + (x > 18), C('ermoss', 4 if x < 18 else 3))
+        if h2(seed + 1, x) > 0.6:
+            put(a, x, 9 + abs(x - 18) // 2 - 2 + (x > 18), C('ermoss', 5))
+    # lichen spots on the house and plinth
+    for _ in range(14):
+        x, y = rng.randrange(8, 28), rng.randrange(16, 37)
+        if a[y, x, 3]:
+            put(a, x, y, C('ershrine', 6) if rng.random() < 0.6 else C('eryellow', 1))
+    # the little rope and streamer
+    for x in range(11, 24):
+        put(a, x, 16 + (1 if 14 < x < 21 else 0), C('errope', 3 if x % 2 else 2))
+    for k, (dx, dy) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1), (0, 2), (1, 2), (1, 3))):
+        put(a, 17 + dx, 18 + dy, C('erpaper', 3 if dx == 0 else 2))
+    # offerings on the step
+    put(a, 8, 31, C('erwhite', 3)); put(a, 9, 31, C('erwhite', 2)); put(a, 8, 32, C('erwhite', 1)); put(a, 9, 32, C('erwhite', 1))
+    put(a, 8, 30, C('eramber', 4))                                                                # sake
+    for (x, y, c) in ((11, 31, 3), (12, 31, 3), (13, 31, 2), (11, 30, 3), (12, 30, 3), (12, 29, 3), (11, 32, 1), (12, 32, 1), (13, 32, 1)):
+        put(a, x, y, C('erwhite', c))                                                             # rice cakes
+    put(a, 22, 31, C('eramber', 3)); put(a, 23, 31, C('eramber', 2)); put(a, 22, 32, C('eramber', 2)); put(a, 23, 32, C('eramber', 1))
+    put(a, 22, 30, C('erleaf', 4))                                                                # mikan
+    for (x, y) in ((25, 31), (26, 31), (25, 32), (26, 32)):
+        put(a, x, y, C('erslate', 3 if x == 25 else 2))                                           # jar
+    for (x, y, c) in ((25, 30, 3), (26, 29, 4), (25, 28, 5), (27, 28, 3), (26, 27, 4), (24, 28, 4), (27, 30, 2)):
+        put(a, x, y, C('erleaf', c))                                                              # sakaki
+    a = outline(a)
+    return a
+
+
+def rope_span(a, p0, p1, sag, seed, thick=3, fringe=True):
+    """A twisted straw rope hung between two points: stripes winding round it, a lit upper edge, a dark
+    belly; straw tassels hanging along it. Returns the rope's points (for hanging things off it)."""
+    n = int(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 1.5) + 2
+    pts = []
+    rp = R('errope')
+    for i in range(n):
+        t = i / (n - 1)
+        x = p0[0] + (p1[0] - p0[0]) * t
+        y = p0[1] + (p1[1] - p0[1]) * t + sag * 4 * t * (1 - t)
+        pts.append((x, y))
+        for k in range(thick):
+            twist = (int(x) + k * 2 + int(y)) % 4
+            c = rp[4] if k == 0 else (rp[1] if k == thick - 1 else (rp[3] if twist < 2 else rp[2]))
+            put(a, round(x), round(y) + k, c)
+    if fringe:
+        for i in range(0, n, 3):
+            x, y = pts[i]
+            if 0.08 < i / n < 0.92 and h2(seed, i) > 0.3:
+                ln = 2 + int(h2(seed + 1, i) * 3)
+                for k in range(ln):
+                    put(a, round(x), round(y) + thick + k, rp[3] if k < ln - 1 else rp[2])
+    return pts
+
+
+def shide(a, x, y, seed, sway=0.0):
+    """A zigzag paper streamer, hung from (x, y): four folds stepping down left and right."""
+    pp = R('erpaper')
+    x = int(round(x)); y = int(round(y))
+    put(a, x, y, pp[1])
+    cur = x
+    for k, step in enumerate((1, -1, 1, -1)):
+        for j in range(3):
+            yy = y + 1 + k * 3 + j
+            off = int(round(sway * (k + j / 3.0) / 4.0))
+            for dx in range(3):
+                X = cur + dx + off
+                put(a, X, yy, pp[3] if dx < 2 else pp[1])
+            if j == 2:
+                put(a, cur + off, yy, pp[2])
+        cur += step * 2
+
+
+def beads(a, x, y, length, seed, sway=0.0, kind=0):
+    """A string of prayer beads hung from a branch: a long loop of beads with a big mother bead and a
+    tassel at the bottom; `sway` swings the bottom sideways (px)."""
+    cols = [R('erbead'), R('eramber'), R('erjade')][kind % 3]
+    wood = R('erbark')
+    for side in (-1, 1):
+        for k in range(0, length, 2):
+            t = k / length
+            off = sway * t * t
+            X = x + side * (1.2 * math.sin(math.pi * t) + 0.3) + off
+            Y = y + k
+            cc = cols if (k // 2) % 5 else wood
+            put(a, round(X), round(Y), cc[min(len(cc) - 1, 3 if side < 0 else 2)])
+            put(a, round(X), round(Y) + 1, cc[1])
+    bx, by = x + sway, y + length
+    for (dx, dy, c) in ((0, 0, 3), (1, 0, 2), (0, 1, 2), (1, 1, 1), (-1, 0, 2), (-1, 1, 1), (0, -1, 3)):
+        put(a, round(bx) + dx, round(by) + dy, cols[min(len(cols) - 1, c)])
+    for k in range(5):                                           # the tassel
+        put(a, round(bx), round(by) + 2 + k, C('erbead', 3 if k < 2 else 2) if kind != 1 else C('eramber', 3))
+        if k > 1:
+            put(a, round(bx) - 1, round(by) + 2 + k, C('erbead', 2) if kind != 1 else C('eramber', 2))
+
+
+# ---------------------------------------------------------------- the background
+RATE = dict(sky=0.0, far=0.05, ridges=0.14, mist_far=0.14, mid=0.32, mist_mid=0.32, bank=0.6, river=0.6, rocks=0.6,
+            spray=0.6, life=0.6, mist_low=0.6, front=1.0, leaves=0.8, shafts=0.0)
+DRIFT = dict(mist_far=1.6, mist_mid=2.6, mist_low=4.0, leaves=-5.0)
+CAVE = (392, 92)          # the cave mouth in the far plane's tile
+
+
+def haze(a, k, toward=None):
+    toward = np.array(toward or RAMPS['ermist'][2], np.float32)
+    b = a.copy()
+    m = b[..., 3] > 0
+    b[..., :3][m] = np.clip(a[..., :3][m] * (1 - k) + toward * k + 0.5, 0, 255).astype(np.uint8)
+    return b
+
+
+def sky():
+    """Screen-fixed: clear summer blue overhead, paling to a warm haze over the mountains, a bright glow
+    up in the corner where the sun stands, and a few soft clouds with sunlit tops."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    d = np.hypot((xx - SUN[0]) / 1.3, yy - SUN[1])
+    v = 0.1 + 0.85 * np.clip(yy / 210.0, 0, 1) ** 1.2 + 0.5 * np.clip(1 - d / 260, 0, 1) ** 2
+    sr = R('ersky')
+    a = blank(H, W)
+    idx = np.clip(np.floor(v * 6 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.9), 0, 6).astype(int)
+    a[..., :3] = sr[idx]
+    a[..., 3] = 255
+    rng = random.Random(5)
+    for (cx, cy, wid, hei) in ((430, 44, 120, 18), (560, 26, 70, 11), (250, 70, 90, 12), (40, 92, 70, 9),
+                               (610, 88, 60, 9)):
+        items = []
+        for k in range(int(wid / 9)):
+            u = -1 + 2 * k / max(1, int(wid / 9) - 1)
+            r = hei * (0.55 + 0.45 * math.cos(u * 1.4)) * rng.uniform(0.75, 1.1)
+            items.append((cx + u * wid * 0.45, cy - r * 0.3 + hei * 0.3, r * 1.3, r * 0.8))
+        cl = R('ercloud')
+        for (x0, y0, rx, ry) in sorted(items, key=lambda t: t[1]):
+            for Y in range(int(y0 - ry), int(y0 + ry) + 1):
+                for X in range(int(x0 - rx), int(x0 + rx) + 1):
+                    u, v2 = (X - x0) / rx, (Y - y0) / ry
+                    if u * u + v2 * v2 <= 1 and Y <= cy + hei * 0.35 and 0 <= X < W and 0 <= Y < H:
+                        dd = -(u * 0.5 + v2 * 0.85)
+                        k = 3 if dd > 0.35 else (2 if dd > -0.25 else 1)
+                        if Y >= cy + hei * 0.35 - 1:
+                            k = 1
+                        a[Y, X, :3] = cl[k]
+    return a
+
+
+def mountains(seed=91):
+    """The far plane: ranges of blue mountains in clear planes, the nearest with the dark mouth of the
+    cave high on its flank, and the young Eel River spilling out of it, a thread of white down the
+    slope. Forest darkens the lower slopes; haze swallows their feet."""
+    a = blank(H, TW)
+    L = []
+    rng = random.Random(seed)
+    peaks = [(80, 74, 90, 60), (250, 60, 110, 70), (392, 30, 120, 100), (560, 66, 100, 64), (700, 50, 120, 80),
+             (860, 72, 90, 56), (990, 46, 120, 84), (1150, 64, 110, 66)]
+    for i, (px, py, wd, hg) in enumerate(peaks):
+        L.append(dict(c=(px, py + hg * 1.05, 0), r=(wd * 0.85, hg * 1.1, wd * 0.5), n=26, seed=seed + i, jit=0.12))
+    Z, NRM, FID = facets(L, TW, H, 0, 0, tilt=0.2)
+    m = np.isfinite(Z)
+    lam = np.clip(NRM @ LIGHT, 0, 1)
+    mr = R('ermtn')
+    idx = np.zeros((H, TW), int)
+    for f in np.unique(FID[m]):
+        sel = FID == f
+        idx[sel] = int(round(1 + lam[sel].mean() * 4.2))
+    yy, xx = np.mgrid[0:H, 0:TW]
+    # forest on the lower slopes: dark dotted texture rising from the haze
+    forest = m & (yy > 118 + 10 * np.sin(xx * 0.03)) & (hgrid(xx // 2, yy // 2, 3) < 0.55 + (yy - 118) / 80.0)
+    idx = np.where(forest, np.maximum(idx - 2, 0), idx)
+    # the haze at the feet
+    hz = np.clip((yy - 120) / 70.0, 0, 1)
+    idx = np.where(m, np.clip(np.floor(idx + hz * 3.2 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.8), 0, 6), 0).astype(int)
+    a[m, :3] = mr[idx[m]]
+    a[m, 3] = 255
+    # ridge highlights: the sunlit edge of each facet against the sky
+    rim = m & ~np.roll(m, 1, 0) & (lam > 0.4)
+    a[rim, :3] = mr[6]
+    # the cave: a dark arch with a lit lip and a shadowed inside, and the river leaving it
+    cx, cy = CAVE
+    for Y in range(cy - 9, cy + 5):
+        for X in range(cx - 9, cx + 10):
+            u, v = (X - cx) / 8.5, (Y - cy) / 9.0
+            if (u * u + v * v <= 1 and Y <= cy + 4) or (abs(u) < 0.95 and cy < Y <= cy + 4):
+                a[Y, X, :3] = (22, 26, 46) if v < 0.2 else (30, 34, 58)
+            elif u * u + v * v <= 1.35 and Y < cy + 2:
+                a[Y, X, :3] = mr[5] if u < 0.2 else mr[2]
+    x, y = float(cx + 1), cy + 5
+    wr = [(214, 228, 240), (176, 200, 224)]
+    while y < 176:
+        put(a, round(x), round(y), wr[0])
+        put(a, round(x) + 1, round(y), wr[1])
+        y += 1
+        x += 0.35 * math.sin(y * 0.11) + 0.15
+        if int(y) % 17 == 0:
+            for k in range(3):
+                put(a, round(x) - 1 + k, round(y), wr[0])
+    return a
+
+
+def ridges(seed=93):
+    """Forested ridges between the mountains and the gorge: dark blue-green, conifer tips along every
+    crest, hazed toward their feet."""
+    a = blank(H, TW)
+    rr = R('erridge')
+    yy, xx = np.mgrid[0:H, 0:TW]
+    for layer, (base, amp, tone) in enumerate(((140, 16, 3), (156, 12, 1))):
+        t = 2 * np.pi * xx[0] / TW
+        crest = base - amp * (0.6 * np.sin(3 * t + layer * 2) + 0.4 * np.sin(7 * t + 1 + layer) +
+                              0.25 * np.sin(13 * t + layer * 5))
+        # conifer tips: little spires along the crest
+        spire = np.zeros(TW)
+        for x in range(TW):
+            ph = (x + layer * 3) % 5
+            spire[x] = [0, 2, 4, 2, 0][ph] * (0.6 + 0.4 * h2(seed + layer, x // 5))
+        top = crest - spire
+        m = yy >= top[None, :]
+        hz = np.clip((yy - top[None, :]) / 60.0, 0, 1)
+        lit = ((xx % 5) < 2)
+        idx = np.clip(np.floor(tone + lit * 0.8 + hz * 2.5 + (BAYER[yy % 4, xx % 4] - 0.5) * 0.9), 0, 5).astype(int)
+        a[m, :3] = rr[idx[m]]
+        a[m, 3] = 255
+    return a
+
+
+def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged=0.5):
+    """A drifting bank of mist across the tile: soft-edged, its density in ordered-dither steps."""
+    yy, xx = np.mgrid[0:H, 0:TW]
+    n = tnoise(xx, yy, 90, 22, seed) * 0.65 + tnoise(xx, yy, 30, 9, seed + 3) * 0.35
+    prof = np.exp(-((yy - yc - (n - 0.5) * thick * ragged) / thick) ** 2)
+    dens = np.clip(prof * (0.55 + 0.9 * n) - 0.12, 0, 1) * alpha
+    q = np.floor(dens * levels + BAYER[yy % 4, xx % 4]) / levels
+    a = blank(H, TW)
+    mr = R('ermist')
+    a[..., :3] = mr[np.clip(np.floor(ramp_lo + (n * 0.8 + prof * 0.2) * (ramp_hi - ramp_lo + 0.99)), 0, 4).astype(int)]
+    a[..., 3] = np.clip(q * 255, 0, 255).astype(np.uint8)
+    return a
+
+
+def mid_plane(seed=95):
+    """The gorge's far wall (rate .32): a forest of pines and broadleaf crowns on the slopes, and in
+    front of it walls of jointed rock in clear planes with moss on their ledges and trees growing out
+    of the cracks; two threads of water down the rock. Hazed a little toward the mist."""
+    rng = random.Random(seed)
+    a = blank(H, TW)
+    t = 2 * np.pi * np.arange(TW) / TW
+    slope = 92 + 22 * np.sin(2 * t + 0.4) + 12 * np.sin(5 * t + 1.7) + 6 * np.sin(11 * t)
+    # the wooded slope behind
+    items = []
+    for x in range(0, TW, 5):
+        for k in range(3):
+            y = slope[x] + k * 18 + rng.uniform(-4, 6)
+            items.append((x + rng.uniform(-3, 3), y, rng.uniform(6, 11), rng.uniform(5, 8), rng.uniform(-1.2, 0.4)))
+    clumps(a, items, 'erleaf', seed, texture='leaf', wrap=True, light_bias=-0.6)
+    # pines rising out of it
+    for i in range(16):
+        x = rng.uniform(0, TW)
+        y = slope[int(x)] + rng.uniform(-2, 10)
+        hgt = rng.uniform(34, 60)
+        sw, sh = 60, int(hgt) + 12
+        pads = []
+        for k in range(rng.randint(3, 5)):
+            u = k / 4.0
+            pads.append((30 + rng.uniform(-14, 14) * (1 - u * 0.5), sh - 8 - hgt * (0.35 + 0.62 * u),
+                         rng.uniform(8, 13) * (1 - u * 0.4), rng.uniform(3, 5)))
+        p = pine(sw, sh, (30, sh - 2), [(30 + rng.uniform(-4, 4), sh - 2 - hgt * 0.5), (30 + rng.uniform(-8, 8), sh - 2 - hgt)],
+                 pads, seed + 100 + i)
+        paste(a, p, x - 30, y - sh + 6)
+    # rock walls in front, in columns and ledges
+    L = []
+    x = rng.uniform(0, 30)
+    walls = []
+    while x < TW + 40:
+        wd = rng.uniform(26, 60)
+        top = rng.uniform(70, 150)
+        walls.append((x, top, wd))
+        x += wd * rng.uniform(1.0, 2.2)
+    for i, (x, top, wd) in enumerate(walls):
+        for k in range(int((210 - top) / 26) + 1):
+            L.append(dict(c=(x + rng.uniform(-6, 6), top + 14 + k * 24, rng.uniform(-6, 6)),
+                          r=(wd * rng.uniform(0.45, 0.6), rng.uniform(13, 18), wd * 0.4), n=20, seed=seed + 7 * i + k,
+                          jit=0.1, planes=[((0, -1, 0), 0.75), ((0, 1, 0), 0.8)]))
+    # render on a wider canvas so walls wrap round the tile's seam
+    Z, NRM, FID = facets(L, TW + 120, H, 60, 0, tilt=0.3)
+    m = np.isfinite(Z)
+    lam = np.clip(NRM @ LIGHT, 0, 1)
+    up = np.clip(-NRM[..., 1], 0, 1)
+    sr = R('erslate')
+    idx = np.zeros(m.shape, int)
+    for f in np.unique(FID[m]):
+        sel = FID == f
+        idx[sel] = int(round(1.5 + lam[sel].mean() * 4.5 + up[sel].mean() * 1.2))
+    rim = m & ~np.roll(m, 1, 0)
+    idx[rim] += 1
+    wall = blank(H, TW + 120)
+    wall[m, :3] = sr[np.clip(idx[m], 0, 9)]
+    wall[m, 3] = 255
+    mossify(wall, m, NRM, lam, seed + 3, 0.55, 'ermoss', 0, H, drips=True)
+    wall = outline(wall)
+    for k in (0, TW):
+        pass
+    w2 = wall[:, 60:60 + TW].copy()
+    left = wall[:, :60]
+    right = wall[:, 60 + TW:]
+    paste(w2, right, 0, 0, wrap=False, under=False)
+    paste(w2, left, TW - 60, 0, wrap=False, under=False)
+    paste(a, w2, 0, 0)
+    # trees on the ledges and the wall tops
+    for i, (x, top, wd) in enumerate(walls):
+        if rng.random() < 0.7:
+            sh = shrub(int(wd * 0.6), rng.randint(8, 14), seed + 300 + i, bias=-0.4)
+            paste(a, sh, x - sh.shape[1] / 2, top - sh.shape[0] + 8)
+    # two threads of water down the rock
+    for (x0, y0) in ((300, 96), (1010, 110)):
+        for y in range(y0, 200):
+            xx = x0 + int(1.5 * math.sin(y * 0.09))
+            putw(a, xx, y, C('erfoam', 3 if y % 7 else 2))
+            if y % 3:
+                putw(a, xx + 1, y, C('erfoam', 1))
+    a[200:] = 0
+    a = haze(a, 0.22)
+    return a
+
+
+def front_plane(seed=97):
+    """Rate 1: the near rocks and ferns at the bottom of the view, darker, in the shade of the near bank."""
+    rng = random.Random(seed)
+    a = blank(H, TW)
+    groups = [(30, 46, 30), (420, 30, 20), (760, 38, 26), (1060, 52, 34)]
+    for gi, (x, rx, h) in enumerate(groups):
+        L = [dict(c=(0, h * 0.3, 0), r=(rx, h * 1.1, rx * 0.8), n=34, seed=seed + gi, jit=0.07)]
+        if rx > 34:
+            L.append(dict(c=(rx * 0.6, h * 0.55, 6), r=(rx * 0.55, h * 0.7, rx * 0.5), n=24, seed=seed + gi + 50, jit=0.08))
+        wc, hc = int(rx * 3.2), int(h * 1.6) + 10
+        spr = rock_sprite(L, wc, hc, wc * 0.42, hc - h * 0.4, ramp='erstone', seed=seed + gi, moss=0.7, dark=2,
+                          cracks=4, strata=1)
+        paste(a, spr, x - wc * 0.42, H - hc + h * 0.4 + 4)
+        for k in range(rng.randint(2, 4)):
+            f = fern(rng.randint(16, 26), seed + 10 * gi + k, dark=1)
+            paste(a, f, x + rng.uniform(-rx, rx) - f.shape[1] / 2, H - f.shape[0] + rng.randint(2, 8))
+        for k in range(rng.randint(3, 6)):
+            t = tuft(rng.randint(10, 18), seed + 20 * gi + k, tone=2)
+            paste(a, t, x + rng.uniform(-rx * 1.3, rx * 1.3) - t.shape[1] / 2, H - t.shape[0] + 2)
+    return a
+
+
+# ---------------------------------------------------------------- what moves on top
+def falls_spray(frames, seed=99):
+    """Mist rolling up off the plunge pool and spray arcing out of it, into the spray plane frames."""
+    rng = random.Random(seed)
+    mr = R('ermist')
+    puffs = [(rng.uniform(-60, 60), rng.uniform(0, 1), rng.uniform(7, 14), rng.uniform(14, 34)) for _ in range(22)]
+    drops = [(rng.uniform(-50, 50), rng.uniform(0, 1), rng.uniform(4, 12), rng.uniform(-1.5, 1.5)) for _ in range(40)]
+    for f in range(N):
+        a = frames[f]
+        for (dx, ph, r, rise) in puffs:
+            t = (f / N + ph) % 1.0
+            cx = FALLS_X + dx * (1 + t * 0.4)
+            cy = POOL_BACK + 4 - rise * t
+            rr_ = r * (0.6 + 0.6 * t)
+            alpha = math.sin(math.pi * t) * 0.55
+            for Y in range(int(cy - rr_ * 0.7), int(cy + rr_ * 0.7) + 1):
+                for X in range(int(cx - rr_), int(cx + rr_) + 1):
+                    u, v = (X - cx) / rr_, (Y - cy) / (rr_ * 0.7)
+                    d = u * u + v * v
+                    if d > 1:
+                        continue
+                    dens = alpha * (1 - d)
+                    if dens * 4 + BAYER[Y % 4, X % 4] < 1:
+                        continue
+                    Xi = X % TW
+                    if 0 <= Y < H:
+                        al = int(min(200, 60 + dens * 200))
+                        if a[Y, Xi, 3] < al:
+                            a[Y, Xi, :3] = mr[4 if v < 0 else 3]
+                            a[Y, Xi, 3] = al
+        for (dx, ph, vy, vx) in drops:
+            t = (f / N * 2 + ph) % 1.0
+            x = FALLS_X + dx + vx * t * 14
+            y = POOL_BACK + 2 - vy * 6 * t * (1 - t) * 4 + t * 4
+            putw(a, x, y, C('erfoam', 4 if t < 0.6 else 3))
+
+
+def wet_twinkles(frames, rocks=RIVER_ROCKS, seed=101):
+    """Glints that wink on the wet shoulders of the rocks, each lit for a few frames of the loop."""
+    rng = random.Random(seed)
+    for ri, r in enumerate(rocks):
+        for k in range(1 + int(r['rx'] / 10)):
+            x = r['x'] + rng.uniform(-0.6, 0.6) * r['rx']
+            y = r['y'] - rng.uniform(2, 7)
+            ph = rng.randrange(N)
+            for f in range(N):
+                d = (f - ph) % N
+                if d == 0:
+                    for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                        putw(frames[f], x + dx, y + dy, C('erfoam', 4 if dx == dy == 0 else 3))
+                elif d in (1, N - 1):
+                    putw(frames[f], x, y, C('erfoam', 4))
+
+
+def dragonflies(seed=103):
+    """Dragonflies over the water (life plane): they hover, then dart; wings flicker every frame."""
+    rng = random.Random(seed)
+    frames = [blank(H, TW) for _ in range(N)]
+    flies = [(560, 236, 'erdfly'), (720, 250, 'erdfly'), (1050, 210, 'ermaple'), (300, 214, 'erdfly'),
+             (880, 232, 'ermaple')]
+    for i, (cx, cy, ramp) in enumerate(flies):
+        k1, k2 = rng.choice((1, 2)), rng.choice((1, 2, 3))
+        p1, p2 = rng.uniform(0, 6.3), rng.uniform(0, 6.3)
+        A = rng.uniform(14, 30)
+        for f in range(N):
+            t = f / N
+            # hover-dart: eased so it lingers, then flicks to the next spot
+            e = t + 0.12 * math.sin(2 * math.pi * t * 2)
+            x = cx + A * math.sin(2 * math.pi * k1 * e + p1)
+            y = cy + A * 0.35 * math.sin(2 * math.pi * k2 * e + p2) + math.sin(f * 1.7) * 0.6
+            e2 = (f + 1) / N + 0.12 * math.sin(2 * math.pi * (f + 1) / N * 2)
+            vx = (cx + A * math.sin(2 * math.pi * k1 * e2 + p1)) - x
+            d = -1 if vx < 0 else 1
+            a = frames[f]
+            rr = R(ramp)
+            X, Y = int(round(x)), int(round(y))
+            for k in range(7):                                     # body: head, thorax, long tail
+                c = rr[3] if k < 2 else (rr[2] if k < 4 else rr[1 + (k % 2)])
+                putw(a, X + d * (3 - k), Y, c)
+            putw(a, X + d * 3, Y - 1, rr[4])                        # eye glint
+            up = f % 2 == 0
+            wc = C('erwhite', 2)
+            for s in (0, 1):
+                bx = X + d * (1 - s)
+                if up:
+                    putw(a, bx, Y - 1, wc); putw(a, bx - d, Y - 2, wc); putw(a, bx - d * 2, Y - 2, C('erwhite', 1))
+                else:
+                    putw(a, bx, Y + 1, wc); putw(a, bx - d, Y + 1, C('erwhite', 1)); putw(a, bx - d * 2, Y + 2, C('erwhite', 1))
+    return frames
+
+
+def leaves_plane(seed=105):
+    """Maple leaves and a few green ones gliding on the breeze (they ride the plane's drift), tumbling
+    as they go: a full leaf, then edge-on, then turned over."""
+    rng = random.Random(seed)
+    frames = [blank(H, TW) for _ in range(N)]
+    shapes = [['.a.', 'aba', '.c.'], ['ab', 'ca'], ['a'], ['ba', 'ac']]
+    for i in range(30):
+        x0, y0 = rng.uniform(0, TW), rng.uniform(40, 300)
+        ramp = 'ermaple' if rng.random() < 0.75 else ('eryellow' if rng.random() < 0.5 else 'erleaf')
+        rr = R(ramp)
+        ph = rng.uniform(0, 6.3)
+        spin = rng.choice((1, 2))
+        for f in range(N):
+            t = 2 * math.pi * f / N
+            x = x0 + 5 * math.sin(t + ph)
+            y = y0 + 6 * math.sin(t * 2 + ph) * 0.6 + 3 * math.cos(t + ph)
+            sh = shapes[(f * spin // 4 + i) % 4]
+            for r_, row in enumerate(sh):
+                for c_, ch in enumerate(row):
+                    if ch == '.':
+                        continue
+                    col = rr[{'a': 4, 'b': 5, 'c': 2}[ch] if len(rr) > 5 else {'a': 2, 'b': 3, 'c': 1}[ch]]
+                    putw(frames[f], x + c_, y + r_, col)
+    return frames
+
+
+def shafts():
+    """Screen-fixed sunbeams slanting down from the upper left through the mist, softly breathing."""
+    frames = []
+    yy, xx = np.mgrid[0:H, 0:W]
+    ang = np.arctan2(yy - SUN[1], xx - SUN[0])
+    dist = np.hypot(xx - SUN[0], yy - SUN[1])
+    beams = [(0.62, 0.035, 0.9), (0.78, 0.05, 0.7), (0.92, 0.03, 1.0), (1.05, 0.045, 0.6), (0.5, 0.025, 0.5),
+             (1.18, 0.03, 0.5)]
+    col = np.array(RAMPS['erlight'][1], np.uint8)
+    for f in range(N):
+        v = np.zeros((H, W))
+        for i, (a0, wd, k) in enumerate(beams):
+            br = k * (0.75 + 0.25 * math.sin(2 * math.pi * f / N + i * 1.7))
+            v += br * np.clip(1 - np.abs(ang - a0) / wd, 0, 1) ** 1.5
+        v *= np.clip(1 - dist / 520.0, 0, 1) * np.clip((dist - 40) / 120.0, 0, 1)
+        q = np.floor(np.clip(v, 0, 1) * 0.3 * 4 + BAYER[yy % 4, xx % 4]) / 4
+        a = blank(H, W)
+        a[..., :3] = col
+        a[..., 3] = np.clip(q * 255 * 0.55, 0, 255).astype(np.uint8)
+        frames.append(a)
+    return frames
+
+
+def floating_leaves(frames, F, seed=107):
+    """A few leaves riding the current, down their streamlines at the water's speed."""
+    rng = random.Random(seed)
+    psi, tau, speed, wet = F['psi'], F['tau'], F['speed'], F['wet']
+    gpsi = np.abs(np.gradient(psi, axis=0)) + 1e-6
+    leaves = [(rng.uniform(0.1, 0.9), rng.uniform(0, N), rng.choice(('ermaple', 'ermaple', 'eryellow'))) for _ in range(9)]
+    for (pl, t0, ramp) in leaves:
+        on = wet & (np.abs(psi - pl) / gpsi < 0.5) & (speed > 0.7)
+        ys, xs = np.nonzero(on)
+        rr = R(ramp)
+        for f in range(N):
+            ph = (tau[ys, xs] - f - t0) % N
+            hit = ph < np.minimum(1.0, 1.0 / np.maximum(speed[ys, xs], 0.1))
+            for y, x in zip(ys[hit], xs[hit]):
+                a = frames[f]
+                for dx, dy, k in ((0, 0, 3), (1, 0, 4), (-1, 0, 2), (0, -1, 4), (1, 1, 1)):
+                    yy_ = y + dy
+                    if 0 <= yy_ < a.shape[0]:
+                        a[yy_, (x + dx) % TW, :3] = rr[min(len(rr) - 1, k)]
+    return frames
+
+
+# ---------------------------------------------------------------- putting the river plane together
+PINE_POOL = dict(x0=420, y0=56, w=210, h=150, base=(478, 192),
+                 path=[(471, 170), (478, 142), (498, 120), (528, 106), (564, 97), (600, 92)],
+                 pads=[(468, 150, 12, 5), (490, 124, 16, 6), (526, 101, 20, 7), (570, 91, 19, 6), (606, 86, 13, 5),
+                       (548, 117, 12, 5), (452, 128, 12, 5)],
+                 limbs=[[(477, 154), (464, 146), (455, 131)], [(538, 104), (549, 116)]])
+PINE_NEAR = dict(x0=1080, y0=40, w=190, h=300, base=(1238, 338),
+                 path=[(1231, 302), (1219, 254), (1212, 206), (1196, 160), (1168, 120), (1128, 92)],
+                 pads=[(1122, 86, 20, 7), (1160, 104, 16, 6), (1196, 138, 15, 6), (1142, 122, 13, 5),
+                       (1218, 176, 12, 5), (1100, 100, 12, 5), (1186, 86, 12, 5)],
+                 limbs=[[(1207, 190), (1216, 178)], [(1187, 146), (1197, 138)], [(1150, 104), (1140, 120)],
+                        [(1165, 117), (1186, 88)]])
+MAPLE_CLIFF = dict(x0=630, y0=0, w=170, h=96, base=(742, 76), path=[(736, 58), (722, 42), (702, 32)],
+                   limbs=[[(724, 46), (700, 52), (676, 64)], [(712, 36), (748, 26)]])
+ROPE = ((405, 200), (446, 238), 7)                    # the sacred rope's ends on the two rocks, and its sag
+BEADS = [(547, 113, 26, 0), (560, 104, 18, 1), (521, 115, 14, 2)]
+SHRINE_AT = (900, 334)
+
+
+def _sprite_at(spec, kind):
+    o = (spec['x0'], spec['y0'])
+    rel = lambda p: (p[0] - o[0], p[1] - o[1])
+    if kind == 'pine':
+        spr = pine(spec['w'], spec['h'], rel(spec['base']), [rel(p) for p in spec['path']],
+                   [(p[0] - o[0], p[1] - o[1], p[2], p[3]) for p in spec['pads']], hash(spec['x0']) % 1000,
+                   limbs=[[rel(p) for p in lp] for lp in spec['limbs']])
+    else:
+        rng = random.Random(7)
+        crown = []
+        for _ in range(34):
+            u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
+            if u * u + v * v > 1:
+                continue
+            crown.append((706 - o[0] + u * 44, 34 - o[1] + v * 20 + abs(u) * 6, rng.uniform(5, 9), rng.uniform(4, 6),
+                          rng.uniform(-1.0, 0.6)))
+        for k in range(8):                                       # the limb drooping over the falls
+            crown.append((680 - o[0] - k * 2, 58 - o[1] + k * 1.5, rng.uniform(4, 7), rng.uniform(3, 5), -0.4))
+        spr = maple(spec['w'], spec['h'], rel(spec['base']), [rel(p) for p in spec['path']], crown, 11,
+                    limbs=[[rel(p) for p in lp] for lp in spec['limbs']])
+    return spr, o
+
+
+def roots_over_water(a, x, y, seed, n=6, reach=14):
+    """Roots trailing from a tree's foot into the water."""
+    rng = random.Random(seed)
+    for _ in range(n):
+        fx, fy = x + rng.uniform(-6, 6), y
+        for k in range(int(reach * rng.uniform(0.5, 1.0))):
+            putw(a, fx, fy, C('erbark', 2 if k % 3 else 3))
+            fy += 1
+            fx += rng.choice((-0.6, -0.3, 0, 0.3, 0.6))
+
+
+def rocks_plane(seed=111):
+    """Everything standing in front of the water at the river's depth: the rocks in the river, the sacred
+    pair and their rope, the near shore, the guardian's shrine on its rock, the old pines and the maple."""
+    a = blank(H, TW)
+    order = sorted(RIVER_ROCKS, key=lambda r: r['y'])
+    sprites = {}
+    for r in order:
+        spr, x, y = river_rock(r)
+        sprites[r['seed']] = (spr, x, y)
+    # trees behind the rocks of the far half
+    for spec, kind in ((MAPLE_CLIFF, 'maple'), (PINE_POOL, 'pine')):
+        spr, o = _sprite_at(spec, kind)
+        paste(a, spr, *o)
+    roots_over_water(a, 478, 188, 5, n=7, reach=10)
+    for r in order:
+        spr, x, y = sprites[r['seed']]
+        paste(a, spr, x, y)
+        if r['seed'] == 131:                                    # the rope round the tall rock
+            pass
+    # the sacred rope: wrapped round each rock, slung between them
+    (x0, y0), (x1, y1), sag = ROPE
+    for (cx, cy, half) in ((396, y0, 15), (452, y1, 12)):
+        for dx in range(-half, half + 1):
+            yb = cy + int(round(2.5 * (1 - (dx / half) ** 2)))
+            for k in range(3):
+                put(a, cx + dx, yb + k, C('errope', 4 if k == 0 else (1 if k == 2 else (3 if (dx + k) % 4 < 2 else 2))))
+    rope_span(a, (x0, y0), (x1, y1), sag, 5)
+    # the near shore, under everything else
+    shore = near_shore(seed + 1)
+    shore_plants(shore, seed + 2, avoid=((560, 760), (880, 920)))
+    paste(a, shore, 0, 0, under=True)
+    # the shrine on its rock
+    sx, sy = SHRINE_AT
+    L = [dict(c=(0, 8, 0), r=(28, 22, 20), n=30, seed=seed + 5, jit=0.06, planes=[((0, -1, 0), 0.55)])]
+    rk = rock_sprite(L, 80, 50, 40, 26, ramp='erstone', seed=seed + 5, moss=0.45, cracks=3, strata=1)
+    ys_ = np.nonzero(rk[..., 3].any(1))[0]
+    paste(a, rk, sx - 40, sy - ys_.max())
+    top = sy - ys_.max() + ys_.min()
+    sh = shrine()
+    paste(a, sh, sx - 18, top - sh.shape[0] + 9)
+    # a few cairns of stacked river stones near the shrine
+    for (cx, cy, n) in ((934, 330, 4), (866, 342, 3)):
+        y = cy
+        for k in range(n):
+            rx_ = 5 - k
+            L = [dict(c=(0, 0, 0), r=(rx_, 2.6, rx_ * 0.8), n=14, seed=seed + 40 + k + cx, jit=0.05)]
+            st = rock_sprite(L, rx_ * 2 + 6, 10, rx_ + 3, 5, ramp='erstone' if k % 2 else 'erslate', seed=cx + k,
+                             moss=0.0, cracks=0, lichen=0.3)
+            paste(a, st, cx - rx_ - 3, y - 7)
+            y -= 4
+    spr, o = _sprite_at(PINE_NEAR, 'pine')
+    paste(a, spr, *o)
+    roots_over_water(a, 1238, 336, 9, n=5, reach=6)
+    return a
+
+
+def spray_plane(F, seed=113):
+    """Animated, in front of the rocks: foam collars and pillows, the falls' mist and spray, glints on wet
+    stone, the paper streamers and prayer beads stirring in the waterfall's breeze."""
+    frames = collars(F)
+    falls_spray(frames)
+    wet_twinkles(frames)
+    (x0, y0), (x1, y1), sag = ROPE
+    pts = rope_span(blank(H, TW), (x0, y0), (x1, y1), sag, 5, fringe=False)
+    for f in range(N):
+        ph = 2 * math.pi * f / N
+        for k, t in enumerate((0.22, 0.5, 0.78)):
+            px, py = pts[int(t * (len(pts) - 1))]
+            shide(frames[f], px - 1, py + 3, k, sway=1.6 * math.sin(ph + k * 1.3))
+        for k, (bx, by, ln, kind) in enumerate(BEADS):
+            beads(frames[f], bx, by, ln, k, sway=1.3 * math.sin(ph + k * 2.1), kind=kind)
+    return frames
+
+
+def build_planes(verbose=True):
+    import time
+    t0 = time.time()
+    log = (lambda *s: print(f'{time.time() - t0:6.1f}s', *s)) if verbose else (lambda *s: None)
+    F = travel_time(solve_flow())
+    log('flow')
+    bank = bank_plane()
+    brow(bank)
+    log('bank')
+    water = water_frames(F)
+    eddies(water, F)
+    floating_leaves(water, F)
+    falls = falls_frames()
+    pool_fx(water, F, bank, falls)
+    river = []
+    for f in range(N):
+        a = blank(H, TW)
+        a[Y0:Y1] = water[f]
+        m = falls[f][..., 3] > 0
+        a[m] = falls[f][m]
+        river.append(a)
+    log('river')
+    rocks = rocks_plane()
+    log('rocks')
+    spray = spray_plane(F)
+    log('spray')
+    planes = dict(
+        sky=dict(frames=[sky()], screen=True),
+        far=dict(frames=[haze(mountains(), 0.18)]),
+        ridges=dict(frames=[haze(ridges(), 0.12)]),
+        mist_far=dict(frames=[mist_band(168, 16, 7, alpha=0.75)]),
+        mid=dict(frames=[mid_plane()]),
+        mist_mid=dict(frames=[mist_band(196, 10, 9, alpha=0.8, ramp_lo=2, ramp_hi=4)]),
+        bank=dict(frames=[bank]),
+        river=dict(frames=river),
+        rocks=dict(frames=[rocks]),
+        spray=dict(frames=spray),
+        life=dict(frames=dragonflies()),
+        mist_low=dict(frames=[mist_band(222, 9, 11, alpha=0.38, ramp_lo=3, ramp_hi=4, ragged=0.8)]),
+        front=dict(frames=[front_plane()]),
+        leaves=dict(frames=leaves_plane()),
+        shafts=dict(frames=shafts(), screen=True),
+    )
+    for k, p in planes.items():
+        p['rate'] = RATE[k]
+        p['drift'] = DRIFT.get(k, 0.0)
+    log('planes')
+    return planes, F
+
+
+ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'rocks', 'spray', 'life', 'mist_low',
+         'front', 'leaves', 'shafts']
+LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
+            light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
+
+
+# ---------------------------------------------------------------- composing and the light pass (after ash_forest)
+def compose(planes, order, f, cam, t=None):
+    t = f / FPS if t is None else t
+    out = np.zeros((H, W, 3), np.float32)
+    skym = np.zeros((H, W), bool)
+    for name in order:
+        p = planes[name]
+        a = p['frames'][f % len(p['frames'])]
+        if p.get('screen'):
+            view = a
+        else:
+            ox = int(math.floor(cam * p['rate'] + t * p.get('drift', 0.0))) % TW
+            view = a[:, (np.arange(W) + ox) % TW]
+        al = view[..., 3:4].astype(np.float32) / 255.0
+        out = out * (1 - al) + view[..., :3] * al
+        cov = al[..., 0] > 0.5
+        if name == 'sky':
+            skym |= cov
+        elif name not in ('shafts',):
+            skym &= ~cov
+    return out, skym
+
+
+def shade(rgb, skym, t):
+    import ash_forest as AF
+    AF.LOOK, AF.SUN = LOOK, SUN
+    return AF.shade(rgb, skym, t)
+
+
+def render(planes, t, cam, order=ORDER):
+    f = int(t * FPS) % N
+    rgb, sk = compose(planes, order, f, cam, t)
+    return shade(rgb, sk, t)
