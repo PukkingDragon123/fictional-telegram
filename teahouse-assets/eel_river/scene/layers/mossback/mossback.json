@@ -1,0 +1,15 @@
+{
+ "name": "mossback",
+ "sheet": "mossback_sheet.png",
+ "frames": 16,
+ "fps": 8,
+ "w": 97,
+ "h": 96,
+ "sheet_cols": 16,
+ "x": 518,
+ "y": 193,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280,
+ "step": 2
+}

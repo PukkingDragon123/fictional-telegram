@@ -1,0 +1,15 @@
+{
+ "name": "fish",
+ "sheet": "fish_sheet.png",
+ "frames": 96,
+ "fps": 16,
+ "w": 176,
+ "h": 120,
+ "sheet_cols": 23,
+ "x": 962,
+ "y": 185,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280,
+ "step": 1
+}
