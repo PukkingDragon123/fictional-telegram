@@ -480,9 +480,9 @@ def lake(above):
     # hand-placed ripple strokes: light ones on the crests, dark ones in the troughs below them
     strokes = []
     r2 = random.Random(9)
-    for _ in range(900):
-        dd = int(r2.random() ** 1.5 * (rows - 2)) + 1
-        ln = r2.randint(2, 4) + int(dd * r2.uniform(0.08, 0.22))
+    for _ in range(1500):
+        dd = int(r2.random() ** 1.3 * (rows - 2)) + 1
+        ln = r2.randint(2, 4) + int(dd * r2.uniform(0.12, 0.3))
         strokes.append((dd, r2.uniform(0, W), ln, r2.uniform(0, 6.28), r2.random() < 0.62))
     out = []
     for f in range(NL):
@@ -495,7 +495,7 @@ def lake(above):
         sy = np.clip(HORIZON - dd, 0, HORIZON - 1)
         sx = (xs[None, :] + dx[:, None]) % W
         refl = src[sy[:, None], sx]
-        fres = np.clip(0.9 - dd / 60.0, 0.35, 0.9)[:, None, None]
+        fres = np.clip(0.92 - dd / 50.0, 0.3, 0.92)[:, None, None]
         wcol = (mid * np.clip(1 - dd / 40.0, 0, 1)[:, None] + deep * np.clip(dd / 40.0, 0, 1)[:, None])[:, None, :]
         rgbf = refl * fres * 0.9 + wcol * (1 - fres * 0.9)
         q = _quant(rgbf, WATER_PAL)
@@ -742,10 +742,19 @@ def shore(prof, f, nf):
     """The lake edge: a line of pebbles and stones, sedge and reeds swaying (cattails in clumps)."""
     a = empty()
     rng = random.Random(74)
-    for x in range(W):                                          # wet edge and pebbles
+    run, c = 0, 'wood1'
+    for x in range(W):                                          # the wet edge: mud, pebbles, grass hanging over
+        if run <= 0:
+            run = rng.randint(3, 14)
+            c = rng.choice(('wood1', 'wood1', 'leaf1', 'stone2', 'wood2', None))
+        run -= 1
         y = prof[x]
-        a[y - 1, x, :3] = PAL['wood1'] if (x * 7) % 5 else PAL['stone1']
-        a[y - 1, x, 3] = 255
+        if c:
+            a[y - 1, x, :3] = PAL[c]
+            a[y - 1, x, 3] = 255
+            if c == 'stone2' and x % 3 == 0:
+                a[y - 2, x, :3] = PAL['stone3']
+                a[y - 2, x, 3] = 255
     for _ in range(90):
         x = rng.randrange(W)
         _stamp_sway(a, rng.choice(A.STONES), x, prof[x], 0, None)

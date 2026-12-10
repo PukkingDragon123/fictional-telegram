@@ -970,58 +970,115 @@ def _voronoi(mask, spacing, seed):
     return S, order[0], d1, d2
 
 
+def _lock(pts, r0, r1):
+    """A lock of hair along a curve: its mask, and for each pixel the across
+    coordinate (-1 .. 1, sign: which side of the curve) and how far along (0 root .. 1 tip)."""
+    c = spline(pts, closed=False, n=5)
+    m = taper(pts, r0, r1, n=5)
+    ys, xs = np.nonzero(m)
+    across = np.zeros((H, W))
+    along = np.zeros((H, W))
+    if not len(ys):
+        return m, across, along
+    C = np.array(c)
+    d = (xs[:, None] + 0.5 - C[None, :, 0]) ** 2 + (ys[:, None] + 0.5 - C[None, :, 1]) ** 2
+    i = d.argmin(1)
+    i2 = np.clip(i + 1, 0, len(C) - 1)
+    i1 = np.clip(i - 1, 0, len(C) - 1)
+    t = C[i2] - C[i1]
+    t /= np.maximum(1e-6, np.linalg.norm(t, axis=1, keepdims=True))
+    off = np.stack([xs + 0.5 - C[i, 0], ys + 0.5 - C[i, 1]], 1)
+    cross = t[:, 0] * off[:, 1] - t[:, 1] * off[:, 0]
+    rr = r0 + (r1 - r0) * i / max(1, len(C) - 1)
+    across[ys, xs] = np.clip(cross / np.maximum(rr, 0.5), -1, 1)
+    along[ys, xs] = i / max(1, len(C) - 1)
+    return m, across, along
+
+
 def fur(a, cv):
-    """Thick white fur in clumped locks, the way a pixel artist paints it: each region
-    is cut into locks that run with the lie of the hair (down the face toward the nose,
-    down the cheek, jaw and neck, long in the mane and beard); each lock is lit on the
-    side that faces the light toward its tip, with a dark parting on its far side and
-    a shadow at its root where it comes out from under the lock before it."""
+    """Thick white fur, painted in big shapes: the short face fur keeps the clean
+    tone bands of the form, with short hairs interlocking where one tone meets the
+    next; the mane falls in long locks, each lit on the side toward the light and
+    parted from the next by a dark line, overlapping from the top of the neck down;
+    the beard hangs in strands."""
     body = (a['head'] | a['neck'] | a['jaw'] | a['brow'] | a['beard'] | a['spike']) & ~a['eye'] & \
         ~a['nostril'] & ~a['muzzle'] & ~a['ear_in'] & ~a['bridge'] & ~a['lipscale'] & ~a['belly'] & ~a['spurs'] & ~a['frills']
     LY = a['LY']
+    oy = a['oy']
     c, s = math.cos(ANG), math.sin(ANG)
     face = ((-1 * c - 0.3 * s) * math.cos(YAW), -1 * s + 0.3 * c)
-    beard = a['beard'] & body
-    ear = a['spike'] & body & ~beard
-    mane = a['neck'] & ~a['head'] & ~a['jaw'] & body & ~beard & ~ear
-    lower = (a['jaw'] | (a['head'] & (LY > 21))) & body & ~beard & ~ear & ~mane
-    upper = body & ~beard & ~ear & ~mane & ~lower
     rgb = cv.a[..., :3]
-    hi = np.zeros((H, W), bool)
-    lo = np.zeros((H, W), bool)
-    deep = np.zeros((H, W), bool)
-    Ld = np.array([-0.6, -0.8])
-    oy = a['oy']
-    for k, (m, (dx, dy), La, Lb) in enumerate(((beard, (0.1, 1.0), 6.0, 2.2), (ear, (0.85, 0.5), 3.5, 1.8),
-                                               (mane, (0.4, 1.0), 7.5, 3.2), (lower, (0.2, 1.0), 4.0, 2.2),
-                                               (upper, face, 4.6, 2.3))):
-        if not m.any():
-            continue
+    furc = [tuple(PAL[c_]) for c_ in FUR]
+
+    def tones():
+        idx = np.full((H, W), -1)
+        for i, c_ in enumerate(furc):
+            idx[(rgb[..., 0] == c_[0]) & (rgb[..., 1] == c_[1]) & (rgb[..., 2] == c_[2])] = i
+        return idx
+    mane = a['neck'] & ~a['head'] & ~a['jaw'] & body & ~a['beard'] & ~a['spike']
+    facefur = body & ~mane & ~a['beard']
+    rng = random.Random(23)
+    # 1. face: short hairs interlock along the edges between tone bands, running with the hair
+    idx = tones()
+    for (m, (dx, dy), ln) in ((facefur & ((LY > 21) | a['jaw']), (0.2, 1.0), 3), (facefur & ~((LY > 21) | a['jaw']), face, 3)):
         n = math.hypot(dx, dy)
         dx, dy = dx / n, dy / n
-        Y0 = YY - oy
-        A = XX * dx + Y0 * dy
-        B = -XX * dy + Y0 * dx
-        B = B + 0.9 * np.sin(A / 5.5 + k) + 0.6 * (noise(XX / 6.0, Y0 / 6.0, 40 + k) - 0.5)
-        row = np.floor(B / Lb)
-        A2 = A + _hash2(row, k, 9.0) * La + 0.8 * (noise(XX / 4.0, Y0 / 4.0, 50 + k) - 0.5)
-        col = np.floor(A2 / La)
-        fa = A2 / La - col
-        fb = B / Lb - row
-        sgn = (-dy) * Ld[0] + dx * Ld[1]
-        litside = (fb > 0.55) if sgn > 0 else (fb < 0.45)
-        farside = (fb < 0.22) if sgn > 0 else (fb > 0.78)
-        hi |= m & litside & (fa > 0.3)
-        lo |= m & farside & (fa > 0.12)
-        deep |= m & (fa < 0.14) & ~litside
-    furc = [tuple(PAL[c_]) for c_ in FUR]
-    idx = np.full((H, W), -1)
-    for i, c_ in enumerate(furc):
-        idx[(rgb[..., 0] == c_[0]) & (rgb[..., 1] == c_[1]) & (rgb[..., 2] == c_[2])] = i
-    _step(rgb, hi & ~lo & ~deep, 1)
-    _step(rgb, (lo | deep) & ~hi & (idx >= 1), -1)
-    _step(rgb, deep & lo & (idx >= 3), -1)
-    # tidy: a lone fur pixel takes its neighbours' tone, so the locks read as clusters
+        ys, xs = np.nonzero(m & (idx >= 0))
+        for y, x in zip(ys, xs):
+            if (x * 7 + y * 13) % 3:
+                continue
+            x2, y2 = int(round(x + dx * 1.5)), int(round(y + dy * 1.5))
+            if not (0 <= x2 < W and 0 <= y2 < H) or not m[y2, x2] or idx[y2, x2] < 0:
+                continue
+            if idx[y2, x2] < idx[y, x]:                         # lighter hair tips reach down into the darker band
+                L = ln + (x + y) % 2
+                for k in range(1, L + 1):
+                    px, py = int(round(x + dx * k)), int(round(y + dy * k))
+                    if 0 <= px < W and 0 <= py < H and m[py, px] and idx[py, px] == idx[y2, x2]:
+                        rgb[py, px] = furc[idx[y, x]]
+    # 2. mane: long locks from the crest of the neck down, back to front
+    ys, xs = np.nonzero(mane)
+    if len(ys):
+        locks = []
+        for gy in range(int(ys.min()) - 2, int(ys.max()), 6):
+            for gx in range(int(xs.min()), int(xs.max()) + 1, 6):
+                X, Y = gx + rng.uniform(0, 5), gy + rng.uniform(0, 5)
+                xi, yi = int(X), int(Y)
+                if 0 <= yi < H and 0 <= xi < W and mane[yi, xi]:
+                    locks.append((X, Y))
+        locks.sort(key=lambda p: (p[1] - p[0] * 0.25))           # lower / further back first
+        idx0 = tones()
+        sgn_light = -1
+        for (X, Y) in locks[::-1][::-1]:
+            L = rng.uniform(9, 17)
+            ddx, ddy = 0.38 + rng.uniform(-0.12, 0.12), 1.0
+            nn = math.hypot(ddx, ddy)
+            ddx, ddy = ddx / nn, ddy / nn
+            bend = rng.uniform(-0.3, 0.3)
+            pts = [(X, Y), (X + ddx * L * 0.5 + ddy * bend * 3, Y + ddy * L * 0.5 - ddx * bend * 3), (X + ddx * L, Y + ddy * L)]
+            m, acr, alg = _lock(pts, rng.uniform(2.2, 3.0), 0.6)
+            m &= mane
+            if not m.any():
+                continue
+            base = idx0.copy()
+            # lit on the side toward the light (left / up), darker on the far side, a parting line on its edge
+            lit = m & (acr > 0.15) & (alg > 0.2)
+            dark = m & (acr < -0.45)
+            part = m & (acr < -0.75)
+            root = m & (alg < 0.12)
+            t = base.copy()
+            t[m] = np.clip(base[m], 0, 5)
+            t[lit] = np.clip(base[lit] + 1, 0, 5)
+            t[dark] = np.clip(base[dark] - 1, 0, 5)
+            t[part] = np.clip(base[part] - 2, 0, 5)
+            t[root & ~lit] = np.clip(base[root & ~lit] - 1, 0, 5)
+            sel = m & (base >= 0)
+            rgb[sel] = np.array(furc, np.uint8)[t[sel]]
+    # 3. beard: long strands, dark partings between them
+    bd = a['beard']
+    _step(rgb, bd & (XX % 3 == 0) & ((YY + XX // 3) % 7 != 0), -1)
+    _step(rgb, bd & (XX % 3 == 1) & ((YY + XX) % 5 == 0), 1)
+    # tidy: lone fur pixels take their neighbours' tone, so everything reads in clusters
     _despeckle(cv, body)
 
 
@@ -1076,10 +1133,6 @@ def texture(a, cv):
             m = line_mask([(x - nx, y - ny), (x + nx, y + ny)]) & a[key]
             _step(rgb, m, -1)
             _step(rgb, sh(m, 1, 1) & a[key] & ~m, 1)
-    # beard: long strands, dark partings with light hair either side
-    bd = a['beard']
-    _step(rgb, bd & (XX % 3 == 0) & ((YY + XX // 3) % 7 != 0), -1)
-    _step(rgb, bd & (XX % 3 == 1) & ((YY + XX) % 5 == 0), 1)
     # fine scales on the dragon's wrist and spines
     sc = a['wrist'] | a['plates']
     v = _voronoi(sc, 2.6, 12)

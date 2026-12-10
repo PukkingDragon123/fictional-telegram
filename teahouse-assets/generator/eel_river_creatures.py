@@ -214,9 +214,14 @@ class Cloud:
     def add(self, P, N, part, u, v, a=None, b=None):
         P = np.asarray(P, np.float32).reshape(-1, 3)
         n = len(P)
-        f = lambda q, d=0.0: (np.full(n, d, np.float32) if q is None else
-                              np.broadcast_to(np.asarray(q, np.float32), np.asarray(u).shape).reshape(-1).astype(np.float32)
-                              if np.ndim(q) else np.full(n, q, np.float32))
+
+        def f(q):
+            if q is None:
+                return np.zeros(n, np.float32)
+            q = np.asarray(q, np.float32)
+            if q.ndim == 0:
+                return np.full(n, q, np.float32)
+            return np.broadcast_to(q, np.asarray(u).shape).reshape(-1).astype(np.float32)
         self.chunks.append(dict(P=P, N=np.asarray(N, np.float32).reshape(-1, 3), part=np.full(n, part, np.int16),
                                 u=np.asarray(u, np.float32).reshape(-1), v=np.asarray(v, np.float32).reshape(-1),
                                 a=f(a), b=f(b)))
@@ -351,7 +356,7 @@ def tube(cloud, C, R, dorsal, part, zoom, flat=None, u0=0.0, dens=1.5, ccap=Fals
     ct, st = np.cos(th)[None, :], np.sin(th)[None, :]
     P = Cc[:, None, :] + Rc[:, None, None] * (ct[..., None] * Nc[:, None, :] + (st * fl[:, None])[..., None] * Bc[:, None, :])
     N = grid_normals(P, outward=Cc[:, None, :])
-    u = np.broadcast_to(sc[:, None], th.shape[1:] and (nu, nv))
+    u = np.broadcast_to(sc[:, None], (nu, nv))
     v = np.broadcast_to(th[None, :], (nu, nv))
     rr = np.broadcast_to(Rc[:, None], (nu, nv))
     cloud.add(P, N, part, u, v, a=rr)

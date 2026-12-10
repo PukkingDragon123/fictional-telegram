@@ -322,15 +322,7 @@ def recipe_board():
         for (x, y) in stroke(Canvas(W, H), [(x0, y0), (x1, y1)], 'white'):
             if slate[y, x] and (x + y) % 5:
                 px(cv, x, y, 'teal1')
-    # a crack across the lower right corner, and chalk dust settled at the bottom
-    crack = [(W - F - 1, 88), (W - 13, 90), (W - 16, 94), (W - 15, 97), (W - 20, 101), (W - 22, 106), (W - 21, H - F - 1)]
-    for (x, y) in stroke(cv, crack, 'ink'):
-        if slate[min(H - 1, y + 1), x] and (x + y) % 2:
-            px(cv, x + 1, y, 'teal2')
-    for (x, y) in stroke(cv, [(W - 16, 94), (W - 24, 93), (W - 28, 95)], 'ink'):
-        pass
-    for (x, y) in ((W - 12, 89), (W - 15, 95)):
-        px(cv, x, y - 1, 'teal2')
+    # chalk dust settled at the bottom
     for x in range(F, W - F):
         for k, th in ((1, 0.35), (2, 0.7), (3, 0.9)):
             if K.WG._hash(float(x), float(k), 9.0) > th:
@@ -430,9 +422,10 @@ def recipe_board():
         px(cv, x, ly - 1, 'stone1')
     px(cv, ex - 1, ly - 4, 'wood3'); px(cv, ex + 20, ly - 4, 'wood1')
     # moss creeping onto the lower corners from the damp wall
-    for (mx, mw, mh) in ((1, 20, 8), (W - 22, 21, 9)):
+    for (mx, mw, mh) in ((0, 15, 9), (W - 17, 16, 11)):
         moss.clump(cv, random.Random(mx + 3), mx, H - 1, mw, mh, mode='ledge', spores=0.3)
-    moss.clump(cv, random.Random(8), 2, H - 12, 5, 9, mode='wall', spores=0.0)
+    moss.clump(cv, random.Random(8), 1, H - 19, 6, 9, mode='wall', spores=0.0)
+    moss.clump(cv, random.Random(9), W - 7, H - 22, 6, 11, mode='wall', spores=0.0)
     return K.finish(K.margin(cv))
 
 
@@ -795,34 +788,38 @@ def _potted_basil(rng):
     # soil
     for x in range(int(cx - 9), int(cx + 10)):
         px(cv, x, 28, 'wood1' if x % 3 else 'wood2')
-    # basil: rounded, glossy leaves in a dome, veins on the big ones
+    # basil: a tidy dome of rounded, glossy leaves; outer leaves point outward, lit top left
+    dcx, dcy, drx, dry = cx, 27.5, 21.0, 25.0
     lv = []
-    for k in range(58):
-        a = rng.uniform(-math.pi * 0.95, -math.pi * 0.05)
-        r = rng.uniform(0.25, 1.0) ** 0.6
-        x = cx + math.cos(a) * r * 22
-        y = 27 + math.sin(a) * r * 24
-        lv.append((r, x, y, rng.uniform(0, 6.28), rng.uniform(3.0, 4.6)))
-    lv.sort(key=lambda t: -t[0] * 0 + t[2] * -1)
-    lv.sort(key=lambda t: t[0])                                  # inner (far) leaves first
+    for k in range(70):
+        a = rng.uniform(math.pi * 1.04, math.pi * 1.96)
+        r = rng.uniform(0.15, 1.0) ** 0.5
+        x = dcx + math.cos(a) * r * (drx - 3)
+        y = dcy + math.sin(a) * r * (dry - 3)
+        lv.append((r, x, y, a + rng.uniform(-0.5, 0.5), rng.uniform(2.6, 3.6)))
+    lv.sort(key=lambda t: (t[0], t[2]))
     for (r, x, y, ang, ln) in lv:
-        depth = r
         ca, sa = math.cos(ang), math.sin(ang)
-        for j in range(int(ln * 2) + 1):
+        nx_, ny_ = (x - dcx) / drx, (y - dcy) / dry               # where on the dome: light from the upper left
+        lit = -0.55 * nx_ - 0.75 * ny_
+        base = 2 + (1 if lit > 0.35 else 0) + (1 if lit > 0.7 else 0) - (1 if r < 0.45 else 0)
+        for j in range(-int(ln) - 1, int(ln) + 2):
             for i in range(-3, 4):
-                u = j / (ln * 2) - 0.5
-                half = 2.0 * math.sqrt(max(0, 1 - (u * 2) ** 2))
+                u = j / ln
+                if abs(u) > 1:
+                    continue
+                half = ln * 0.62 * math.sqrt(max(0, 1 - u * u)) * (1.0 if u < 0.3 else 0.85)
                 if abs(i) > half:
                     continue
-                X = x + (j - ln) * ca * 0.6 - i * sa * 0.6
-                Y = y + (j - ln) * sa * 0.6 + i * ca * 0.6
-                lit = (X - cx) / 22 + (Y - 15) / 24 < 0.1
-                tone = 3 + (1 if lit and i < 0 else 0) - (1 if not lit else 0) - (1 if depth < 0.5 else 0)
-                if i == 0 and abs(u) < 0.35 and ln > 3.8:
-                    tone -= 1                                     # midrib
+                X, Y = x + j * ca - i * sa, y + j * sa + i * ca
+                tone = base + (1 if i < 0 and u < 0.2 else 0) - (1 if i > half * 0.5 else 0)
+                if i == 0 and -0.5 < u < 0.8:
+                    tone = base - 1                                # the midrib
                 px(cv, X, Y, T('leaf', tone))
-        if depth > 0.75 and rng.random() < 0.4:
-            px(cv, x - 1, y - 1, 'leaf5')                         # a glossy glint
+        if lit > 0.55 and r > 0.5:
+            px(cv, x - ca, y - sa - 1, 'leaf5')                   # a glossy glint
+    for (x, y) in ((cx - 4, 26), (cx + 6, 27), (cx - 12, 27)):
+        px(cv, x, y, 'leaf0')                                     # the shade under the canopy
     return cv
 
 
@@ -931,25 +928,34 @@ def apothecary_chest():
             base = 3 + (1 if (c * 7 + r * 3) % 5 == 0 else 0) - (1 if (c + r * 2) % 7 == 3 else 0)
             K.plank(cv, x, y, dw, dh, 'wood', base, 11.0 + c * 3.7 + r * 1.9, 'h', ring=2.0, knots=False)
             K.bevel(cv, x, y, dw, dh, 'wood', base, lit=2, dark=-2)
-            # a paper label held in a brass frame, rune name
-            lx, ly = x + 3, y + 2
-            for i in range(dw - 6):
-                for j in range(5):
-                    px(cv, lx + i, ly + j, 'paper3' if (i + j * 2 + c) % 9 else 'paper2')
-            for i in range(-1, dw - 5):
-                px(cv, lx + i, ly - 1, 'gold3'); px(cv, lx + i, ly + 5, 'gold1')
-            px(cv, lx - 1, ly + 2, 'gold2'); px(cv, lx + dw - 6, ly + 2, 'gold1')
-            K.micro_runes(cv, random.Random(r * 5 + c), lx + 1, ly + 1, dw - 8, 'wood1', rows=2, gap=2)
+            # a small paper label under a brass holder, a rune name
+            lx, ly = x + 4, y + 2
+            for i in range(dw - 8):
+                for j in range(4):
+                    tone = 3 if (i < 3 and j < 2) else 2
+                    if (i + j * 3 + c * 5 + r) % 11 == 0:
+                        tone -= 1                                # a stain on the old label
+                    px(cv, lx + i, ly + j, T('paper', tone))
+            for i in range(-1, dw - 7):
+                px(cv, lx + i, ly - 1, 'gold3' if i < dw // 2 - 2 else 'gold2')
+            px(cv, lx - 1, ly, 'gold2'); px(cv, lx + dw - 8, ly, 'gold1')
+            gr = random.Random(r * 5 + c)
+            for k in range(2):
+                gx = lx + 1 + k * 4
+                for (ddx, ddy) in gr.sample([(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2), (0, 2), (2, 2)], 4):
+                    px(cv, gx + ddx, ly + ddy + 1 - (ddy == 2), 'wood1')
             if (c + r) % 4 == 1:
-                px(cv, lx + dw - 7, ly, 'paper4'); px(cv, lx + dw - 7, ly + 1, 'paper1')   # a peeling corner
-            # brass ring pull on a round plate
-            rx_, ry_ = x + dw // 2, y + 10
-            for (dx, dy, cc) in ((-1, -1, 'gold3'), (0, -1, 'gold2'), (-1, 0, 'gold2'), (0, 0, 'gold1')):
+                px(cv, lx + dw - 9, ly + 3, 'paper4'); px(cv, lx + dw - 9, ly + 2, 'paper1')   # a peeling corner
+            # brass drop ring on a rosette
+            rx_, ry_ = x + dw // 2, y + 8
+            for (dx, dy, cc) in ((-1, 0, 'gold2'), (0, 0, 'gold3'), (1, 0, 'gold1'), (0, -1, 'gold2')):
                 px(cv, rx_ + dx, ry_ + dy, cc)
-            for (dx, dy, cc) in ((-2, 1, 'gold3'), (-2, 2, 'gold2'), (-1, 3, 'gold2'), (0, 3, 'gold1'), (1, 2, 'gold1'),
-                                 (1, 1, 'gold0')):
+            for (dx, dy, cc) in ((-2, 1, 'gold4'), (-2, 2, 'gold3'), (-2, 3, 'gold2'), (-1, 4, 'gold2'), (0, 4, 'gold1'),
+                                 (1, 4, 'gold1'), (2, 3, 'gold0'), (2, 2, 'gold1'), (2, 1, 'gold1'), (-1, 1, 'gold3'),
+                                 (1, 1, 'gold2')):
                 px(cv, rx_ + dx, ry_ + dy, cc)
-            px(cv, rx_ + 2, ry_ + 2, 'wood1')                    # the ring's shadow
+            px(cv, rx_ + 3, ry_ + 3, T('wood', base - 2)); px(cv, rx_ + 1, ry_ + 5, T('wood', base - 2))
+            px(cv, rx_ + 2, ry_ + 5, T('wood', base - 1))
             # scuffs where fingers pull
             px(cv, x + dw // 2 - 3, y + dh - 2, T('wood', base + 1))
     # the drawer pulled out: its sides, a heap of leaves inside, its front

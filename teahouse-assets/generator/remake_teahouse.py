@@ -1688,7 +1688,7 @@ def firewood(cv, rng):
                 if d < 0.75 and abs(((a - crack_a + math.pi) % (2 * math.pi)) - math.pi) < 0.22:
                     c = 'wood0'                                          # the check
                 if sd > 0.8 and d <= 0.78:
-                    c = {'hinoki4': 'stone3', 'hinoki3': 'stone3', 'hinoki2': 'stone2', 'hinoki1': 'stone2'}.get(c, c)
+                    c = {'hinoki4': 'paper3', 'hinoki3': 'paper2', 'hinoki2': 'paper1', 'hinoki1': 'paper1'}.get(c, c)
                 cv.px(xx, yy, c)
     # an old board laid over the pile, mossy, a stone to hold it down
     bx0, bx1 = WOOD_X0 - 1.5, WOOD_X1 + 0.5

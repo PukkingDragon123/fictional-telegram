@@ -515,56 +515,62 @@ def sack_big_torn():
 
 # ================================================================ firewood
 def _log_end(cv, x, y, r, seed, split=None):
-    """An oak log seen end on: bark round it, rings, the silver medullary rays
-    of oak, checks from the heart; split: the angle range (rad) left by the axe."""
+    """An oak log seen end on: bark round it, growth rings round an off-centre
+    heart, a few silver rays, a check from the heart. split: the direction
+    (rad) of the axe face - that side is cut flat by a chord, bark-less."""
     rng = random.Random(seed)
-    px0, py0 = x + rng.uniform(-r * 0.25, r * 0.25), y + rng.uniform(-r * 0.2, r * 0.25)   # the pith, off centre
+    px0, py0 = x + rng.uniform(-r * 0.2, r * 0.2), y + rng.uniform(-r * 0.15, r * 0.25)   # the pith, off centre
+    if split is not None:
+        nx_, ny_ = math.cos(split), math.sin(split)
+        px0, py0 = x + nx_ * r * 0.55, y + ny_ * r * 0.55          # a half log: the heart sits on the flat face
     for yy in range(int(y - r) - 1, int(y + r) + 2):
         for xx in range(int(x - r) - 1, int(x + r) + 2):
             dx, dy = xx + 0.5 - x, (yy + 0.5 - y) * 1.04
             d = math.hypot(dx, dy)
             if d > r:
                 continue
-            a = math.atan2(dy, dx)
-            if split and not (split[0] <= a <= split[1]):
-                # the split face: flat, so cut it with a chord
-                if (dx * math.cos((split[0] + split[1]) / 2) + dy * math.sin((split[0] + split[1]) / 2)) < r * 0.05:
+            face = False
+            if split is not None:
+                dd = dx * nx_ + dy * ny_
+                if dd > r * 0.55:
                     continue
-            if d > r - 1.7:
+                face = dd > r * 0.55 - 1.2
+            if d > r - 1.7 and not face:
                 c = 'bark2' if (dx + dy) < -r * 0.3 else ('bark1' if (dx + dy) < r * 0.4 else 'bark0')
-                if (int(a * 9) % 3 == 0) and d > r - 0.9:
+                if (int((math.atan2(dy, dx) + 4) * 7) % 3 == 0) and d > r - 0.9:
                     c = 'bark0'                                   # craggy bark
+            elif face:
+                c = 'wood3' if ny_ < 0.3 else 'wood2'             # the axe face, rough and in shade
             else:
                 dp = math.hypot(xx + 0.5 - px0, (yy + 0.5 - py0) * 1.04)
-                ring = int(dp * 1.25) % 3
-                c = ('wood4', 'wood5', 'wood4')[ring]
-                if ring == 0 and int(dp * 1.25) % 6 == 0:
-                    c = 'wood3'
-                if dx > r * 0.25 and dy > r * 0.2:
-                    c = step(K.rgb(c), -1)                       # the end face is shaded lower right
-                if dp < 1.1:
+                ring = dp * 1.15
+                c = 'wood5' if int(ring) % 3 == 1 else 'wood4'
+                if (ring % 3) < 0.45 and dp > 1.5:
+                    c = 'wood3'                                   # latewood line
+                if dx > r * 0.3 and dy > r * 0.15:
+                    c = step(K.rgb(c), -1)                       # the end face turns from the light lower right
+                if dp < 1.2:
                     c = 'wood2'
             cv.px(xx, yy, c)
-    for k in range(5):                                           # medullary rays
+    for k in range(3):                                           # silver rays (oak), short and faint
         a = rng.uniform(0, 6.28)
-        for j in range(2, int(r * 0.75)):
+        for j in range(int(r * 0.3), int(r * 0.7)):
             X, Y = px0 + math.cos(a) * j, py0 + math.sin(a) * j
-            if cv.get(int(X), int(Y))[:3] in (K.rgb('wood4'), K.rgb('wood3')):
-                px(cv, X, Y, 'paper2')
+            if cv.get(int(X), int(Y))[:3] == K.rgb('wood4'):
+                px(cv, X, Y, 'wood5')
     a = rng.uniform(0, 6.28)                                     # a drying check from the heart
-    for j in range(int(r - 1)):
+    for j in range(1, int(r * 0.8)):
         X, Y = px0 + math.cos(a) * j, py0 + math.sin(a) * j
-        px(cv, X, Y, 'wood1')
-        if j > r * 0.5:
-            px(cv, X + 1, Y, 'wood2')
+        if cv.get(int(X), int(Y))[:3] in (K.rgb('wood4'), K.rgb('wood5'), K.rgb('wood3')):
+            px(cv, X, Y, 'wood1')
 
 
 @reg('firewood', 348, 302)
 def firewood():
     W, H = 78, 34
     cv = Canvas(W, H)
-    logs = [(13, 25, 8.2, None), (31, 26, 8.6, None), (49, 25, 7.8, (-2.2, 1.9)), (66, 26, 7.2, None),
-            (22, 11.5, 7.6, (-1.0, 3.6)), (40, 12, 8.2, None), (57, 12.5, 7.2, None)]
+    logs = [(13, 25, 8.2, None), (31, 26, 8.6, None), (49, 25, 7.8, 0.2), (66, 26, 7.2, None),
+            (22, 11.5, 7.6, -2.3), (40, 12, 8.2, None), (57, 12.5, 7.2, -0.9)]
     # the dark gaps between the logs, and bark slivers down their sides (seen in perspective)
     for i, (x, y, r, sp) in enumerate(logs):
         for k in range(1, 6):
