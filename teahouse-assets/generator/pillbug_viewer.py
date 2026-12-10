@@ -242,7 +242,7 @@ const dustTex = canvasTex(64, 64, (g) => {
 });
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 6);
-camera.position.set(0.085, 0.055, 0.115);
+camera.position.set(0.07, 0.046, 0.095);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.minDistance = 0.06; controls.maxDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.485;

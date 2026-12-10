@@ -2193,9 +2193,9 @@ def paint_fish(b, p, zoom=1.0):
     keel = np.abs(b.b) < 0.12
     key = (idn * 8).astype(np.int64)
     vc = cell_mean(key, v, body)
-    tone = 0.7 + vc * 4.3 + 3.4 * (1 - dors) * 0.5 + 0.3 * (hash2(idn, 1.0, 2.0) - 0.5)
+    tone = 0.3 + vc * 4.1 + 3.6 * (1 - dors) * 0.5 + 0.3 * (hash2(idn, 1.0, 2.0) - 0.5)
     ti = np.clip(np.floor(tone), 1, 8).astype(int)
-    ti = ti - 1 * groove - 1 * (groove & (v < 0.5)) + 1 * (ridge & (v > 0.6)) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
+    ti = ti - 2 * groove + 1 * (ridge & (v > 0.6)) + 1 * keel - 1 * sh - np.round(1.2 * ao).astype(int)
     img.ramp(body, 'plum', ti)
     img.ramp(body & keel & (v > 0.4) & ~sh, 'plum', np.clip(ti + 1, 0, 8))
     img.ramp(body & (sp > 0.55) & ~sh & ~groove, 'plum', np.where(sp > 0.8, 8, 7))             # glossy
@@ -2237,7 +2237,7 @@ def fish_eye_stamps(img, b, p, zoom, ox, oy):
         Xi, Yi = int(X), int(Y)
         if face < 0.05 or not (0 <= Xi < b.W and 0 <= Yi < b.H) or not eye[max(0, Yi - 1):Yi + 2, max(0, Xi - 1):Xi + 2].any():
             continue
-        r = 4.1 * zoom
+        r = 4.5 * zoom
         rx = r * max(0.55, face) ** 0.5
         for py in range(int(Y - r - 1), int(Y + r + 2)):
             for px in range(int(X - rx - 1), int(X + rx + 2)):
@@ -2501,10 +2501,15 @@ def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14):
         r = rx * (1.0 + 0.6 * phase)
         bx, by = X + math.cos(ang) * r, Y + math.sin(ang) * r * SP * 1.3
         h = height * math.sin(math.pi * phase) * rng.uniform(0.5, 1.0)
+        lean = 0.35 + 0.5 * phase
         for j in range(int(h)):
-            xi, yi = int(bx + math.cos(ang) * j * 0.25), int(by - j)
+            xi, yi = int(bx + math.cos(ang) * j * lean), int(by - j)
             if 0 <= xi < W and 0 <= yi < H and (front or a[yi, xi, 3] < 255):
                 a[yi, xi] = (*foam[4 if j > h - 2 else (3 if j > h * 0.5 else 2)], 255)
+        if h > 3:
+            xi, yi = int(bx + math.cos(ang) * (h + 1.5) * lean * 1.2), int(by - h - 1.5)
+            if 0 <= xi < W and 0 <= yi < H:
+                a[yi, xi] = (*foam[4], 255)
         # droplets
         if rng.random() < 0.7:
             t_ = phase * 1.3
@@ -2576,7 +2581,7 @@ def draw_fish(p, W, H, ox, oy, water=True, gift=None, zoom=1.0):
 
 
 FISH = {   # anim: (frames, fps, w, h, ox, oy_water)
-    'swim': (12, 10, 72, 60, 36, 30),
+    'swim': (12, 10, 84, 60, 46, 30),
     'jump': (24, 12, 176, 120, 0, 100),
     'present_gift': (20, 10, 80, 84, 40, 70),
     'happy': (16, 12, 80, 104, 40, 92),
@@ -2656,8 +2661,8 @@ def fish_frame(anim, f):
             k = f / 3.0
             y, yaw, pitch = 6 + 12 * math.sin(math.pi * 0.5 * k), 0.2 + 1.2 * k, -0.6 * k
         else:
-            k = (f - 3) / 5.0
-            y, yaw, pitch = 18 - 40 * min(1.0, k) ** 1.4, 1.4, -0.6 - 0.75 * min(1.0, k)
+            k = (f - 3) / 7.0
+            y, yaw, pitch = 18 - 74 * min(1.0, k) ** 1.3, 1.4, -0.6 - 0.8 * min(1.0, k)
         p = fish_pose(t=t, y=y, yaw=yaw, pitch=pitch, fins=1.2, tail=1.5, mouth=0.3)
         a, b = draw_fish(p, W, H, ox, oy)
         splash_crown(a, ox + 2, oy, 8, (f - 5.0) / 8.0, 31, height=17, n=16)

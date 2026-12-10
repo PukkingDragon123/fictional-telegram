@@ -424,12 +424,12 @@ class Ashbark(Design):
         if comp.mat == 'shell' and j >= 0:
             d = self.fissure(j, L)
             n = _noise(L, 9.0, 1.0 + j)
-            silver = ramp_at(self.MATS['shell']['ramp'], 0.62 + 0.18 * n)[..., :3]
-            char = np.array((0.08, 0.075, 0.1))
-            f = smoothstep(0.03, 0.075, d)[:, None]
-            col = silver * f + char * (1 - f)
-            deep = (1 - smoothstep(0.008, 0.03, d))[:, None] * (_noise(L, 11.0, 5.0 + j)[:, None] > 0.55)
-            col = col * (1 - deep) + np.array((0.45, 0.22, 0.8)) * deep
+            silver = ramp_at(self.MATS['shell']['ramp'], 0.46 + 0.16 * n)[..., :3]
+            char = np.array((0.16, 0.15, 0.18))
+            f = smoothstep(0.015, 0.09, d)[:, None]
+            col = silver * (0.55 + 0.45 * f) * f + char * (1 - f)
+            deep = (1 - smoothstep(0.004, 0.02, d))[:, None] * (_noise(L, 11.0, 5.0 + j)[:, None] > 0.62) * 0.7
+            col = col * (1 - deep) + np.array((0.36, 0.2, 0.62)) * deep
             lc = self.lichen(j, L)[:, None] & (f > 0.9)
             col = np.where(lc, np.array((0.5, 0.58, 0.46)) * (0.9 + 0.2 * n[:, None]), col)
             return col
@@ -490,7 +490,7 @@ class Mistberry(Design):
         n = _noise(L, 3.2, 2.0 + j * 0.7) * 0.7 + _noise(L, 9.0, 8.0) * 0.3
         top = smoothstep(-2.3, -1.2, -np.abs(ang))              # thinner low on the sides
         lip = smoothstep(-0.97, -0.75, u)                        # rubbed off on the back lip
-        rub = smoothstep(0.66, 0.74, n)                          # a few rubbed, glossy patches
+        rub = smoothstep(0.72, 0.8, n) * 0.7                     # a few rubbed, glossy patches
         return np.clip(0.95 - rub, 0, 1) * top * lip
 
     def extras(self):
@@ -558,10 +558,10 @@ class Mistberry(Design):
         if comp.mat == 'shell' and j >= 0 and comp.name != 'hub':
             bl = self.bloom(L, j)[:, None]
             n = _noise(L, 30.0, 4.0)[:, None]
-            dusk = ramp_at(self.MATS['shell']['ramp'], 0.36)
+            dusk = ramp_at(self.MATS['shell']['ramp'], 0.3)
             fine = _noise(L, 60.0, 1.0)[:, None]
-            pale = np.array((0.5, 0.54, 0.72)) * (0.94 + 0.1 * n + 0.08 * fine)
-            k = bl * 0.72
+            pale = np.array((0.42, 0.45, 0.64)) * (0.94 + 0.1 * n + 0.08 * fine)
+            k = bl * 0.55
             return dusk * (1 - k) + pale * k
         if comp.mat == 'leaf':
             n = _noise(L, 20.0, 1.0)[:, None]

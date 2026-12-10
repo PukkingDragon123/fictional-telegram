@@ -468,10 +468,12 @@ def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None,
             if not len(col) or h2(seed + 5, x) < 0.8:
                 continue
             y = col[-1]
-            ln = 1 + int(h2(seed + 6, x) * 6)
+            if lam[min(h - 1, y + 1), x] > 0.55:
+                continue                                    # no strands down the sunlit faces
+            ln = 1 + int(h2(seed + 6, x) * 4)
             for k in range(1, ln + 1):
                 if y + k < h and m[y + k, x]:
-                    a[y + k, x, :3] = mr[max(0, 2 - k // 3)]
+                    a[y + k, x, :3] = mr[max(0, 2 - k // 2)]
 
 
 # ---------------------------------------------------------------- quick look

@@ -31,9 +31,12 @@ UNIT = 0.02            # metres per model unit: the toy is ~6 cm long
 # ---------------------------------------------------------------- meshing one component
 def _field(design, comp, T, P):
     d, c, p = S.eval_points(T, P)
-    disp = design.disp(comp, P) if hasattr(design, 'disp') else None
-    if disp is not None:
-        d = d + disp
+    if hasattr(design, 'disp'):
+        near = np.abs(d) < 0.06                 # carving only matters near the surface
+        if near.any():
+            disp = design.disp(comp, P[near])
+            if disp is not None:
+                d[near] = d[near] + disp
     return d
 
 
