@@ -349,8 +349,8 @@ PEAKS = [
     (328, 318, 26, 34, 'round'), (420, 296, 30, 38, 'round'), (484, 306, 24, 34, 'round'),
     (372, 290, 34, 38, 'round'),
     # foothills behind the tea house lake
-    (138, 372, 16, 34, 'hill'), (196, 360, 20, 40, 'hill'), (262, 374, 14, 32, 'hill'),
-    (84, 396, 12, 30, 'hill'),
+    (140, 362, 26, 34, 'round'), (192, 350, 32, 38, 'round'), (250, 366, 22, 32, 'round'),
+    (96, 384, 18, 30, 'round'), (166, 380, 14, 24, 'round'),
     # wooded hills north of Ketropolis
     (790, 178, 18, 40, 'hill'), (870, 150, 24, 46, 'hill'), (948, 150, 26, 44, 'hill'),
     (1004, 196, 18, 40, 'hill'), (850, 232, 12, 34, 'hill'),
@@ -729,8 +729,8 @@ def paint_ground(M):
     # meadow tones: big clean patches of sun and shade
     n1 = noise((H, W), 20, 21, 2)
     n2 = noise((H, W), 7, 22)
-    light = clean_mask((n1 + 0.30 * n2) > 0.42, 2)
-    dark = clean_mask((n1 + 0.30 * n2) < -0.62, 2)
+    light = clean_mask((n1 + 0.30 * n2) > 0.55, 2)
+    dark = clean_mask((n1 + 0.30 * n2) < -0.75, 2)
     G[light] = ci('leaf4')
     G[dark] = ci('leaf2')
     # drier sage grass toward the volcano and the Ashwood, ash soil in the forest itself
@@ -925,8 +925,7 @@ def render_terrain(M, G):
     mount = (mat == 1) & (hs > 0.8)
     volc = (mat == 2) & (hs > 0.8)
     hill = (mat == 3) & (hs > 0.5)
-    rock = mount & ((sharp_s & ((slope + 0.25 * nz > 0.55) | (hs > 20 + 6 * nz2)))
-                    | (~sharp_s & (hs > 40 + 5 * nz2) & (slope > 0.5)))
+    rock = mount & sharp_s & ((slope + 0.25 * nz > 0.55) | (hs > 20 + 6 * nz2))
     snowline = top_s * 0.60 + 3.5 * nz - 6 * np.clip(-lap, 0, 1.2) + 4 * np.clip(lap, 0, 1)
     snow = mount & (top_s > 0) & (hs > snowline) & (hs > 26)
     grass = mount & ~rock & ~snow
@@ -1788,14 +1787,18 @@ SAWMILL_ART = [
 ]
 
 CAVE_ART = [
-    "......kkkk......",
-    "....kk4443kk....",
-    "...k44433322k...",
-    "..k443000022k...",
-    ".k443000000221k.",
-    ".k4300000000221k",
-    "k44300000000021k",
-    "k4430000000002kk",
+    ".......kkkkkk.........",
+    ".....kk5544433kk......",
+    "....k554443333322k....",
+    "...k5544333333222k....",
+    "..k55443300003221kk...",
+    "..k5443000000002221k..",
+    ".k54430000000000221k..",
+    ".k5430000000000002211k",
+    "k55430000000000000221k",
+    "k5443000000000000002kk",
+    "k4430000000000000002k.",
+    "k443000000000000000kk.",
 ]
 
 PORTAL_ART = [
@@ -2031,8 +2034,8 @@ def paint_places(M, G):
     G[jet & (xx == 213)] = ci('wood2')
     M['built'] |= jet
     # the yard in front of the house: raked gravel
-    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 3) * 1.8) < 13) & M['land']
-    G[yard] = np.where(np.mod(yy[yard], 2) == 0, ci('paper4'), ci('paper3'))
+    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 2) * 2.2) < 10) & M['land']
+    G[yard] = np.where(np.mod(yy[yard], 2) == 0, ci('paper3'), ci('paper2'))
     M['built'] |= yard
     # --- the volcano's refuge: hot spring pools ringed with stones
     pools = []
@@ -2410,7 +2413,7 @@ def place_landmarks(M, P):
     # the cave mouth, where the eel river comes out of the mountain
     cx, cy = CAVE
     cave = art(CAVE_ART)
-    P.add(cave, 8, cave.shape[0] - 1, cx, cy + 3, depth=cy + 6)
+    P.add(cave, 10, cave.shape[0] - 1, cx, cy + 4, depth=cy + 8)
     life['cave'] = (cx, cy)
     # the iron road's tunnel portal
     px_, py_ = TUNNEL

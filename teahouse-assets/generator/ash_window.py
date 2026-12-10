@@ -199,7 +199,7 @@ def grow(rng, x, y, ang, length, r, depth, out, tips, up=0.12, spread=(0.4, 0.85
         a += rng.gauss(0, 0.16) + (-math.pi / 2 - a) * up
         x += math.cos(a) * length / n
         y += math.sin(a) * length / n
-        pts.append((x, y, max(0.5, r * (1 - 0.7 * i / n))))
+        pts.append((x, y, max(0.5, r * (1 - 0.55 * i / n))))
         angs.append(a)
     out.append(pts)
     if depth <= 0 or (rng.random() < stub and depth < 2):
@@ -249,7 +249,7 @@ class AshTree(T.Tree):
             mat = 10 + ramp_i
             for (x, y, lit, ti, rr) in items:
                 tn = self.tone_of(lit, n)
-                if rr < 0.35:                                     # sparse: the dead crown is thin
+                if rr < 0.2:                                      # sparse: the dead crown is thin
                     continue
                 P.stamp(self.tpls[ti], x + ox, y, tn, mat, n)
         for i in back:
@@ -324,7 +324,7 @@ def ash_tree(seed, k=1.0, kind='leafy', plane='near', split=False, h_top=-40):
     r0 = (13 if plane == 'near' else 7) * s * rng.uniform(0.85, 1.15)
     # the trunk: a slight lean and bend, flaring into the roots
     lean = rng.uniform(-12, 12) * s
-    top_y = by - foot * rng.uniform(0.62, 0.72)
+    top_y = by - foot * (rng.uniform(0.42, 0.52) if plane == 'near' else rng.uniform(0.5, 0.6))
     trunk = []
     n = 8
     for i in range(n + 1):
@@ -344,19 +344,19 @@ def ash_tree(seed, k=1.0, kind='leafy', plane='near', split=False, h_top=-40):
     limbs, tips = [], []
     nlimb = rng.randint(3, 5)
     for i in range(nlimb):
-        t = rng.uniform(0.55, 1.0) if i else 1.0
+        t = rng.uniform(0.6, 0.95) if i else 1.0
         j = int(t * n)
         px, py, pr = trunk[j]
-        side = (-1 if i % 2 else 1) * (1 if i else rng.choice((-1, 1)))
-        ang = -math.pi / 2 + side * rng.uniform(0.35, 0.95) if i else -math.pi / 2 + rng.uniform(-0.2, 0.2)
-        ln = foot * rng.uniform(0.28, 0.4)
-        grow(rng, px, py, ang, ln, pr * 0.8, 3 if plane == 'near' else 2, limbs, tips,
-             up=0.1, stub=0.3 if kind == 'bare' else 0.12)
+        side = (-1 if i % 2 else 1) if i else rng.choice((-1, 1))
+        ang = -math.pi / 2 + side * rng.uniform(0.55, 1.15) if i else -math.pi / 2 + rng.uniform(-0.25, 0.25)
+        ln = foot * rng.uniform(0.3, 0.42)
+        grow(rng, px, py, ang, ln, pr * 0.95, 3 if plane == 'near' else 2, limbs, tips,
+             up=0.07, spread=(0.35, 0.8), stub=0.3 if kind == 'bare' else 0.12)
     clumps = []
     if kind != 'bare':
         rng.shuffle(tips)
-        for (x, y, a_) in tips[:int(len(tips) * 0.55)]:
-            rx = rng.uniform(8, 15) * s
+        for (x, y, a_) in tips[:int(len(tips) * (0.75 if plane == 'near' else 0.85))]:
+            rx = rng.uniform(10, 18) * s
             clumps.append((x, y + rx * 0.2, rx, rx * 0.7, rng.uniform(-0.4, 0.5)))
     ramps = [LEAF_ASH] if plane == 'near' else [LEAF_ASH_MID]
     if kind == 'violet':
@@ -369,7 +369,7 @@ def ash_tree(seed, k=1.0, kind='leafy', plane='near', split=False, h_top=-40):
                 sway=0.8 if plane == 'near' else 1.0)
     if kind == 'violet':                                     # about one mass in four still violet
         rr = random.Random(seed + 1)
-        t.plan = [((1 if rr.random() < 0.3 else 0), items) for (_, items) in t.plan]
+        t.plan = [((1 if rr.random() < 0.22 else 0), items) for (_, items) in t.plan]
     t.foot_r = r0
     return t
 
