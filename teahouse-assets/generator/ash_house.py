@@ -479,7 +479,7 @@ def hsh(*a):
 
 # ---------------------------------------------------------------- wood recipes
 def ash_planks(cv, rng, x0, x1, y0, y1, base=5, widths=(4, 5, 5, 6, 7), lit=True, replaced=0.1, seed=0.0,
-               contrast=0.6):
+               contrast=0.6, seam=1):
     """Weathered vertical ash boards: silver-grey, a dark seam and a lit edge, the grain pass in the
     ash ramp, every board its own tone; now and then a darker board put in later (warmer, ashsoil)."""
     x = x0
@@ -497,7 +497,7 @@ def ash_planks(cv, rng, x0, x1, y0, y1, base=5, widths=(4, 5, 5, 6, 7), lit=True
         cv.rect(x, y0, pw, y1 - y0, tone(ramp, b))
         WG.grain_pass(cv, x + 1, y0, x + pw, y1, 'v', seed=seed + x * 0.37, board=max(1, pw - 1), contrast=contrast,
                       ramps=('ash', 'ashsoil'))
-        cv.vline(x, y0, y1 - 1, tone(ramp, 1 if ramp == 'ash' else 1))
+        cv.vline(x, y0, y1 - 1, tone(ramp, seam if ramp == 'ash' else seam))
         if lit and pw > 3:
             cv.vline(x + 1, y0, y1 - 1, tone(ramp, b + 1))
         # wooden pegs near the top and bottom of the board
@@ -510,32 +510,31 @@ def ash_planks(cv, rng, x0, x1, y0, y1, base=5, widths=(4, 5, 5, 6, 7), lit=True
 
 
 def char_timber(cv, x0, x1, y0, y1, along='v', seed=0.0, lit_left=True, lift=0):
-    """Charred ashwood (the tribe chars its posts and beams): a body of near-black wood cracked into
-    small scales, each scale catching a glint on its lit corner; the lit edge a step paler."""
+    """Charred ashwood (the tribe chars its posts and beams): near-black wood, its lit edge a step
+    paler with a few glints where the char has cracked, a check across the grain now and then."""
     w, h = x1 - x0, y1 - y0
     if w <= 0 or h <= 0:
         return
+    L = h if along == 'v' else w
+    Wd = w if along == 'v' else h
+    checks = set()
+    u = int(hsh(int(seed * 7), 1) * 6)
+    while u < L:
+        checks.add(u)
+        u += 5 + int(hsh(int(seed * 7), u) * 5)
     for yy in range(y0, y1):
         for xx in range(x0, x1):
             u, v = (yy - y0, xx - x0) if along == 'v' else (xx - x0, yy - y0)
-            L = h if along == 'v' else w          # length along the grain
-            Wd = w if along == 'v' else h         # across
-            # scales: rows across the grain every 3-4 px, staggered per strip
-            strip = v // 2
-            off = int(hsh(strip, int(seed * 10)) * 4)
-            cell = (u + off) // (3 + (strip % 2))
-            cu = (u + off) % (3 + (strip % 2))
             i = 2 + lift
-            if cu == 0:
-                i = 0 + lift                       # crack across the grain
-            elif v % 2 == 1 and hsh(strip, cell, 3) < 0.45:
-                i = 1 + lift                       # crack along the grain
-            elif cu == 1 and v % 2 == 0 and hsh(strip, cell, 5) < 0.5:
-                i = 3 + lift                       # a glint on the scale's lit corner
-            # the timber's own light: lit edge, shaded edge
             if v == 0:
-                i = (4 if lit_left else 2) + lift if i >= 2 else i + 1
-            elif v == Wd - 1:
+                i = 3 + lift
+                if hsh(u, int(seed), 9) < 0.25:
+                    i = 4 + lift                       # a glint on the lit edge
+            elif v == Wd - 1 and Wd > 2:
+                i = 1 + lift
+            if u in checks and 0 < v < Wd - 1:
+                i = max(0, i - 2)                      # a check across the grain
+            elif u - 1 in checks and v == 0:
                 i = max(0, i - 1)
             c = ['char0', 'char1', 'char2', 'ash2', 'ash3', 'ash4'][max(0, min(5, i))]
             cv.px(xx, yy, c)
@@ -580,7 +579,7 @@ def front_wall(rng):
     w, h = BX1 - BX0, WALL_TOP - PLAT
     cv = Canvas(w, h)
     r = lambda y: WALL_TOP - y
-    ash_planks(cv, rng, 0, w, 0, h, base=5, seed=1.0)
+    ash_planks(cv, rng, 0, w, 0, h, base=6, seed=1.0, seam=2)
     # the eaves shelter the top: the boards there stay warmer
     for yy in range(0, r(PLAT + 40)):
         t = yy / max(1, r(PLAT + 40))
@@ -715,7 +714,7 @@ def side_wall(rng):
     w, h = (BZ1 - BZ0) // 2, WALL_TOP - PLAT
     cv = Canvas(w, h)
     r = lambda y: WALL_TOP - y
-    ash_planks(cv, rng, 0, w, 0, h, base=6, widths=(2, 3, 3), lit=False, replaced=0.08, seed=5.0, contrast=0.5)
+    ash_planks(cv, rng, 0, w, 0, h, base=6, widths=(4, 5, 6), lit=False, replaced=0.08, seed=5.0, contrast=0.5, seam=3)
     for yy in range(0, r(PLAT + 44)):
         for xx in range(w):
             if yy < r(PLAT + 50) or BAYER4[yy % 4][xx % 4] > 0.5:
@@ -945,10 +944,11 @@ def shade_roof(f, p):
         put(m, idx, 'ash')
         crack = m & (np.abs(nz + 0.1) < 0.15) & (np.mod(X, 23.0) < 9.0)
         names[crack] = 'ash3'
-        band = m & (np.mod(X - 6.0, 22.0) < 2.4)
-        q = np.mod(np.floor(X * 1.0 + Y * 1.0), 3)
-        names[band] = np.where(q == 0, 'paper3', np.where(q == 1, 'paper2', 'paper1'))[band]
-        names[band & (lam < -0.2)] = 'paper1'
+        bx = np.mod(X - 6.0, 22.0)
+        band = m & (bx < 3.0)
+        names[band] = np.where(lam[band] > 0.3, 'paper3', np.where(lam[band] > -0.2, 'paper2', 'paper1'))
+        names[band & (bx >= 2.0)] = 'paper1'
+        names[m & (bx >= 3.0) & (bx < 4.0) & (lam < 0.5)] = 'ash3'
         end = f == F_RIDGE_END                                  # the log's cut end: rings
         rrr = np.hypot(ny, nz)
         names[end] = 'ash5'
@@ -1256,7 +1256,7 @@ def tube(scene, A, B, ra, rb, part, shade, tex_seed=0.0, cap=True, u0=0.0):
     eye = eye / np.linalg.norm(eye)
     n3 = wn + nz[..., None] * eye
     n3 /= np.maximum(np.linalg.norm(n3, axis=-1, keepdims=True), 1e-6)
-    lam = n3 @ SUN
+    lam = n3 @ FORM_LIGHT
     u = u0 + t * L
     names = shade(lam, s, u, r)
     z = za + (zb - za) * t - nz * r * 0.8
@@ -1451,18 +1451,23 @@ def build_frame(sc, rng):
         tube(sc, (x, -1.5, z), (x, stilt_top, z), STILT_R + 0.4, STILT_R, PT_STILT, fibre_bark(7.0 + i, lam=3.6))
     # cross braces between the front stilts, lashed where they cross
     fz = STILTS[0][1] + 0.5
-    for (xa, xb) in ((STILTS[0][0], STILTS[1][0]), (STILTS[1][0], STILTS[2][0])):
-        ya, yb = 6.0, stilt_top - 3.0
-        tube(sc, (xa + 2, ya, fz - 1.5), (xb - 2, yb, fz - 1.5), 1.6, 1.4, PT_STILT, peeled_pole(0))
-        tube(sc, (xa + 2, yb, fz - 2.5), (xb - 2, ya, fz - 2.5), 1.6, 1.4, PT_STILT, peeled_pole(-1))
-        mx, my = (xa + xb) / 2, (ya + yb) / 2
-        tube(sc, (mx - 1.5, my + 1.2, fz - 4.5), (mx + 1.5, my - 1.2, fz - 4.5), 1.4, 1.4, PT_STILT, rope_shade)
-        tube(sc, (mx - 1.5, my - 1.2, fz - 4.6), (mx + 1.5, my + 1.2, fz - 4.6), 1.4, 1.4, PT_STILT, rope_shade)
-    # a tie beam between the front stilts, rope-lashed to each
-    ty = 26.0
-    tube(sc, (STILTS[0][0], ty, fz - 3.5), (STILTS[3][0], ty, fz - 3.5), 1.7, 1.7, PT_STILT, peeled_pole(-1))
-    for (x, z) in STILTS[:4]:
-        tube(sc, (x - 2.5, ty + 2.4, fz - 4.8), (x + 2.5, ty - 2.4, fz - 4.8), 1.3, 1.3, PT_STILT, rope_shade)
+    xa, xb = STILTS[0][0], STILTS[1][0]
+    ya, yb = 8.0, stilt_top - 3.0
+    tube(sc, (xa + 2, ya, fz - 1.5), (xb - 2, yb, fz - 1.5), 1.5, 1.3, PT_STILT, peeled_pole(-1))
+    tube(sc, (xa + 2, yb, fz - 2.5), (xb - 2, ya, fz - 2.5), 1.5, 1.3, PT_STILT, peeled_pole(-2))
+    mx, my = (xa + xb) / 2, (ya + yb) / 2
+    tube(sc, (mx - 1.5, my + 1.2, fz - 4.5), (mx + 1.5, my - 1.2, fz - 4.5), 1.3, 1.3, PT_STILT, rope_shade)
+    tube(sc, (mx - 1.5, my - 1.2, fz - 4.6), (mx + 1.5, my + 1.2, fz - 4.6), 1.3, 1.3, PT_STILT, rope_shade)
+    xa, xb = STILTS[1][0], STILTS[2][0]
+    tube(sc, (xa + 2, 10.0, fz - 1.5), (xb - 2, stilt_top - 3.0, fz - 1.5), 1.5, 1.3, PT_STILT, peeled_pole(-1))
+    # knee braces under the rim beam, and lashings at the stilt heads
+    for i, (x, z) in enumerate(STILTS[:4]):
+        for sgn in (-1, 1):
+            if (i == 0 and sgn < 0) or (i == 3 and sgn > 0):
+                continue
+            tube(sc, (x + sgn * 2.0, stilt_top - 12.0, fz - 1.0), (x + sgn * 10.0, stilt_top - 1.0, fz - 1.0), 1.2, 1.1,
+                 PT_STILT, peeled_pole(-1))
+        tube(sc, (x - 2.6, stilt_top - 2.0, fz - 4.0), (x + 2.6, stilt_top - 2.0, fz - 4.0), 1.3, 1.3, PT_STILT, rope_shade)
     # the stair: two barked stringers, open treads between them
     zf, zb = STAIR_Z
     top = (STAIR_X0 + 1.0, PLAT - DECK_T - 1.0)
@@ -1657,6 +1662,21 @@ def build_static(seed=11):
     build_frame(sc, rng)
     build_tree_limbs(sc)
     # shade: the eaves on the walls, the roof on the deck
-    for pt in (PT_FWALL, PT_SWALL, PT_DECK, PT_COUNTER):
+    for pt in (PT_FWALL, PT_SWALL, PT_DECK, PT_COUNTER, PT_STILT, PT_STAIR, PT_RAIL, PT_LIMB):
         shade_plane_pixels(sc, pt, lambda X, Y, Z: world_from_screen(X, Y, Z))
+    under_house(sc)
     return sc, core
+
+
+def under_house(sc):
+    """The dark under the floor: whatever stands below the veranda and behind its front edge sinks a
+    step further (two deep under the house), the way light dies under a raised floor."""
+    ys, xs = np.nonzero(sc.al > 0)
+    w = world_from_screen(xs + 0.5, ys + 0.5, sc.z[ys, xs])
+    pt = sc.part[ys, xs]
+    sel = (w[:, 1] < PLAT - DECK_T - BEAM_H - 0.5) & (w[:, 2] > VZ0 + 3.0) & (w[:, 0] > VX0 - 2) & (w[:, 0] < VX1 + 2)
+    sel &= np.isin(pt, (PT_STILT, PT_TRUNK, PT_ROOT, PT_GROUND))
+    deep = sel & (w[:, 2] > 4.0) & (w[:, 0] < BX1 + 4)
+    for (y, x, d) in zip(ys[sel], xs[sel], deep[sel]):
+        c = tuple(int(v) for v in sc.rgb[y, x])
+        sc.rgb[y, x] = step(c, -2 if d else -1)

@@ -126,9 +126,41 @@ def plate_chain(body, curl, fan_extra=0.0):
     return [U[j] @ body.ball_frame(j) for j in range(n)]
 
 
+def walk_plates(body, fan_extra=0.0):
+    """Plate transforms in the walking pose, levelled (T1 and T7 axes at the same height)."""
+    P = plate_chain(body, 0.0, fan_extra)
+    o1, o7 = P[0][:3, 3], P[-1][:3, 3]
+    lvl = math.atan2(o1[1] - o7[1], o1[0] - o7[0])
+    G = affine(rot_z(-lvl))
+    return [G @ M for M in P]
+
+
+def belly_cuts(body, depth=0.0):
+    """Per plate (yc, tilt): a cut that lies level at the belly line in the walking
+    pose, expressed in the plate's own frame. The belly line runs through the
+    axes of T1 and T7 (lowered by depth)."""
+    P = walk_plates(body)
+    yb = P[0][1, 3] - depth
+    out = []
+    for j, M in enumerate(P):
+        n = M[:3, :3].T @ np.array((0, 1.0, 0))          # world up, in the plate's frame
+        tilt = math.atan2(-n[0], n[1])
+        yc = max(yb - M[1, 3], -0.72 * body.R[j])
+        out.append((min(yc, 0.03), tilt))
+    return out
+
+
 def _shell_points(body, j, k=9):
     """A few points on plate j's outside (plate frame), for finding the ground."""
     out = []
+    if getattr(body, 'cuts', None) is not None:       # the skirt's bottom edge
+        yc, tl = body.cuts[j]
+        n = np.array((-math.sin(tl), math.cos(tl), 0))
+        tg = np.array((n[1], -n[0], 0))
+        for u in np.linspace(-1, 1, 5):
+            for s in (-1, 1):
+                p = n * yc + tg * u * body.w[j] * 0.45
+                out.append((p[0], p[1], s * body.W[j] * 0.9))
     hw = body.w[j] / 2
     for u in np.linspace(-1, 1, 5):
         for v in np.linspace(-1, 1, k):
@@ -148,8 +180,8 @@ def body_nodes(design, pose):
     n = len(body.names)
     P = plate_chain(body, pose.curl, pose.fan_extra)
     # level the walking body (the line from T1 to T7 horizontal), keep the ball's top plate up
-    o1 = P[0][:3, 3] + P[0][:3, :3] @ np.array((0, 0.0, 0))
-    o7 = P[6][:3, 3]
+    o1 = P[0][:3, 3]
+    o7 = P[-1][:3, 3]
     lvl = math.atan2(o1[1] - o7[1], o1[0] - o7[0])
     c = smooth(pose.curl)
     G = affine(rot_z(-lvl * (1 - c)))

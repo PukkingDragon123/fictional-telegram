@@ -351,10 +351,12 @@ def grow(T, pid, k, ang, length, r0, rng, st, level=1, zoff=None, leafy=1.0, bar
 class AshTree:
     """A tree: limbs (tubes), pinned decorations and leaf sprays; frame(f) paints it on frame f."""
 
-    def __init__(self, name, w, h, base, seed, amp=2.4, far=False, leaf=(4, 1.25), p_bare=0.25, violet=0.05, k=1.0):
+    def __init__(self, name, w, h, base, seed, amp=2.4, far=False, leaf=(4, 1.25), p_bare=0.25, violet=0.05, k=1.0,
+                 off=(0, 0)):
         self.k = k
+        self.off = off                                         # design-space shift (room for a limb on the left)
         self.name, self.w, self.h = name, int(math.ceil(w * k)) + 4, int(math.ceil(h * k)) + 4
-        self.base = (base[0] * k, base[1] * k)
+        self.base = ((base[0] + off[0]) * k, (base[1] + off[1]) * k)
         self.species = name
         self.rng = random.Random(seed)
         self.seed = seed
@@ -377,9 +379,10 @@ class AshTree:
              gnarl=0.0, bare=False, twist=0.0):
         """a limb placed by hand: control points (x, y, r) in design pixels (scaled by the tree's k)"""
         k_ = self.k
-        ctrl3 = [(c[0] * k_, c[1] * k_, max(0.6, c[2] * k_)) for c in ctrl3]
+        ox, oy = self.off
+        ctrl3 = [((c[0] + ox) * k_, (c[1] + oy) * k_, max(0.6, c[2] * k_)) for c in ctrl3]
         if ground >= 0:
-            ground = int(round(ground * k_))
+            ground = int(round((ground + oy) * k_))
         pts, r = path_r(ctrl3)
         if gnarl:
             u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
@@ -526,8 +529,8 @@ def shade_bark(B, T):
     pv = hsh(plate, np.floor(U / (lam * 2.2) + 0.5 * np.mod(plate, 2)), ids + 0.25)
     lit2 = lit + np.where(big, (pv - 0.5) * 0.26, 0.0)
     # wrung bark: each spiral rib rounded like a twisted rope, lit on its upper side
-    rib = np.where(twist != 0, np.cos(2 * math.pi * (AC / (sp * 2.0))), 0.0)
-    lit2 = lit2 + 0.2 * rib * (twist != 0)
+    rib = np.where(twist != 0, np.cos(2 * math.pi * (AC / (sp * 2.4))), 0.0)
+    lit2 = lit2 + 0.3 * rib * (twist != 0)
     band = np.digitize(lit2, [-0.18, 0.12, 0.36, 0.6, 0.84])
     idx = np.array([2, 3, 4, 5, 6, 7])[band] - dim
     idx = np.where(thin, np.where(lit > 0.3, 5, 4) - dim, idx)
@@ -1002,10 +1005,20 @@ BELL_ART = [(['..S..',
               'LMD',
               '.D.'], 1, 0)]
 # the lantern ash's dead seed pods: papery lanterns, some with the last violet glowing inside
-LANTERN_ART = [['..s..',
+LANTERN_ART = [['...s...',
+                '..oMo..',
+                '.oLMHo.',
+                'oLHMLLD',
+                'oLGMGLD',
+                'oLGGGLD',
+                'oMLMLMD',
+                '.oMMMD.',
+                '..oDo..',
+                '...t...'],
+               ['..s..',
                 '.oMo.',
-                'oMLHo',
-                'oLGLD',
+                'oLHLD',
+                'oGMGD',
                 'oLGLD',
                 'oMLMD',
                 '.oDo.',
@@ -1014,13 +1027,7 @@ LANTERN_ART = [['..s..',
                 'oHo',
                 'MGD',
                 'MGD',
-                '.D.'],
-               ['..s..',
-                '.oLo.',
-                'oLHLD',
-                'oMGMD',
-                '.oMD.',
-                '..t..']]
+                '.D.']]
 LANTERN_COL = {'s': 'ash3', 'o': 'silroot1', 'M': 'silroot3', 'L': 'silroot4', 'H': 'silroot5', 'D': 'silroot2',
                't': 'silroot2'}
 DIRS = [('E', 0.0), ('SE', math.pi / 4), ('S', math.pi / 2), ('SW', 3 * math.pi / 4), ('W', math.pi),
@@ -1144,12 +1151,12 @@ def leafy_points(T, lid, start=0.35, every=(3.5, 6.0)):
     return out
 
 
-def place_leaves(T, rng, density=0.8, pairs=(1, 3), size='l', droop=(0.14, 0.3), tip=0.8):
+def place_leaves(T, rng, density=0.8, pairs=(1, 3), size='l', droop=(0.14, 0.3), tip=0.8, start=0.35):
     """ash leaves in opposite pairs along the leafy twigs (sparser toward the twig's base), one at the tip"""
     for lid, L in enumerate(T.limbs):
         if L.leafy <= 0 or L.bare:
             continue
-        ks = leafy_points(T, lid)
+        ks = leafy_points(T, lid, start)
         for i, k in enumerate(ks):
             tg = L.tangent(k)
             la = math.atan2(tg[1], tg[0])
@@ -1280,7 +1287,7 @@ def draw_leaves(a, B, T, offs, f):
                     if q in mine or not (0 <= q[0] < B.w and 0 <= q[1] < B.h):
                         continue
                     if a[q[1], q[0], 3] and B.Z[q[1], q[0]] < lf.z:
-                        a[q[1], q[0], :3] = ramp[max(0, lf.tone - 2)]
+                        a[q[1], q[0], :3] = AP.darker(tuple(int(v) for v in a[Y, X, :3]), 2)
                         B.Z[q[1], q[0]] = lf.z - 0.01
 
 
@@ -1319,8 +1326,8 @@ def far_swap(a):
 
 
 # ---------------------------------------------------------------- the trees themselves
-def _style(**kw):
-    st = dict(ASH_STYLE)
+def _style(base=None, **kw):
+    st = dict(base or ASH_STYLE)
     st.update(kw)
     return st
 
@@ -1329,12 +1336,13 @@ TWIG = _style(p_child=0.5, spacing=(13, 22), max_level=3, child_len=(0.4, 0.65),
               trop=0.1, seg=(5, 9))
 
 
-def heartscar_ash():
+def heartscar_ash(k=1.0, far=False):
     """Heartscar Ash, the giant. A flared trunk on finger roots, three great limbs twisting up and out, a
     sparse ashen crown. Down its trunk runs the Heartscar: a split where the violet heartwood still glows,
     breathing. The tribe has sawn off one limb (a stub with a violet heart), another snapped in splinters;
     a hollow, an axe notch, peeling strips, lichen and moss."""
-    T = AshTree('heartscar_ash', 360, 384, (178, 377), seed=11, amp=2.6, p_bare=0.3, violet=0.04)
+    T = AshTree('heartscar_ash', 360, 384, (178, 377), seed=11, amp=2.6 if not far else 1.0, p_bare=0.3,
+                violet=0.04, k=k, far=far)
     T.species = 'Heartscar Ash'
     rng = T.rng
     G = 377
@@ -1367,16 +1375,21 @@ def heartscar_ash():
     L11 = T.hand([(271, 138, 4.0), (288, 140, 3.0), (304, 130, 2.2), (314, 118, 1.4)], L3, z=-4, dim=1, leafy=1.0)
     for lid, ev in ((L1, (16, 24)), (L2, (15, 22)), (L3, (16, 24)), (L6, (12, 18)), (L7, (12, 18)),
                     (L8, (11, 16)), (L9, (11, 16)), (L10, (11, 16)), (L11, (10, 14))):
-        T.twigs(lid, rng, TWIG, every=ev, start=0.32, leafy=1.0, p=0.8)
+        T.twigs(lid, rng, TWIG, every=ev, start=0.32, leafy=1.0, p=0.8 if not far else 0.6)
     for lid in (L1, L2, L3, L6, L7, L9):
         T.limbs[lid].leafy = 0.6
-    place_leaves(T, rng, density=0.55, pairs=(1, 3))
-    hang_dry(T, rng, 8)
+    place_leaves(T, rng, density=0.55 if not far else 0.4, pairs=(1, 3) if not far else (1, 1),
+                 size='l' if not far else 's')
+    if not far:
+        hang_dry(T, rng, 8)
     T.finalize()
     drng = random.Random(5)
     tr = T.limbs[trunk]
 
     def deco(D):
+        if far:
+            glow_scar(D, trunk, tr.at_f(0.45), 0.05, 54 * T.k, 4.2 * T.k)
+            return
         glow_scar(D, trunk, tr.at_u(112), 0.05, 54, 4.2)
         hollow(D, trunk, tr.at_u(42), -0.3, A=10, Bw=6)
         scar(D, trunk, tr.at_u(72), 0.45, A=7.5, Bw=6.5, violet=False)
@@ -1431,12 +1444,12 @@ def fist(T, lid, rng, whips=(6, 9), wlen=(18, 44), leafy=0.8, cut=0.25):
     r = L.r[k]
     tg = L.tangent(k)
     knobs = []
-    for j in range(rng.randint(3, 5)):
-        a = math.atan2(tg[1], tg[0]) + rng.uniform(-1.6, 1.6)
+    for j in range(rng.randint(4, 6)):
+        a = math.atan2(tg[1], tg[0]) + rng.uniform(-1.8, 1.8)
         d = r * rng.uniform(0.3, 0.8)
         c = p + np.array([math.cos(a), math.sin(a)]) * d
-        rr = r * rng.uniform(0.55, 0.85)
-        e = c + np.array([math.cos(a), math.sin(a)]) * rr * 0.6
+        rr = r * rng.uniform(0.7, 1.0)
+        e = c + np.array([math.cos(a), math.sin(a)]) * rr * 0.7
         kl = Limb(np.array([c, e]), [rr, rr * 0.9], L.z[k] + rng.uniform(-2, 3), lid, k, L.level + 1)
         knobs.append(T.add(kl))
     out = []
@@ -1475,7 +1488,7 @@ def lanterns(T, rng, lids, every=(6, 11), thread=(3, 13), glow=0.45, small=False
         while pos < L.u[-1] * 0.97:
             k = L.at_u(pos)
             for _ in range(rng.choice((1, 1, 2))):
-                art = LANTERN_ART[1] if small else rng.choice(LANTERN_ART)
+                art = LANTERN_ART[2] if small else LANTERN_ART[rng.choice((0, 0, 1))]
                 g = rng.random() < glow
                 leg = dict(LANTERN_COL, G='G' if g else 'silroot3')
                 lf = Leaf(lid, k, L.z[k] + rng.uniform(1, 3), 'silroot', 3)
@@ -1508,7 +1521,7 @@ def bells(T, rng, lids, every=(3.5, 6.5), start=0.3, small=False):
 
 def strands(T, rng, lids, ground, every=(2.5, 4.5), reach=(0.45, 0.95), start=0.35):
     """the veil ash's curtains: long strands of small leaves hanging from its arching limbs"""
-    g = ground * T.k
+    g = (ground + T.off[1]) * T.k
     for lid in lids:
         L = T.limbs[lid]
         pos = L.u[-1] * start
@@ -1541,3 +1554,326 @@ def inner_hollow(D, lid, side, f0, f1):
         else:
             continue
         D.px(x, y, col, lid)
+
+
+def _lichens(D, T, rng, lids, n, size=(2.2, 3.6), kinds=('sage', 'sage', 'pale')):
+    done, tries = 0, 0
+    while done < n and tries < n * 20:
+        tries += 1
+        lid = rng.choice(lids)
+        L = T.limbs[lid]
+        k = rng.randrange(len(L.pts) // 6, max(len(L.pts) // 6 + 1, len(L.pts) * 4 // 5))
+        if L.r[k] < 3.2 * max(T.k, 0.7):
+            continue
+        lichen(D, lid, k, rng.uniform(-0.7, 0.8), rng.uniform(*size) * max(T.k, 0.6), rng.choice(kinds), rng)
+        done += 1
+
+
+def wrungbark_ash(k=1.0, far=False):
+    """Wrungbark Ash: a leaning trunk twisted like wrung cloth, its grain spiralling round it, and limbs
+    that curl into tight spirals at their tips, as if the spirits wrung the life out of it as they left."""
+    T = AshTree('wrungbark_ash', 250, 252, (100, 236), seed=21, off=(14, 10), amp=2.2 if not far else 1.1, k=k, far=far,
+                p_bare=0.3, violet=0.05)
+    T.species = 'Wrungbark Ash'
+    rng = T.rng
+    G = 236
+    tw = 0.62
+    trunk = T.hand([(100, 244, 18), (101, 230, 15), (106, 208, 13), (116, 182, 12), (124, 156, 11),
+                    (124, 130, 10), (116, 106, 9), (108, 86, 8.2), (106, 68, 7.2)], z=0, ground=G, gnarl=0.13,
+                   twist=tw)
+    for ctrl, z in (([(92, 228, 8.5), (80, 233, 6), (70, 238, 4)], 2), ([(110, 228, 8.5), (122, 233, 6), (132, 238, 4)], 2),
+                    ([(100, 232, 6), (96, 238, 4.5), (93, 242, 3)], 9)):
+        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.08, twist=tw)
+    top = T.hand(curl(106, 70, -math.pi / 2 - 0.25, 92, 6.2, 7.0, 2.0, n=18, ease=1.7), trunk, z=1, gnarl=0.05,
+                 twist=tw * 0.8)
+    left = T.hand(curl(118, 152, -2.55, 112, -6.6, 6.6, 1.9, n=20, ease=1.7), trunk, z=4, gnarl=0.05, twist=-tw * 0.8)
+    right = T.hand(curl(123, 128, -0.6, 100, 6.4, 6.0, 1.8, n=18, ease=1.7), trunk, z=-3, gnarl=0.05, twist=tw * 0.8)
+    small = T.hand(curl(110, 100, -2.3, 56, -5.8, 4.4, 1.3, n=14, ease=1.6), trunk, z=-6, dim=1, twist=-tw * 0.6)
+    low = T.hand(curl(104, 196, -0.3, 44, 5.4, 4.8, 1.3, n=12, ease=1.6), trunk, z=6, twist=tw * 0.6)
+    for lid in (top, left, right, small, low):
+        T.twigs(lid, rng, TWIG, every=(16, 24), start=0.2, stop=0.55, leafy=1.0, p=0.8)
+        T.limbs[lid].leafy = 0.32
+    place_leaves(T, rng, density=0.6, pairs=(1, 2), size='s' if far else 'l')
+    if not far:
+        hang_dry(T, rng, 4)
+    T.finalize()
+    drng = random.Random(22)
+    tr = T.limbs[trunk]
+
+    def deco(D):
+        if far:
+            knot(D, trunk, tr.at_f(0.4), 0.2, 2.2 * k, 1.6 * k)
+            return
+        knot(D, trunk, tr.at_f(0.3), -0.3, 3.0, 2.0)
+        knot(D, trunk, tr.at_f(0.62), 0.35, 2.6, 1.8)
+        scar(D, trunk, tr.at_f(0.46), -0.35, 5.0, 4.4, violet=True, stain=7)
+        crack(D, left, T.limbs[left].at_f(0.12), 0.1, 12, 1.0)
+        _lichens(D, T, drng, [trunk, trunk, left, right, top], 7, kinds=('pale', 'pale', 'sage'))
+        for lid in (1, 2, 3):
+            moss_top(D, lid, 0, 18, drng, (1, 3))
+    T.decos.append(deco)
+    return T
+
+
+def lantern_ash(k=1.0, far=False):
+    """Lantern Ash: a forked trunk with level tiers of limbs, nearly bare, hung with its dead seed pods -
+    papery lanterns on threads that sway in the wind; in some of them the last violet still glows."""
+    T = AshTree('lantern_ash', 204, 232, (100, 224), seed=31, amp=2.0 if not far else 1.0, k=k, far=far,
+                p_bare=0.45, violet=0.04)
+    T.species = 'Lantern Ash'
+    rng = T.rng
+    G = 224
+    trunk = T.hand([(100, 232, 15), (99, 216, 12.5), (98, 192, 11), (100, 168, 10.2), (102, 152, 9.6)], z=0,
+                   ground=G, gnarl=0.05)
+    for ctrl, z in (([(92, 216, 8), (80, 221, 5.6), (70, 226, 3.6)], 2), ([(108, 216, 8), (120, 221, 5.6), (130, 226, 3.6)], 2),
+                    ([(100, 220, 6), (97, 226, 4.2), (95, 230, 3)], 8)):
+        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.06)
+    lead_l = T.hand([(98, 158, 8.6), (88, 132, 7.6), (80, 106, 6.6), (76, 80, 5.6), (74, 54, 4.4), (76, 32, 3.0),
+                     (78, 16, 1.8)], trunk, z=-1, gnarl=0.05, end='bud')
+    lead_r = T.hand([(104, 156, 8.4), (116, 130, 7.4), (124, 102, 6.4), (128, 74, 5.2), (130, 48, 4.0), (128, 28, 2.6),
+                     (126, 16, 1.6)], trunk, z=2, gnarl=0.05, end='bud')
+    tiers = []
+    for ctrl, par, z in (([(86, 126, 4.8), (68, 128, 3.9), (50, 126, 3.1), (34, 120, 2.3), (24, 111, 1.5)], lead_l, 3),
+                         ([(78, 92, 3.9), (62, 94, 3.1), (48, 90, 2.4), (38, 83, 1.6)], lead_l, -2),
+                         ([(75, 62, 3.0), (62, 60, 2.4), (52, 54, 1.6)], lead_l, 1),
+                         ([(118, 122, 4.8), (138, 126, 3.9), (156, 124, 3.1), (172, 118, 2.3), (182, 109, 1.5)], lead_r, 4),
+                         ([(126, 88, 3.9), (142, 90, 3.1), (156, 86, 2.4), (166, 80, 1.6)], lead_r, -3),
+                         ([(129, 58, 3.0), (142, 56, 2.4), (150, 50, 1.6)], lead_r, 2)):
+        tiers.append(T.hand(ctrl, par, z=z, gnarl=0.05, end='bud'))
+    for lid in tiers + [lead_l, lead_r]:
+        T.twigs(lid, rng, _style(TWIG, target=-math.pi / 2, trop=0.16), every=(13, 20), start=0.3, leafy=1.0,
+                p=0.6)
+    for L in T.limbs:
+        if L.level >= 1 and rng.random() < 0.5:
+            L.leafy = 0.0
+    place_leaves(T, rng, density=0.45, pairs=(1, 2), size='s' if far else 'l', tip=0.5)
+    lanterns(T, rng, tiers, every=(10, 16) if not far else (10, 16), thread=(4, 16), small=far)
+    T.finalize()
+    drng = random.Random(32)
+    tr = T.limbs[trunk]
+
+    def deco(D):
+        if far:
+            return
+        hollow(D, trunk, tr.at_f(0.3), 0.25, 6.5, 4.2)
+        knot(D, lead_l, T.limbs[lead_l].at_f(0.25), 0.2, 2.4, 1.7)
+        knot(D, lead_r, T.limbs[lead_r].at_f(0.4), -0.2, 2.2, 1.6)
+        notch(D, trunk, tr.at_f(0.12), -0.4, 5, 4)
+        scar(D, trunk, tr.at_f(0.55), -0.4, 5.0, 4.4, violet=True, stain=6)
+        peel(D, trunk, tr.at_f(0.75), 0.5, 10, 2.2, True)
+        _lichens(D, T, drng, [trunk, trunk, lead_l, lead_r], 6)
+        for lid in (1, 2, 3):
+            moss_top(D, lid, 0, 16, drng, (1, 3))
+        moss_top(D, tiers[0], 4, 30, drng, (1, 3))
+        moss_top(D, tiers[3], 4, 30, drng, (1, 3))
+    T.decos.append(deco)
+    return T
+
+
+def bell_ash(k=1.0, far=False):
+    """Bell Ash: the trunk split and hollowed long ago and grew on as two halves, so it stands on an arch
+    you could walk through; above, its limbs arch out and down into a bell, hung with round bell leaves."""
+    T = AshTree('bell_ash', 204, 218, (101, 210), seed=41, amp=1.9 if not far else 1.0, k=k, far=far,
+                p_bare=0.2, violet=0.05)
+    T.species = 'Bell Ash'
+    rng = T.rng
+    G = 210
+    hl = T.hand([(70, 220, 12.5), (72, 202, 11), (78, 178, 10), (86, 152, 9.5), (94, 130, 9), (99, 116, 9)], z=-1,
+                ground=G, gnarl=0.08)
+    hr = T.hand([(134, 220, 12.5), (132, 202, 11), (126, 178, 10), (116, 152, 9.5), (107, 130, 9), (102, 116, 9)], z=1,
+                ground=G, gnarl=0.08)
+    up = T.hand([(100, 124, 13), (100, 104, 12), (100, 86, 10.5)], hl, z=2, gnarl=0.05)
+    for ctrl, par, z in (([(64, 206, 7), (52, 210, 5), (44, 214, 3.4)], hl, 2), ([(140, 206, 7), (152, 210, 5), (160, 214, 3.4)], hr, 2),
+                         ([(76, 210, 5), (82, 216, 3.4)], hl, 8), ([(128, 210, 5), (122, 216, 3.4)], hr, 8)):
+        T.hand(ctrl, par, z=z, ground=G, gnarl=0.06)
+    arcs = []
+    for ctrl, z, dim in (([(100, 88, 9), (86, 68, 7.5), (70, 56, 6), (52, 52, 4.8), (36, 58, 3.6), (26, 72, 2.6),
+                           (22, 90, 1.8), (22, 104, 1.2)], 3, 0),
+                         ([(100, 88, 9), (114, 68, 7.5), (130, 56, 6), (148, 52, 4.8), (164, 58, 3.6), (174, 72, 2.6),
+                           (178, 90, 1.8), (178, 104, 1.2)], 2, 0),
+                         ([(100, 88, 8), (98, 62, 6.5), (100, 42, 5), (102, 26, 3.6), (100, 14, 2.4)], -3, 1),
+                         ([(99, 64, 5), (84, 44, 4), (66, 36, 3), (50, 38, 2.2), (42, 48, 1.6), (38, 62, 1.2)], -4, 1),
+                         ([(101, 62, 5), (116, 42, 4), (134, 34, 3), (150, 37, 2.2), (158, 46, 1.6), (162, 60, 1.2)], -5, 1),
+                         ([(92, 78, 5), (72, 80, 4), (56, 88, 3), (48, 102, 2), (46, 114, 1.4)], 6, 0),
+                         ([(108, 78, 5), (128, 80, 4), (144, 88, 3), (152, 102, 2), (154, 114, 1.4)], 6, 0)):
+        arcs.append(T.hand(ctrl, up, z=z, dim=dim, gnarl=0.05))
+    down = _style(TWIG, target=math.pi / 2, trop=0.14, spread=(0.5, 0.9))
+    for lid in arcs:
+        T.twigs(lid, rng, down, every=(12, 18), start=0.3, leafy=1.0, p=0.65, down=True)
+    bells(T, rng, [l_ for l_ in range(len(T.limbs)) if T.limbs[l_].level >= 1 and T.limbs[l_].r[0] < 3.5]
+          + arcs, every=(4, 7), small=far)
+    T.finalize()
+    drng = random.Random(42)
+
+    def deco(D):
+        inner_hollow(D, hl, 1, 0.02, 0.72)
+        inner_hollow(D, hr, -1, 0.02, 0.72)
+        if far:
+            return
+        knot(D, up, T.limbs[up].at_f(0.5), 0.0, 2.8, 2.0)
+        scar(D, hl, T.limbs[hl].at_f(0.45), -0.45, 4.5, 4.0, violet=False, stain=6)
+        peel(D, hr, T.limbs[hr].at_f(0.3), 0.5, 12, 2.2)
+        crack(D, up, T.limbs[up].at_f(0.1), 0.1, 14, 1.2)
+        _lichens(D, T, drng, [hl, hr, up], 7)
+        for lid in range(3, 7):
+            moss_top(D, lid, 0, 14, drng, (1, 3))
+    T.decos.append(deco)
+    return T
+
+
+def veil_ash(k=1.0, far=False):
+    """Veil Ash: a short stout trunk whose limbs rise, arch over and come down, hung with long curtains of
+    small ashen leaves almost to the ground; the curtains sway and part in the wind."""
+    T = AshTree('veil_ash', 230, 222, (112, 214), seed=51, amp=1.8 if not far else 0.9, k=k, far=far,
+                p_bare=0.2, violet=0.03)
+    T.species = 'Veil Ash'
+    rng = T.rng
+    G = 214
+    trunk = T.hand([(112, 224, 16), (111, 208, 13.5), (108, 186, 12), (110, 162, 11), (114, 142, 10.5), (112, 126, 10)],
+                   z=0, ground=G, gnarl=0.08)
+    for ctrl, z in (([(103, 206, 8.5), (90, 211, 6), (80, 216, 4)], 2), ([(121, 206, 8.5), (134, 211, 6), (144, 216, 4)], 2),
+                    ([(110, 210, 6), (106, 216, 4.2), (104, 220, 3)], 9)):
+        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.06)
+    arcs = []
+    for ctrl, z, dim in (([(110, 130, 8), (92, 108, 6.8), (72, 94, 5.6), (50, 90, 4.4), (32, 96, 3.2), (20, 110, 2.2),
+                           (14, 126, 1.4)], 3, 0),
+                         ([(114, 130, 8), (132, 108, 6.8), (152, 94, 5.6), (174, 90, 4.4), (194, 96, 3.2), (206, 110, 2.2),
+                           (212, 126, 1.4)], 2, 0),
+                         ([(112, 126, 7.5), (110, 98, 6.2), (104, 74, 5), (90, 58, 3.8), (72, 54, 2.8), (58, 60, 2.0),
+                           (50, 72, 1.4)], -2, 0),
+                         ([(113, 122, 7), (122, 94, 5.8), (130, 72, 4.6), (146, 60, 3.4), (162, 60, 2.4), (172, 68, 1.6),
+                           (176, 80, 1.2)], -3, 0),
+                         ([(112, 112, 5), (116, 82, 4), (112, 58, 3.2), (104, 44, 2.4), (92, 40, 1.8), (84, 46, 1.2)], -7, 1)):
+        arcs.append(T.hand(ctrl, trunk, z=z, dim=dim, gnarl=0.06))
+    down = _style(TWIG, target=math.pi / 2, trop=0.18, spread=(0.4, 0.8))
+    for lid in arcs:
+        T.twigs(lid, rng, down, every=(14, 22), start=0.35, leafy=0.0, p=0.5, down=True)
+    hang = [l_ for l_ in range(len(T.limbs)) if T.limbs[l_].level >= 1] + arcs
+    strands(T, rng, hang, G, every=(5.0, 8.5) if not far else (6, 9), reach=(0.3, 0.92))
+    T.finalize()
+    drng = random.Random(52)
+    tr = T.limbs[trunk]
+
+    def deco(D):
+        if far:
+            return
+        hollow(D, trunk, tr.at_f(0.38), 0.3, 6.5, 4.0)
+        knot(D, trunk, tr.at_f(0.7), -0.4, 2.8, 2.0)
+        scar(D, trunk, tr.at_f(0.18), -0.45, 4.6, 4.0, violet=True, stain=5)
+        peel(D, trunk, tr.at_f(0.55), -0.65, 12, 2.2)
+        _lichens(D, T, drng, [trunk, trunk, arcs[0], arcs[1]], 7)
+        for lid in (1, 2, 3):
+            moss_top(D, lid, 0, 18, drng, (1, 3))
+        moss_top(D, arcs[0], 6, 40, drng, (1, 3))
+    T.decos.append(deco)
+    return T
+
+
+def fistcrown_ash(k=1.0, far=False):
+    """Fistcrown Ash: an old pollard. Its top snapped off long ago (a jagged crown of splinters round a
+    violet heart); the tribe cuts its limbs back every few years, so each ends in a knotted fist, and
+    from every fist springs a sheaf of straight young whips."""
+    T = AshTree('fistcrown_ash', 192, 204, (95, 196), seed=61, amp=1.8 if not far else 0.9, k=k, far=far,
+                p_bare=0.15, violet=0.06)
+    T.species = 'Fistcrown Ash'
+    rng = T.rng
+    G = 196
+    trunk = T.hand([(95, 206, 20), (94, 190, 16.5), (92, 168, 15.5), (95, 142, 15), (97, 118, 14.5), (95, 98, 14),
+                    (94, 86, 13.5)], z=0, ground=G, gnarl=0.1, end='broken', violet=True)
+    for ctrl, z in (([(84, 186, 10), (70, 191, 7), (58, 196, 4.6), (50, 200, 3)], 3),
+                    ([(106, 186, 10), (120, 191, 7), (132, 196, 4.6), (140, 200, 3)], 3),
+                    ([(94, 190, 7), (90, 197, 5), (88, 202, 3.4)], 10), ([(100, 190, 7), (110, 197, 5), (116, 202, 3.4)], -5)):
+        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.08)
+    arms = []
+    for ctrl, z in (([(86, 124, 9), (72, 114, 7.8), (60, 104, 7.4)], 4),
+                    ([(104, 116, 8.5), (118, 104, 7.4), (130, 96, 7.2)], 3),
+                    ([(89, 96, 7.5), (80, 80, 6.6), (74, 68, 6.4)], -3),
+                    ([(101, 94, 7), (110, 78, 6.2), (115, 66, 6.0)], -2),
+                    ([(104, 152, 6.4), (114, 148, 5.6), (119, 146, 5.4)], 6)):
+        arms.append(T.hand(ctrl, trunk, z=z, gnarl=0.08))
+    for i, a_ in enumerate(arms):
+        fist(T, a_, rng, whips=(6, 10) if i < 4 else (2, 3), wlen=(18, 50) if i < 4 else (10, 18), leafy=0.9)
+    place_leaves(T, rng, density=0.42, pairs=(1, 1), size='s', droop=(0.05, 0.16), tip=0.9, start=0.6)
+    T.finalize()
+    drng = random.Random(62)
+    tr = T.limbs[trunk]
+
+    def deco(D):
+        if far:
+            knot(D, trunk, tr.at_f(0.4), 0.1, 3 * k, 2 * k)
+            return
+        hollow(D, trunk, tr.at_f(0.22), 0.2, 9, 5.5)
+        notch(D, trunk, tr.at_f(0.1), -0.5, 6, 5)
+        knot(D, trunk, tr.at_f(0.55), -0.45, 3.0, 2.2)
+        knot(D, trunk, tr.at_f(0.68), 0.5, 2.6, 1.8)
+        glow_scar(D, trunk, tr.at_f(0.8), -0.1, 18, 2.4)
+        peel(D, trunk, tr.at_f(0.45), -0.68, 16, 2.6)
+        _lichens(D, T, drng, [trunk, trunk, trunk] + arms[:4], 10)
+        for lid in range(1, 5):
+            moss_top(D, lid, 0, 20, drng, (1, 3))
+        for a_ in arms[:2]:
+            moss_top(D, a_, 0, 30, drng, (2, 3))
+    T.decos.append(deco)
+    return T
+
+
+def stiltroot_ash(k=1.0, far=False):
+    """Stiltroot Ash: the trunk starts a long stride above the soil, held up on a ring of arching stilt
+    roots; tall, slender and leaning, with a small upturned crown like a candelabrum."""
+    T = AshTree('stiltroot_ash', 192, 258, (95, 250), seed=71, amp=2.2 if not far else 1.1, k=k, far=far,
+                p_bare=0.25, violet=0.05)
+    T.species = 'Stiltroot Ash'
+    rng = T.rng
+    G = 250
+    trunk = T.hand([(95, 202, 11.5), (96, 182, 10), (99, 152, 9), (101, 122, 8.2), (100, 94, 7.4), (97, 70, 6.4),
+                    (95, 50, 5.2), (96, 34, 4), (97, 22, 2.6)], z=0, gnarl=0.06, end='bud')
+    stilts = []
+    for ctrl, z, dim in (([(90, 198, 7), (74, 210, 5.6), (60, 230, 4.8), (53, 254, 4.2)], 3, 0),
+                         ([(100, 198, 7), (116, 210, 5.6), (130, 230, 4.8), (137, 254, 4.2)], 3, 0),
+                         ([(94, 202, 6), (89, 224, 5), (85, 254, 4.4)], 7, 0),
+                         ([(97, 202, 5.5), (106, 224, 4.6), (112, 254, 4.0)], -6, 1),
+                         ([(91, 199, 5.5), (70, 213, 4.4), (44, 233, 3.8), (33, 254, 3.4)], -4, 1),
+                         ([(99, 199, 5.5), (124, 212, 4.4), (150, 232, 3.8), (160, 254, 3.4)], -3, 1)):
+        stilts.append(T.hand(ctrl, trunk, z=z, ground=G, dim=dim, gnarl=0.07))
+    crown = []
+    for ctrl, z in (([(99, 120, 5), (80, 112, 4.2), (66, 100, 3.4), (60, 82, 2.6), (60, 64, 1.8)], 3),
+                    ([(101, 108, 4.6), (120, 100, 3.8), (132, 86, 3.0), (136, 68, 2.2), (136, 52, 1.5)], 2),
+                    ([(98, 80, 4.0), (82, 70, 3.2), (74, 54, 2.4), (72, 38, 1.6)], -3),
+                    ([(99, 70, 3.6), (114, 58, 2.8), (120, 42, 2.0), (122, 28, 1.4)], -2)):
+        crown.append(T.hand(ctrl, trunk, z=z, gnarl=0.05, end='bud'))
+    up = _style(TWIG, trop=0.2)
+    for lid in crown + [trunk]:
+        T.twigs(lid, rng, up, every=(11, 17), start=0.35 if lid != trunk else 0.62, leafy=1.0, p=0.8)
+        T.limbs[lid].leafy = 0.5
+    place_leaves(T, rng, density=0.45, pairs=(1, 3), size='s' if far else 'l', droop=(0.04, 0.14))
+    if not far:
+        hang_dry(T, rng, 4)
+    T.finalize()
+    drng = random.Random(72)
+    tr = T.limbs[trunk]
+
+    def deco(D):
+        if far:
+            return
+        knot(D, trunk, tr.at_f(0.2), 0.3, 2.6, 1.8)
+        knot(D, trunk, tr.at_f(0.45), -0.3, 2.2, 1.6)
+        scar(D, trunk, tr.at_f(0.08), -0.2, 4.2, 4.0, violet=True, stain=4)
+        _lichens(D, T, drng, stilts[:3] + [trunk], 6, size=(1.8, 2.8))
+        for lid in stilts[:3]:
+            moss_top(D, lid, 0, 40, drng, (1, 2))
+    T.decos.append(deco)
+    return T
+
+
+# ---------------------------------------------------------------- the far trees: same species, small and pale
+FAR = [('far_wrungbark_ash', wrungbark_ash, 0.5), ('far_lantern_ash', lantern_ash, 0.52),
+       ('far_veil_ash', veil_ash, 0.55), ('far_fistcrown_ash', fistcrown_ash, 0.56),
+       ('far_stiltroot_ash', stiltroot_ash, 0.55), ('far_bell_ash', bell_ash, 0.46),
+       ('far_heartscar_ash', heartscar_ash, 0.36)]
+
+
+def far_tree(name, maker, k):
+    T = maker(k=k, far=True) if maker is not heartscar_ash else heartscar_ash(k=k, far=True)
+    T.name = name
+    T.species = T.species + ' (far)'
+    return T

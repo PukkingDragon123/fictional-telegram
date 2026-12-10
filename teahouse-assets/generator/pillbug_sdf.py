@@ -243,9 +243,13 @@ def _prim(px, py, pz, kind, m, a, b, r):
     # PLATE: spheroid shell slab
     R0, W0, t = r[0], r[1], r[2]
     hw, yc, rnd = b[0], b[1], b[2]
-    d = _ell(qx, qy, qz, R0, R0, W0)
+    # below the roll axis the skirt tucks in a little (so it hides inside the ball)
+    sk = min(1.0, max(0.0, -qy / 0.14))
+    sk = sk * sk * (3 - 2 * sk)
+    W1 = W0 * (1.0 - 0.045 * sk)
+    d = _ell(qx, qy, qz, R0, R0, W1)
     if t > 0:
-        di = _ell(qx, qy, qz, R0 - t, R0 - t, W0 - t)
+        di = _ell(qx, qy, qz, R0 - t, R0 - t, W1 - t)
         d = _smax(d, -di, rnd * 0.5)
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
@@ -254,7 +258,9 @@ def _prim(px, py, pz, kind, m, a, b, r):
     u = u * u * (3 - 2 * u)
     hwe = hw * (a[1] + (1.0 - a[1]) * u) if a[1] > 0 else hw
     d = _smax(d, abs(qx - a[0]) - hwe, rnd)
-    d = _smax(d, yc - qy, rnd)
+    # the belly cut, tilted by a[2] so it lies level in the walking pose
+    ca, sa = math.cos(a[2]), math.sin(a[2])
+    d = _smax(d, yc - (-sa * qx + ca * qy), rnd)
     return d
 
 

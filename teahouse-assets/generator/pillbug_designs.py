@@ -22,7 +22,7 @@ hue-shifted) and PBR values for the 3D export, paint3d() its vertex colours."""
 import math
 import numpy as np
 from pillbug_sdf import Comp, affine, rot_x, rot_y, rot_z, frame_from, UNION, SUB, INTER
-from pillbug_model import Body, LEGGED
+from pillbug_model import Body, LEGGED, belly_cuts
 
 TAU = 2 * math.pi
 
@@ -40,8 +40,8 @@ def rng_for(name, k=0):
 class Design:
     name = 'base'
     title = 'Pill bug'
-    R0, W0, T = 0.62, 0.72, 0.12
-    fan_t, fan_p = 0.25, 0.30
+    R0, W0, T = 0.62, 0.72, 0.0
+    fan_t, fan_p = 0.24, 0.2
     clearance = 0.13
     head_pitch = -0.12
     head_tuck = -2.2
@@ -51,10 +51,13 @@ class Design:
     eye_r = 0.16
     plate_round = 0.035
     pole_taper = 0.45
+    belly_drop = 0.0
 
     def __init__(self):
         self.body = Body(self.R0, self.W0, self.T, fan_t=self.fan_t, fan_p=self.fan_p)
         b = self.body
+        self.cuts = belly_cuts(b, self.belly_drop)
+        b.cuts = self.cuts
         self.hip_x = [0.0] * 7
         self.hip_y = 0.07
         self.hip_z = 0.44
@@ -75,30 +78,30 @@ class Design:
         return comps
 
     def plate(self, j, nm):
-        """One body plate: the shell slab, a raised lip along its back edge,
-        the belly plate under it."""
+        """One body plate: the shell slab (its skirt reaching down to the belly
+        line), a raised lip along its back edge, the belly plate under it."""
         b = self.body
         R, W, t = b.R[j], b.W[j], self.T
         hw = b.w[j] / 2
-        ov = b.overlap if j > 0 else 0.0
+        yc, tilt = self.cuts[j]
         front_ext = 0.05 if j > 0 else 0.0             # tucked under the plate in front
         c = Comp(f'{nm}_shell', nm, 'shell', step=0.007)
-        # slab centred so it runs from -hw (back) to hw + front_ext
-        sh = (front_ext) / 2
+        sh = front_ext / 2
         rnd = self.plate_round
-        M = affine(None, (0, 0, 0))
-        c._add(4, UNION, 0, M, (sh, self.pole_taper, 0), (hw + sh, 0.0, rnd), (R - 0.006 * (front_ext > 0), W, t))
+        M = np.eye(4)
+        c._add(4, UNION, 0, M, (sh, self.pole_taper, tilt), (hw + sh, yc, rnd), (R - 0.006 * (front_ext > 0), W, t))
         # the lip: a slightly proud band along the back edge
-        lip = 0.07
-        c._add(4, UNION, 0.03, M, (-hw + lip / 2, 0.0, 0), (lip / 2, 0.0, rnd * 0.8), (R + 0.024, W * 0.985, t + 0.03))
+        lip = 0.075
+        c._add(4, UNION, 0.03, M, (-hw + lip / 2, 0.0, tilt), (lip / 2, yc + 0.02, rnd * 0.8),
+               (R + 0.024, W * 0.985, t + 0.03))
         out = [c]
-        if nm.startswith('t'):
+        if nm.startswith('t') or nm in ('p1', 'p2'):
             s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)
-            s.box((0.0, 0.11, 0), (hw * 0.95, 0.05, W * 0.6), rnd=0.045)
-            out.append(s)
-        elif nm in ('p1', 'p2'):
-            s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)
-            s.box((0.0, 0.11, 0), (hw * 0.9, 0.05, W * 0.55), rnd=0.04)
+            Rb = rot_z(tilt)                          # level with the belly line
+            nrm = Rb @ np.array((0, 1.0, 0))
+            ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.1
+            wz = W * (0.6 if nm.startswith('t') else 0.52)
+            s.box(ctr, (hw * 0.95, 0.055, wz), R=Rb, rnd=0.045)
             out.append(s)
         return out
 
