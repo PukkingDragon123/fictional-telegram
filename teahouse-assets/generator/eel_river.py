@@ -5,8 +5,9 @@ Here it rushes white between mossy boulders and over a line of stepping stones, 
 steps over ledges of bedded rock into a deep, calm emerald pool - the guardian's pool - and runs on
 through more rapids. A small stone shrine with offerings stands on a rock by the pool, a sacred rope
 with paper streamers is slung between two standing rocks at its outflow, and prayer beads hang from
-the old pine that leans over the falls. A red maple overhangs the falls, dragonflies hover, leaves
-glide on the breeze, mist rises off the plunge and sunbeams slant through the gorge.
+the old pine that leans over the falls. A red maple overhangs the falls, a willow trails its strands
+over the far bank, dragonflies hover, leaves glide on the breeze and ride the current, mist rises off
+the plunge and sunbeams slant through the gorge.
 
 Planes (each tiles every TW = 1280 px and moves at its own rate against the camera; mist and leaves
 also drift on their own). Back to front:
@@ -16,11 +17,15 @@ also drift on their own). Back to front:
                   spilling out of it in a thread of white
   ridges    .14   forested ridges, conifer tips on the crests
   mist_far  .14   a bank of mist at their feet (drifts)
-  mid       .32   the gorge's far wall: wooded slopes, pines, jointed rock walls with moss
+  mid       .32   the gorge's far wall: a forest of cedar spires, broadleaves, red maples, pines and
+                  bamboo, four rows deep; jointed rock walls with moss
   mist_mid  .32   mist along its foot (drifts)
-  bank      .6    the far bank: earth, boulders at the waterline, the turfed brow with ferns, bushes,
-                  flowers and trailing roots; the waterfall's cliff of stacked ledges
+  bank      .6    the far bank: earth, boulders at the waterline, reeds, the turfed brow with ferns,
+                  bushes, flowers and trailing roots, a tree of each kind along it (pine, broadleaf,
+                  green and red maple, willow, bamboo); the waterfall's cliff of stacked ledges
   river     .6    the water, 32 frames (below)
+  floaters  .6    willow leaves letting go of the strands, landing with a ring and riding the current
+                  down their streamline (a sprite, FLOAT_T = 192 frames, one per tick)
   rocks     .6    rocks standing in the river, the sacred pair and their rope, the stepping stones, the
                   near shingle with its plants, the shrine on its rock with cairns, two old pines, the maple
   spray     .6    foam collars and pillows at every rock, spray, the falls' mist, glints winking on wet
@@ -28,7 +33,7 @@ also drift on their own). Back to front:
   life      .6    dragonflies (32 frames)
   mist_low  .6    wisps of mist over the water (drifts)
   front     1.0   near rocks and ferns, in shade
-  leaves    .8    maple leaves gliding and tumbling (32 frames, drifts)
+  leaves    .8    maple and willow leaves gliding, turning edge-on and over (32 frames, drifts)
   shafts    0     sunbeams slanting through the gorge (32 frames, screen-fixed)
 
 Then the light pass (ash_forest.shade / wide_shader.glsl with LOOK): rays from the open sky, glow, a cool
@@ -46,6 +51,16 @@ eddies turn behind the rocks; the waterfall falls with gathering speed in strand
 and boils in the pool; the pool mirrors the cliff and the falls through ripples and rings. Rocks are
 faceted solids (planes tangent to an ellipsoid, lit top-left, one tone per plane) with ridge lights,
 cracks, lichen, moss cushions, wet dark bands and a selective outline.
+
+How the plants are made. Every leaf is a leaf: hand-pixelled stamps (LEAF_ART: five-pointed maple leaves
+of 9, 7 and 5 px, a willow slip) and pointed ovals, turned by scale2x and resampled, each split down its
+midrib into a lit and a shaded half and dropped on a one-pixel shadow. Crowns are clusters of them laid
+dark to light - a banded heart, whole leaves spaced round the rim catching the light, darker ones hanging
+below (leaf_mosaic, leaf_mass) - on limbs that show between the clusters. Pines are shelves of needle
+tufts (needle_tuft, pine_pad): lit on top, dark beneath, sky between the pads. Ferns have paired pinnae
+down each frond, reeds and grasses single tapering blades, bamboo ringed culms with fans of blades, the
+willow a crown of slim leaves trailing strands set with leaves. All ramps are the pack's (pixel.RAMPS,
+ash_palette).
 
 scene.json carries the spots the river's creatures need: eel_pool [x, y, w] (clear deep water in the
 river plane, its surface at y), water_line_y, fish_jump [x, y] (a gap in the rapids), and the river's
@@ -1884,7 +1899,7 @@ def bank_plane(seed=31):
         paste(a, spr, sx, sy)
     for i, (x, rx, h, ramp) in enumerate(((118, 30, 46, 'erslate'), (318, 24, 34, 'erstone'), (896, 34, 52, 'erstone'),
                                           (1046, 22, 30, 'erslate'), (1196, 28, 40, 'erstone'))):
-        rr = dict(x=x, y=far_y(x) + 3, rx=rx, h=h, seed=470 + i, kind='boulder', ramp=ramp, moss=0.7)
+        rr = dict(x=x, y=far_y(x) + 3, rx=rx, h=h, seed=470 + i, kind='boulder', ramp=ramp, moss=0.5)
         spr, sx, sy = river_rock(rr)
         paste(a, spr, sx, sy)
         f = fern(rng.randint(9, 13), 480 + i)
@@ -1917,7 +1932,10 @@ def bank_plane(seed=31):
             xs = [bx + trng.uniform(-12, 12) for _ in range(7)]
             spr = bamboo(w_, h_, sorted(xs), by, 550 + i, heights=(hgt * 0.7, hgt))
         else:
-            clus = crown_of(trng, bx, by - hgt * 0.64, hgt * 0.36, hgt * 0.22, 7, hgt * 0.2, tiers=2 if kind == 'broad' else 3)
+            if kind == 'broad':
+                clus = crown_of(trng, bx, by - hgt * 0.64, hgt * 0.36, hgt * 0.22, 7, hgt * 0.2, tiers=2)
+            else:                                       # maples: more, smaller tiers with sky between them
+                clus = crown_of(trng, bx, by - hgt * 0.66, hgt * 0.42, hgt * 0.26, 10, hgt * 0.15, tiers=3)
             path = [(bx - 2, by - hgt * 0.4), (bx + 3, by - hgt * 0.62)]
             if kind == 'maple_r':
                 spr = maple(w_, h_, (bx, by), path, clus, 520 + i, near=False)
@@ -3211,18 +3229,23 @@ def floaters(F, bank, rocks, seed=109):
     frames = [blank(bh, bw) for _ in range(FLOAT_T)]
     psi, tau, wet = F['psi'], F['tau'], F['wet']
     sage = {tuple(c) for c in pixel.RAMPS['sage']}
-    spots = [(x, y) for x in range(344, 420) for y in range(168, 190)
-             if bank[y, x, 3] and tuple(int(v) for v in bank[y, x, :3]) in sage and not rocks[y, x, 3]]
+    spots = []                                     # the lowest leaf on each strand of the willow (BANK_TREES)
+    for x in range(330, 374):                     # left of the sacred rock, so they land in open water
+        ys = [y for y in range(140, 180) if bank[y, x, 3] and tuple(int(v) for v in bank[y, x, :3]) in sage]
+        if ys and not rocks[max(ys), x, 3]:
+            spots.append((x, max(ys)))
+    spots = spots[::max(1, len(spots) // 9)]
     rng.shuffle(spots)
+    assert spots, 'no willow strands to hang the floating leaves on'
     for i in range(5):
-        if not spots:
-            break
-        ax, ay = spots[i * 7 % len(spots)]
-        kind, ramp, tone = ('willow', 'sage', 4.4) if i % 3 else ('willow', 'eryellow', 1.6)
+        ax, ay = spots[i % len(spots)]
+        kind, ramp, tone = ('willow', 'eryellow', 2.2) if i % 2 == 0 else ('willow', 'sage', 4.8)
         start = (i * FLOAT_T) // 5 + rng.randrange(-6, 6)
         # the fall: down to the water a little out from the bank, fluttering
         lx = ax - rng.uniform(2, 10)
-        ly = far_y(lx) + rng.uniform(4, 10)
+        ly = far_y(lx) + rng.uniform(9, 20)
+        while rocks[int(round(ly)), int(round(lx)), 3]:
+            lx -= 1
         nf = int((ly - ay) * 1.4) + 8
         path = []
         for k in range(nf):

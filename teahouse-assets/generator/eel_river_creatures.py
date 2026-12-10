@@ -2869,9 +2869,9 @@ def build_turtle(p, zoom=1.0):
         sw = math.sin(ph)
         b0 = np.array([SH_L * 0.6, SHELL_Y - 2.0, side * SH_W * 0.78])
         a0 = 0.42 + 0.5 * sw                                       # reaching forward .. swept back
-        d1 = _norm(np.array([math.cos(a0) * 0.95, -0.13 - 0.08 * math.cos(ph), side * math.sin(a0) + side * 0.1]))
+        d1 = _norm(np.array([math.cos(a0) * 0.95, -0.10 - 0.07 * math.cos(ph), side * math.sin(a0) + side * 0.1]))
         elbow = b0 + d1 * 8.0
-        d2 = _norm(d1 + np.array([-0.3 - 0.25 * sw, -0.2, side * 0.25]))
+        d2 = _norm(d1 + np.array([-0.3 - 0.25 * sw, -0.14, side * 0.25]))
         wrist = elbow + d2 * 7.0
         legc = catmull([b0 - d1 * 2, b0, elbow, wrist], 8)
         tube(cl, W_(legc), np.interp(np.linspace(0, 1, len(legc)), [0, 0.4, 1], [4.2, 3.4, 2.4]),
