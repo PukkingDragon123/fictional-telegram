@@ -418,10 +418,17 @@ def _gif(frames, path, fps, scale=4, bg=GIF_BG):
     q[0].save(path, save_all=True, append_images=q[1:], duration=int(round(1000 / fps)), loop=0, disposal=2)
 
 
+_ACACHE = {}
+
+
 def _job(args):
-    name, an, i, f = args
+    name, an, i = args
     import pillbug_designs as D
-    d = D.get(name)
+    if name not in _ACACHE:
+        _ACACHE[name] = (D.get(name), None)
+        _ACACHE[name] = (_ACACHE[name][0], anims(_ACACHE[name][0]))
+    d, A = _ACACHE[name]
+    f = A[an][i]
     a = render(d, f['pose'], yaw=f.get('yaw', YAW))
     k = f.get('fx')
     if k:
@@ -441,7 +448,7 @@ def export(names, root, procs=4):
         A = anims(D.get(nm))
         for an in ANIM_ORDER:
             plan.append((nm, an, len(A[an])))
-            jobs += [(nm, an, i, f) for i, f in enumerate(A[an])]
+            jobs += [(nm, an, i) for i in range(len(A[an]))]
     with Pool(procs) as pool:
         frames = pool.map(_job, jobs, chunksize=3)
     k = 0

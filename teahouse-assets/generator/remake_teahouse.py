@@ -178,6 +178,13 @@ def put(cv, x, y, c):
     cv.px(int(x), int(y), c)
 
 
+def ns(name, n):
+    """A palette name n steps along its ramp (clamped)."""
+    ramp = name.rstrip('0123456789')
+    i = int(name[len(ramp):])
+    return '%s%d' % (ramp, max(0, min(len(RAMPS[ramp]) - 1, i + n)))
+
+
 # ---------------------------------------------------------------- warping a flat face onto the building
 # A per-pixel record of where each painted surface pixel is in the world, so one sun tracer can
 # shade every surface: POS (H, W, 3) world point, KIND (H, W): 0 nothing, 1 an outside surface the
@@ -588,15 +595,15 @@ def front_wall(rng):
         nail(cv, x + pw // 2 - 1, rail - 4, rust=rng.choice((0, 1, 2)), keep=keep)
     # run down and patched: a warped board left of the door, a replacement board and a tin patch
     # right of the window, a batten over a split below the sign
-    wb = [b for b in boards if 8 < b[0] < DOOR[0] - 10]
+    wb = [b for b in boards if 22 <= b[0] <= 28]
     if wb:
         warped_board(cv, wb[0][0], r(HEAD[0]) + 6, rail - 3, amp=2)
-    rb = [b for b in boards if WIN[1] + 4 < b[0] < BX1 - 10]
+    rb = [b for b in boards if b[0] <= WIN[1] + 5 < b[0] + b[1]]
     if rb:
         x, pw, _ = rb[0]
         replacement_board(cv, rng, x, pw, r(si(44)), rail, seed=4.2)
-    tin_patch(cv, si(74) + 3, rail - 12, 7, 6)
-    batten(cv, rng, si(5), si(14), rail - 9, 3)
+    tin_patch(cv, DOOR[1] + 7, rail - 16, 6, 6)
+    batten(cv, rng, 4, 12, rail - 22, 3)
     # rail, wainscot, sill
     jade_rail(cv, rng, 0, w, rail)
     wainscot(cv, rng, 0, w, rail + 3, r(si(13)), r(FLOOR), seed=2.0, broken=(si(78), si(84), 2),
@@ -1074,7 +1081,7 @@ MOSS_HIP = ((sf(14), sf(-8), 7, 3), (sf(30), sf(-12), 5, 2.5), (sf(44), sf(2), 4
 DAMAGE_FRONT = dict(missing=[(9, 3), (27, 5), (34, 2), (12, 8)], cracked=[(5, 6), (20, 4), (31, 7), (16, 2), (39, 5),
                                                                           (24, 9), (8, 10)],
                     slipped=[(22, 6), (36, 9)])
-DAMAGE_HIP = dict(missing=[(4, 3)], cracked=[(2, 2), (6, 5)], slipped=[(5, 4)])
+DAMAGE_HIP = dict(missing=[(4, 2)], cracked=[(2, 1), (7, 2)], slipped=[(10, 1)])
 
 
 def shade_roof(s, f, p, rng):
@@ -1156,7 +1163,7 @@ def shade_roof(s, f, p, rng):
         names[raf & (rk < 1.0)] = lt
         names[raf & (rk >= 1.0) & (rk < 2.0)] = md
         names[raf & (rk >= 2.0) & (rk < 2.8)] = dk
-        names[raf & (rk < 2.8) & (t < 7.0)] = lt if lit < 0 else ['wood4', 'wood5', 'wood3'][lit + 1]
+        names[raf & (rk < 2.8) & (t < 7.0)] = ns(lt, 1)
         names[raf & (rk < 2.8) & (t >= EAVE_T - 1.0)] = dk
     # the barge boards over the gable, with gilt studs
     m = f == F_BARGE
@@ -1509,7 +1516,7 @@ def veranda_top(rng):
         for x in range(rx, rx + si(22)):
             cv.px(x, row, 'wood3' if row == 2 else 'wood2')
     cv.vline(rx, 2, 3, 'stone0'); cv.vline(rx + si(22), 2, 3, 'stone0')
-    for x in range(si(120), si(132)):
+    for x in range(si(95), si(105)):
         cv.px(x, 4 + (x // 5) % 2, 'stone0')
     # worn pale in front of the door, and where people sit on the edge
     dx0, dx1 = DOOR[0] - VX0 - si(1), DOOR[1] - VX0 + si(2)
@@ -1696,7 +1703,6 @@ def build_static(seed=11):
         left = wood_tex((d - c) / 2, EAVE - FLOOR, 'wood3', 'v', 22.0 + i, contrast=0.6, bev=False)
         box(cv, a, b, FLOOR, EAVE, c, d, front, left, None, gb)
     step_box(cv, gb, rng)
-    firewood(cv, rng)
     # sun and shade: one tracer for every surface; under the eave it is deep
     sel = (KIND == 1) | (KIND == 3)
     ys, xs = np.nonzero(sel)
@@ -1713,6 +1719,7 @@ def build_static(seed=11):
     ao2 = sel & (y_ > WALL_TOP - sf(2)) & (z_ > -1.0)
     shift_arr(cv.a, ao2, -1, floor=1)
     moon_window(cv)
+    firewood(cv, rng)
     wall_mask = (KIND == 3)
     # the roof
     s, f, p = march(MARCH_BOX)
@@ -1826,7 +1833,8 @@ def rain_chain(cv, f, top, bottom_y):
             cv.px(x, y0 + k, 'teal2' if ph != 1 else 'copper2')
 
 
-BARREL_X, BARREL_Z = sf(124.0), sf(-21.5)
+BARREL_Z = GUT_Z - 1.0
+BARREL_X = GUT_X1 - 1.5 - A * (GUT_Z - BARREL_Z)
 
 
 def barrel(rng):
@@ -2255,7 +2263,6 @@ def sign(rng):
         cv.px(w - 3, y, 'wood0')
     cv.px(w - 4, 3, 'wood3')
     chip(cv, gx0 + 1, h - 6, 3, 3, rng, under='wood3', under_dark='wood1', n=1, rmin=0.8, rmax=1.2, elong=1.0)
-    cv.px(w - 1, h - 1, None) if False else None
     cv.a[h - 2:, w - 2:] = 0                                       # a knocked-off corner
     cv.px(w - 3, h - 2, 'wood3')
     o = Canvas(w + 2, h + 2)
@@ -2414,10 +2421,10 @@ def ground_shadow():
     return out
 
 
-STEP_Z = sf(-19)
+STEP_Z = sf(-27)
 STEP_GROUND = (int(math.floor(SX0 + (DOOR[0] + DOOR[1]) / 2 - A * (STEP_Z - sf(1)))),
                int(math.floor(SY0 - B * (STEP_Z - sf(1)))))
-LANTERN_AT = (-sf(27.0), -sf(18.0))                          # the stone lantern's foot (world x, z)
+LANTERN_AT = (-sf(35.0), -sf(15.0))                          # the stone lantern's foot (world x, z)
 
 
 def shoe_stone(rng):
@@ -2455,7 +2462,6 @@ def ground_items(rng):
         o.a = AP.selout(o.a)
         items.append((y + si(3), x - 1, y - 1, o))
     # the stone lantern, flickering
-    t_on, t_off = toro(rng, True), toro(random.Random(rng.random()), True)
     t_off = toro(random.Random(9), False)
     t_on = toro(random.Random(9), True)
     lx, ly = P(LANTERN_AT[0], 0, LANTERN_AT[1])

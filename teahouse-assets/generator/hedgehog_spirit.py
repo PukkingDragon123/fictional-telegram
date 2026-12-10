@@ -518,7 +518,8 @@ class Hog:
             a = -math.pi + ((k % 2) * 0.5 + rng.uniform(-0.2, 0.2)) * dth
             while a < math.pi:
                 aa = a + rng.uniform(-0.15, 0.15) * dth
-                bx, by = QX + rr * math.sin(aa), QY - rr * math.cos(aa)
+                r_j = rr + (rng.uniform(-0.45, 0.45) * row if self.big else 0.0)
+                bx, by = QX + r_j * math.sin(aa), QY - r_j * math.cos(aa)
                 X, Y = int(bx), int(by)
                 if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
                     # the edge of the halo along this direction, for rho
@@ -527,6 +528,8 @@ class Hog:
                     ang = aa - math.pi / 2 + tilt               # radial, in screen terms
                     cols = quill_cols(math.degrees(aa), rho, cl[Y, X], dark=rng.random() < 0.3)
                     ln = L * rng.uniform(0.85, 1.15) * (0.42 + 0.62 * rho ** 1.6)
+                    if self.big and rho > 0.8 and rng.random() < 0.18:
+                        ln *= 1.35                                  # a few long ones break the outline
                     tp = quill(P, bx, by, ang, ln, w0, cols, s)
                     if rho > 0.78 and tp and 0 <= tp[-1][0] < P.w and 0 <= tp[-1][1] < P.h:
                         tips.append((tp[-1][0], tp[-1][1], math.degrees(aa), rho))
@@ -607,12 +610,68 @@ class Hog:
                     P.pxi(X, Y, col)
                     if self.big and i < n - 1:
                         P.pxi(X - sgn, Y, col)
+        if self.big:
+            self._strands(P, m, z, (nx, ny + 1.0), seed=7, n=int(260 * s / 2.45), avoid=[
+                (-9.5, -35.5, 4.2), (9.5, -35.5, 4.2), (0.0, -30.0, 6.0)])
+            self._outline_tufts(P, m, (nx, ny + 1.0), seed=8)
         m2 = P.a[..., 3] > 0
         ed = edge_down(m2)
         if self.big:
             ed = ed | (np.roll(ed, -1, axis=0) & m2)
         self.m_face = m2
         return P
+
+    def _strands(self, P, m, z, origin, seed=0, n=200, avoid=(), ramp_=None, down=False):
+        """Painted fur: short strokes that follow the fur (out from `origin`, or downward), each a
+        step lighter or darker than the zone it sits on, lighter toward the light."""
+        rmp = ramp_ or FUR
+        rng = random.Random(seed)
+        ys, xs = np.nonzero(m)
+        if not len(xs):
+            return
+        for _ in range(n):
+            i = rng.randrange(len(xs))
+            X0, Y0 = xs[i], ys[i]
+            x, y = P.X[Y0, X0], P.Y[Y0, X0]
+            if any(math.hypot(x - ax, y - ay) < ar for ax, ay, ar in avoid):
+                continue
+            if down:
+                dx, dy = rng.uniform(-0.35, 0.35), 1.0
+            else:
+                dx, dy = x - origin[0], y - origin[1]
+            d = math.hypot(dx, dy) + 1e-6
+            dx, dy = dx / d, dy / d
+            lv = int(z[Y0, X0])
+            up = rng.random() < (0.55 if (x < 0) else 0.35)
+            c = rmp[min(len(rmp) - 1, lv + 1)] if up else rmp[max(1, lv - 1)]
+            ln = rng.uniform(2.5, 5.5)
+            curl = rng.uniform(-0.12, 0.12)
+            for k in range(int(ln)):
+                X = int(round(X0 + dx * k - dy * curl * k * k))
+                Y = int(round(Y0 + dy * k + dx * curl * k * k))
+                if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
+                    P.pxi(X, Y, c)
+
+    def _outline_tufts(self, P, m, origin, seed=0, step=3, col_l=None, col_r=None):
+        """Wispy white fur poking out round an outline, radiating from `origin`."""
+        rng = random.Random(seed)
+        edge = m & ~ndi.binary_erosion(m)
+        ys, xs = np.nonzero(edge)
+        ox, oy = P.ox + P.s * origin[0], P.oy + P.s * origin[1]
+        for i in range(0, len(xs), step):
+            X0, Y0 = xs[i], ys[i]
+            dx, dy = X0 - ox, Y0 - oy
+            d = math.hypot(dx, dy) + 1e-6
+            dx, dy = dx / d, dy / d
+            if dy < -0.55:
+                continue                                   # not into the quills on top
+            ln = rng.uniform(2.0, 4.5)
+            c = (col_l or FUR[4]) if dx < 0.2 else (col_r or FUR[3])
+            for k in range(1, int(ln) + 1):
+                X = int(round(X0 + dx * k + rng.uniform(-0.3, 0.3)))
+                Y = int(round(Y0 + dy * k))
+                if 0 <= X < P.w and 0 <= Y < P.h and not P.a[Y, X, 3]:
+                    P.pxi(X, Y, c)
 
     def belly(self, swell=0):
         """Her round furry belly: soft cream fur in layered tufts, lighter in the middle, shaded where
@@ -656,6 +715,9 @@ class Hog:
                         X, Y = P.to_px(x + t * w, y - 0.9 - 0.4 * (1 - abs(t)))
                         if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
                             P.pxi(X, Y, FUR[min(5, under + 1)])
+        if self.big:
+            self._strands(P, m, z, (0, 0), seed=17, n=int(220 * s / 2.45), down=True)
+            self._outline_tufts(P, m, (0.0, -14.0), seed=18, step=2)
         # longer wisps on the outline
         wisps = [(-14.2, -17.0, -1.0, 0.2), (-15.0, -11.5, -1.0, 0.5), (-13.6, -6.0, -0.9, 0.8),
                  (-9.0, -1.8, -0.5, 1.0)]
@@ -863,16 +925,18 @@ class Hog:
                     X, Y = P.to_px(kx + math.cos(a) * i, ky + math.sin(a) * i + 0.06 * i * i * off)
                     if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X] and not singe_a[Y, X] and not hol[Y, X]:
                         P.pxi(X, Y, BOW[2] if i > rx * 0.5 else BOW[1])
-            if self.big:                                                             # the velvet's nap
-                for _ in range(int(50 * s)):
+            if self.big:                                                             # the velvet's soft pile
+                for _ in range(int(70 * s)):
                     x, y = cx + rng.uniform(-rx, rx) * 0.85, cy + rng.uniform(-ry, ry) * 0.75
                     X, Y = P.to_px(x, y)
-                    if 0 <= X < P.w - 3 and 0 <= Y < P.h and m[Y, X] and not singe_a[Y, X] and not hol[Y, X]:
+                    if 0 <= X < P.w - 2 and 0 <= Y < P.h - 2 and m[Y, X] and not singe_a[Y, X] and not hol[Y, X]:
                         cc = tuple(int(q) for q in P.a[Y, X, :3])
-                        col = np.array(pixel.step(cc, 1 if rng.random() < 0.45 else -1), np.uint8)
-                        for i in range(int(1.4 * s)):
-                            if m[Y, X + i] and not singe_a[Y, X + i]:
-                                P.pxi(X + i, Y, col)
+                        if cc not in pixel.LOOKUP or pixel.LOOKUP[cc][0] != 'oldbow':
+                            continue
+                        col = np.array(pixel.step(cc, 1 if rng.random() < 0.5 else -1), np.uint8)
+                        P.pxi(X, Y, col)
+                        if rng.random() < 0.5:
+                            P.pxi(X + rng.choice((0, 1)), Y + 1, col)
         # the band that holds it: red straps down both sides of her head, in front of the ears
         for sgn, (ex_, ey_) in ((-1, (-15.6, -41.2)), (1, (16.6, -40.0))):
             for i in range(int(18 * s) + 1):
@@ -1151,7 +1215,7 @@ class Hog:
         sw = q['bow']
         s = self.s
         for sgn, ph in ((-1, 0.0), (1, 1.7)):
-            ex, ey = kx + sgn * 6.0, ky + 10.0
+            ex, ey = kx + sgn * 3.6, ky + 8.6
             n = int(16 * s) + 4
             for i in range(n + 1):
                 t = i / n
