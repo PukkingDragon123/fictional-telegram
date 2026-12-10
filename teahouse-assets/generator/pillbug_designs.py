@@ -1,21 +1,23 @@
 """The six pill bug battle toys: their geometry on top of the shared body plan
-(pillbug_model.py), their materials and their paint.
+(pillbug_model.py), their materials and their paint. All six are chunky
+collectible vinyl toys: soft matte colour running from one hue at the head
+to another at the tail, paler skirt lobes, a face plate in its own colour
+under the hood's brim, and a few bold, smooth ornaments.
 
-  ashbark       Ashwood Forest: silver-grey bark plates split by charcoal
-                fissures in the ash-bark diamond weave, a violet spirit glow in
-                the seams, a forked twig crest with one ash leaf, lichen
-  mistberry     plump and round, dusky blue-violet with a pale waxy bloom like
-                a berry's, a leaf crest on its brow, a berry crown for a tail
-  ember         hearth red to orange, rows of blunt flame spikes with glowing
-                tips, warm lights glowing in its belly
-  ironclad      riveted dark iron plates with polished edges, a slotted visor
-                and vents, a brass headlamp: a toy from the Iron Roads
-  silence_root  bone-white and knobbly, pale root tendrils curling off its
-                sides, cold blue-grey shadows
-  amanita       a red amanita cap shell with white warts and a flared pink
-                gilled rim, a gold ring on one antenna, a gold chain round its
-                middle, a white belly panel, dark red hair (after the
-                mushroom-hat lady)
+  ashbark       silver ash bark going darker to the tail, a few bold charcoal
+                fissures, a violet spirit glow down in the seams, a twig and
+                one ash leaf on the hood
+  mistberry     plump, dusky blue running to plum under a pale waxy bloom, a
+                crest of two leaves, a berry calyx for a tail
+  ember         hearth red into orange, a crest of blunt flame spikes with
+                glowing tips, coals glowing along the skirt
+  ironclad      gunmetal into dark iron, polished band edges, big rivets, a
+                slotted iron visor, a brass headlamp: from the Iron Roads
+  silence_root  bone white going cold blue-grey, a few big smooth knobs,
+                three thick pale roots draped down its flanks
+  amanita       a red amanita cap with big white warts, a pink gilled skirt,
+                dark red hair for a visor, a gold hoop on one antenna and a
+                gold chain round its middle (after the mushroom-hat lady)
 
 Each design is a Design: a Body (the plate layout), where the head and legs
 hang, build(curl) which returns the components (pillbug_sdf.Comp) node by
@@ -175,9 +177,8 @@ class Design:
         out = [c]
         if nm == 't4':                              # a recessed hub that closes the ball's sides; rolled
             hub = Comp('hub', nm, self.shell_mat(j), step=0.009)   # up it swells into a core under the bands
-            rh = 0.3 + (b.R0 * 0.93 - 0.3) * cu
-            hub.ell((0, 0, 0), (rh, rh, W * (0.965 - 0.1 * cu)))
-            hub.box((0, yc - 0.5 - 0.9 * cu, 0), (0.6, 0.5, W * 1.2), op=SUB)
+            hub.ell((0, 0, 0), (0.54 + 0.06 * cu, 0.54 + 0.06 * cu, W * (0.9 - 0.04 * cu)))
+            hub.box((0, yc + 0.04 - 0.5 - 1.2 * cu, 0), (0.7, 0.5, W * 1.2), op=SUB)
             out.append(hub)
         if j > 0 and (nm.startswith('t') or nm in ('p1', 'p2')):
             s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)

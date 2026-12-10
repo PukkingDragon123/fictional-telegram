@@ -19,13 +19,13 @@ import pillbug_designs as D
 import pillbug_model as PM
 from pillbug_mesh import UNIT
 
-SWATCH = {
-    'ashbark': ('#c9cbcc', '#3b3542', '#9b6ff0'),
-    'mistberry': ('#9aa3cf', '#3e3a72', '#5c9a4a'),
-    'ember': ('#f08a3a', '#9a1f22', '#ffd27a'),
-    'ironclad': ('#c8ccd4', '#2b2f38', '#c9963c'),
-    'silence_root': ('#efeadc', '#7c8aa6', '#cfc4a8'),
-    'amanita': ('#c8203a', '#f6efe4', '#e8a0a8'),
+SWATCH = {                       # head colour, tail colour, accent: the picker's little toy dots
+    'ashbark': ('#8c8e96', '#524e5c', '#9b6ff0'),
+    'mistberry': ('#6870b6', '#7c4688', '#5c9a4a'),
+    'ember': ('#c4382a', '#ee7e2e', '#ffd27a'),
+    'ironclad': ('#767c8a', '#3a3a44', '#c9963c'),
+    'silence_root': ('#e4dcc8', '#96a2b8', '#d6ccb8'),
+    'amanita': ('#d62c26', '#eea0a0', '#e8b646'),
 }
 
 
@@ -434,8 +434,8 @@ lineBtn.addEventListener('click', () => (lined.length ? unline() : lineup()));
 // all six together, the way they sit for a group photo
 const lined = [];
 const LINEUP = [                                   // x, z (m), facing (rad): heads toward the camera's left
-  ['ironclad', -0.072, -0.05, -2.45], ['mistberry', 0.008, -0.066, -2.35], ['silence_root', 0.088, -0.034, -2.55],
-  ['ember', -0.08, 0.034, -2.25], ['amanita', 0.004, 0.044, -2.4], ['ashbark', 0.086, 0.052, -2.6]];
+  ['ironclad', -0.058, -0.044, -2.6], ['mistberry', 0.006, -0.056, -2.5], ['silence_root', 0.068, -0.028, -2.7],
+  ['ember', -0.062, 0.03, -2.45], ['amanita', 0.004, 0.038, -2.55], ['ashbark', 0.066, 0.046, -2.75]];
 async function lineup() {
   if (busy) return;
   busy = true; setButtons();
@@ -448,8 +448,8 @@ async function lineup() {
     t.blob.material.opacity = backdrop === 'studio' ? 0.42 : 0.5;
   }
   controls.autoRotate = false;
-  controls.target.set(0.004, 0.012, -0.004);
-  camera.position.set(-0.01, 0.19, 0.292);
+  controls.target.set(0.003, 0.008, -0.004);
+  camera.position.set(-0.008, 0.17, 0.258);
   lineBtn.textContent = 'Back to one'; lineBtn.setAttribute('aria-pressed', 'true');
   busy = false; setButtons(); battleBtn.disabled = rollBtn.disabled = walkBtn.disabled = true;
 }

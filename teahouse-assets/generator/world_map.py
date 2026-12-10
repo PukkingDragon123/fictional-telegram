@@ -537,7 +537,7 @@ ROADS = [
     ([(860, 343), (842, 322), (808, 304), (770, 296), (734, 290), (704, 284), (680, 272),
       (668, 258)], 'path'),
     ([(668, 258), (646, 250), (622, 246), (598, 238), (572, 226), (548, 214), (534, 206),
-      (510, 206), (488, 200), (466, 190), (450, 176), (440, 160)], 'path'),
+      (510, 206), (488, 200), (466, 190), (450, 176), (442, 164), (438, 158)], 'path'),
     # tea house to the beach and its jetty
     ([(214, 484), (220, 510), (214, 540), (206, 570), (202, 600), (204, 616)], 'path'),
     # tea house west into the unknown
@@ -1058,10 +1058,10 @@ def paint_land(M):
     hue = np.clip(hue - 0.35 * np.clip(-light, 0, 1), 0, 1)
     rgb = mix(ramp(cols(*GRASS_COOL), v), ramp(cols(*GRASS_WARM), v), hue)
     # the highland at the foot of the northern ranges: alpine grass and scree
-    hi_e = 150 + 26 * noise((W,), 30, 406)[None, :] - np.where(xx > 820, 22, 0) - np.where(xx > 900, 10, 0)
+    hi_e = 150 + 26 * noise((W,), 30, 406)[None, :] - 22 * np.clip((xx - 790) / 60, 0, 1) - 10 * np.clip((xx - 880) / 60, 0, 1)
     hl_t = np.clip((hi_e - yy) / 30, 0, 1) * np.clip((xx - 228 + 20 * noise((H, W), 20, 417)) / 40, 0, 1)
     alp = ramp(cols(*ALPINE), v + 0.04)
-    rgb = mix(rgb, alp, hl_t * 0.55)
+    rgb = mix(rgb, alp, hl_t * 0.38)
     # volcanic ash round the volcano's foot, warm where the old flows ran
     vd = np.hypot((xx - 122) / 210, (yy - 300) / 86)
     vt = np.clip((1.12 - vd) / 0.35, 0, 1) * (1 + 0.25 * noise((H, W), 12, 407))
@@ -1531,181 +1531,388 @@ def paint_dome(hh, hw, kind, seed, trees=True):
     return idx, cx, by
 
 
-RANGE_GY0, RANGE_GY1, RANGE_DG = -70.0, 250.0, 0.5
+RANGE_GY0, RANGE_GY1, RANGE_DG = -90.0, 250.0, 0.5
 RANGE_L = np.array([-0.72, 0.22, 0.66])
 RANGE_L = RANGE_L / np.linalg.norm(RANGE_L)
 GRASS_HI = ['nleaf2', 'jade1', 'leaf2', 'leaf3', 'leaf4', 'gold3']
 GRASS_LO = ['indigo1', 'nleaf1', 'nleaf2', 'jade1', 'jade2']
 
+# The ranges, peak by peak, laid out by hand: (x, screen y of the front foot, screen y of the
+# summit, row) - row 0 the big snowy massifs at the back, 1 the middle peaks, 2 the low green
+# front peaks, 3 the far hazy summits peeping between the massifs.
+RANGE_PEAKS = [
+    # the northern range
+    (40, 112, 8, 0), (128, 100, 30, 0), (205, 120, -16, 0), (298, 108, 22, 0), (366, 124, -26, 0),
+    (452, 110, 16, 0), (548, 122, -34, 0), (642, 110, 6, 0), (734, 118, -10, 0), (826, 100, 24, 0),
+    (92, 140, 64, 1), (252, 146, 56, 1), (410, 140, 64, 1), (498, 150, 72, 1), (600, 146, 50, 1),
+    (690, 142, 70, 1),
+    (18, 160, 110, 2), (164, 166, 114, 2), (330, 160, 104, 2), (431, 160, 80, 2), (545, 164, 114, 2),
+    (634, 166, 120, 2), (690, 154, 108, 2),
+    # the eastern range, where the iron road goes under
+    (932, 98, 14, 0), (1012, 112, -20, 0), (1098, 104, 14, 0), (1180, 116, -22, 0), (1262, 104, 2, 0),
+    (966, 128, 62, 1), (1052, 134, 54, 1), (1150, 130, 68, 1), (1236, 134, 58, 1),
+    (1002, 148, 100, 2), (1110, 130, 86, 2), (1200, 150, 106, 2), (1272, 146, 98, 2),
+    # far summits behind, peeping through the saddles
+    (0, 80, -14, 3), (86, 84, -24, 3), (166, 78, -8, 3), (252, 86, -28, 3), (334, 82, -12, 3),
+    (412, 88, -26, 3), (500, 80, -10, 3), (598, 86, -30, 3), (690, 82, -6, 3), (782, 78, -22, 3),
+    (874, 76, -4, 3), (972, 82, -20, 3), (1056, 86, -8, 3), (1140, 80, -26, 3), (1222, 84, -10, 3),
+    (1290, 80, -18, 3),
+]
 
-def range_crests():
-    """The ranges as crests: each a run of summits (x, ground y, height, half-width) along one
-    ridge line - the northern range's high snowy back crest and its lower rocky front crest, the
-    eastern range the iron road tunnels through, and a far hazy crest along the top edge."""
-    snow_n = [(x, by, hh, hw) for (x, by, hh, hw, k) in MOUNTAINS if k == 'snow' and x < 840]
-    rock_n = [(x, by, hh, hw) for (x, by, hh, hw, k) in MOUNTAINS if k == 'rock' and x < 840]
-    snow_e = [(x, by, hh, hw) for (x, by, hh, hw, k) in MOUNTAINS if k == 'snow' and x >= 840]
-    rock_e = [(x, by, hh, hw) for (x, by, hh, hw, k) in MOUNTAINS if k == 'rock' and x >= 840]
-    r = random.Random(77)
-    far = []
-    x = -30
-    while x < W + 40:
-        far.append((x, r.uniform(50, 64), r.choice((r.uniform(50, 70), r.uniform(70, 96), r.uniform(90, 116))),
-                    r.uniform(16, 40)))
-        x += r.uniform(30, 64)
-    return [(far, 'far'), (snow_n, 'snow'), (snow_e, 'snow'), (rock_n, 'rock'), (rock_e, 'rock')]
+
+def peak_faces(rnd, row):
+    """A peak's faces as (azimuth, slope): a back face, a broad left and right flank and one or
+    two faces turned toward the viewer, every angle and steepness its own, so no two peaks
+    match. Far summits are broader still, so they run together into one hazy wall."""
+    d = math.radians
+    w = 0.65 if row == 3 else 1.0
+    wl = 0.7 if row == 2 else 1.0                     # the near foothills spread wide
+    faces = [(d(-90 + rnd.uniform(-30, 30)), rnd.uniform(1.5, 2.3) * w),
+             (d(180 + rnd.uniform(-28, 22)), rnd.uniform(0.85, 1.6) * w * wl),
+             (d(rnd.uniform(-22, 28)), rnd.uniform(0.85, 1.6) * w * wl)]
+    if rnd.random() < 0.6:
+        faces += [(d(rnd.uniform(32, 78)), rnd.uniform(1.2, 2.1) * w), (d(rnd.uniform(102, 150)), rnd.uniform(1.2, 2.1) * w)]
+    else:
+        faces += [(d(rnd.uniform(70, 110)), rnd.uniform(1.3, 2.0) * w)]
+    return faces
+
+
+def range_peaks():
+    """Every peak as a list of pyramids (the summit and, often, a lower shoulder summit on one
+    of its ridges): (x, ground y of the summit, height, faces, concavity, row, peak id)."""
+    out = []
+    for n, (x, foot, top, row) in enumerate(RANGE_PEAKS):
+        rnd = random.Random(5100 + n * 37)
+        faces = peak_faces(rnd, row)
+        k = max(s * math.sin(a) for a, s in faces)            # how fast it falls toward us
+        Hh = (foot - top) / (1 + 1 / k)
+        gc = foot - Hh / k
+        pr = {0: (0.95, 1.2), 1: (0.85, 1.1), 2: (0.68, 0.88), 3: (0.95, 1.1)}[row]
+        p = rnd.uniform(*pr)
+        out.append((x, gc, Hh, faces, p, row, n))
+        if rnd.random() < 0.65 and row < 3:
+            side = rnd.choice((-1, 1))
+            f2 = peak_faces(rnd, row)
+            h2 = Hh * rnd.uniform(0.5, 0.74)
+            out.append((x + side * Hh * rnd.uniform(0.35, 0.6), gc + rnd.uniform(-2, 6), h2, f2,
+                        rnd.uniform(*pr), row, n))
+    return out
 
 
 def range_height():
-    """A height field of the ranges on a ground grid (x, ground y). Along each crest the height
-    rises to every summit and dips to a saddle between, its flanks lean (each summit its own
-    left and right steepness); across the crest it falls away to the valley, and the front
-    slopes are carved into spurs running down toward the viewer, the valleys between them
-    deepening downhill and wandering. Crests are joined by taking the higher."""
+    """Height field of the ranges on a ground grid (x, ground y): each peak a pyramid of flat-ish
+    faces meeting in wandering arêtes, slightly concave, joined to its neighbours in V-shaped
+    valleys by taking the higher. Also keeps, per cell, which peak and which face won and how
+    near an arête it lies (for the snow)."""
     gys = np.arange(RANGE_GY0, RANGE_GY1, RANGE_DG)
     GY, GX = np.meshgrid(gys, np.arange(W, dtype=np.float64), indexing='ij')
     Z = np.zeros(GY.shape)
-    Zf = np.zeros(GY.shape)
-    KD = np.zeros(GY.shape, np.int8)
-    wob = noise(GY.shape, 10, 4401)
-    fine = 1 - np.abs(noise(GY.shape, 2.5, 4402))
-    xs = np.arange(W, dtype=np.float64)
-    for ci_, (pk, kind) in enumerate(range_crests()):
-        if not pk:
+    OWN = np.full(GY.shape, -1, np.int32)
+    FACE = np.zeros(GY.shape, np.int32)
+    RID = np.full(GY.shape, 99.0)
+    wob = noise(GY.shape, 7, 4401)
+    wob2 = noise(GY.shape, 2.5, 4402)
+    pk = range_peaks()
+    for i, (x, gc, Hh, faces, p, row, n) in enumerate(pk):
+        reach = max(Hh / max(0.3, s * abs(math.cos(a))) for a, s in faces) + 6
+        x0, x1 = int(max(0, x - reach)), int(min(W, x + reach + 1))
+        j0 = int(max(0, (gc - reach - RANGE_GY0) / RANGE_DG))
+        j1 = int(min(len(gys), (gc + reach - RANGE_GY0) / RANGE_DG))
+        if x0 >= x1 or j0 >= j1:
             continue
-        rnd = random.Random(900 + ci_)
-        pk = sorted(pk)
-        far = kind == 'far'
-        hk = 0.5 if far else 0.6
-        Hc = np.zeros(W)
-        for (x, by, hh, hw) in pk:
-            hl, hr = hw * rnd.uniform(1.1, 1.6), hw * rnd.uniform(1.1, 1.6)
-            d = np.where(xs < x, (x - xs) / hl, (xs - x) / hr)
-            Hc = np.maximum(Hc, hk * hh * np.clip(1 - d, 0, 1) ** rnd.uniform(1.0, 1.35))
-        x_lo, x_hi = pk[0][0] - pk[0][3] * 1.6, pk[-1][0] + pk[-1][3] * 1.6
-        mean_h = np.mean([p[2] for p in pk])
-        span = np.clip(np.minimum(xs - x_lo, x_hi - xs) / 30, 0, 1)
-        Hc = np.maximum(Hc, hk * (0.62 if far else 0.34) * mean_h * span) * (span > 0)
-        Hc = Hc * (1 + 0.06 * noise((W,), 4, 4410 + ci_))
-        # where the crest runs on the ground: the summit's foot pulled back by its depth
-        top_h = max(p[2] for p in pk)
-        fk = 0.2 if far else 0.42
-        dfront = np.full(W, fk * top_h)
-        dback = np.full(W, (0.2 if far else 0.36) * top_h)
-        gcs = [by - fk * top_h for (x, by, hh, hw) in pk]
-        Gc = np.interp(xs, [p[0] for p in pk], gcs) + 3 * noise((W,), 20, 4420 + ci_)
-        dy = GY - Gc[None, :]
-        u = np.where(dy > 0, dy / dfront[None, :], -dy / dback[None, :])
-        sp = rnd.uniform(13, 18)
-        m = np.abs(np.cos(np.pi * (GX + 7 * wob) / sp + 0.25 * dy / sp))
-        carve = 1 - (0.22 if far else 0.45) * np.clip(u, 0, 1) ** 0.7 * (1 - m) ** 1.4 * (dy > 0)
-        z = Hc[None, :] * np.clip(1 - u, 0, 1) ** 1.15 * carve
-        z = z * (0.93 + 0.07 * fine)
-        if far:
-            Zf = np.maximum(Zf, z)
-            continue
-        take = z > Z
-        Z[take] = z[take]
-        KD[take] = {'snow': 2, 'rock': 3}[kind]
-    return gys, Zf, Z, KD
+        gx, gy = GX[j0:j1, x0:x1], GY[j0:j1, x0:x1]
+        terms = np.stack([s * ((gx - x) * math.cos(a) + (gy - gc) * math.sin(a)) for a, s in faces])
+        terms = terms + (2.2 * wob[j0:j1, x0:x1] + 0.7 * wob2[j0:j1, x0:x1]) * np.clip(terms / max(Hh, 1), 0, 1) * 3
+        srt = np.sort(terms, axis=0)
+        m = srt[-1]
+        fi = np.argmax(terms, axis=0)
+        # spurs and gullies running down from the summit, curving, deepening downhill
+        rnd = random.Random(7700 + i)
+        t = np.clip(m / max(Hh, 1), 0, 1)
+        th = np.arctan2(gy - gc, gx - x)
+        nsp = rnd.choice((5, 6, 7, 8, 9))
+        mm = np.abs(np.cos(nsp * th / 2 + rnd.uniform(0, 6.3) + 1.3 * wob[j0:j1, x0:x1]
+                           + rnd.uniform(-1.6, 1.6) * t))
+        carve = 1 - rnd.uniform(0.22, 0.36) * t ** 0.9 * (1 - mm) ** 1.6
+        z = Hh * (1 - t) ** p * carve
+        sub = Z[j0:j1, x0:x1]
+        take = z > sub
+        sub[take] = z[take]
+        OWN[j0:j1, x0:x1][take] = i
+        FACE[j0:j1, x0:x1][take] = i * 8 + fi[take]
+        RID[j0:j1, x0:x1][take] = (srt[-1] - srt[-2])[take]
+    return gys, Z, OWN, FACE, RID, pk
 
 
 def render_range(ground=None, seed=4410):
-    """Paint the ranges: the height field is drawn row by row from the back to the front
-    (an oblique storybook view), the far hazy crest first; each face lit from the upper left -
-    warm ochre rock in the sun, violet-blue in shade, snow above a ragged snow line, turf on the
-    lower slopes melting into the painted ground below - brushed down the fall lines, with a
-    pen outline round the skyline and along every ridge standing in front of a farther slope.
-    Returns the index image, the ground y each pixel stands on (far crest: very negative) and
-    its height."""
-    gys, Zf, Zn, KDg = range_height()
-    D = np.full((H, W), -1e9)            # ground y of what is drawn at each pixel
+    """Paint the ranges: the height field is drawn row by row from the back to the front (an
+    oblique storybook view). Each face is lit from the upper left - warm ochre rock in the sun,
+    violet-blue in shade, every face its own slightly different tint - and brushed along its own
+    fall line; snowfields of every size lie on the high massifs, running down the arêtes; the low
+    front peaks are green to their shoulders and melt into the painted ground; the far summits
+    are hazy; a pen line runs round the skyline and every ridge that stands in front of a farther
+    slope. Returns the index image, the ground y each pixel stands on (far summits: very
+    negative) and its height."""
+    gys, Z, OWNg, FACEg, RIDg, pk = range_height()
+    dzdx = np.gradient(Z, axis=1)
+    dzdg = np.gradient(Z, RANGE_DG, axis=0)
+    nrm = np.stack([-dzdx, -dzdg, np.ones_like(Z)], -1)
+    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+    lam = nrm @ RANGE_L
+    D = np.full((H, W), -1e9)
     LAM = np.zeros((H, W))
     ZZ = np.zeros((H, W))
-    SL = np.zeros((H, W))
-    NX = np.zeros((H, W))
-    KD = np.zeros((H, W), np.int8)
+    GX_ = np.zeros((H, W))
+    GG_ = np.zeros((H, W))
+    OW = np.full((H, W), -1, np.int32)
+    FA = np.zeros((H, W), np.int32)
+    RD = np.full((H, W), 99.0)
     cols_ = np.arange(W)
-    for Z, far in ((Zf, True), (Zn, False)):
-        dzdx = np.gradient(Z, axis=1)
-        dzdg = np.gradient(Z, RANGE_DG, axis=0)
-        nrm = np.stack([-dzdx, -dzdg, np.ones_like(Z)], -1)
-        nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
-        lam = nrm @ RANGE_L
-        slope = np.hypot(dzdx, dzdg)
-        for j in range(len(gys) - 1):
-            z0 = Z[j]
-            live = z0 > 1.2
-            if not live.any():
-                continue
-            sy0 = gys[j] - z0
-            sy1 = gys[j + 1] - Z[j + 1]
-            a = np.floor(sy0).astype(int)
-            b = np.maximum(a + 1, np.ceil(sy1).astype(int))
-            b = np.minimum(b, a + 40)
-            for k in range(int((b - a)[live].max())):
-                yy = a + k
-                ok = live & (yy < b) & (yy >= 0) & (yy < H)
-                xi, yi = cols_[ok], yy[ok]
-                D[yi, xi] = gys[j] - (400 if far else 0)
-                LAM[yi, xi] = lam[j][ok]
-                ZZ[yi, xi] = z0[ok]
-                SL[yi, xi] = slope[j][ok]
-                NX[yi, xi] = nrm[j, :, 0][ok]
-                KD[yi, xi] = 1 if far else KDg[j][ok]
+    for j in range(len(gys) - 1):
+        z0 = Z[j]
+        live = z0 > 1.2
+        if not live.any():
+            continue
+        sy0 = gys[j] - z0
+        sy1 = gys[j + 1] - Z[j + 1]
+        a = np.floor(sy0).astype(int)
+        b = np.maximum(a + 1, np.ceil(sy1).astype(int))
+        b = np.minimum(b, a + 40)
+        for k in range(int((b - a)[live].max())):
+            yy = a + k
+            ok = live & (yy < b) & (yy >= 0) & (yy < H)
+            xi, yi = cols_[ok], yy[ok]
+            D[yi, xi] = gys[j]
+            LAM[yi, xi] = lam[j][ok]
+            ZZ[yi, xi] = z0[ok]
+            GX_[yi, xi] = dzdx[j][ok]
+            GG_[yi, xi] = dzdg[j][ok]
+            OW[yi, xi] = OWNg[j][ok]
+            FA[yi, xi] = FACEg[j][ok]
+            RD[yi, xi] = RIDg[j][ok]
     n1 = noise((H, W), 3, seed + 2)
     n2 = noise((H, W), 8, seed + 3)
     al = (D > -1e8) & (ZZ > 2.0 + 1.6 * (n1 + 1))
-    far = KD == 1
-    # brushwork down the fall line
-    vx, vy = norm_field(NX * 1.4, np.ones((H, W)))
-    st = strokes(vx, vy, 5, seed + 1)
-    lamp = LAM + 0.07 * st + 0.06 * n1
-    lit = lamp > 0.50
-    v_l = np.clip(0.30 + 0.85 * (lamp - 0.5) / 0.5, 0, 1) * 0.75 + 0.18
-    v_s = np.clip(0.14 + 0.66 * lamp, 0, 0.75)
-    rock = np.where(lit[..., None], ramp(cols(*ROCK_LIT), v_l), ramp(cols(*ROCK_SHD), v_s))
-    # snow on the high, not too steep parts, its line ragged and running down the gullies
-    snowline = np.where(far, 27, 38) + 5 * n2 + 2 * st
-    snow = al & (ZZ > snowline) & (SL < 3.4)
+    prow = np.array([q[5] for q in pk] + [0])[OW]
+    pH = np.array([q[2] for q in pk] + [1.0])[OW]
+    far = al & (prow == 3)
+    D = np.where(far, D - 400, D)
+    # every face its own tint, and brushwork along its fall line
+    rng = random.Random(seed)
+    ftint = np.array([rng.uniform(-0.06, 0.06) for _ in range(len(pk) * 8 + 1)])[np.clip(FA, 0, None)]
+    fwarm = np.array([rng.uniform(-0.5, 0.5) for _ in range(len(pk) * 8 + 1)])[np.clip(FA, 0, None)]
+    g = np.hypot(GX_, GG_) + 1e-6
+    vx, vy = norm_field(-GX_ / g, -GG_ / g + np.minimum(g, 3.0))
+    st = strokes(vx, vy, 4, seed + 1)
+    lamp = LAM + 0.05 * st + 0.04 * n1 + ftint
+    lit = lamp > 0.48
+    v_l = np.clip(0.30 + 0.85 * (lamp - 0.48) / 0.52, 0, 1) * 0.72 + 0.2
+    v_s = np.clip(0.16 + 0.62 * lamp, 0, 0.74)
+    rl = ramp(cols(*ROCK_LIT), v_l)
+    rl = mix(rl, rl * np.array([1.06, 1.0, 0.9]), np.clip(fwarm, 0, 1))
+    rs = ramp(cols(*ROCK_SHD), v_s)
+    rs = mix(rs, ramp(cols('indigo0', 'indigo1', 'lilac1', 'stone2', 'lilac2'), v_s), np.clip(-fwarm, 0, 1) * 0.6)
+    rock = np.where(lit[..., None], rl, rs)
+    # snowfields: big on some massifs, a cap on others, none on the low peaks; they reach
+    # further down along the arêtes and lie thinner on the steepest faces
+    rng = random.Random(seed + 7)
+    sfrac = np.array([(rng.uniform(0.18, 0.55) if q[5] == 0 else rng.uniform(0.0, 0.22) if q[5] == 1
+                       else 0.0 if q[5] == 2 else rng.uniform(0.15, 0.4)) for q in pk] + [0.0])[OW]
+    sline = pH * (1 - sfrac) - 9 * np.exp(-RD / 4) - 4 * n2 - 1.5 * st + 3 * np.clip(g - 2.8, 0, 2)
+    snow = al & (sfrac > 0.01) & (ZZ > sline)
     sv = np.clip(0.25 + 0.75 * lamp, 0, 1)
     snowc = np.where((lamp > 0.42)[..., None], ramp(cols(*SNOW_LIT), sv), ramp(cols(*SNOW_SHD), sv + 0.15))
     rgb = np.where(snow[..., None], snowc, rock)
-    # turf on the lower slopes, melting into the painted ground at the foot
+    # grass and scrub: the near peaks green to the shoulder, the massifs only at the foot
+    tf = np.array([0.0, 0.0, 0.0, 0.0])
+    tfrac = np.choose(np.clip(prow, 0, 3), [0.10, 0.30, 0.62, 0.0])
+    Yg, Xg = np.mgrid[0:H, 0:W]
+    near_cave = np.clip((np.hypot(Xg - CAVE[0], (Yg - CAVE[1]) * 1.4) - 16) / 50, 0.0, 1)
+    tz = pH * tfrac * near_cave + 3 + 3 * n2 + 1.5 * st
     gv = np.clip(0.2 + 0.8 * lamp, 0, 1)
     turfc = np.where(lit[..., None], ramp(cols(*GRASS_HI), gv), ramp(cols(*GRASS_LO), gv + 0.1))
     if ground is not None:
-        g = ground * (0.80 + 0.32 * np.clip(lamp, 0, 1))[..., None]
-        turfc = mix(turfc, g, np.clip((9 - ZZ) / 6, 0, 1) * 0.85)
-    tz = 9 + 3 * n2 + 1.0 * st
-    tb = np.clip((tz + 3 - ZZ) / 5, 0, 1)
+        gr = ground * (0.80 + 0.32 * np.clip(lamp, 0, 1))[..., None]
+        turfc = mix(turfc, gr, np.clip((7 - ZZ) / 5, 0, 1) * 0.85)
+    tb = np.clip((tz + 3 - ZZ) / 7, 0, 1)
     turf = al & ~snow & ~far & (tb > 0)
     rgb = np.where(turf[..., None], mix(rock, turfc, tb), rgb)
-    # aerial haze: the far crest pales and blues toward its foot
-    hz = far * np.clip(0.42 + 0.012 * (40 - ZZ), 0.4, 0.68)
-    rgb = mix(rgb, P('haze2') * 0.55 + P('indigo3') * 0.45, hz)
+    # haze on the far summits
+    rgb = mix(rgb, P('haze2') * 0.55 + P('indigo3') * 0.45, far * 0.55)
+    rgb = paint_cave_face(rgb, al, ZZ, seed + 30)
     idx = np.full((H, W), -1, np.int16)
     ys, xs = np.nonzero(al)
     idx[ys, xs] = quantize(rgb[ys, xs][:, None, :])[:, 0]
     idx = despeckle(idx, mask=al, passes=1)
-    # pen: the outer skyline, and the crest of every ridge standing in front of a farther slope
+    # pen: the skyline, and the crest of every ridge standing in front of a farther slope
     up = shifted(D, 1, 0, -1e9)
-    crest = al & (up > -1e8) & (D - up > 7) & (ZZ > 6)
-    sky = al & ~shifted(al, 1, 0) & (ZZ > 6)
+    up_al = shifted(al, 1, 0)
+    crest = al & up_al & (D - up > 6) & (ZZ > 5)
+    sky = al & ~up_al & (ZZ > 5)
     side = al & (~shifted(al, 0, 1) | ~shifted(al, 0, -1)) & (ZZ > 8)
     edge = sky | side
     inkc = np.where(far, ci('indigo2'), ci('indigo0'))
     idx[edge] = inkc[edge]
-    cr = crest & (n1 > -0.5)
+    cr = crest & (n1 > -0.6)
     idx[cr] = np.where(far[cr], ci('indigo2'), ci('indigo1'))
-    # warm rim light just inside the sunlit skyline
     rim = glaze_table(P('gold4'), 0.4)
     inner = al & ~edge & ~cr & shifted(edge | cr, 1, 0) & lit & ~snow & ~far
     idx[inner] = rim[idx[inner]]
-    sinner = al & ~edge & shifted(edge, 1, 0) & snow & (lamp > 0.42) & ~far
+    sinner = al & ~edge & shifted(edge | cr, 1, 0) & snow & (lamp > 0.42) & ~far
     idx[sinner] = ci('cloud3')
+    idx, cm = cave_mouth(idx, seed + 40)
+    al = al | cm
     idx[~al] = -1
     return idx, D, ZZ
+
+
+CAVE_MOUTH = (CAVE[0], CAVE[1] + 10, 12.0, 17.0)      # centre x, floor y, half-width, height
+
+
+def _cave_cliff(seed):
+    """The bare cliff the cave opens in: a buttress at the foot of the range, ragged on top."""
+    cx, fy, mw, mh = CAVE_MOUTH
+    Y, X = np.mgrid[0:H, 0:W].astype(float)
+    e = np.hypot((X - cx - 2) / 32, (Y - (fy - 16)) / 27) + 0.25 * noise((H, W), 3.5, seed)
+    return (e < 1) & (Y < fy + 1), e, X, Y
+
+
+def paint_cave_face(rgb, al, ZZ, seed):
+    """Where the eel cave opens, the foot of the range breaks into a bare cliff: blocky rock lit
+    from the left and cool on the right, banded with ledges that catch the light, tufts of grass
+    and moss on the ledges."""
+    cx, fy, mw, mh = CAVE_MOUTH
+    cliff, e, X, Y = _cave_cliff(seed)
+    cliff &= al
+    if not cliff.any():
+        return rgb
+    u = (X - cx) / 30
+    band = (Y + 4.0 * noise((H, W), 8, seed + 1) + 1.6 * noise((H, W), 2.5, seed + 4) + 0.3 * (X - cx)) / 6.0
+    fb = band - np.floor(band)
+    ledge = fb < 0.18
+    under = (fb > 0.18) & (fb < 0.36)
+    blocks = noise((H, W), 2.0, seed + 2)
+    lam = 0.55 - 0.75 * u + 0.14 * blocks + 0.30 * ledge - 0.30 * under
+    c = np.where((lam > 0.5)[..., None], ramp(cols(*ROCK_LIT), np.clip(0.10 + 0.6 * lam, 0, 1)),
+                 ramp(cols(*ROCK_SHD), np.clip(0.15 + 0.6 * lam, 0, 1)))
+    tuft = ledge & (noise((H, W), 1.3, seed + 3) > 0.45) & (u < 0.5)
+    c = np.where(tuft[..., None], ramp(cols(*DOME_WARM), 0.35 + 0.3 * np.clip(lam, 0, 1)), c)
+    edgefade = np.clip((1 - e) / 0.15, 0, 1)
+    rgb = np.where(cliff[..., None], mix(rgb, c, edgefade), rgb)
+    return rgb
+
+
+def cave_mouth(idx, seed):
+    """The mouth of the eel cave in the cliff: a ragged, lopsided dark arch going black inside,
+    fangs of rock hanging from its lip, a pen line round it heavier on the shadow side, cracks
+    running up the cliff from it, lit stones round its sunny side, the eel river sliding out
+    over the threshold."""
+    cx, fy, mw, mh = CAVE_MOUTH
+    rnd = random.Random(seed)
+    Y, X = np.mgrid[0:H, 0:W].astype(float)
+    mu = (X - cx + 1.5) / mw
+    lean = 0.18 * (X - cx)
+    topy = (fy - mh * np.clip(1 - mu * mu, 0, 1) ** 0.5 + 2.6 * noise((W,), 2.5, seed)[None, :]
+            + 1.0 * noise((W,), 0.8, seed + 1)[None, :] + lean * 0.3)
+    mouth = (np.abs(mu) < 1) & (Y > topy) & (Y <= fy)
+    depth = np.clip((Y - topy) / mh, 0, 1)
+    inner = np.clip(1 - np.abs(mu), 0, 1)
+    v = 0.05 + 0.30 * (1 - inner) * (1 - depth * 0.5) + 0.25 * (Y > fy - 3)
+    shade = ['night0', 'night1', 'night2', 'indigo0', 'indigo1']
+    vals = np.clip(v, 0, 0.99) * (len(shade) - 1)
+    for k, nm in enumerate(shade):
+        idx[mouth & (np.floor(vals) == k)] = ci(nm)
+    water = mouth & (Y > fy - 2.5) & (np.abs(mu) < 0.75)
+    idx[water] = ci('water1')
+    idx[water & (np.abs(mu) < 0.35) & (Y > fy - 1.5)] = ci('sky2')
+    for fx in (-7, -3, 2, 6):
+        x = int(cx + fx + rnd.uniform(-0.6, 0.6))
+        col = np.nonzero(mouth[:, x])[0]
+        if not len(col):
+            continue
+        t = col.min()
+        for j in range(rnd.randint(2, 4)):
+            idx[t + j, x] = ci('stone3') if j == 0 else ci('stone2')
+    # cracks: a few broken pen lines running up and out from the arch
+    cliff, e, _, _ = _cave_cliff(seed - 10)
+    band = (Y + 4.0 * noise((H, W), 8, seed - 10 + 1) + 1.6 * noise((H, W), 2.5, seed - 10 + 4) + 0.3 * (X - cx)) / 6.0
+    fb = band - np.floor(band)
+    lline = cliff & (fb > 0.36) & (fb < 0.47) & (e < 0.8) & (noise((H, W), 1.5, seed + 5) > -0.1) & ~mouth
+    idx[lline] = np.where(X[lline] < cx - 4, ci('stone1'), ci('indigo0'))
+    for k in range(6):
+        side = -1 if k % 2 == 0 else 1
+        x, y = cx + side * rnd.uniform(4, 11), fy - mh * rnd.uniform(0.5, 0.95)
+        ang = -math.pi / 2 + side * rnd.uniform(0.2, 0.9)
+        for s_ in range(rnd.randint(5, 11)):
+            ang += rnd.uniform(-0.4, 0.4)
+            x += math.cos(ang)
+            y += math.sin(ang)
+            xi, yi = int(round(x)), int(round(y))
+            if 0 <= xi < W and 0 <= yi < H and cliff[yi, xi] and not mouth[yi, xi] and rnd.random() < 0.85:
+                idx[yi, xi] = ci('indigo0') if side > 0 else ci('indigo1')
+    ring = (shifted(mouth, -1, 0) | shifted(mouth, 0, 1) | shifted(mouth, 0, -1)) & ~mouth & (Y <= fy)
+    ring2 = (shifted(ring, -1, 0) | shifted(ring, 0, 1) | shifted(ring, 0, -1)) & ~mouth & ~ring & (Y <= fy)
+    idx[ring & (X < cx - 1)] = ci('night1')
+    idx[ring & (X >= cx - 1)] = ci('night0')
+    idx[ring2 & (X >= cx + 2)] = ci('night1')
+    lit = ring2 & (X < cx + 2) & (Y < fy - 2)
+    idx[lit] = ci('paper3')
+    idx[lit & (X < cx - 6)] = ci('stone4')
+    return idx, mouth | ring | ring2
+
+
+def boulder(r_, seed, moss=False):
+    """A boulder: a lumpy round stone lit from the upper left, inked on its shadow side."""
+    rnd = random.Random(seed)
+    w, h = int(2 * r_ + 3), int(1.6 * r_ + 3)
+    Y, X = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    cx, cy = w / 2, h - r_ * 0.8 - 1
+    dx, dy = (X - cx) / r_, (Y - cy) / (r_ * 0.8)
+    d2 = dx * dx + dy * dy + 0.25 * noise((h, w), 1.2, seed)
+    al = d2 < 1
+    lam = -0.65 * dx - 0.6 * dy + 0.3 * np.sqrt(np.clip(1 - d2, 0, 1))
+    rgb = np.where((lam > 0.15)[..., None], ramp(cols(*ROCK_LIT), np.clip(0.35 + 0.5 * lam, 0, 1)),
+                   ramp(cols(*ROCK_SHD), np.clip(0.42 + 0.5 * lam, 0, 1)))
+    if moss:
+        mm = al & (dy < -0.35 + 0.3 * noise((h, w), 1, seed + 1))
+        rgb[mm] = ramp(cols(*DOME_WARM), 0.45 + 0.3 * lam[mm])
+    idx = quantize(rgb).astype(np.int16)
+    idx[~al] = -1
+    idx = ink_outline(idx, al, ci('indigo0'), seed=seed + 2)
+    return idx, cx, h - 1
+
+
+def cave_sprite():
+    """What stands in front of the cave mouth: tumbled boulders either side of the eel river and
+    the path, and two torches on posts."""
+    cx, fy, mw, mh = CAVE_MOUTH
+    w, h = 76, 26
+    ox, oy = int(cx) - 38, int(fy) - 16
+    canvas = np.full((h, w), -1, np.int16)
+
+    def blit(sub, x, y):
+        sh, sw = sub.shape
+        for yy in range(sh):
+            for xx in range(sw):
+                if sub[yy, xx] >= 0 and 0 <= y + yy < h and 0 <= x + xx < w:
+                    canvas[y + yy, x + xx] = sub[yy, xx]
+    rocks = [(-30, 3, 4.5, True), (-24, 6, 3.0, False), (-17, 2, 2.4, False), (-34, 8, 2.2, False),
+             (-13, 6, 1.8, False), (16, 1, 2.6, False), (24, 4, 4.0, True), (31, 8, 2.6, False),
+             (19, 7, 1.8, False), (-8, 9, 1.6, False)]
+    for k, (dx, dy, r_, moss) in sorted(enumerate(rocks), key=lambda q: q[1][1]):
+        b, bax, bay = boulder(r_, 5200 + k, moss)
+        blit(b, int(cx + dx - bax) - ox, int(fy + dy - bay) - oy)
+    for sx in (-19, 19):
+        px = int(cx + sx) - ox
+        for j in range(9):
+            y = int(fy + 1) - j - oy
+            canvas[y, px] = ci('wood1') if j < 8 else ci('wood0')
+            if j < 8:
+                canvas[y, px + 1] = ci('wood0') if j % 3 else ci('indigo0')
+        canvas[int(fy + 1) - 9 - oy, px] = ci('lamp3')
+        canvas[int(fy + 1) - 10 - oy, px] = ci('lamp4')
+    sp = Spr(canvas, 0, 0, ox, oy, key=fy + 6, shadow=5, sh_alpha=0.4)
+    return sp
 
 
 def mountain_sprites(ground=None):
@@ -1886,77 +2093,6 @@ def volcano_sprite():
 
 
 # ====================================================================== the cave
-def paint_cave():
-    """The eel cave: a mossy outcrop at the foot of the range with a fanged mouth, the eel river
-    running out of the dark, torches on posts either side."""
-    w, h = 90, 62
-    cx, by = 45.0, 54.0
-    Y, X = np.mgrid[0:h, 0:w].astype(float)
-    seed = 950
-    u = (X - cx) / 40
-    top = by - 44 * np.clip(1 - u * u, 0, 1) ** 0.5 + noise((w,), 2, seed)[None, :] * 2.2
-    top = top + 4 * np.exp(-((X - cx + 16) / 8) ** 2) - 5 * np.exp(-((X - cx - 12) / 7) ** 2)
-    al = (Y >= top) & (Y <= by + 2 * np.clip(1 - u * u, 0, 1)) & (np.abs(u) < 1)
-    span = np.maximum(by - top, 1)
-    wv = 1 - np.clip((Y - top) / span, 0, 1)
-    moss = al & (Y < top + 5 + 3 * noise((h, w), 2, seed + 1))
-    vx, vy = norm_field(np.zeros_like(u), np.ones_like(u))
-    st = strokes(vx, vy, 3, seed + 2)
-    lam = -0.8 * u + 0.3 * wv
-    strata = np.sin((Y + 1.5 * noise((h, w), 4, seed + 3)) * 1.1) > 0.7
-    v = 0.48 + 0.25 * lam + 0.07 * st - 0.10 * strata
-    rgb = mix(ramp(cols(*ROCK_LIT), v), ramp(cols(*ROCK_SHD), 0.45 + 0.25 * lam), np.clip(u * 1.4 + 0.2, 0, 1))
-    mv = 0.5 + 0.3 * lam + 0.08 * st
-    rgb[moss] = mix(ramp(cols(*DOME_WARM), mv), ramp(cols(*DOME_COOL), mv), np.clip(u + 0.4, 0, 1))[moss]
-    # moss drips down the face
-    for k in range(14):
-        dx = random.Random(seed + k).uniform(-34, 34)
-        x_ = int(cx + dx)
-        if 0 <= x_ < w:
-            y0 = int(np.nonzero(moss[:, x_])[0].max()) if moss[:, x_].any() else None
-            if y0 is not None:
-                ln = random.Random(seed + 50 + k).randint(2, 6)
-                for j in range(ln):
-                    if y0 + j < h and al[y0 + j, x_]:
-                        rgb[y0 + j, x_] = ramp(cols(*DOME_COOL), 0.55 - 0.05 * j)
-    # the mouth: an arch with fangs
-    mw, mh = 13.0, 18.0
-    my = by + 1
-    mu = (X - cx) / mw
-    mouth = (np.abs(mu) < 1) & (Y > my - mh * np.clip(1 - mu * mu, 0, 1) ** 0.55 + noise((h, w), 1.2, seed + 4) * 0.8) & (Y <= my)
-    dark = np.clip((Y - (my - mh)) / mh, 0, 1)
-    rgb[mouth] = ramp(cols('night0', 'night1', 'night2', 'gloss2', 'indigo1'), 0.2 + 0.4 * dark + 0.1 * (np.abs(mu) < 0.4))[mouth]
-    for (fx_, fl) in ((-7, 5), (-2, 3), (3, 6), (8, 4)):
-        topm = int(np.nonzero(mouth[:, int(cx + fx_)])[0].min()) if mouth[:, int(cx + fx_)].any() else None
-        if topm is None:
-            continue
-        for j in range(fl):
-            wdt = max(0, (fl - j) // 2)
-            for i_ in range(-wdt, wdt + 1):
-                rgb[topm + j, int(cx + fx_ + i_)] = ramp(cols(*ROCK_LIT), 0.6 - 0.12 * j - 0.1 * (i_ > 0))
-    # the eel river runs out over the threshold
-    pool = mouth & (Y > my - 4)
-    rgb[pool] = ramp(cols(*RIVER), 0.35 + 0.15 * (Y[pool] - (my - 4)) / 4 + 0.1 * (np.abs(mu[pool]) < 0.5))
-    al |= mouth
-    idx = quantize(rgb).astype(np.int16)
-    idx[~al] = -1
-    idx = ink_outline(idx, al & ~mouth, ci('indigo0'), bottom_open=(Y > by - 1), seed=seed + 5,
-                      rim=glaze_table(P('gold4'), 0.3), rim_mask=(u < 0))
-    arch = mouth & ~shifted(mouth, 1, 0) | (mouth & ~shifted(mouth, 0, 1)) | (mouth & ~shifted(mouth, 0, -1))
-    idx[arch & (Y < my - 3)] = ci('night0')
-    # torches on posts
-    for sx in (-19, 19):
-        px = int(cx + sx)
-        for j in range(8):
-            idx[int(by) - j, px] = ci('wood1') if j < 7 else ci('wood0')
-        idx[int(by) - 8, px] = ci('lamp3')
-        idx[int(by) - 9, px] = ci('lamp4')
-    return idx, cx, by
-
-
-def cave_sprite():
-    idx, ax, ay = paint_cave()
-    return Spr(idx, ax, ay, CAVE[0], CAVE[1] + 10, key=CAVE[1] + 10, shadow=8, sh_alpha=0.45)
 
 
 
@@ -2220,8 +2356,8 @@ CANOPY = {   # kind: (warm ramp, cool ramp)
     'autumn': (AUTUMN, ['bark0', 'bark1', 'copper1', 'copper2', 'copper3']),
     'blossom': (BLOSSOM, ['bark1', 'pink0', 'pink1', 'pink2', 'purp2']),
     # the Ashwood: withered grey-violet crowns and dead spruces, cold in shadow
-    'ash': (['ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'lilac3'],
-            ['night1', 'night2', 'mistberry1', 'ashleaf1', 'mistberry2', 'ashleaf2']),
+    'ash': (['night2', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5', 'mist4'],
+            ['night0', 'night1', 'night2', 'mistberry1', 'ashleaf1', 'mistberry2']),
     'ashpine': (['night2', 'ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5'],
                 ['night1', 'night2', 'night3', 'mistberry1', 'ashleaf1']),
 }
@@ -2406,23 +2542,31 @@ def plant_trees(M, KEY, KIND, blocked):
     felled = np.hypot((xx - LOGGING[0]) / 40, (yy - LOGGING[1]) / 50) < 1
     m = land & (at > 0.25) & ~camp & ~felled & ~blocked & (M['sea_d'] > 6) & ~(KIND == 1) & (M['rail_d'] > 8)
     m &= ~dilate(M['road'], 2)
-    # a withered canopy of grey-violet crowns and ragged dead spruces, thinning at its edge...
+    # a few glades where the mist pools
+    clear = np.zeros((H, W), bool)
+    for (cx_, cy_, rx_, ry_) in ((1226, 232, 15, 10), (1244, 548, 17, 11), (1206, 628, 13, 9), (1258, 322, 11, 8)):
+        clear |= np.hypot((xx - cx_) / rx_, (yy - cy_) / ry_) < 1
+    clear = warp_mask(clear, 4, 6, 846) & (at > 0.3)
+    m &= ~clear
+    M['ash_clear'] = clear | (camp & (at > 0.3))
+    # a withered canopy of round grey-violet crowns, a few ragged dead spruces among them
     ash_crowns = []
-    for (x, y) in poisson(m, 4.3, 840):
+    for (x, y) in poisson(m, 5.4, 840):
         t = at[int(y), int(x)]
-        if rnd.random() > 0.15 + 1.4 * t:
+        if rnd.random() > 0.2 + 1.4 * t:
             continue
-        if rnd.random() < 0.42:
-            ash_crowns.append((x, y, rnd.uniform(2.6, 4.0), 'ashpine'))
+        if rnd.random() < 0.14:
+            ash_crowns.append((x, y, rnd.uniform(2.8, 3.8), 'ashpine'))
         else:
-            ash_crowns.append((x, y, rnd.uniform(2.8, 4.6), 'ash'))
+            ash_crowns.append((x, y, rnd.uniform(3.6, 5.6), 'ash'))
     ash_crowns.sort(key=lambda c: c[1])
-    strips, acan = paint_canopy(ash_crowns, 845, ink='night1', trunks=('ashleaf3', 'ashleaf1'))
+    strips, acan = paint_canopy(ash_crowns, 845, ink='night0', trunks=('ashleaf4', 'ashleaf2'))
     out += strips
     M['canopy'] = M['canopy'] | acan
+    M['ash_canopy'] = acan
     # ...with the pale dead ashes standing up out of it, and a few out on the grey heath
-    for (x, y) in poisson(m | ((at > 0.12) & land & ~blocked & ~camp & (M['sea_d'] > 6)), 15.0, 841):
-        if rnd.random() > 0.15 + 0.5 * at[int(y), int(x)]:
+    for (x, y) in poisson(m | clear | ((at > 0.12) & land & ~blocked & ~camp & (M['sea_d'] > 6)), 14.0, 841):
+        if rnd.random() > 0.2 + 0.5 * at[int(y), int(x)]:
             continue
         out.append(tree_at('spirit', rnd.choice((14, 16, 18, 20, 22, 24)), x, y, rnd, nvar=10))
     for (x, y) in poisson(camp & land & ~blocked & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.3) < 15), 9, 842):
@@ -3463,7 +3607,7 @@ def compose_terrain():
         x0, y0, x1, y1 = sp.box
         blocked[max(0, y0):max(0, y1), max(0, x0 - 1):max(0, x1 + 1)] = True
     for (x, y, r_) in ((TEAHOUSE[0], TEAHOUSE[1] - 8, 22), (FARM[0] + 10, FARM[1] - 4, 20), (CAMP[0], CAMP[1], 22),
-                       (LOGGING[0], LOGGING[1], 26), (STATION[0], STATION[1], 14)):
+                       (LOGGING[0], LOGGING[1], 26), (STATION[0], STATION[1], 14), (CAVE[0], CAVE[1] + 14, 22)):
         blocked |= np.hypot(M['xx'] - x, M['yy'] - y) < r_
     city, occ = build_city(M, C, blocked | C['smask'] | M['road'])
     blocked |= occ.m & ~M['road']
@@ -3512,8 +3656,16 @@ def compose_terrain():
     valley = np.exp(-M['water_d'] / 9) * np.clip((340 - yy) / 120, 0, 1) * (M['sea_d'] > 30)
     valley *= np.clip(0.6 + noise((H, W), 18, 1601), 0, 1)
     S = mist_glaze(S, valley * 0.95, P('mist5'), levels=(0.16, 0.28), seed=1602)
-    ashm = np.clip(M['ash_t'] * (0.55 + 0.8 * noise((H, W), 16, 1603, octaves=2)), 0, 1)
-    S = mist_glaze(S, ashm * 0.62, P('lilac4') * 0.5 + P('mist5') * 0.5, levels=(0.10, 0.18), seed=1604)
+    # in the Ashwood the mist pools low: in the gaps between the crowns, under their dark
+    # bellies, thickest in the glades, barely over the lit crown tops
+    ashm = np.clip(M['ash_t'] * (0.7 + 0.5 * noise((H, W), 16, 1603, octaves=2)), 0, 1)
+    ashm = ashm * (1 - ndi.gaussian_filter((KIND == 1).astype(float), 2.0))      # not over the mountains
+    acan = M.get('ash_canopy', np.zeros((H, W), bool))
+    gap = (M['ash_t'] > 0.2) & ~acan
+    under = acan & ~shifted(acan, -2, 0)
+    pool = ndi.gaussian_filter((0.12 + 0.7 * gap + 0.4 * under + 0.35 * M.get('ash_clear', gap)).astype(float), 1.2)
+    S = mist_glaze(S, np.clip(ashm * pool * 1.15, 0, 1), P('lilac4') * 0.55 + P('mist5') * 0.45,
+                   levels=(0.14, 0.26, 0.38), seed=1604)
     M['C'] = C
     M['sprites'] = sprites
     M['blocked'] = blocked
@@ -4008,7 +4160,7 @@ def region_polygon(mask, tol=2.0):
 LABEL_POS = {
     'tea_house': (207, 491), 'great_river': (750, 196), 'bay': (548, 694),
     'ketropolis': (852, 326), 'coastal_bay_village': (812, 590), 'iron_roads': (1104, 226),
-    'volcano': (122, 248), 'cave': (431, 124), 'eel_river': (548, 234), 'ashwood': (1212, 150),
+    'volcano': (122, 248), 'cave': (482, 138), 'eel_river': (548, 234), 'ashwood': (1212, 150),
     'ra': (54, 460), 'ning': (74, 622),
 }
 
