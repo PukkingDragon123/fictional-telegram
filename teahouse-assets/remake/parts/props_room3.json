@@ -416,7 +416,8 @@
   "file": "props/room3/incense_burner.png",
   "frames": 8,
   "fps": 6,
-  "sheet": "props/room3/incense_burner_sheet.png"
+  "sheet": "props/room3/incense_burner_sheet.png",
+  "sheet_cols": 8
  },
  {
   "name": "candle",
@@ -432,7 +433,8 @@
   "file": "props/room3/candle.png",
   "frames": 8,
   "fps": 10,
-  "sheet": "props/room3/candle_sheet.png"
+  "sheet": "props/room3/candle_sheet.png",
+  "sheet_cols": 8
  },
  {
   "name": "journal_closed",
@@ -508,11 +510,13 @@
    "idle": {
     "frames": 1,
     "fps": 12,
+    "sheet_cols": 1,
     "sheet": "props/room3/dragon_bell_idle_sheet.png"
    },
    "ring": {
     "frames": 10,
     "fps": 12,
+    "sheet_cols": 10,
     "sheet": "props/room3/dragon_bell_ring_sheet.png"
    }
   }
@@ -533,16 +537,19 @@
    "hidden": {
     "frames": 1,
     "fps": 10,
+    "sheet_cols": 1,
     "sheet": "props/room3/dragon_peek_hidden_sheet.png"
    },
    "peek": {
     "frames": 63,
     "fps": 10,
+    "sheet_cols": 63,
     "sheet": "props/room3/dragon_peek_peek_sheet.png"
    },
    "rest": {
     "frames": 37,
     "fps": 10,
+    "sheet_cols": 37,
     "sheet": "props/room3/dragon_peek_rest_sheet.png"
    }
   }
@@ -563,16 +570,19 @@
    "hidden": {
     "frames": 1,
     "fps": 10,
+    "sheet_cols": 1,
     "sheet": "props/room3/dragon_peek_front_hidden_sheet.png"
    },
    "peek": {
     "frames": 63,
     "fps": 10,
+    "sheet_cols": 63,
     "sheet": "props/room3/dragon_peek_front_peek_sheet.png"
    },
    "rest": {
     "frames": 37,
     "fps": 10,
+    "sheet_cols": 37,
     "sheet": "props/room3/dragon_peek_front_rest_sheet.png"
    }
   }

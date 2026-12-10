@@ -225,7 +225,7 @@ def rooms_json(layers, props, used):
             rec.update(surfaces=dict(floor_y=LY.FLOOR, wainscot_rail_y=196, tie_rail_y=60),
                        windows=[dict(name='round', **rnd)],
                        roof_gaps='two boards gone from the roof, sky showing, moss round them',
-                       floor_holes='broken boards near the bed and the desk', tie_beam_sag_px=TIE[3]['sag'])
+                       floor_holes='broken boards near the bed and the desk', girder_sag_px=GIRDER_SAG.get(3, 0))
         rooms.append(rec)
     draw_order = ['layers/outside/* (parallax, tile horizontally)',
                   'props: outside (just outside a window, e.g. the dragon)',

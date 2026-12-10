@@ -1,14 +1,16 @@
 """The hearth's fire spirit, redrawn as a hedgehog (room 1's stone furnace).
 
-She is an African pygmy hedgehog on all fours on the furnace's coal bed, round like a ball and
-facing you like the reference photo: a white face with a pinkish-grey snout, black bead eyes with
-a catchlight, a wet dark nose with a shine, big round pink-grey ears, salt-and-pepper
-quills (cream with dark bands, white spikes on the crown) rising behind and over her, two little
-front paws peeking out under her chin above a fringe of soft white fur. On her head sits a big red
-plush bow with red straps down to her ears and a clear elastic under her chin - old and burnt
+She is an African pygmy hedgehog, just her head peeking up out of the furnace's coal bed and
+facing you like the reference photo: a white face with big round hamster cheeks, a pinkish-grey
+snout, black bead eyes with a catchlight, a wet dark nose with a shine, big round pink-grey ears;
+her salt-and-pepper quills (cream with dark bands, white spikes on the crown) fan up and back
+behind her head like a halo; two tiny paws grip the coals under her chin. On her head sits a big
+red plush bow with red straps down to her ears and a clear elastic over her cheeks - old and burnt
 now: faded dusky red, singed brown-black ends, a scorched hole, frayed tails. Her quill tips glow
-like coals even at rest; when she makes fire her cheeks flush bright red, she turns fierce, and
-flames rise from her back in licking tongues while the furnace heats up round her.
+like coals even at rest. When she gets angry or fires up, her cheeks puff up in a huff, her face
+and ears flush red-hot (the fur ramp swapped tone for tone into a warm, then a red one), her
+quills heat to glowing amber (tips first), she turns fierce, and flames rise from behind her head
+in licking tongues while the furnace heats up round her; it all cools back in settle.
 
 How she is painted (2D, by hand-designed shapes - no 3D model)
   * Every part is a drawn shape (face outline under the quill line, snout, cheeks, ears, paws, bow
@@ -22,7 +24,7 @@ How she is painted (2D, by hand-designed shapes - no 3D model)
     in the deep shadow on the right, ember-warm just above the coals.
   * Face rig: eyelids (blink, half-lidded, sleepy, a fierce squint), happy/closed/squeezed eyes,
     eyes glancing, brows suggested by fur tufts, mouths (smile, talk, grin, o, pout, frown, yawn,
-    chew, smug, shout, spit, lick), rosy cheeks that flush red, puffed cheeks, ears that perk,
+    chew, smug, shout, spit, lick), hamster cheeks that puff and stuff full, ears that perk,
     droop and flatten, bristling quills, paws that pat, tap, stomp, make fists and hold a snack.
   * Textures are painted once and moved whole (head bob, the back rising a pixel on the
     in-breath), so nothing boils. Flames are tongues with a swaying, hooking spine and a tapering

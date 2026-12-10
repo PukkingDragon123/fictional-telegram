@@ -85,7 +85,7 @@ def sky():
     d = np.hypot((xx - SUN[0]) / 1.4, yy - SUN[1])
     v = 0.18 + 0.62 * np.clip(yy / 250.0, 0, 1) ** 0.9 + 0.55 * np.clip(1 - d / 240, 0, 1) ** 1.6
     a = np.zeros((H, W, 4), np.uint8)
-    a[..., :3] = tone(v, R('mist'), 0, 6, 0.9, yy, xx)
+    a[..., :3] = tone(v, R('mist'), 0, 6, 0.45, yy, xx)
     core = d < 14 + (BAYER[yy % 4, xx % 4] - 0.5) * 3
     a[core, :3] = R('lamp')[5]
     a[..., 3] = 255
@@ -125,7 +125,7 @@ def path_y(x):
 
 
 def path_half(y):
-    return 5 + (y - FLOOR_Y) * 0.16
+    return 3 + (y - FLOOR_Y) * 0.1
 
 
 def forest_floor(seed=4):
@@ -142,14 +142,14 @@ def forest_floor(seed=4):
     # moss creeping in patches, thicker toward the back
     moss = (tnoise(xx, yy, 34, 12, seed + 5) + (BAYER[yy % 4, xx % 4] - 0.5) * 0.08) > 0.6
     mv = 0.3 + 0.5 * tnoise(xx, yy, 8, 4, seed + 6)
-    rgb = np.where(moss[..., None], tone(mv, R('sage'), 1, 4, 0.6, yy, xx), rgb)
+    rgb = np.where(moss[..., None], tone(mv, R('ashleaf'), 1, 3, 0.6, yy, xx), rgb)
     # the path
     py = np.array([path_y(x) for x in range(TW)])[None, :]
-    half = 5 + (yy - FLOOR_Y) * 0.16
+    half = 3 + (yy - FLOOR_Y) * 0.1
     dist = np.abs(yy - py) / half
     road = dist <= 1.0 - (tnoise(xx, yy, 4, 3, seed + 9) < 0.35) * (dist > 0.75)
-    pv = 0.52 + 0.3 * tnoise(xx, yy, 14, 5, seed + 7) - 0.18 * (np.abs(np.abs((yy - py) / half) - 0.45) < 0.12)
-    rgb = np.where(road[..., None], tone(pv, R('ashsoil'), 3, 6, 0.6, yy, xx), rgb)
+    pv = 0.42 + 0.34 * tnoise(xx, yy, 9, 4, seed + 7) - 0.22 * (np.abs(np.abs((yy - py) / half) - 0.45) < 0.14)
+    rgb = np.where(road[..., None], tone(pv, R('ashsoil'), 2, 5, 0.5, yy, xx), rgb)
     lip = road & ~np.roll(road, 1, 0)
     rgb[lip] = R('ashsoil')[6]
     under = road & ~np.roll(road, -1, 0)
@@ -159,7 +159,7 @@ def forest_floor(seed=4):
     a[..., 3] = np.where(below, 255, 0)
     # fallen leaves: little pointed shapes, lit on top, in drifts; a few violet
     leaf_shapes = [['.lL', 'dl.'], ['lL.', '.ld'], ['.l.', 'lLd', '.d.'], ['ll', 'dL'], ['lLl', '.d.']]
-    for _ in range(2600):
+    for _ in range(0):
         x = rng.uniform(0, TW)
         y = rng.uniform(FLOOR_Y + 2, H)
         xi = int(x) % TW
@@ -194,7 +194,7 @@ def forest_floor(seed=4):
                     a[yy_ - 1, xx_, :3] = pixel.RAMPS['ash'][4]
     # the rim where the floor meets the mist behind: a lit lip
     rim = below & ~np.roll(below, 1, 0)
-    a[rim, :3] = R('sage')[4]
+    a[rim, :3] = R('ashleaf')[4]
     return a
 
 
@@ -455,3 +455,187 @@ def place_with_shadow(tile, shadow_tile, spr, foot_x, foot_y, f=0, **kw):
         s, ox, oy = sh[key]
         place(shadow_tile, s, foot_x + ox, foot_y + oy)
     place(tile, a, foot_x - ax, foot_y - ay)
+
+
+
+# ---------------------------------------------------------------- the forest, assembled
+NF = 16                   # frames of the animated planes (trees 16, plants 8)
+
+
+def flora(kind, name):
+    return load(f'flora/{kind}', name)
+
+
+def _names(kind):
+    idx = json.load(open(os.path.join(ROOT, 'flora', 'index.json')))
+    return [r['name'] for r in idx if r['kind'] == kind]
+
+
+def tree_row(names, n, base_y, seed, k_haze, gap=(70, 140), jitter=6):
+    """A row of trees across the tile, each hazed toward the mist by k_haze. NF frames."""
+    rng = random.Random(seed)
+    sprites = {nm: flora('far_trees' if nm.startswith('far_') else 'trees', nm) for nm in names}
+    for spr in sprites.values():
+        spr['frames'] = [haze(a, k_haze) for a in spr['frames']]
+    items, x = [], rng.uniform(0, 60)
+    while x < TW and len(items) < n:
+        nm = rng.choice(names)
+        items.append((base_y + rng.uniform(-jitter, jitter), x, sprites[nm], rng.randrange(16)))
+        x += rng.uniform(*gap)
+    items.sort(key=lambda it: it[0])
+    frames = []
+    for f in range(NF):
+        tile = np.zeros((H, TW, 4), np.uint8)
+        for (by, x, spr, ph) in items:
+            ax, ay = spr['meta']['anchor']
+            place(tile, spr['frames'][(f + ph) % len(spr['frames'])], x - ax, by - ay)
+        frames.append(tile)
+    return frames
+
+
+def undergrowth(base, seed=12, clusters=46, y0=None, y1=None, avoid=None, shadows=True):
+    """Clusters of the forest floor's plants on a floor tile: a stump, log, rock, bramble, silence root or
+    fern at the heart of each, grass, flowers and fungi round it, litter scattered between. NF frames."""
+    rng = random.Random(seed)
+    y0 = y0 or FLOOR_Y + 8
+    y1 = y1 or H - 4
+    big = [('deadwood', n) for n in ('stump_sawn', 'stump_axe', 'stump_hollow', 'log_shelf', 'log_hollow',
+                                     'ashroot_arch')] + \
+          [('rocks', n) for n in _names('rocks')] + [('mistberry', n) for n in _names('mistberry')] + \
+          [('silence_root', n) for n in _names('silence_root')] + [('ferns', n) for n in _names('ferns')]
+    small = [('grass', n) for n in _names('grass')] * 2 + [('flowers', n) for n in _names('flowers')] + \
+            [('moss', n) for n in _names('moss')]
+    fungi = [('fungi', n) for n in _names('fungi')]
+    litter = [('ground', n) for n in _names('ground')]
+    cache = {}
+
+    def get(kind, nm):
+        if (kind, nm) not in cache:
+            cache[(kind, nm)] = flora(kind, nm)
+        return cache[(kind, nm)]
+    items, decals = [], []
+    for _ in range(clusters):
+        cx = rng.uniform(0, TW)
+        cy = rng.uniform(y0, y1)
+        if avoid and avoid(cx, cy):
+            continue
+        k, nm = rng.choice(big)
+        items.append((cy, cx, get(k, nm), rng.randrange(8)))
+        for _ in range(rng.randint(3, 7)):
+            x, y = cx + rng.gauss(0, 26), cy + rng.gauss(0, 7)
+            if avoid and avoid(x, y) or not (y0 <= y <= H + 2):
+                continue
+            k2, nm2 = rng.choice(small)
+            items.append((y, x, get(k2, nm2), rng.randrange(8)))
+        if k == 'deadwood' and rng.random() < 0.8:
+            for _ in range(rng.randint(1, 3)):
+                items.append((cy + rng.uniform(0, 4), cx + rng.uniform(-30, 30), get(*rng.choice(fungi)), 0))
+    for _ in range(int(clusters * 2.2)):
+        x, y = rng.uniform(0, TW), rng.uniform(y0, y1)
+        if avoid and avoid(x, y):
+            continue
+        decals.append((y, x, get(*rng.choice(litter))))
+    x = rng.uniform(0, 12)                                # a fringe along the floor's back edge
+    while x < TW:
+        items.append((floor_line(x) + rng.uniform(1, 4), x, get(*rng.choice(small)), rng.randrange(8)))
+        x += rng.uniform(7, 18)
+    for _ in range(int(clusters * 1.4)):                 # lone tufts between the clusters
+        x, y = rng.uniform(0, TW), rng.uniform(y0, y1)
+        if avoid and avoid(x, y):
+            continue
+        items.append((y, x, get(*rng.choice(small[:len(small) // 2])), rng.randrange(8)))
+    items.sort(key=lambda it: it[0])
+    ground = base.copy()
+    for (y, x, spr) in decals:
+        ax, ay = spr['meta']['anchor']
+        place(ground, spr['frames'][0], x - ax, y - ay)
+    if shadows:
+        for (y, x, spr, ph) in items:
+            if spr['h'] < 16:
+                continue
+            ax, ay = spr['meta']['anchor']
+            key = '_cast'
+            if key not in spr:
+                spr[key] = cast_shadow(spr['frames'][0], (int(ax), int(ay)), length=0.28, strength=0.45)
+            sh, ox, oy = spr[key]
+            place(ground, sh, x + ox, y + oy)
+    frames = []
+    for f in range(NF):
+        tile = ground.copy()
+        for (y, x, spr, ph) in items:
+            ax, ay = spr['meta']['anchor']
+            place(tile, spr['frames'][(f + ph) % len(spr['frames'])], x - ax, y - ay)
+        frames.append(tile)
+    return frames
+
+
+def front_plane(seed=21):
+    """Ferns and grass right in front, dark against the light, along the bottom edge (with gaps)."""
+    rng = random.Random(seed)
+    names = [('ferns', n) for n in _names('ferns')] + [('grass', n) for n in _names('grass') if n.endswith('_l')]
+    sprs = {}
+    for k, nm in names:
+        spr = flora(k, nm)
+        dark = []
+        for a in spr['frames']:
+            b = a.copy()
+            m = b[..., 3] > 0
+            lum = b[..., :3].astype(np.float32) @ [0.3, 0.59, 0.11]
+            ramp = np.concatenate([R('char')[1:], R('ashleaf')[:2]])
+            idx = np.clip((lum / 255.0 * 4.5).astype(int), 0, 3)
+            b[m, :3] = ramp[idx[m]]
+            dark.append(b)
+        spr['frames'] = dark
+        sprs[nm] = spr
+    items, x = [], 0.0
+    while x < TW:
+        nm = rng.choice(list(sprs))
+        items.append((H + rng.randint(2, 8), x, sprs[nm], rng.randrange(8)))
+        x += rng.uniform(26, 60) * (3 if (int(x) // 260) % 2 else 1)
+    frames = []
+    for f in range(NF):
+        tile = np.zeros((H, TW, 4), np.uint8)
+        for (y, x, spr, ph) in items:
+            ax, ay = spr['meta']['anchor']
+            place(tile, spr['frames'][(f + ph) % 8], x - ax, y - ay)
+        frames.append(tile)
+    return frames
+
+
+def hero_plane(x=980):
+    spr = flora('trees', 'heartscar_ash')
+    ax, ay = spr['meta']['anchor']
+    sh, ox, oy = cast_shadow(spr['frames'][0], (ax, ay), length=0.22, strength=0.5)
+    frames = []
+    for f in range(NF):
+        tile = np.zeros((H, TW, 4), np.uint8)
+        place(tile, sh, x + ox, H - 2 + oy)
+        place(tile, spr['frames'][f % 16], x - ax, H - 2 - ay)
+        frames.append(tile)
+    return frames
+
+
+def build_planes():
+    D = 8.0 / 3.0          # drift steps that loop exactly over the page's 480 s cycle
+    far_names = _names('far_trees')
+    mid_names = ['wrungbark_ash', 'lantern_ash', 'bell_ash', 'veil_ash', 'fistcrown_ash', 'stiltroot_ash']
+    on_path = lambda x, y: abs(y - path_y(x)) < path_half(y) + 3
+    mid = tree_row(mid_names, 9, MID_FLOOR_Y + 5, 5, 0.12, gap=(120, 180))
+    mf = mid_floor()
+    mid = [np.where(t[..., 3:4] > 0, t, mf) for t in mid]
+    planes = {
+        'sky': dict(frames=[sky()], screen=True),
+        'far3': dict(frames=tree_row(far_names, 14, 214, 1, 0.55, gap=(70, 110)), rate=0.1),
+        'mist_far': dict(frames=[mist_band(196, 30, 3, 3, 5, 0.7)], rate=0.12, drift=D),
+        'far2': dict(frames=tree_row(far_names, 12, 230, 2, 0.32, gap=(90, 130)), rate=0.2),
+        'mist_mid': dict(frames=[mist_band(226, 20, 5, 3, 5, 0.55)], rate=0.26, drift=2 * D),
+        'mid': dict(frames=mid, rate=0.4),
+        'mist_near': dict(frames=[mist_band(250, 12, 7, 4, 6, 0.45)], rate=0.5, drift=2 * D),
+        'floor': dict(frames=undergrowth(forest_floor(), avoid=on_path), rate=0.62),
+        'hero': dict(frames=hero_plane(), rate=0.8),
+        'mist_low': dict(frames=[mist_band(318, 14, 9, 4, 6, 0.35)], rate=0.7, drift=3 * D),
+        'front': dict(frames=front_plane(), rate=1.0),
+    }
+    order = ['sky', 'far3', 'mist_far', 'far2', 'mist_mid', 'mid', 'mist_near', 'floor', 'hero', 'mist_low',
+             'front']
+    return planes, order

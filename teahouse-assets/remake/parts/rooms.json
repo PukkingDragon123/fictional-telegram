@@ -1,0 +1,535 @@
+{
+ "part": "rooms",
+ "version": 1,
+ "note": "the four rooms remade at the pack resolution: more detail, 3D timber, run down. Same coordinates as scene.json; merge rooms/windows/surfaces/layers/draw_order/props into remake/scene.json. Files are relative to teahouse-assets/.",
+ "native_resolution": [
+  2560,
+  360
+ ],
+ "viewport": [
+  640,
+  360
+ ],
+ "eye_line_y": 150,
+ "rooms": [
+  {
+   "id": 1,
+   "name": "cook room",
+   "x0": 0,
+   "x1": 640,
+   "vanishing_point": [
+    320,
+    150
+   ],
+   "back_wall": {
+    "x0": 48,
+    "x1": 592,
+    "top": 52,
+    "bottom": 265
+   },
+   "surfaces": {
+    "floor_y": 265,
+    "prep_table_top_y": 284,
+    "prep_table_shelf_y": 336,
+    "furnace_top_back_y": 198,
+    "furnace_top_front_y": 222,
+    "apothecary_chest_top_y": 96,
+    "rail_y": 198
+   },
+   "furniture": {
+    "furnace": {
+     "x0": 22,
+     "x1": 260,
+     "top_back_y": 198,
+     "top_front_y": 222,
+     "bottom": 360
+    },
+    "prep_table": {
+     "x0": 270,
+     "x1": 604,
+     "back": 262,
+     "front": 294
+    }
+   },
+   "hearth": {
+    "x": 85,
+    "y": 258,
+    "w": 112,
+    "h": 92,
+    "cx": 141,
+    "spring_y": 288,
+    "bed_top_y": 339,
+    "bed_bottom_y": 348,
+    "note": "the furnace mouth (segmental arch over straight jambs): the fire spirit sits here, its feet in the coal bed (bed_top_y..bed_bottom_y). Draw furnace_fire, then the spirit, then furnace_coals. The arch interior and the bed are left clear in 20_counter."
+   },
+   "windows": []
+  },
+  {
+   "id": 2,
+   "name": "seating & window",
+   "x0": 640,
+   "x1": 1280,
+   "vanishing_point": [
+    960,
+    150
+   ],
+   "back_wall": {
+    "x0": 688,
+    "x1": 1232,
+    "top": 52,
+    "bottom": 265
+   },
+   "surfaces": {
+    "floor_y": 265,
+    "counter_top_y": 292,
+    "window_sill_y": 212,
+    "rail_y": 198
+   },
+   "furniture": {
+    "counter": {
+     "x0": 690,
+     "x1": 1906,
+     "back": 266,
+     "front": 304
+    }
+   },
+   "windows": [
+    {
+     "name": "main",
+     "x": 800,
+     "y": 66,
+     "w": 320,
+     "h": 136,
+     "shape": "rect"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "tea ritual",
+   "x0": 1280,
+   "x1": 1920,
+   "vanishing_point": [
+    1600,
+    150
+   ],
+   "back_wall": {
+    "x0": 1328,
+    "x1": 1872,
+    "top": 52,
+    "bottom": 265
+   },
+   "surfaces": {
+    "floor_y": 265,
+    "counter_top_y": 292,
+    "bell_window_sill_y": 192,
+    "rail_y": 198
+   },
+   "furniture": {
+    "counter": {
+     "x0": 690,
+     "x1": 1906,
+     "back": 266,
+     "front": 304
+    },
+    "journal_drawer": {
+     "x": 1481,
+     "y": 320,
+     "w": 96,
+     "h": 24
+    }
+   },
+   "windows": [
+    {
+     "name": "bell",
+     "cx": 1764,
+     "top": 72,
+     "spring": 126,
+     "bottom": 192,
+     "hw": 54,
+     "x": 1708,
+     "y": 72,
+     "w": 112,
+     "h": 120,
+     "shape": "katomado: pointed flame top, shoulders, straight jambs below spring"
+    }
+   ],
+   "girder_sag_px": 2.2
+  },
+  {
+   "id": 4,
+   "name": "traveler's bedroom",
+   "x0": 1920,
+   "x1": 2560,
+   "vanishing_point": [
+    2240,
+    150
+   ],
+   "back_wall": {
+    "x0": 1968,
+    "x1": 2512,
+    "top": 52,
+    "bottom": 265
+   },
+   "surfaces": {
+    "floor_y": 265,
+    "wainscot_rail_y": 196,
+    "tie_rail_y": 60
+   },
+   "windows": [
+    {
+     "name": "round",
+     "cx": 2152,
+     "cy": 128,
+     "r": 60,
+     "x": 2092,
+     "y": 68,
+     "w": 120,
+     "h": 120,
+     "shape": "circle"
+    }
+   ],
+   "roof_gaps": "two boards gone from the roof, sky showing, moss round them",
+   "floor_holes": "broken boards near the bed and the desk",
+   "tie_beam_sag_px": 3.4
+  }
+ ],
+ "windows": {
+  "main": {
+   "x": 800,
+   "y": 66,
+   "w": 320,
+   "h": 136,
+   "shape": "rect"
+  },
+  "round": {
+   "cx": 2152,
+   "cy": 128,
+   "r": 60,
+   "x": 2092,
+   "y": 68,
+   "w": 120,
+   "h": 120,
+   "shape": "circle"
+  },
+  "bell": {
+   "cx": 1764,
+   "top": 72,
+   "spring": 126,
+   "bottom": 192,
+   "hw": 54,
+   "x": 1708,
+   "y": 72,
+   "w": 112,
+   "h": 120,
+   "shape": "katomado: pointed flame top, shoulders, straight jambs below spring"
+  }
+ },
+ "surfaces": {
+  "prep_table_top_y": 284,
+  "prep_table_shelf_y": 336,
+  "counter_top_y": 292,
+  "counter_back_edge_y": 266,
+  "counter_front_edge_y": 304,
+  "window_sill_y": 212,
+  "bell_window_sill_y": 192,
+  "apothecary_chest_top_room1_y": 96,
+  "teaware_shelf_room3_y": 184,
+  "furnace_top_back_y": 198,
+  "furnace_top_front_y": 222,
+  "floor_y": 265,
+  "rail_y": 198,
+  "bedroom_wainscot_rail_y": 196,
+  "bedroom_tie_rail_y": 60,
+  "hearth_firebox": {
+   "cx": 141,
+   "top": 258,
+   "w": 112,
+   "bottom": 350
+  }
+ },
+ "hearth": {
+  "x": 85,
+  "y": 258,
+  "w": 112,
+  "h": 92,
+  "cx": 141,
+  "spring_y": 288,
+  "bed_top_y": 339,
+  "bed_bottom_y": 348,
+  "note": "the furnace mouth (segmental arch over straight jambs): the fire spirit sits here, its feet in the coal bed (bed_top_y..bed_bottom_y). Draw furnace_fire, then the spirit, then furnace_coals. The arch interior and the bed are left clear in 20_counter."
+ },
+ "draw_order": [
+  "layers/outside/* (parallax, tile horizontally)",
+  "props: outside (just outside a window, e.g. the dragon)",
+  "10_room_shell (or 11_room_shell_furnished, then skip the wall/ceiling props baked into it)",
+  "props: wall",
+  "props: ceiling",
+  "20_counter",
+  "props: npc (customers sit behind the counter)",
+  "props: floor",
+  "props: counter (furnace_fire, then fire_spirit, then furnace_coals)",
+  "props: front",
+  "30_foreground",
+  "40_light_overlay"
+ ],
+ "perspective": {
+  "note": "each room is a one-point perspective box; vanishing point at the room centre on the eye line. Rafters hang below the roof boards (roof at y=32 at the back wall) and rest on the girder (y 40-52).",
+  "back_wall_inset": 48,
+  "wall_top_y": 52,
+  "ceiling_y": 40,
+  "roof_boards_y": 32,
+  "vanishing_points": [
+   [
+    320,
+    150
+   ],
+   [
+    960,
+    150
+   ],
+   [
+    1600,
+    150
+   ],
+   [
+    2240,
+    150
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "name": "10_room_shell",
+   "file": "remake/layers/room/10_room_shell.png",
+   "parallax": 1.0,
+   "frames": 1,
+   "w": 2560,
+   "h": 360,
+   "note": "walls, ceiling, floor; window panes are transparent"
+  },
+  {
+   "name": "11_room_shell_furnished",
+   "file": "remake/layers/room/11_room_shell_furnished.png",
+   "parallax": 1.0,
+   "frames": 1,
+   "w": 2560,
+   "h": 360,
+   "note": "shell with every default wall/ceiling prop baked in (frame 0)",
+   "baked": [
+    "drying_pole",
+    "herbs_drying_a",
+    "herbs_drying_b",
+    "herbs_drying_c",
+    "herbs_drying_d",
+    "recipe_board",
+    "potted_basil",
+    "apothecary_chest",
+    "menu_tags",
+    "pendulum_clock",
+    "paper_lantern_a",
+    "paper_lantern_b",
+    "bonsai_pine",
+    "succulent_cup",
+    "sake_bottle_vase",
+    "white_flower_pot",
+    "corkboard",
+    "red_lantern",
+    "wall_shelf",
+    "bronze_mirror",
+    "pegs_rope_satchel",
+    "herb_bundle",
+    "curtain_rod",
+    "curtain_left",
+    "curtain_right",
+    "curtain_moon_window",
+    "cloak_on_hook",
+    "dragon_peek_front"
+   ]
+  },
+  {
+   "name": "20_counter",
+   "file": "remake/layers/room/20_counter.png",
+   "parallax": 1.0,
+   "frames": 1,
+   "w": 2560,
+   "h": 360,
+   "note": "stone furnace + prep table + serving counter; the furnace mouth is left empty for the fire, spirit and coals; draw NPCs (layer npc) after this"
+  },
+  {
+   "name": "30_foreground",
+   "file": "remake/layers/room/30_foreground.png",
+   "sheet": "remake/layers/room/30_foreground_sheet.png",
+   "sheet_cols": 1,
+   "parallax": 1.0,
+   "frames": 8,
+   "fps": 6,
+   "w": 2560,
+   "h": 360,
+   "note": "posts between the rooms, ivy, corner plants"
+  },
+  {
+   "name": "40_light_overlay",
+   "file": "remake/layers/room/40_light_overlay.png",
+   "sheet": "remake/layers/room/40_light_overlay_sheet.png",
+   "sheet_cols": 1,
+   "parallax": 1.0,
+   "frames": 8,
+   "fps": 6,
+   "w": 2560,
+   "h": 360,
+   "note": "only room layer with partial alpha; modest: window shafts and dust, the hearth glow flickering, the lantern glow, glass reflections",
+   "blend": "normal (or screen)"
+  }
+ ],
+ "props": [
+  {
+   "name": "furnace_fire",
+   "room": 1,
+   "layer": "counter",
+   "x": 50,
+   "y": 225,
+   "w": 180,
+   "h": 125,
+   "draggable": false,
+   "desc": "Inside the stone furnace: firebrick lit by the bed, two charred logs with glowing cracks, a bed of coal, flames licking up at the sides (the middle is left clear for the spirit), sparks, smoke curling out under the wooden top (12 frames)",
+   "placed_by_default": true,
+   "file": "remake/props/room1/furnace_fire.png",
+   "frames": 12,
+   "fps": 10,
+   "sheet": "remake/props/room1/furnace_fire_sheet.png",
+   "sheet_cols": 12
+  },
+  {
+   "name": "furnace_coals",
+   "room": 1,
+   "layer": "counter",
+   "x": 50,
+   "y": 225,
+   "w": 180,
+   "h": 125,
+   "draggable": false,
+   "desc": "Front coals of the furnace bed and two embers on the hearth slab, glowing (12 frames) - drawn over the spirit so it sits in the fire",
+   "placed_by_default": true,
+   "file": "remake/props/room1/furnace_coals.png",
+   "frames": 12,
+   "fps": 10,
+   "sheet": "remake/props/room1/furnace_coals_sheet.png",
+   "sheet_cols": 12
+  }
+ ],
+ "furnished_with": [
+  {
+   "name": "drying_pole",
+   "source": "remake"
+  },
+  {
+   "name": "herbs_drying_a",
+   "source": "remake"
+  },
+  {
+   "name": "herbs_drying_b",
+   "source": "remake"
+  },
+  {
+   "name": "herbs_drying_c",
+   "source": "remake"
+  },
+  {
+   "name": "herbs_drying_d",
+   "source": "remake"
+  },
+  {
+   "name": "recipe_board",
+   "source": "remake"
+  },
+  {
+   "name": "potted_basil",
+   "source": "remake"
+  },
+  {
+   "name": "apothecary_chest",
+   "source": "remake"
+  },
+  {
+   "name": "menu_tags",
+   "source": "remake"
+  },
+  {
+   "name": "pendulum_clock",
+   "source": "remake"
+  },
+  {
+   "name": "paper_lantern_a",
+   "source": "remake"
+  },
+  {
+   "name": "paper_lantern_b",
+   "source": "remake"
+  },
+  {
+   "name": "bonsai_pine",
+   "source": "remake"
+  },
+  {
+   "name": "succulent_cup",
+   "source": "remake"
+  },
+  {
+   "name": "sake_bottle_vase",
+   "source": "remake"
+  },
+  {
+   "name": "white_flower_pot",
+   "source": "remake"
+  },
+  {
+   "name": "corkboard",
+   "source": "remake"
+  },
+  {
+   "name": "red_lantern",
+   "source": "remake"
+  },
+  {
+   "name": "wall_shelf",
+   "source": "remake"
+  },
+  {
+   "name": "bronze_mirror",
+   "source": "remake"
+  },
+  {
+   "name": "pegs_rope_satchel",
+   "source": "remake"
+  },
+  {
+   "name": "herb_bundle",
+   "source": "remake"
+  },
+  {
+   "name": "curtain_rod",
+   "source": "remake"
+  },
+  {
+   "name": "curtain_left",
+   "source": "remake"
+  },
+  {
+   "name": "curtain_right",
+   "source": "remake"
+  },
+  {
+   "name": "curtain_moon_window",
+   "source": "remake"
+  },
+  {
+   "name": "cloak_on_hook",
+   "source": "remake"
+  },
+  {
+   "name": "dragon_peek_front",
+   "source": "remake"
+  }
+ ]
+}

@@ -472,11 +472,12 @@ def render(mood, f):
         y = nk + 1.5 + 1.5 * u * u
         sc = E(x, y, 3.0, 3.2) | P([(x - 2.6, y + 1), (x + 2.6, y + 1), (x + 0.3, y + 5.2)])
         fig.part(sc, GLOSS, mat=2, R=4, amb=0.08, line=-1, spec=18, spec_thr=0.78, spec_cols=['gloss3', 'gloss4'])
-    for k in range(7):
-        u = (k - 3) / 3
-        x = bx + u * 11
-        y = nk - 1 + u * u
-        hm = E(x, y - 0.5, 2.4, 2.4) | P([(x - 2.3, y), (x + 2.3, y), (x + 0.2, y + 3.6)])
+    for k in list(range(0, 11, 2)) + list(range(1, 11, 2)):
+        u = (k - 5) / 5
+        x = bx + u * 12
+        y = nk - 1 + u * u + (0.6 if k % 2 else 0)
+        ln = 3.6 + (0.8 if k % 2 else 0)
+        hm = E(x, y - 0.5, 2.0, 2.2) | P([(x - 1.9, y), (x + 1.9, y), (x + 0.3, y + ln)])
         fig.part(hm, FUR, R=3.5, amb=0.22, line=-1)
         fill(a, hm & (DY >= y + 1.8), 'fgrey1')                    # dark tips
         x0, y0 = px(x, y)
@@ -548,8 +549,6 @@ def render(mood, f):
     for s in (-1, 1):                                              # cheeks and the brow ridge, softly modelled
         ch = E(hx + s * 6.5, hy + 5.0, 4.2, 3.4) & head
         fig.part(ch, FUR, R=6, amb=0.2, line=0)
-    ridge = E(hx, hy - 4.2, 9.5, 2.6) & head
-    fig.part(ridge, FUR, R=4, amb=0.18, line=0)
     tie = E(hx + 1, hy - 11 + tl * 0.3, 1.9, 1.5)
     fig.part(tie, CLOTH, mat=3, R=2, amb=0.2, line=-1)
     for s in (-1, 1):                                              # the fireback's scarlet skin round the eyes
@@ -609,6 +608,11 @@ def render(mood, f):
             hand(fig, kind, X0, Y0, s > 0, f)
             if s < 0 and kind == 'fist':                          # an old scar across a knuckle
                 put(a, X0 - 6, Y0 - 6, 'fgrey5'); put(a, X0 - 5, Y0 - 5, 'fgrey4')
+    gl = fig.mat == 2
+    sx_, sy_ = px(bx, 31 + by)                                    # the line between the pecs
+    for y in range(int(sy_), int(sy_ + 26)):
+        if gl[y, int(sx_)]:
+            put(a, sx_, y, 'gloss0')
     # ---- the plumage barring over all the grey fur
     barring(fig, fig.mat == 1, *px(bx, 30), period=7.0, seed=0.7)
     # ---- mood marks
@@ -631,13 +635,15 @@ def render(mood, f):
         elif kind in ('vein', 'vein_small'):
             X0, Y0 = px(hx + 7, hy - 8)
             big = kind == 'vein'
-            r = 5 if big else 3
-            pulse = 1 if (big and k % 2) else 0
-            r += pulse
-            for (qx, qy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)):           # the four bulging arcs of the mark
-                for t in range(r + 1):
-                    marks.append((X0 + qx * (1 + t * 0.2 + (r - t) * 0.0) + qx * 1, Y0 + qy * (r - t) + qy * 0, 'scarlet3'))
-                    marks.append((X0 + qx * (r - t) + qx, Y0 + qy * (1 + t * 0.2) + qy, 'scarlet3'))
+            art = ['..X...X..', '.X.X.X.X.', 'X..X.X..X', '.XX...XX.', '.........', '.XX...XX.', 'X..X.X..X',
+                   '.X.X.X.X.', '..X...X..'] if (big and k % 2 == 0) else \
+                  ['.X...X.', 'X.X.X.X', '.XX.XX.', '.......', '.XX.XX.', 'X.X.X.X', '.X...X.']
+            o = len(art) // 2
+            for j_, row in enumerate(art):
+                for i_, ch in enumerate(row):
+                    if ch == 'X':
+                        marks.append((X0 + i_ - o, Y0 + j_ - o, 'scarlet3'))
+                        marks.append((X0 + i_ - o + 1, Y0 + j_ - o + 1, 'scarlet1'))
             if big and k in (5, 6):
                 cx0, cy0 = px(bx + 10, 57)
                 for (dx, dy, ln) in ((-1, 0, 6), (1, 0, 6), (-0.8, -0.6, 5), (0.8, -0.6, 5), (0, -1, 4)):

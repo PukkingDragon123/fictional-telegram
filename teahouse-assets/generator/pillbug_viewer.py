@@ -194,15 +194,15 @@ wall.position.set(0, 0.3, -0.34); scene.add(wall);
 // the counter: dark old wood, fine straight grain, a tea ring or two
 const woodTex = canvasTex(2048, 1024, (g, w, h) => {
   const r = rng(3);
-  g.fillStyle = '#4b2c1b'; g.fillRect(0, 0, w, h);
-  const boards = 5;
+  g.fillStyle = '#3a2216'; g.fillRect(0, 0, w, h);
+  const boards = 6;
   for (let b = 0; b < boards; b++) {
     const y0 = b * h / boards, bh = h / boards;
-    g.fillStyle = `hsl(${22 + r() * 6}, ${40 + r() * 10}%, ${17 + r() * 6}%)`; g.fillRect(0, y0, w, bh);
-    for (let k = 0; k < 160; k++) {
-      const yy = y0 + r() * bh; const a = 0.05 + r() * 0.16;
-      g.strokeStyle = r() < 0.5 ? `rgba(20,9,4,${a})` : `rgba(150,92,52,${a * 0.6})`;
-      g.lineWidth = 0.6 + r() * 2.2; g.beginPath(); g.moveTo(0, yy);
+    g.fillStyle = `hsl(${20 + r() * 6}, ${42 + r() * 10}%, ${13 + r() * 5}%)`; g.fillRect(0, y0, w, bh);
+    for (let k = 0; k < 260; k++) {
+      const yy = y0 + r() * bh; const a = 0.06 + r() * 0.18;
+      g.strokeStyle = r() < 0.55 ? `rgba(16,7,3,${a})` : `rgba(140,84,46,${a * 0.55})`;
+      g.lineWidth = 0.5 + r() * 1.4; g.beginPath(); g.moveTo(0, yy);
       for (let xx = 0; xx <= w; xx += 128) g.lineTo(xx, yy + Math.sin(xx * 0.004 + k) * (1 + r() * 3));
       g.stroke();
     }
@@ -213,9 +213,9 @@ const woodTex = canvasTex(2048, 1024, (g, w, h) => {
     g.strokeStyle = 'rgba(30,14,6,0.35)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, rad, 0.3, Math.PI * 1.85); g.stroke();
   }
 });
-woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping; woodTex.repeat.set(2.5, 1.5);
 const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.6),
-  new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.58, metalness: 0.0, bumpMap: woodTex, bumpScale: 0.0006 }));
+  new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.0, bumpMap: woodTex, bumpScale: 0.0004 }));
 counter.position.set(0, -0.02, 0); counter.receiveShadow = true; scene.add(counter);
 
 // soft studio light with a warm key
@@ -242,11 +242,11 @@ const dustTex = canvasTex(64, 64, (g) => {
 });
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 6);
-camera.position.set(0.15, 0.11, 0.2);
+camera.position.set(0.085, 0.055, 0.115);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.minDistance = 0.08; controls.maxDistance = 0.6; controls.maxPolarAngle = Math.PI * 0.49;
-controls.target.set(0, 0.018, 0);
+controls.minDistance = 0.06; controls.maxDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.485;
+controls.target.set(0, 0.014, 0);
 controls.autoRotate = true; controls.autoRotateSpeed = 0.6;
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
@@ -267,8 +267,8 @@ async function load(id) {
   gltfs[id].scene.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = true; o.receiveShadow = true;
-      const m = o.material; m.envMapIntensity = m.name === 'eye' ? 1.6 : 0.85;
-      if (m.name === 'eye') { m.roughness = 0.04; if ('clearcoat' in m) { m.clearcoat = 1; m.clearcoatRoughness = 0.02; } }
+      const m = o.material; m.envMapIntensity = m.name === 'eye' ? 0.35 : 0.8;
+      if (m.name === 'eye') { m.roughness = 0.05; if ('clearcoat' in m) { m.clearcoat = 1; m.clearcoatRoughness = 0.02; } }
     }
   });
   return gltfs[id];
@@ -372,7 +372,7 @@ async function select(id) {
   current = new Toy(meta, g); current.add(scene);
   current.holder.position.set(0, 0, 0); current.holder.rotation.y = 0;
   popIn(current);
-  controls.target.set(0, 0.018, 0);
+  controls.target.set(0, 0.014, 0);
   setButtons();
 }
 function popIn(t) { t.holder.scale.setScalar(0.001); tween(0.35, (u) => t.holder.scale.setScalar(easeBack(u))); }
@@ -438,8 +438,8 @@ async function battle() {
   const t0 = controls.target.clone(), c0 = camera.position.clone();
   await tween(0.8, (u) => {
     const e = ease(u);
-    controls.target.lerpVectors(t0, new THREE.Vector3(0, 0.016, 0), e);
-    camera.position.lerpVectors(c0, new THREE.Vector3(0.02, 0.12, 0.27), e);
+    controls.target.lerpVectors(t0, new THREE.Vector3(0, 0.014, 0), e);
+    camera.position.lerpVectors(c0, new THREE.Vector3(0.015, 0.075, 0.2), e);
   });
   // the face-off: a wiggle each
   await tween(0.9, (u) => {

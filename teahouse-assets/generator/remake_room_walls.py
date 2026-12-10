@@ -327,8 +327,8 @@ def brick_wall(P, rng, x0, x1, y0, y1, plume_cx, seed=0.0):
             ya, yb = yy, min(y1, yy + bh - 1)
             m = _rect(xa, ya, xb, yb)
             h = rng.random()
-            ramp, base = (('red', 2) if h < 0.42 else ('red', 1) if h < 0.68 else ('copper', 1) if h < 0.86
-                          else ('copper', 2) if h < 0.95 else ('red', 0))
+            ramp, base = (('red', 2) if h < 0.45 else ('red', 3) if h < 0.66 else ('red', 1) if h < 0.8
+                          else ('copper', 2) if h < 0.94 else ('copper', 1))
             P.fill(m, ramp, base)
             P.fill(m & (YY == ya), ramp, base + 1)                     # lit top arris
             P.fill(m & (XX == xa) & (YY > ya), ramp, base + 1) if xa == xx else None

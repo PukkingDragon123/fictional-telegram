@@ -193,7 +193,7 @@ def desk_messy():
     K.board(a, 3, tf + 6, W - 6, 21, 'h', base=3, seed=7.7, bevel=1)
     for (dx, dw, open_) in ((13, 64, False), (W - 77, 64, True)):
         m = K.rect(W, H, dx, tf + 9, dw, 14)
-        K.board(a, dx, tf + 9, dw, 14, 'h', base=4 if not open_ else 3, seed=dx * 0.1 + 3, bevel=1)
+        K.board(a, dx, tf + 9, dw, 14, 'h', base=4 if not open_ else 3, seed=dx * 0.1 + 3, bevel=1, knots=False)
         for x in range(dx - 1, dx + dw + 1):
             put(a, x, tf + 8, 'wood1')
             put(a, x, tf + 23, 'wood5' if not open_ else 'wood1')
@@ -281,23 +281,22 @@ def desk_messy():
               rngp, leaf_len=(3, 4), leaf_w=1.6, spacing=2.5)
     paste(a, pl, W - 28, tb - 24)
     paste(a, pot, W - 22, tb - 6)
-    # sheets hanging over the front edge, bending over the arris
-    for (x, ln) in ((34, 10), (84, 8), (121, 12)):
-        for xx in range(x, x + 18):
-            put(a, xx, tf - 3, 'paper4'); put(a, xx, tf - 2, 'paper4'); put(a, xx, tf - 1, 'paper3')
-            put(a, xx, tf, 'white' if xx < x + 12 else 'paper4')
+    # two letters hanging over the front edge: lit where they lie on the top, in shade where they hang
+    for (x, w_, ln, sk) in ((30, 17, 11, 1), (118, 14, 8, -1)):
+        for xx in range(x, x + w_):
+            put(a, xx, tf - 3, 'paper3'); put(a, xx, tf - 2, 'paper4'); put(a, xx, tf - 1, 'paper4')
+            put(a, xx, tf, 'white')
         for yy in range(tf + 1, tf + ln):
-            sk = (yy - tf) // 5
-            for xx in range(x + 1 + sk, x + 17 + sk):
-                put(a, xx, yy, 'paper3' if xx < x + 14 + sk else 'paper2')
-            put(a, x + sk, yy, 'paper4')
-        for (yy, x0, x1) in ((tf + 3, 4, 13), (tf + 5, 4, 10), (tf + 7, 4, 12)):
-            if yy < tf + ln - 1:
-                for xx in range(x + x0 + (yy - tf) // 5, x + x1 + (yy - tf) // 5):
-                    if (xx * 7) % 5:
-                        put(a, xx, yy, 'wood1')
-        for xx in range(x + 1, x + 17):
-            put(a, xx + (ln - 1) // 5, tf + ln, 'paper1')
+            off = ((yy - tf) * sk) // 4
+            for xx in range(x + off, x + w_ + off):
+                put(a, xx, yy, 'paper2' if xx < x + w_ + off - 2 else 'paper1')
+            if yy in (tf + 3, tf + 5, tf + 7) and yy < tf + ln - 1:
+                for xx in range(x + 3 + off, x + w_ - 4 + off):
+                    if (xx * 5 + yy) % 7:
+                        put(a, xx, yy, 'wood2')
+        for xx in range(x, x + w_):
+            put(a, xx + ((ln - 1) * sk) // 4, tf + ln, 'paper0')
+        put(a, x + w_ - 1 + ((ln - 1) * sk) // 4, tf + ln - 1, 'paper1')
     return [K.finish(a)]
 
 
@@ -503,7 +502,7 @@ def parchment(w, h, rng, base=2, folds=(2, 2)):
         m[y, w - r[y]:] = False
     d = SH_distance(m)
     X_, Y_ = K.grid(w, h)
-    v = 0.62 + 0.25 * np.clip(d / 6.0, 0, 1) - 0.12 * (Y_ / h) + 0.06 * np.sin(X_ * 0.21 + Y_ * 0.13)
+    v = 0.62 + 0.25 * np.clip(d / 6.0, 0, 1) - 0.12 * (Y_ / h)
     K.paint_v(a, m, v, ['paper1', 'paper2', 'paper3'], cuts=[0.62, 0.74])
     fx, fy = folds
     for i in range(1, fx):
@@ -610,12 +609,15 @@ def sketch_pinned():
     for y in range(18, 29):                                           # the trunk, two charcoal strokes
         put(a, 12 + (y > 25), y, 'stone0'); put(a, 13 + (y > 25), y, 'stone1')
     put(a, 10, 28, 'stone1'); put(a, 15, 28, 'stone1')
-    crown = K.ell(W, H, 12.5, 13, 8, 6.5)
+    crown = K.ell(W, H, 12.5, 13, 8, 6.5) | K.ell(W, H, 8, 15, 4, 3.5) | K.ell(W, H, 17, 14.5, 4, 3.5)
     X, Y = K.grid(W, H)
-    hatch = crown & (((X + Y) % 3) == 0)
-    fill(a, hatch, 'stone2')
-    fill(a, crown & (((X + Y) % 3) == 0) & (X > 13) & (Y > 12), 'stone0')
+    fill(a, crown, 'stone3')
+    shade_ = crown & ((X - 12.5) + (Y - 13) * 1.2 > 1)
+    fill(a, shade_ & (((X - Y) % 2) < 1), 'stone2')                    # hatched shade side
+    fill(a, shade_ & ((X - 12.5) + (Y - 13) * 1.2 > 6) & (((X - Y) % 3) < 1), 'stone0')
     fill(a, crown & ~K.erode(crown) & (((X * 3 + Y) % 4) != 0), 'stone1')
+    for (x, y) in ((9, 11), (10, 10), (14, 9), (15, 10)):
+        put(a, x, y, 'paper4')                                           # rubbed-out highlights
     for k in range(6):
         put(a, 4 + k, 30, 'stone3')                                    # a thumb smudge
     pushpin(a, 12, 2, 'gold3')

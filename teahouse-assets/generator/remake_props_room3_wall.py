@@ -479,7 +479,14 @@ def scroll_art():
     K.put(cv, (X >= px0) & (X < px0 + pw) & (Y == py0 + ph + 2), 'gold1')
     pap = (X >= px0) & (X < px0 + pw) & (Y >= py0 - 1) & (Y <= py0 + ph)
     K.put(cv, pap, 'paper3')
-    K.put(cv, pap & (X == px0), 'paper4'); K.put(cv, pap & (X == px0 + pw - 1), 'paper2')
+    K.put(cv, pap & (X == px0), 'paper2'); K.put(cv, pap & (X == px0 + 1), 'paper4')   # the mount's edge shades it
+    K.put(cv, pap & (X == px0 + pw - 1), 'paper2')
+    # piping along the mount's inner edges, and a faint damask stripe down the side margins
+    for (lx, c1, c2) in ((px0 - 2, 'jade3', 'jade1'), (px0 + pw + 1, 'jade3', 'jade1')):
+        K.put(cv, mount & (X == lx) & (Y > 24) & (Y < py0 + ph + 4), c1)
+        K.put(cv, mount & (X == lx + 1) & (Y > 24) & (Y < py0 + ph + 4) & ~pap, c2)
+    side = mount & ~ten & ~chi & ((X < px0 - 2) | (X > px0 + pw + 2)) & (X > 5) & (X < w - 6)
+    K.put(cv, side & ((Y + (X % 2) * 3) % 6 == 0), 'jade3')
     K.put(cv, pap & (Y == py0 - 1), 'paper1')                                 # the band's shadow on the paper
     # foxing: small brown spots in clusters
     for (fx, fy) in ((14, 40), (15, 41), (36, 34), (40, 70), (41, 71), (13, 96), (38, 104), (16, 60)):

@@ -117,6 +117,7 @@ def export(names=None):
             rec['frames'] = len(frames)
             rec['fps'] = o['fps']
             rec['sheet'] = save(sheet(frames), d + name + '_sheet.png')
+            rec['sheet_cols'] = len(frames)
             save(sheet(frames), 'props_3x/room3/' + name + '_sheet.png', 3)
             assert len(frames) == o['frames'], (name, len(frames), o['frames'])
         if anims:
@@ -124,7 +125,7 @@ def export(names=None):
             for an, fr in anims.items():
                 oa = o['anims'][an]
                 assert len(fr) == oa['frames'], (name, an, len(fr), oa['frames'])
-                rec['anims'][an] = dict(frames=len(fr), fps=oa['fps'],
+                rec['anims'][an] = dict(frames=len(fr), fps=oa['fps'], sheet_cols=len(fr),
                                         sheet=save(sheet(fr), f'{d}{name}_{an}_sheet.png'))
                 save(sheet(fr), f'props_3x/room3/{name}_{an}_sheet.png', 3)
         recs[name] = rec

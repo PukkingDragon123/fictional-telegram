@@ -27,8 +27,8 @@ KEY = KEY / np.linalg.norm(KEY)
 
 FRAME = (80, 56)            # every sprite frame
 ANCHOR = (40, 48)           # where the ground under the toy's middle lands
-SCALE = 16.5                # px per model unit: the walking toy is ~46-52 px long
-YAW, PITCH = 0.62, 0.36     # the three-quarter view, facing right, looking down onto the counter
+SCALE = 19.0                # px per model unit: the walking toy is ~46-52 px long
+YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint
 

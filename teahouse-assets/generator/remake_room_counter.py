@@ -397,13 +397,13 @@ def prep_table(P, rng):
         P.fill(rect(lx - 1, fy + 10, lx, H) | rect(lx + 12, fy + 10, lx + 13, H), 'ink', 0)
         if li == 2:                                                         # split, lashed with rope
             P.fill(lg & (np.abs(XX - lx - 6 - 0.3 * (YY - 312)) < 0.6) & (YY > 304) & (YY < 336), 'ink', 0)
-            for ry in range(316, 330, 3):
-                rp = rect(lx - 1, ry, lx + 13, ry + 2)
-                P.fill(rp, 'paper', 2)
-                P.fill(rp & (YY == ry), 'paper', 3)
-                P.fill(rp & (XX >= lx + 9), 'paper', 1)
-                P.fill(rp & (YY == ry + 1) & (XX % 3 == 0), 'paper', 1)
-            P.fill(rect(lx + 12, 329, lx + 14, 337) & (YY % 2 == 0), 'paper', 2)   # the loose end
+            for ry in range(318, 328, 3):
+                rp = rect(lx - 1, ry, lx + 13, ry + 2) & ~((YY == ry + 1) & ((XX + ry) % 3 == 0))
+                P.fill(rp, 'paper', 1)
+                P.fill(rp & (YY == ry) & (XX < lx + 8), 'paper', 2)
+                P.fill(rp & (XX >= lx + 9), 'paper', 0)
+            P.fill(rect(lx + 12, 327, lx + 13, 334), 'paper', 1)                    # the loose end
+            P.fill(rect(lx + 13, 333, lx + 14, 336), 'paper', 0)
     # stretcher and the low shelf
     st = rect(x0 + 8, 306, x1 - 8, 310)
     P.fill(st & ~np.any([rect(lx, 0, lx + 12, H) for lx in legs], axis=0), 'wood', 2)

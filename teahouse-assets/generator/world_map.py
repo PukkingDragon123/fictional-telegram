@@ -310,7 +310,7 @@ EEL_WIDTH = [(0.0, 3.0), (0.4, 4.5), (1.0, 6.0)]
 
 # the tea house's lake and the stream that runs from it to the great river past the mill
 LAKE = (206, 424, 44, 21)               # cx, cy, rx, ry
-STREAM = [(246, 430), (276, 441), (308, 446), (342, 456), (372, 470), (398, 484)]
+STREAM = [(246, 430), (276, 441), (308, 446), (342, 454), (376, 462), (418, 472)]
 
 TEAHOUSE = (206, 470)                   # ground position of the house's front centre
 MILL = (318, 448)
@@ -655,9 +655,10 @@ def build_height(M):
     hf *= np.clip(M['sea_d'] / 4.0, 0, 1) ** 0.5 * (~M['cliff']) + M['cliff']
     hf[M['water']] = 0
     hf[M['lake']] = 0
-    # the city, roads and fields are flat
+    # the city, roads and fields are flat; the iron road runs in a cutting up to its tunnel
     flat = dilate(M['city'], 4)
     hf[flat] *= 0.0
+    hf *= np.where(yy > TUNNEL[1] - 2, np.clip((M['rail_d'] - 3) / 10, 0, 1), 1.0)
     M['h'] = hf
     M['mat'] = mat
     # slope and normal
@@ -1523,7 +1524,7 @@ def ground_marks(M, G):
     yy, xx = M['yy'], M['xx']
     rnd = random.Random(31)
     h = M['h']
-    meadow = (M['land'] & ~M['road'] & ~M['fields'] & ~M['beach'] & ~M['city'] & (h < 1.5)
+    meadow = (M['land'] & ~M['road'] & ~M['fields'] & ~M['beach'] & ~M['city'] & (h < 1.5) & ~M['built']
               & ~dilate(M['water'], 1) & ~M['ash'] & (M['volcano_r'] > VOLCANO['R'] * 0.95))
     n1 = noise((H, W), 18, 71)
     # grass tufts: blue-noise spaced, thicker in some stretches, none in others
@@ -1578,7 +1579,8 @@ def ground_marks(M, G):
             i += rnd.randint(8, 14)
             k += 1
     # reeds on the banks: little clumps of upright blades with a brown head
-    bank = land & dilate(riv | M['lake'], 1) & ~riv & ~M['lake'] & ~M['road'] & ~M['city'] & ~M['sea']
+    bank = (land & dilate(riv | M['lake'], 1) & ~riv & ~M['lake'] & ~M['road'] & ~M['city'] & ~M['sea']
+            & ~M['built'])
     for (x, y) in poisson(bank, 7, 76):
         if rnd.random() < 0.45:
             continue
@@ -1613,3 +1615,770 @@ def ground_marks(M, G):
     fo2 = M['sea'] & (cd > 1.5) & (cd <= 2.5) & (noise((H, W), 2, 80) > 0.45)
     G[fo2] = ci('cloud2')
     return G
+
+
+# ====================================================================== hand-drawn landmark sprites
+LEG = {
+    'k': 'ink0', 'K': 'ink1',
+    'Q': 'stone4', 'R': 'stone3', 'r': 'stone2', 'q': 'stone1', 'x': 'stone0',
+    'm': 'leaf3', 'M': 'leaf4',
+    'C': 'stone3', 'c': 'stone2',
+    'j': 'jade3', 'J': 'jade4',
+    'P': 'wood2', 'p': 'wood1', 'F': 'wood4', 'f': 'wood3', 'b': 'wood5', 'B': 'wood6',
+    'W': 'red3', 'w': 'red2', 'v': 'red1', 'X': 'red4',
+    'o': 'gold4', 'g': 'gold3', 'G': 'gold4', 'y': 'gold2',
+    'n': 'indigo3', 'N': 'indigo2',
+    'e': 'paper4', 'E': 'paper3', 'u': 'paper2', 'U': 'paper1', 'Z': 'cloud3',
+    'h': 'hinoki3', 'H': 'hinoki4', 'i': 'hinoki2', 'I': 'hinoki5',
+    'a': 'ash5', 'A': 'ash6', 's': 'ash3', 'S': 'ash2', 'd': 'ash1',
+    'l': 'lamp3', 'L': 'lamp4', 't': 'lamp2',
+    'z': 'spirit3',
+    'T': 'teal3', 'O': 'teal2',
+    '1': 'rock1', '2': 'rock2', '3': 'rock3', '4': 'rock4', '5': 'rock5',
+    '0': 'char0', '9': 'char1',
+    '6': 'copper3', '7': 'copper2', '8': 'copper4',
+}
+
+
+def art(rows, legend=None, outline=False):
+    leg = dict(LEG)
+    if legend:
+        leg.update(legend)
+    w = max(len(r) for r in rows)
+    for r in rows:
+        assert len(r) == w, (len(r), w, r)
+    s = _new(w, len(rows))
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in leg and leg[ch] is not None:
+                s[y, x] = ci(leg[ch])
+    if outline:
+        s = outline_idx(np.pad(s, 1, constant_values=-1))
+    return s
+
+
+TEAHOUSE_ART = [
+    "....kkk....................",
+    "...kQcck...................",
+    "...kCcck...................",
+    "...kCcck..kkkkkkkkkkkkkk...",
+    "..kkCcckkjJJJJJJjjjjjjjjk..",
+    ".kQQRRRRRRRRRRRRRRRRRrrrqk.",
+    ".kQRRRRmRRRRRRRRRRRRrrrqqk.",
+    "kQRRRmmmRRRRRRRRRRRRrrrqqqk",
+    "kQRRRRRRRRRRRRRRmmRRrrqqqqk",
+    "jkkkkkkkkkkkkkkkkkkkkkkkkkj",
+    ".kPWooWWPnNNnPgGgGgGPwwvPk.",
+    ".kPWooWWPnZNnPGgGgGgPwwvPk.",
+    ".kPWWWWWPNnnNPPPPPPPPwwvPk.",
+    ".kFFFFFFFFFFFFFFFFFFFFFFFk.",
+    ".kfffffffffffffffffffffffk.",
+    "..kkkkkkkkkkkkkkkkkkkkkkk..",
+]
+
+MILL_ART = [
+    "...kkkkkkkk..",
+    "..kHHHHhhhik.",
+    ".kHHHHHhhhiik",
+    "kHHHHHhhhhiik",
+    "kkkkkkkkkkkkk",
+    ".kbFFPfFfPpk.",
+    ".kbFoPfFfPpk.",
+    ".kbFFPfnnPpk.",
+    ".kkkkkkkkkkk.",
+]
+
+WINDMILL_ART = [
+    "...kkk...",
+    "..kWWwk..",
+    ".kWWWwvk.",
+    "kkkkkkkkk",
+    ".kZeeEuk.",
+    ".kZeeEuk.",
+    ".kZeoEuk.",
+    ".kZeeEuk.",
+    "kZZeeEEuk",
+    "kZeennEuk",
+    "kZeennEuk",
+    "kkkkkkkkk",
+]
+
+LIGHTHOUSE_ART = [
+    "...kk...",
+    "..kWwk..",
+    ".kGLLtk.",
+    ".kLLLtk.",
+    "kkkkkkkk",
+    ".kZeEuk.",
+    ".kWWwvk.",
+    ".kZeEuk.",
+    ".kZeEuk.",
+    ".kWWwvk.",
+    ".kZeEuk.",
+    "kZZeEEuk",
+    "kWWWwwvk",
+    "kZZenEuk",
+    "kkkkkkkk",
+]
+
+HUT_ART = [
+    "...kkk...",
+    "..kHHik..",
+    ".kHHHiik.",
+    "kHHHhhiik",
+    "kkkkkkkkk",
+    ".kRRrXqk.",
+    ".kRRrXqk.",
+    "..kkkkk..",
+]
+
+TENT_ART = [     # an Ashwood tribe hut: hide over a frame of grey poles, a lantern at the door
+    "...kk....",
+    "..kAas...",
+    ".kAAasS..",
+    ".kAasSSd.",
+    "kAAasSSdk",
+    "kAaslSSdk",
+    "kkkkkkkkk",
+]
+
+SAWMILL_ART = [
+    ".kk.............",
+    ".kck............",
+    ".kck.kkkkkkkkkk.",
+    "kkckkiiiiiiiiiik",
+    "kiiiiiiiiiiiiiik",
+    "kIIIIIIIIIIhhhhk",
+    "kkkkkkkkkkkkkkkk",
+    ".kbfPfbfPfbfPpk.",
+    ".kbfPfnnnPfbPpk.",
+    ".kkkkkkkkkkkkkk.",
+]
+
+CAVE_ART = [
+    "......kkkk......",
+    "....kk4443kk....",
+    "...k44433322k...",
+    "..k443000022k...",
+    ".k443000000221k.",
+    ".k4300000000221k",
+    "k44300000000021k",
+    "k4430000000002kk",
+]
+
+PORTAL_ART = [
+    ".kkkkkkkkk.",
+    "k443332221k",
+    "k430000021k",
+    "k430000021k",
+    "k430000021k",
+    "k430000021k",
+]
+
+TORII_ART = [
+    "kkkkkkk",
+    "XXXXXXv",
+    ".X...v.",
+    ".X...v.",
+]
+
+SHRINE_STONE = [".k.", "kRk", "kRk"]
+
+
+def place_art(P, rows, x, y, legend=None, shadow=True, outline=False, ax=None, z=0, depth=None):
+    s = art(rows, legend, outline)
+    hh, ww = s.shape
+    ax = ww // 2 if ax is None else ax
+    sh = (ww * 0.5, max(1.5, ww * 0.18), ww * 0.45, -0.5, 1) if shadow else None
+    P.add(s, ax, hh - 1, x, y, shadow=sh, z=z, depth=depth)
+    return s
+
+
+# ====================================================================== buildings (3/4 boxes)
+ROOFS = {
+    'slate': ('indigo', 2), 'tile': ('red', 3), 'terra': ('copper', 3), 'grey': ('stone', 3),
+    'green': ('jade', 2), 'thatch': ('hinoki', 3), 'dark': ('stone', 2), 'tar': ('ash', 2),
+}
+WALLS = {
+    'brick': ('red', 2), 'plaster': ('paper', 3), 'white': ('paper', 4), 'stone': ('stone', 3),
+    'wood': ('wood', 3), 'ochre': ('hinoki', 3), 'grey': ('ash', 4), 'copper': ('copper', 2),
+}
+
+
+def sp_building(w, d, hgt, roof='slate', wall='brick', style='gable', seed=0, lit=0.5, chimney=0,
+                windows='rows'):
+    """A building in three-quarter view: the roof (its footprint, w x d) lifted by the wall height,
+    the south wall (hgt rows) below it with windows; lit edge on the left, dark on the right.
+    Anchor = bottom-left of the wall."""
+    rnd = random.Random(seed)
+    rr, ri = ROOFS[roof]
+    wr, wi = WALLS[wall]
+    ch = chimney
+    top = ch + 1
+    hh = top + d + hgt + 1
+    s = _new(w + 2, hh + 1)
+    R = lambda k: ci(f'{rr}{max(0, min(len(ALL_RAMPS[rr]) - 1, ri + k))}')
+    Wc = lambda k: ci(f'{wr}{max(0, min(len(ALL_RAMPS[wr]) - 1, wi + k))}')
+    x0 = 1
+    # roof
+    for y in range(d):
+        for x in range(w):
+            if style == 'gable':           # ridge along x: back slope lit, front slope mid
+                ridge = d // 2 - 1 if d > 3 else 0
+                if y < ridge:
+                    c = R(1)
+                elif y == ridge:
+                    c = R(2)
+                else:
+                    c = R(0) if (y - ridge) % 2 else R(-0 if x % 3 else -1) if d > 5 else R(0)
+            elif style == 'gable_y':       # ridge along y: west half lit, east half dark
+                c = R(1) if x < w // 2 else (R(2) if x == w // 2 else R(-1))
+            elif style == 'hip':
+                if y < d // 2 and x >= y and x < w - y:
+                    c = R(1)
+                elif x < min(y, d - 1 - y) + 1 and x < w // 2:
+                    c = R(2)
+                elif w - 1 - x < min(y, d - 1 - y) + 1:
+                    c = R(-1)
+                else:
+                    c = R(0)
+            elif style == 'saw':           # sawtooth factory roof
+                c = R(1) if (y % 3) == 0 else (R(-1) if (y % 3) == 2 else R(0))
+            elif style == 'dome':
+                cx_, cy_ = (w - 1) / 2, (d - 1) / 2
+                dd = math.hypot((x - cx_) / (w / 2), (y - cy_) / (d / 2))
+                if dd > 1.05:
+                    continue
+                c = R(2) if (x < cx_ - 1 and y < cy_) else (R(-1) if x > cx_ + 1 else R(0))
+            else:                          # flat roof with a parapet
+                edge = x == 0 or y == 0 or x == w - 1 or y == d - 1
+                c = R(1) if edge and (x == 0 or y == 0) else (R(-1) if edge else R(0))
+            s[top + y, x0 + x] = c
+    # roof details on flat roofs: a vent or water tank
+    if style == 'flat' and w >= 5 and d >= 4 and rnd.random() < 0.6:
+        tx, ty = x0 + rnd.randint(1, w - 3), top + rnd.randint(1, d - 3)
+        s[ty, tx] = R(2)
+        s[ty + 1, tx] = R(-2)
+    # wall
+    wy0 = top + d
+    for y in range(hgt):
+        for x in range(w):
+            c = Wc(0)
+            if x == 0:
+                c = Wc(1)
+            elif x == w - 1:
+                c = Wc(-1)
+            if y == 0:
+                c = Wc(-1) if x < w - 1 else Wc(-2)    # the shadow under the eaves
+            s[wy0 + y, x0 + x] = c
+    # windows
+    if windows and hgt >= 3:
+        if windows == 'rows':
+            for y in range(2, hgt - 1, 2):
+                for x in range(1, w - 1, 2):
+                    if rnd.random() < 0.82:
+                        s[wy0 + y, x0 + x] = ci('gold4') if rnd.random() < lit * 0.6 else ci('indigo1')
+        elif windows == 'strip':
+            for x in range(1, w - 1, 2):
+                for y in range(2, hgt - 1):
+                    if (y + x // 2) % 3 != 0:
+                        s[wy0 + y, x0 + x] = ci('gold3') if rnd.random() < lit * 0.5 else ci('indigo1')
+        elif windows == 'house':
+            if w >= 4:
+                s[wy0 + hgt - 2, x0 + w // 2] = ci('wood1')
+                s[wy0 + hgt - 3, x0 + w // 2] = ci('wood1') if hgt > 3 else s[wy0 + hgt - 3, x0 + w // 2]
+            for x in (1, w - 2):
+                if 0 < x < w - 1 and x != w // 2 and hgt > 3:
+                    s[wy0 + 1 + (hgt > 4), x0 + x] = ci('gold4') if rnd.random() < lit else ci('indigo1')
+    if chimney:
+        cx = x0 + (1 if rnd.random() < 0.5 else w - 2)
+        cy = top + max(0, d // 2 - 1)
+        for y in range(cy - ch, cy + 1):
+            s[y, cx] = ci(f'{wr}{wi}') if wall == 'brick' else ci('stone2')
+        s[cy - ch, cx] = ci('ink1')
+    s = outline_idx(s)
+    ys, _ = np.nonzero(s >= 0)
+    meta = {'chimney': (cx - 1, cy - ch - 1) if chimney else None}
+    return s, 1, int(ys.max()), meta
+
+
+# ====================================================================== places painted into the ground
+def _along(line, spacing=1.0):
+    pts, t = resample(catmull(line, per=16), spacing)
+    d = np.gradient(pts, axis=0)
+    n = np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+    tang = d / n
+    nrm = np.stack([-tang[:, 1], tang[:, 0]], 1)
+    return pts, tang, nrm, t
+
+
+def paint_bridge(M, G, a, b, half=2.5, kind='stone'):
+    """A bridge deck from a to b over water: deck, parapets, the south face with arches, a shadow."""
+    a, b = np.array(a, float), np.array(b, float)
+    L = np.linalg.norm(b - a)
+    tg = (b - a) / L
+    nr = np.array([-tg[1], tg[0]])
+    yy, xx = M['yy'], M['xx']
+    rel = np.stack([xx - a[0], yy - a[1]], -1)
+    u = rel @ tg
+    v = rel @ nr
+    deck = (u >= 0) & (u <= L) & (np.abs(v) <= half)
+    par = (u >= 0) & (u <= L) & (np.abs(v) > half) & (np.abs(v) <= half + 1)
+    if kind == 'stone':
+        G[deck] = np.where(np.mod(np.floor(u[deck]), 3) == 0, ci('stone3'), ci('stone4'))
+        G[par] = ci('stone2')
+        top = par & ((v * np.sign(nr[1] if nr[1] != 0 else 1)) < 0)
+        G[top] = ci('stone4')
+    else:
+        G[deck] = np.where(np.mod(np.floor(u[deck]), 2) == 0, ci('wood4'), ci('wood3'))
+        G[par] = ci('wood2')
+    body = deck | par
+    face = shifted(body, 1, 0) & ~body
+    face2 = shifted(body, 2, 0) & ~body & ~face
+    G[face] = ci('stone2') if kind == 'stone' else ci('wood1')
+    arches = face2 & M['water'] & (np.mod(np.floor(u), 6) < 3)
+    G[face2 & ~arches & M['water']] = ci('stone1') if kind == 'stone' else ci('wood1')
+    G[arches] = ci('water0')
+    sh = (shifted(body, 3, 1) | shifted(body, 4, 2)) & ~body & ~face & ~face2 & M['water']
+    G[sh] = stepi(G[sh], -1)
+    M['built'] |= dilate(body, 1)
+
+
+def paint_places(M, G):
+    """Rail bed, bridges, docks, hot springs, clearings and yards, painted flat into the world."""
+    yy, xx = M['yy'], M['xx']
+    rnd = random.Random(41)
+    M['built'] = np.zeros((H, W), bool)
+    life = M.setdefault('life', {})
+    # --- the iron road: ballast, sleepers, two rails, with a shadow bank on its east side
+    for line in (RAIL, RAIL_SPUR):
+        pts, tang, nrm, t = _along(line, 0.5)
+        for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
+            for off in np.arange(-3.0, 3.01, 0.5):
+                px, py = int(round(x + nx * off)), int(round(y + ny * off))
+                if not (0 <= px < W and 0 <= py < H) or M['water'][py, px]:
+                    continue
+                if abs(off) > 2.5:
+                    G[py, px] = ci('stone2') if off * nx > 0 or off * ny > 0 else ci('stone3')
+                else:
+                    G[py, px] = ci('stone2') if (px + py) % 3 else ci('stone1')
+        for i in range(0, len(pts), 4):
+            x, y = pts[i]
+            nx, ny = nrm[i]
+            for off in np.arange(-2.0, 2.01, 0.5):
+                px, py = int(round(x + nx * off)), int(round(y + ny * off))
+                if 0 <= px < W and 0 <= py < H:
+                    G[py, px] = ci('wood1')
+        for i, ((x, y), (nx, ny)) in enumerate(zip(pts, nrm)):
+            for off, c in ((-1.2, 'stone4'), (1.2, 'stone3')):
+                px, py = int(round(x + nx * off)), int(round(y + ny * off))
+                if 0 <= px < W and 0 <= py < H:
+                    G[py, px] = ci(c)
+    M['built'] |= M['rail_d'] < 4
+    life['rail'] = resample(catmull(RAIL, per=16), 1.0)[0]
+    # --- bridges where roads and paths cross water
+    for pts_, wd, kind in ROADS:
+        line, _ = resample(catmull(pts_, per=14), 0.5)
+        wet = np.array([M['water'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
+                        and not M['sea'][int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]
+                        for x, y in line])
+        if not wet.any():
+            continue
+        idx = np.nonzero(wet)[0]
+        runs = np.split(idx, np.nonzero(np.diff(idx) > 2)[0] + 1)
+        for r_ in runs:
+            i0, i1 = max(0, r_[0] - 6), min(len(line) - 1, r_[-1] + 6)
+            paint_bridge(M, G, line[i0], line[i1], half=2.0 if kind == 'road' else 1.5,
+                         kind='stone' if kind == 'road' else 'wood')
+    # --- the tea house: a stepping-stone path to a little jetty on its lake
+    for i, (x, y) in enumerate([(208, 452), (209, 449), (207, 446)]):
+        G[y, x:x + 2] = ci('stone3')
+    jet = (np.abs(xx - 212) <= 1) & (yy >= 438) & (yy <= 446)
+    G[jet] = np.where(np.mod(yy[jet], 2) == 0, ci('wood4'), ci('wood3'))
+    G[jet & (xx == 213)] = ci('wood2')
+    M['built'] |= jet
+    # the yard in front of the house: raked gravel
+    yard = (np.hypot(xx - TEAHOUSE[0], (yy - TEAHOUSE[1] - 3) * 1.8) < 13) & M['land']
+    G[yard] = np.where(np.mod(yy[yard], 2) == 0, ci('paper4'), ci('paper3'))
+    M['built'] |= yard
+    # --- the volcano's refuge: hot spring pools ringed with stones
+    pools = []
+    for (px, py, rx, ry) in ((262, 338, 5, 3), (272, 345, 4, 2.6), (252, 347, 3.5, 2.2)):
+        m = ((xx - px) / rx) ** 2 + ((yy - py) / ry) ** 2 <= 1
+        ring = dilate(m, 1) & ~m
+        G[ring] = np.where(xx[ring] < px, ci('stone4'), ci('stone2'))
+        G[m] = ci('teal3')
+        G[m & (((xx - px + 1) / rx) ** 2 + ((yy - py + 1) / ry) ** 2 <= 0.3)] = ci('cloud2')
+        M['built'] |= dilate(m, 2)
+        pools.append((px, py))
+    life['steam'] = pools
+    yard = np.hypot(xx - SHELTER[0], (yy - SHELTER[1]) * 1.5) < 12
+    G[yard & ~M['built']] = ci('ashsoil4')
+    M['built'] |= yard
+    # --- docks of the coastal bay village, a fishing jetty at the tea house beach
+    docks = []
+    for (x, y0, L, head) in ((742, 650, 22, True), (802, 642, 26, True), (858, 644, 18, False),
+                             (196, 606, 10, False), (980, 646, 12, False)):
+        deck = (xx >= x - 1) & (xx <= x + 1) & (yy >= y0) & (yy <= y0 + L)
+        if head:
+            deck |= (xx >= x - 5) & (xx <= x + 5) & (yy >= y0 + L - 2) & (yy <= y0 + L)
+        G[deck] = np.where(np.mod(yy[deck], 2) == 0, ci('wood4'), ci('wood3'))
+        G[deck & (xx == x + 1)] = ci('wood2')
+        posts = shifted(deck, 1, 0) & ~deck & M['sea']
+        G[posts] = np.where(np.mod(xx[posts], 3) == 0, ci('wood1'), stepi(G[posts], -1))
+        sh = (shifted(deck, 2, 2) | shifted(deck, 1, 2)) & ~deck & M['sea'] & ~posts
+        G[sh] = stepi(G[sh], -1)
+        M['built'] |= deck
+        docks.append((x, y0, L, head))
+    life['docks'] = docks
+    # --- clearings: the Ashwood camp, the sawmill yard, the station platform, the felled edge
+    camp = (np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.25) < 17) & M['land']
+    G[camp] = ci('ashsoil3')
+    G[camp & (np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.25) < 4)] = ci('ashsoil2')
+    M['built'] |= camp
+    saw = (np.hypot(xx - LOGGING[0], (yy - LOGGING[1]) * 1.4) < 12) & M['land']
+    G[saw] = np.where(np.mod(xx[saw] + yy[saw], 5) == 0, ci('wood3'), ci('paper2'))
+    M['built'] |= saw
+    plat = (xx >= STATION[0] - 14) & (xx <= STATION[0] + 30) & (yy >= STATION[1] - 6) & (yy <= STATION[1] - 3)
+    G[plat] = ci('stone4')
+    G[plat & (yy == STATION[1] - 3)] = ci('stone2')
+    M['built'] |= plat
+    # the cave mouth's scree and the tunnel cutting
+    return G
+
+
+# ====================================================================== Ketropolis
+CITY_EW = [(318, 2), (352, 2), (390, 2), (432, 4), (470, 2), (506, 2), (540, 2)]
+CITY_NS = [(694, 2), (736, 2), (778, 2), (816, 2), (852, 4), (892, 2), (932, 2), (972, 2), (1012, 2)]
+PLAZA = (852, 432, 18, 13)
+PARK = [(782, 474), (814, 474), (814, 502), (782, 502)]
+HALL = (880, 392)
+CLOCK = (852, 414)
+
+
+def plan_city(M, G):
+    """Streets, quay, plaza and park painted into the ground; the blocks cut into building lots."""
+    yy, xx = M['yy'], M['xx']
+    city = M['city']
+    streets = np.zeros((H, W), bool)
+    for y, w in CITY_EW:
+        streets |= (np.abs(yy - y) < w / 2 + 0.01) & city
+    for x, w in CITY_NS:
+        streets |= (np.abs(xx - x) < w / 2 + 0.01) & city
+    # the diagonal old road from the west gate to the plaza, and the quay along the river
+    d, _ = line_field([(640, 438), (700, 436), (760, 432), (852, 432)])
+    streets |= (d < 2.1) & city
+    quay = city & (M['water_d'] < 6)
+    edge = city & ~erode(city, 3)
+    px0, py0, prx, pry = PLAZA
+    plaza = (np.abs(xx - px0) <= prx) & (np.abs(yy - py0) <= pry) & city
+    park = poly_mask(PARK) & city
+    G[city] = ci('stone3')
+    G[streets | quay] = ci('stone4')
+    G[(streets | quay) & (np.mod(xx + 2 * yy, 7) == 0)] = ci('stone3')
+    G[plaza] = np.where(np.mod(xx[plaza] // 3 + yy[plaza] // 3, 2) == 0, ci('paper3'), ci('paper4'))
+    G[park] = ci('leaf3')
+    G[park & (np.mod(xx * 3 + yy * 5, 11) == 0)] = ci('leaf2')
+    pond = (((xx - 796) / 6.0) ** 2 + ((yy - 490) / 3.5) ** 2 <= 1) & park
+    G[pond] = ci('teal2')
+    G[dilate(pond, 1) & ~pond & park] = ci('stone4')
+    blocks = city & ~streets & ~quay & ~plaza & ~park & ~edge
+    lab, n = ndi.label(blocks)
+    rnd = random.Random(51)
+    lots = []
+    for i in range(1, n + 1):
+        ys, xs_ = np.nonzero(lab == i)
+        if len(xs_) < 24:
+            continue
+        bx0, bx1, by0, by1 = xs_.min(), xs_.max() + 1, ys.min(), ys.max() + 1
+        rows = [(by0, by1)] if by1 - by0 < 16 else [(by0, (by0 + by1) // 2), ((by0 + by1) // 2, by1)]
+        for ry0, ry1 in rows:
+            x = bx0
+            while x < bx1 - 3:
+                lw = rnd.randint(5, 10)
+                if bx1 - (x + lw) < 4:
+                    lw = bx1 - x
+                lx0, lx1 = x, x + lw
+                sub = lab[ry0:ry1, lx0:lx1] == i
+                if sub.mean() > 0.85:
+                    lots.append((lx0, ry0, lx1 - lx0, ry1 - ry0))
+                x += lw + (1 if rnd.random() < 0.25 else 0)
+    M['built'] |= city
+    M['city_streets'] = streets | quay
+    M['city_edge'] = edge
+    return {'lots': lots, 'park': park, 'plaza': plaza, 'edge': edge}
+
+
+def build_city(M, P, plan):
+    rnd = random.Random(52)
+    life = M.setdefault('life', {})
+    smoke, lights = [], []
+    nz = noise((H, W), 25, 53)
+    cxc, cyc = PLAZA[0], PLAZA[1]
+    for (x0, y0, w, d) in plan['lots']:
+        cx, cy = x0 + w / 2, y0 + d / 2
+        dist = math.hypot(cx - cxc, (cy - cyc) * 1.2)
+        if abs(cx - HALL[0]) < 16 and abs(cy - HALL[1]) < 14:
+            continue
+        lit = 0.35
+        bd = max(3, d - 1)
+        if cx > 945:                                             # industry by the iron road
+            if rnd.random() < 0.55:
+                hgt = rnd.randint(6, 9)
+                spr, ax, ay, meta = sp_building(w, bd, hgt, 'tar', rnd.choice(('brick', 'grey')), 'saw',
+                                                rnd.randrange(999), lit=0.2, windows='rows')
+            else:
+                hgt = rnd.randint(5, 8)
+                spr, ax, ay, meta = sp_building(w, bd, hgt, 'dark', 'wood', 'gable', rnd.randrange(999),
+                                                lit=0.1)
+            if rnd.random() < 0.45:
+                # a tall brick stack beside the shed
+                sx, sy = x0 + w - 2, y0 + d - 1
+                stack_h = rnd.randint(14, 22)
+                stk = _new(5, stack_h + 3)
+                for yy_ in range(1, stack_h + 2):
+                    stk[yy_, 1] = ci('red3')
+                    stk[yy_, 2] = ci('red2')
+                    stk[yy_, 3] = ci('red1')
+                    if yy_ % 5 == 0:
+                        stk[yy_, 1:4] = ci('red4'), ci('red3'), ci('red2')
+                stk[1, 1:4] = ci('ink1')
+                stk = outline_idx(stk)
+                P.add(stk, 2, stack_h + 2, sx, sy + 0.5, shadow=(1.2, stack_h * 0.08 + 0.6, 3.0, 0, 1))
+                smoke.append((sx, sy - stack_h * 1.0 - 1, 'stack'))
+        elif dist < 70 + 18 * nz[int(cy), int(cx)]:             # the centre: towers
+            hgt = int(np.clip(34 - dist * 0.32 + rnd.randint(-6, 8), 12, 40))
+            style = rnd.choice(('flat', 'flat', 'hip'))
+            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'grey', 'dark', 'green')),
+                                            rnd.choice(('stone', 'plaster', 'brick', 'white')), style,
+                                            rnd.randrange(999), lit=0.6,
+                                            windows='strip' if rnd.random() < 0.5 else 'rows')
+        elif cx < 765:                                           # old town by the river
+            hgt = rnd.randint(4, 7)
+            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('tile', 'terra', 'tile', 'slate')),
+                                            rnd.choice(('plaster', 'white', 'ochre')), 'gable',
+                                            rnd.randrange(999), lit=0.5, windows='house',
+                                            chimney=2 if rnd.random() < 0.4 else 0)
+        else:                                                    # terraces round the centre
+            hgt = rnd.randint(7, 13)
+            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'slate', 'dark', 'terra')),
+                                            rnd.choice(('brick', 'brick', 'plaster', 'ochre')),
+                                            rnd.choice(('gable', 'hip')), rnd.randrange(999), lit=0.45,
+                                            chimney=3 if rnd.random() < 0.35 else 0)
+        P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5, depth=y0 + d,
+              shadow=None)
+        P.add_shadow(x0 + w + hgt * 0.22, y0 + d - 1 - hgt * 0.05, hgt * 0.24 + 0.5, d * 0.45 + 0.5, 1)
+        if meta.get('chimney'):
+            ccx, ccy = meta['chimney']
+            smoke.append((x0 - 1 + ccx + 0.5, y0 + d - 1 - (ay - ccy), 'chimney'))
+    # the plaza: a clock tower with a copper spire and a fountain
+    ct = art([
+        "..k..",
+        ".kJk.",
+        ".kjk.",
+        "kJjjk",
+        "kRRrk",
+        "kReqk",
+        "kRrrk",
+        "kRRrk",
+        "kRgrk",
+        "kRRrk",
+        "kRgrk",
+        "kRRrk",
+        "kRRrk",
+        "kRgrk",
+        "kRRrk",
+        "kRRqk",
+        "kkkkk"])
+    P.add(ct, 2, ct.shape[0] - 1, CLOCK[0], CLOCK[1], shadow=(2, 1.2, 5, 0, 1))
+    ft = art([".kkk.", "kTOTk", "kOZOk", ".kkk."], outline=False)
+    P.add(ft, 2, 3, PLAZA[0], PLAZA[1] + 2)
+    life['fountain'] = (PLAZA[0], PLAZA[1])
+    # the great hall with its green dome
+    hall, ax, ay, _ = sp_building(22, 12, 12, 'dark', 'white', 'hip', 3, lit=0.7, windows='strip')
+    P.add(hall, ax, ay, HALL[0] - 11, HALL[1] + 8, depth=HALL[1] + 8)
+    dome, dax, day, _ = sp_building(10, 8, 3, 'green', 'white', 'dome', 4, windows=None)
+    P.add(dome, dax, day, HALL[0] - 5, HALL[1] - 6, depth=HALL[1] + 8.5)
+    P.add_shadow(HALL[0] + 16, HALL[1] + 4, 6, 5, 1)
+    # park trees and avenue trees
+    for (x, y) in poisson(plan['park'] & ~dilate(np.zeros((H, W), bool), 0), 6, 54):
+        if math.hypot(x - 796, (y - 490) * 1.7) > 9:
+            put_tree(P, rnd.choice(('oak', 'oak', 'cherry', 'poplar')), rnd.choice((3, 3.5)) if True else 8, x, y, rnd)
+    for x in range(700, 1000, 9):
+        for y in (428, 437):
+            if M['city'][y, x] and not (abs(x - PLAZA[0]) < PLAZA[2] + 3):
+                put_tree(P, 'shrub', 2, x, y, rnd)
+    # cranes and scaffolds where the city is still growing (north and east edges)
+    crane = art([
+        "kkkkkkkkkkkk",
+        "kGGgGGgGGgyk",
+        "kkkkkkkkkkkk",
+        "......kGk...",
+        "......kgk...",
+        "......kGk...",
+        "......kgk...",
+        "......kGk...",
+        "......kgk...",
+        "......kGk...",
+        "......kgk...",
+        "......kGk...",
+        "......kgk...",
+        "......kGk...",
+        ".....kRRrk..",
+        ".....kkkkk.."])
+    for (x, y) in ((744, 296), (944, 304), (1032, 350), (676, 488)):
+        P.add(crane, 7, crane.shape[0] - 1, x, y, shadow=(2.5, 1.0, 6, 0, 1))
+    scaf = art([
+        "kpkpkpk",
+        "pPpPpPp",
+        "kPkfkPk",
+        "pPpPpPp",
+        "kPkfkPk",
+        "kkkkkkk"])
+    for (x, y) in ((760, 300), (958, 316), (1040, 372), (690, 500)):
+        P.add(scaf, 3, scaf.shape[0] - 1, x, y, shadow=(3, 1, 4, 0, 1))
+    # the gasometer: a round iron tank
+    gas = art([
+        "..kkkkk..",
+        ".k44433k.",
+        "k5443332k",
+        "k4433321k",
+        "kk44332kk",
+        "k4433321k",
+        "k4433321k",
+        "kk44332kk",
+        ".kkkkkkk."])
+    P.add(gas, 4, gas.shape[0] - 1, 990, 492, shadow=(4, 1.5, 6, 0, 1))
+    # the station: a long platform canopy by the spur's end
+    st = art([
+        "kkkkkkkkkkkkkkkkkkkkkkk",
+        "kJJJJJJJJJJJJJJJJJJJjjk",
+        "kjjjjjjjjjjjjjjjjjjjjik",
+        "kkkkkkkkkkkkkkkkkkkkkkk",
+        ".kP.....P.....P.....Pk.",
+        ".kp.....p.....p.....pk."])
+    P.add(st, 0, st.shape[0] - 1, STATION[0] - 12, STATION[1] - 3, shadow=(10, 1.5, 12, 0, 1))
+    bld, ax, ay, _ = sp_building(12, 6, 6, 'green', 'brick', 'hip', 9, lit=0.6)
+    P.add(bld, ax, ay, STATION[0] + 12, STATION[1] - 8, depth=STATION[1] - 8)
+    life['smoke'] = life.get('smoke', []) + smoke
+
+
+# ====================================================================== the coastal bay village
+def build_village(M, G, P):
+    yy, xx = M['yy'], M['xx']
+    rnd = random.Random(61)
+    life = M.setdefault('life', {})
+    vmask = poly_mask([(684, 604), (740, 596), (800, 600), (860, 598), (920, 606), (948, 622),
+                       (940, 640), (690, 642)]) & M['land'] & ~M['beach'] & ~M['road'] & (M['h'] < 1)
+    vmask &= ~dilate(M['built'], 1)
+    smoke = []
+    pts = poisson(vmask, 9.5, 62)
+    pts.sort(key=lambda p: p[1])
+    for (x, y) in pts:
+        w, d, hgt = rnd.randint(6, 9), rnd.randint(4, 5), rnd.randint(3, 5)
+        spr, ax, ay, meta = sp_building(w, d, hgt, rnd.choice(('terra', 'terra', 'tile', 'thatch', 'slate')),
+                                        rnd.choice(('white', 'white', 'plaster', 'wood')),
+                                        rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999), lit=0.5,
+                                        windows='house', chimney=2 if rnd.random() < 0.5 else 0)
+        P.add(spr, ax, ay, x - w / 2, y, depth=y)
+        P.add_shadow(x + w / 2 + 1.5, y - 1, 2.2, d * 0.5, 1)
+        if meta.get('chimney'):
+            ccx, ccy = meta['chimney']
+            smoke.append((x - w / 2 - 1 + ccx + 0.5, y - (ay - ccy), 'chimney'))
+    # boats pulled up on the beach, nets on drying racks, a shrine gate
+    boat = art(["..kkkk..", ".kbFFfk.", "kbFppFfk", ".kpppPk.", "..kkkk.."])
+    for (x, y) in ((716, 646), (772, 640), (830, 640), (888, 646)):
+        if M['land'][int(y), int(x)]:
+            P.add(boat, 4, 4, x, y, shadow=(4, 1, 2, 0, 1))
+    rack = art(["kpkpk", "uEuEu", "EuEuE", "p...p"])
+    for (x, y) in ((700, 634), (906, 636), (760, 628)):
+        P.add(rack, 2, 3, x, y, shadow=(2.5, 0.8, 3, 0, 1))
+    P.add(art(TORII_ART), 3, 3, 930, 618, shadow=(3, 1, 4, 0, 1))
+    life['smoke'] = life.get('smoke', []) + smoke
+
+
+# ====================================================================== the landmarks
+def place_landmarks(M, P):
+    rnd = random.Random(71)
+    life = M.setdefault('life', {})
+    smoke = life.setdefault('smoke', [])
+    tx, ty = TEAHOUSE
+    place_art(P, TEAHOUSE_ART, tx, ty, shadow=False)
+    P.add_shadow(tx + 15, ty - 4, 5, 6, 1)
+    smoke.append((tx - 8, ty - 16, 'tea'))
+    life['teahouse'] = (tx, ty)
+    # the tea house garden: a black pine, cherries, a maple, birches by the lake, a willow
+    for kind, size, x, y in (('pine', 4, 186, 466), ('cherry', 3.5, 230, 462), ('cherry', 3, 236, 474),
+                             ('maple', 3, 180, 478), ('birch', 2.5, 188, 446), ('birch', 2.5, 194, 443),
+                             ('birch', 2.5, 182, 442), ('willow', 4, 246, 438), ('maple', 3, 166, 452),
+                             ('cherry', 3, 226, 444), ('oak', 3.5, 248, 456), ('pine', 3.5, 160, 470)):
+        put_tree(P, kind, size, x, y, rnd)
+    lantern = art(["kRk", "kgk", "kRk", ".r."])
+    P.add(lantern, 1, 3, 222, 474)
+    # the mill on the stream (its wheel turns in the life layer)
+    mx, my = MILL
+    place_art(P, MILL_ART, mx, my - 2)
+    life['mill_wheel'] = (mx + 7, my + 1)
+    # the windmill on the farmland (its sails turn in the life layer)
+    wx, wy = WINDMILL
+    place_art(P, WINDMILL_ART, wx, wy)
+    life['windmill'] = (wx, wy - 10)
+    # the volcano's winter refuge: stone huts by the hot springs
+    for (x, y) in ((236, 326), (248, 322), (230, 336)):
+        place_art(P, HUT_ART, x, y)
+        smoke.append((x + 1, y - 8, 'hut'))
+    # the cave mouth, where the eel river comes out of the mountain
+    cx, cy = CAVE
+    cave = art(CAVE_ART)
+    P.add(cave, 8, cave.shape[0] - 1, cx, cy + 3, depth=cy + 6)
+    life['cave'] = (cx, cy)
+    # the iron road's tunnel portal
+    px_, py_ = TUNNEL
+    portal = art(PORTAL_ART)
+    P.add(portal, 5, portal.shape[0] - 1, px_, py_ + 1, depth=py_ + 3)
+    # telegraph poles along the iron road
+    pole = art(["kpk", ".p.", ".p.", ".p.", ".p."])
+    pts, tang, nrm, t = _along(RAIL, 22.0)
+    for (x, y), (nx, ny) in zip(pts[1:], nrm[1:]):
+        P.add(pole, 1, 4, x + nx * 5 if nx > 0 else x - nx * 5, y + ny * 5, shadow=(0.6, 0.6, 2.5, 0, 1))
+    # the lighthouse on its headland
+    lx, ly = LIGHTHOUSE
+    place_art(P, LIGHTHOUSE_ART, lx, ly)
+    life['lighthouse'] = (lx, ly - 12)
+    # the sawmill at the logging camp, its log piles of grey ashwood
+    sx, sy = LOGGING
+    place_art(P, SAWMILL_ART, sx, sy)
+    smoke.append((sx - 6, sy - 10, 'stack'))
+    logs = art(["kkkkkkk", "kAaAaAk", "ksSsSsk", "kAaAaAk", "kkkkkkk"])
+    for (x, y) in ((1136, 308), (1162, 312), (1144, 290), (1170, 296)):
+        P.add(logs, 3, 4, x, y, shadow=(3.5, 1, 3, 0, 1))
+    # the Ashwood tribe's camp: hide huts round a fire, lanterns, and protest banners at the edge
+    cx, cy = CAMP
+    for (x, y) in ((cx - 10, cy - 4), (cx + 9, cy - 6), (cx - 6, cy + 8), (cx + 8, cy + 7), (cx, cy - 11)):
+        place_art(P, TENT_ART, x, y)
+    life['campfire'] = (cx, cy)
+    banner = art(["kXXk", "kZXk", "kXXk", ".p..", ".p..", ".p.."])
+    for (x, y) in ((1176, 290), (1182, 318), (1178, 344), (1186, 268)):
+        P.add(banner, 1, 5, x, y, shadow=(0.8, 0.6, 2, 0, 1))
+    life['glints'] = []
+
+
+# ====================================================================== the terrain layer
+def compose_terrain():
+    """Everything static: ground, water, mountains, places, trees and buildings -> (S, D, M)."""
+    M = build_masks()
+    build_height(M)
+    G = paint_ground(M)
+    paint_places(M, G)
+    plan = plan_city(M, G)
+    ground_marks(M, G)
+    S, D = render_terrain(M, G)
+    P = Painter(S, D, M)
+    place_landmarks(M, P)
+    build_city(M, P, plan)
+    build_village(M, G, P)
+    plant_trees(M, P)
+    P.flush_shadows()
+    P.draw()
+    M['G'] = G
+    return S, D, M

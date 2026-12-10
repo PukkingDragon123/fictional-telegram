@@ -35,8 +35,8 @@ RAMPS = {
     'erslate': [(18, 24, 34), (28, 36, 50), (40, 52, 66), (56, 70, 84), (76, 92, 104), (100, 116, 126),
                 (128, 142, 148), (160, 172, 172), (192, 200, 194), (222, 226, 214)],
     'erwet':   [(14, 18, 28), (20, 28, 40), (28, 40, 52), (40, 54, 66), (56, 72, 82), (78, 96, 104), (106, 126, 130)],
-    'ermoss':  [(18, 36, 30), (26, 54, 34), (38, 76, 38), (58, 102, 40), (90, 130, 46), (132, 160, 60),
-                (180, 192, 92), (214, 218, 132)],
+    'ermoss':  [(16, 34, 30), (24, 50, 34), (34, 70, 38), (50, 92, 42), (76, 116, 46), (110, 142, 56),
+                (150, 170, 78), (190, 198, 108)],
     'erleaf':  [(12, 30, 32), (18, 48, 40), (28, 70, 46), (42, 96, 52), (68, 126, 58), (106, 158, 70),
                 (154, 190, 96), (200, 220, 130)],
     'erpine':  [(10, 24, 30), (16, 38, 38), (24, 56, 46), (38, 78, 54), (58, 102, 62), (88, 130, 74),
@@ -374,7 +374,8 @@ def rock_sprite(lumps, w, h, ox, oy, ramp='erstone', seed=0, moss=0.5, cracks=3,
         for x in range(w):
             if not m[:, x].any():
                 continue
-            streak = wet_h + (3 if h2(seed, x // 2) > 0.7 else 0) + (2 if h2(seed + 1, x // 3) > 0.6 else 0)
+            wh = wet_h[x] if np.ndim(wet_h) else wet_h
+            streak = wh + (3 if h2(seed, x // 2) > 0.7 else 0) + (2 if h2(seed + 1, x // 3) > 0.6 else 0)
             y0 = int(wy[x] - streak)
             for y in range(max(0, y0), min(h, int(wy[x]) + 1)):
                 if m[y, x]:
@@ -434,7 +435,7 @@ def mossify(a, m, NRM, lam, seed, amount, ramp, top, hgt, drips=True, zone=None)
         if not e.any():
             continue
         yc, xc = int(min(h - 1, max(0, cy))), int(min(w - 1, max(0, cx)))
-        base = 2.0 + 3.0 * float(lam[yc, xc]) if m[yc, xc] else 3.0
+        base = 1.6 + 2.8 * float(lam[yc, xc]) if m[yc, xc] else 2.6
         d = -(u * 0.6 + v * 0.8)                                  # toward the light
         t = np.where(d > 0.5, base + 2, np.where(d > 0.1, base + 1, np.where(d < -0.55, base - 1.5, base)))
         t = np.where((d < -0.75), base - 2.2, t)
@@ -822,8 +823,8 @@ def water_frames(F, seed=11):
     ny_ = near_y(np.arange(TW))[None, :]
     dfar = yy - fy
     dnear = ny_ - yy
-    white = rk * np.clip((speed - 1.3) / 1.4, 0, 1)
-    foamk = np.clip(np.maximum(foam * 0.75, white * 0.85), 0, 1) * wet
+    white = rk * np.clip((speed - 1.9) / 1.4, 0, 1)
+    foamk = np.clip(np.maximum(foam * 0.85, white * 0.55), 0, 1) * wet
     # the foam pattern: blobs drawn out along the flow, periodic in travel time
     NA, NB = 480, N * 8
     tex = ploop_noise(NA, NB, 24, 6, seed + 3, octaves=((1.0, 1), (0.5, 2), (0.2, 4)))
@@ -831,7 +832,7 @@ def water_frames(F, seed=11):
     # standing waves: foam gathers on crests fixed in space, in staggered trains across the rapids
     grp = np.clip((psi * 14).astype(int), 0, 13)
     off = np.array([h2(seed, g) for g in range(14)])[grp]
-    Sw = 4.0
+    Sw = 7.0
     crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
     trough = wet & (crest < -0.55) & (white > 0.3)
     glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35)) & (dfar > 3)
@@ -846,9 +847,9 @@ def water_frames(F, seed=11):
         idx = np.where(thin & moving & (code == 2), np.minimum(idx + 2, 9), idx)
         rgb = WR[idx]
         fv = tex[ai, slot]
-        thr = 1.0 - foamk * 0.5 - np.clip(crest, 0, 1) * 0.2
+        thr = 1.0 - foamk * 0.5 - np.clip(crest, 0, 1) * 0.1
         fm = wet & (fv > thr)
-        fm = ndi.binary_opening(fm, np.ones((1, 2))) | (wet & (fv > thr + 0.12))
+        fm = ndi.binary_opening(fm, np.ones((2, 3))) | (wet & (fv > thr + 0.16))
         fm = ndi.binary_closing(fm, np.ones((1, 3))) & wet
         core = fm & (fv > thr + 0.1)
         core = ndi.binary_opening(core, np.ones((1, 2)))
@@ -874,3 +875,255 @@ def water_frames(F, seed=11):
         a[..., 3] = np.where(F['water'], 255, 0)
         frames.append(a)
     return frames
+
+
+# ---------------------------------------------------------------- plants
+def fern(size, seed, ramp='erleaf', spread=1.0, droop=1.0, n=None, dark=0):
+    """A fern: fronds arching up and out of a crown and bending over at the tip; each a dark rachis
+    with leaflets either side, swept toward the tip and shortening there; back fronds deeper in
+    shade, the leaflets' upper sides catching the light."""
+    rng = random.Random(seed)
+    w = int(size * 3.0) + 10
+    h = int(size * 1.3) + 8
+    a = blank(h, w)
+    bx, by = w / 2, h - 3
+    rr = R(ramp)
+    nr = len(rr)
+    n = n or rng.randint(5, 8)
+    fronds = []
+    for i in range(n):
+        ang = (-1 + 2 * (i + rng.uniform(0.25, 0.75)) / n) * 0.95 * spread
+        L = size * rng.uniform(0.8, 1.1) * (1 - 0.15 * abs(ang))
+        fronds.append((rng.random(), ang, L))
+    fronds.sort()
+    lmax = 1.0 + size / 11.0
+    for depth, ang, L in fronds:
+        tone = int(round(1.5 + depth * 3.0)) - dark
+        sgn_out = 1 if ang >= 0 else -1
+        th = ang
+        x, y = bx, by
+        pts = [(x, y, th)]
+        steps = int(L)
+        for k in range(steps):
+            t = k / steps
+            th += sgn_out * (1.5 * droop / steps) * max(0.0, t - 0.35) * 2.6
+            x += math.sin(th)
+            y -= math.cos(th)
+            pts.append((x, y, th))
+        for k, (x, y, th) in enumerate(pts):
+            t = k / max(1, len(pts) - 1)
+            if t > 0.12 and k % 2 == 0:
+                pl = max(1, int(round(lmax * math.sin(math.pi * min(1.0, 0.15 + t * 0.95)) * (1.05 - 0.4 * t))))
+                tx, ty = math.sin(th), -math.cos(th)
+                for sd in (-1, 1):
+                    nx, ny = -ty * sd, tx * sd
+                    upper = ny < 0 or (abs(ny) < 0.3 and nx * sgn_out < 0)
+                    for j in range(1, pl + 1):
+                        px = x + nx * j + tx * j * 0.55
+                        py = y + ny * j + ty * j * 0.55
+                        c = tone + (1 if upper else -1) + (1 if (upper and j == pl) else 0)
+                        put(a, round(px), round(py), rr[min(nr - 1, max(0, c))])
+        for k, (x, y, th) in enumerate(pts[1:]):
+            put(a, round(x), round(y), rr[max(0, tone - 1)])
+    a = outline(a)
+    return clean(a)
+
+
+def tuft(hgt, seed, ramp='erleaf', n=None, lean=0.0, spread=1.0, tone=3):
+    """A grass tuft: curved blades from one base, lighter toward the tips that catch the sun."""
+    rng = random.Random(seed)
+    w = int(hgt * 2.0) + 6
+    a = blank(hgt + 3, w)
+    rr = R(ramp)
+    n = n or rng.randint(7, 13)
+    bx = w / 2
+    blades = sorted([(rng.random(), rng.uniform(-0.95, 0.95) * spread + lean) for _ in range(n)])
+    for depth, ang in blades:
+        L = hgt * rng.uniform(0.5, 1.0) * (1 - 0.3 * abs(ang))
+        bend = (0.5 + rng.random()) * (1 if ang >= 0 else -1) * 0.04
+        t0 = tone - 1 + int(depth * 2.5)
+        x, y, th = bx + rng.uniform(-1.5, 1.5), hgt + 1.0, ang * 0.7
+        for k in range(int(L)):
+            t = k / L
+            c = rr[min(len(rr) - 1, max(0, t0 + (1 if t > 0.5 else 0) + (1 if t > 0.82 else 0)))]
+            put(a, round(x), round(y), c)
+            th += bend * (1 + 3 * t)
+            x += math.sin(th)
+            y -= math.cos(th)
+    return a
+
+
+def flowers(a, mask_top, seed, kinds=('daisy', 'pink', 'bell', 'yellow'), n=20, wrap=True):
+    """Small flowers on short stems, growing from where mask_top says there is ground: list of (x, y)."""
+    rng = random.Random(seed)
+    for _ in range(n):
+        if not mask_top:
+            return
+        x, y = rng.choice(mask_top)
+        kind = rng.choice(kinds)
+        st = rng.randint(2, 5)
+        p = putw if wrap else put
+        for k in range(st):
+            p(a, x, y - k, C('erleaf', 3 if k else 2))
+        if rng.random() < 0.5:
+            p(a, x - 1, y - st // 2, C('erleaf', 4))
+        hy = y - st
+        if kind == 'daisy':
+            for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+                p(a, x + dx, hy + dy, C('erwhite', 3 if dy <= 0 else 1))
+            p(a, x, hy, C('eryellow', 2))
+        elif kind == 'pink':
+            p(a, x, hy, C('erpink', 3)); p(a, x + 1, hy, C('erpink', 2)); p(a, x, hy - 1, C('erpink', 4))
+            p(a, x + 1, hy - 1, C('erpink', 3))
+        elif kind == 'bell':
+            p(a, x, hy, C('erviolet', 2)); p(a, x, hy + 1, C('erviolet', 1)); p(a, x + 1, hy, C('erviolet', 3))
+        else:
+            p(a, x, hy, C('eryellow', 3)); p(a, x + 1, hy, C('eryellow', 2)); p(a, x, hy - 1, C('eryellow', 3))
+
+
+# ---------------------------------------------------------------- the rocks in the river
+def river_rock(r):
+    """One rock standing in the river: its sprite (cut along the front arc of its waterline, wet and dark
+    above it, splashed higher on the upstream side) and the sprite's top-left in the tile."""
+    rx, h, seed, kind = r['rx'], r['h'], r['seed'], r['kind']
+    ryf = rock_ry(r)
+    wc = int(rx * 2.8) + 12
+    hc = int(h * 1.6 + ryf + 18)
+    ox = wc / 2
+    by = hc - int(ryf) - 5                     # the waterline's centre row in the sprite
+    rng = random.Random(seed)
+    if kind == 'step':
+        lumps = [dict(c=(0, h * 0.45, 0), r=(rx * 1.12, h * 2.0, rx * 0.8), n=26, seed=seed, jit=0.06,
+                      planes=[((0, -1, 0), 0.5)])]
+    elif kind == 'tall':
+        lumps = [dict(c=(0, -h * 0.25, 0), r=(rx * 1.05, h * 0.78, rx * 0.8), n=28, seed=seed, jit=0.08),
+                 dict(c=(rx * 0.22, -h * 0.72, rx * 0.1), r=(rx * 0.72, h * 0.34, rx * 0.6), n=18, seed=seed + 1,
+                      jit=0.1)]
+    elif kind == 'pebble':
+        lumps = [dict(c=(0, h * 0.25, 0), r=(rx * 1.1, h * 1.25, rx * 0.8), n=18, seed=seed, jit=0.08)]
+    else:
+        lumps = [dict(c=(0, h * 0.12, 0), r=(rx * 1.04, h * 1.12, rx * 0.8), n=36, seed=seed, jit=0.07)]
+        if rx > 18:
+            lumps.append(dict(c=(rx * rng.uniform(-0.45, 0.45), -h * 0.45, -rx * 0.2),
+                              r=(rx * 0.6, h * 0.5, rx * 0.5), n=22, seed=seed + 1, jit=0.1))
+    xs = np.arange(wc) + 0.5 - ox
+    arc = by + ryf * np.sqrt(np.clip(1 - (xs / rx) ** 2, 0, 1))
+    arc = np.where(np.abs(xs) < rx, arc, by)
+    wet_h = np.where(xs > 0, 5 + 3 * np.clip(xs / rx, 0, 1), 4).astype(int)
+    if kind == 'step':
+        wet_h = wet_h - 1
+    a = rock_sprite(lumps, wc, hc, ox, by, ramp=r['ramp'], seed=seed, moss=r['moss'], cracks=2 + (rx > 20) * 2,
+                    wet_y=arc, wet_h=wet_h, cut_y=arc + 0.5, strata=(1 if kind != 'pebble' else 0), lichen=0.6)
+    return a, int(round(r['x'] - ox)), int(round(r['y'] - by))
+
+
+# ---------------------------------------------------------------- the far bank and the waterfall's cliff
+def bank_top(x):
+    x = np.asarray(x, float)
+    t = 2 * np.pi * x / TW
+    return 162 + 5 * np.sin(2 * t + 1.0) + 3 * np.sin(5 * t + 0.3) + 2 * np.sin(11 * t + 2.0) + 1.2 * np.sin(23 * t)
+
+
+def soil_bank(seed=3):
+    """The earth of the far bank between its grassy brow and the water: dark under the overhang, with
+    bedding lines and embedded stones."""
+    a = blank(H, TW)
+    rng = random.Random(seed)
+    xs = np.arange(TW)
+    top = np.round(bank_top(xs)).astype(int)
+    bot = np.round(far_y(xs)).astype(int) + 8
+    so = R('ersoil')
+    for x in xs:
+        for y in range(top[x], min(H, bot[x])):
+            d = (y - top[x]) / max(1, bot[x] - top[x])
+            k = 4 if d < 0.08 else (3 if d < 0.3 else (2 if d < 0.65 else 1))
+            if (y + int(3 * math.sin(x * 0.05))) % 7 == 0 and d > 0.1:
+                k -= 1
+            a[y, x, :3] = so[max(0, k)]
+            a[y, x, 3] = 255
+    # stones set in the earth
+    for _ in range(140):
+        x = rng.uniform(0, TW)
+        y = rng.uniform(top[int(x)] + 4, far_y(x) - 1)
+        rr = rng.uniform(1.5, 3.5)
+        for Y in range(int(y - rr), int(y + rr) + 1):
+            for X in range(int(x - rr * 1.4), int(x + rr * 1.4) + 1):
+                if ((X - x) / (rr * 1.4)) ** 2 + ((Y - y) / rr) ** 2 <= 1 and 0 <= Y < H:
+                    k = 5 if (Y < y - rr * 0.3 and X < x) else (3 if Y > y + rr * 0.3 else 4)
+                    putw(a, X, Y, C('erstone', k))
+    return a
+
+
+def falls_cliff():
+    """The waterfall's cliff: ledges of bedded rock stacked either side of a notch, the lip the river
+    pours over, a shelf it lands on, the dark wet wall behind the lower drop, and shoulders of mossy
+    rock either side. Returns (sprite, x0, y0) in the bank plane."""
+    x0, y0, wc, hc = 540, 40, 236, 160
+    L = []
+
+    def lump(cx, cy, rx, ry, rz, seed, n=28, cz=0.0, top=None, jit=0.08):
+        d = dict(c=(cx - x0, cy - y0, cz), r=(rx, ry, rz), n=n, seed=seed, jit=jit)
+        if top:
+            d['planes'] = [((0, -1, 0), top)]
+        L.append(d)
+    lump(598, 90, 42, 28, 30, 201, top=0.8)
+    lump(578, 122, 30, 22, 28, 202, top=0.85)
+    lump(604, 62, 26, 18, 22, 203, top=0.85, cz=-8)
+    lump(712, 86, 44, 30, 30, 204, top=0.8)
+    lump(734, 120, 30, 24, 28, 205, top=0.85)
+    lump(700, 58, 28, 18, 22, 206, top=0.85, cz=-8)
+    lump(652, 96, 30, 11, 26, 207, top=0.62, cz=-4)
+    lump(652, 136, 50, 9, 30, 208, top=0.55, cz=2)
+    lump(652, 162, 52, 26, 20, 209, cz=-14)
+    lump(596, 166, 30, 24, 28, 210, top=0.85)
+    lump(710, 164, 34, 26, 30, 211, top=0.85)
+    lump(624, 186, 18, 9, 16, 212, cz=6)
+    lump(688, 186, 20, 9, 16, 213, cz=6)
+    lump(566, 146, 22, 16, 22, 214)
+    lump(742, 146, 22, 16, 22, 215)
+    wet_y = np.full(wc, POOL_BACK - y0 + 2.0)
+    a = rock_sprite(L, wc, hc, 0, 0, ramp='erslate', seed=220, moss=0.62, cracks=10, wet_y=wet_y, wet_h=8,
+                    strata=4, lichen=0.5)
+    # behind the falling water the rock is soaked: darker, glossy
+    yy, xx = np.mgrid[0:hc, 0:wc]
+    wetz = (np.abs(xx + x0 - FALLS_X) < 40 + (yy + y0 - 84) * 0.25) & (yy + y0 > 80) & (a[..., 3] > 0)
+    ramp = R('erslate')
+    wr = R('erwet')
+    lut = {tuple(c): i for i, c in enumerate(RAMPS['erslate'])}
+    for y, x in zip(*np.nonzero(wetz)):
+        k = lut.get(tuple(int(v) for v in a[y, x, :3]))
+        if k is not None:
+            a[y, x, :3] = wr[int(np.clip(round(k * 0.6), 0, len(wr) - 1))]
+    return a, x0, y0
+
+
+def bank_plane(seed=31):
+    """The far bank (behind the water): earth, a row of boulders at the waterline, stones up the slope,
+    the waterfall's cliff, ferns, grass and flowers along the brow, roots hanging to the water."""
+    rng = random.Random(seed)
+    a = soil_bank(seed)
+    xs = np.arange(TW)
+    # rocks up the slope and along the waterline
+    placed = []
+    x = 0.0
+    while x < TW:
+        rx = rng.uniform(7, 20)
+        if 548 < x < 760:
+            x += rx
+            continue
+        h = rx * rng.uniform(0.7, 1.2)
+        wl = far_y(x) + rng.uniform(1, 4)
+        placed.append((wl, x, rx, h))
+        if rng.random() < 0.45:
+            r2 = rng.uniform(5, 11)
+            placed.append((bank_top(x) + rng.uniform(6, 16), x + rng.uniform(-6, 6), r2, r2 * 0.9))
+        x += rx * rng.uniform(1.3, 2.4)
+    placed.sort()
+    for i, (wl, x, rx, h) in enumerate(placed):
+        rr = dict(x=x, y=wl, rx=rx, h=h, seed=400 + i, kind='boulder' if rx > 9 else 'pebble',
+                  ramp=rng.choice(('erstone', 'erslate')), moss=rng.uniform(0.4, 0.75))
+        spr, sx, sy = river_rock(rr)
+        paste(a, spr, sx, sy)
+    cl, cx, cy = falls_cliff()
+    paste(a, cl, cx, cy)
+    return a

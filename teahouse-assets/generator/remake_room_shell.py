@@ -39,8 +39,8 @@ RAFTER = 34
 ROOF_Y = CEIL_Y - 8            # the roof boards; the rafters hang below them down to CEIL_Y and rest on the girder
 YY, XX = grid()
 # rooms with a tie beam across the front of the ceiling: depth (back, front), height, sag at mid-span
-TIE = {3: dict(D=(168, 180), y=(ROOF_Y + 6, ROOF_Y + 19), sag=3.4)}
-GIRDER_SAG = {2: 2.2}           # the tea room's girder has sagged at mid-span
+TIE = {}                        # (a tie beam across the front hid too much of the roof: none)
+GIRDER_SAG = {2: 3.0, 3: 1.6}   # the tea room's girder has sagged at mid-span, the bedroom's a little
 SIDE_POST_D = (30, 37)
 
 
@@ -72,7 +72,11 @@ def _sag(ri):
 
 
 def girder_sag(ri):
+    """How far the back girder has sagged at x. The bedroom's rests on a middle post, so it sags in
+    two spans."""
     g = GIRDER_SAG.get(ri, 0)
+    if ri == 3:
+        return lambda x: np.round(g * np.clip(1 - ((np.abs(x - SW / 2) - HALF / 2) / (HALF / 2)) ** 2, 0, 1))
     return lambda x: np.round(g * np.clip(1 - ((x - SW / 2) / HALF) ** 2, 0, 1))
 
 
@@ -109,7 +113,7 @@ def _ceiling(P, R, ri, rng):
         P.add(m & (d >= 0.8) & (d < 1.0), 1)
     if ri == 3:                                                           # boards gone: the roof shows
         g = np.zeros((SH, SW), bool)
-        for (bc, d0, d1) in ((2, 34, 74), (-4, 70, 92)):
+        for (bc, d0, d1) in ((2, 40, 92), (-4, 98, 126)):
             cx = SW / 2 + bc * RAFTER
             rel = xb - (cx - RAFTER / 2)
             jag = hashf(np.floor(rel / 3.0), bc) * 6
@@ -329,11 +333,11 @@ def _floor(P, R, ri, rng):
         ww = aw + (bw_ - aw) * t
         wp = np.maximum(wp, 1 - np.hypot(xb - px_, (D - pd) * 0.7) / ww)
     wp += 0.35 * (fbm(xb / 26.0, D / 30.0, ri + 40.0) - 0.5)
-    worn = m & (wp > 0.32)
-    lvq = np.where(worn, np.maximum(lv, -1), np.clip(lv, -2, 1))
+    worn = m & (wp > 0.28)
+    lvq = np.where(worn, np.clip(lv, -1, 0), np.clip(lv, -2, 1))
     P.add(m, lvq)
-    P.add(worn & (wp > 0.32), 1)
-    P.add(worn & (wp > 0.62) & (base < 4), 1)
+    P.add(worn, 1)
+    P.add(worn & (wp > 0.55) & (base < 4), 1)
     P.fill(repl, 'wood', 4)
     P.add(repl, np.clip(lv, -1, 1))
     # gaps between boards, a lit arris on each board's left edge, shade on its right
@@ -563,23 +567,36 @@ def _main_window(cv, rng):
     sx0, sx1 = x0 - 20, x0 + ww + 20
     a = cv.a
     sill = (XXW >= sx0) & (XXW < sx1) & (YYW >= sy) & (YYW < sy + 10)
-    put(a, sill, 'wood3')
-    put(a, sill & (YYW < sy + 5), 'wood4')
-    put(a, sill & (YYW == sy), 'wood3')
-    put(a, sill & (YYW == sy + 4), 'wood5')                       # the front arris of its top
-    put(a, sill & (YYW >= sy + 8), 'wood1')
+    shadow = (XXW >= sx0 + 2) & (XXW < sx1 + 2) & (YYW >= sy + 10) & (YYW < sy + 13)
+    shift(a, shadow, -1)
+    shift(a, shadow & (YYW == sy + 10), -1)
+    top = sill & (YYW < sy + 5)
+    put(a, top, 'wood4')
+    lv = WG.levels(XXW * 1.0, (YYW - sy) * 2.0, 21.0, 10, ring=3.0)
+    shift(a, top & (lv <= -2), -1)
+    shift(a, top & (lv == 1), 1)
+    put(a, sill & (YYW == sy), 'wood3')                              # the far edge, against the frame
+    worn = top & (YYW >= sy + 1) & (np.abs(XXW - (x0 + ww / 2)) < 118 - 18 * vnoise(XXW / 9, YYW, 3))
+    shift(a, worn, 1)
+    face = sill & (YYW >= sy + 5)
+    put(a, face, 'wood2')
+    shift(a, face & (lv <= -2), -1)
+    put(a, sill & (YYW == sy + 4), 'wood5')                          # the front arris catches the light
+    put(a, sill & (YYW == sy + 5), 'wood3')
+    put(a, sill & (YYW == sy + 8), 'wood1')
     put(a, sill & (YYW == sy + 9), 'wood0')
-    worn = sill & (YYW >= sy + 1) & (YYW < sy + 4) & (np.abs(XXW - (x0 + ww / 2)) < 120 - 20 * vnoise(XXW / 9, 0, 3))
-    put(a, worn, 'wood5')
-    put(a, (XXW == sx0) & sill, 'wood4')
-    put(a, (XXW == sx1 - 1) & sill, 'wood1')
+    put(a, sill & (XXW == sx0), 'wood4')
+    put(a, sill & (XXW == sx1 - 1) & (YYW > sy), 'wood1')
+    for cx_ in (x0 + 40, x0 + 210, x0 + 290):                         # dents and a chipped corner
+        put(a, sill & (YYW == sy + 4) & (np.abs(XXW - cx_) < 2), 'wood3')
+        put(a, sill & (YYW == sy + 5) & (np.abs(XXW - cx_) < 2), 'wood1')
     for bx in (x0 + 16, x0 + ww // 2 - 3, x0 + ww - 22):          # brackets under it
         for kk in range(9):
             ln = max(2, 8 - kk)
             put(a, (YYW == sy + 10 + kk) & (XXW >= bx) & (XXW < bx + ln), 'wood2')
             put(a, (YYW == sy + 10 + kk) & (XXW == bx), 'wood3')
-            put(a, (YYW == sy + 10 + kk) & (XXW == bx + ln - 1), 'wood0')
-            put(a, (YYW == sy + 10 + kk) & (XXW == bx + ln), 'red0')
+            put(a, (YYW == sy + 10 + kk) & (XXW == bx + ln - 1), 'wood1')
+            put(a, (YYW == sy + 10 + kk) & (XXW == bx + ln), 'wood0')
     # the lacquer frame, moulded (inner .. outer)
     ring, d, L = _frame(cv, near, 8, 'red', [0, 1, 1, 2, 3, 2, 4, 1], [0, 3, 4, 2, 2, 2, 1, 0],
                         limit=(YYW < sy + 1) | ~((XXW >= x0 - 8) & (XXW < x0 + ww + 8)), square=True)
@@ -694,19 +711,19 @@ def _round_window(cv, rng):
         m = inside & (XXW >= gx) & (XXW < gx + 3)
         if broken:
             m &= ~((YYW > broken[0]) & (YYW < broken[1]))
-        put(a, m & (XXW == gx), 'gold3')
-        put(a, m & (XXW == gx + 1), 'gold2')
-        put(a, m & (XXW == gx + 2), 'gold0')
+        put(a, m & (XXW == gx), 'paper3')
+        put(a, m & (XXW == gx + 1), 'paper2')
+        put(a, m & (XXW == gx + 2), 'paper0')
         nd = m & (np.mod(YYW - fcy_i + 7, 19) < 1)
         put(a, nd, 'wood2')
-        put(a, sh(nd, 1, 0) & m, 'gold3')
+        put(a, sh(nd, 1, 0) & m & (XXW < gx + 2), 'paper4')
         a[m, 3] = 255
 
     def cane_h(gy):
         m = inside & (YYW >= gy) & (YYW < gy + 3)
-        put(a, m & (YYW == gy), 'gold3')
-        put(a, m & (YYW == gy + 1), 'gold2')
-        put(a, m & (YYW == gy + 2), 'gold0')
+        put(a, m & (YYW == gy), 'paper3')
+        put(a, m & (YYW == gy + 1), 'paper2')
+        put(a, m & (YYW == gy + 2), 'paper0')
         nd = m & (np.mod(XXW - fcx_i + 5, 23) < 1)
         put(a, nd, 'wood2')
         a[m, 3] = 255
@@ -716,16 +733,16 @@ def _round_window(cv, rng):
         cane_v(gx, broken=(fcy_i + 22, fcy_i + 30) if kk == 3 else None)
     # the snapped cane's ends, one hanging askew
     gx = fcx_i - 49 + 3 * 24
-    a[fcy_i + 22, gx:gx + 3] = (*PAL['gold3'], 255)
+    a[fcy_i + 22, gx:gx + 3] = (*PAL['paper3'], 255)
     for t in range(7):
-        a[fcy_i + 30 + t, gx + 1 + t // 3] = (*PAL['gold2'], 255)
-        a[fcy_i + 30 + t, gx + 2 + t // 3] = (*PAL['gold0'], 255)
+        a[fcy_i + 30 + t, gx + 1 + t // 3] = (*PAL['paper2'], 255)
+        a[fcy_i + 30 + t, gx + 2 + t // 3] = (*PAL['paper0'], 255)
     # lashings where the canes cross
     for gy in (fcy_i - 21, fcy_i + 19):
         for gx in range(fcx_i - 49, fcx_i + 50, 24):
             if inside[gy + 1, gx + 1]:
-                a[gy - 1:gy + 4, gx + 1] = (*PAL['paper1'], 255)
-                a[gy + 1, gx - 1:gx + 4] = (*PAL['paper2'], 255)
+                a[gy - 1:gy + 4, gx + 1] = (*PAL['wood2'], 255)
+                a[gy + 1, gx - 1:gx + 4] = (*PAL['wood3'], 255)
                 a[gy + 1, gx + 1] = (*PAL['wood1'], 255)
     return through
 
@@ -868,7 +885,6 @@ def _moss(cv, rng, R4):
     for (x_, y_) in ((WIN_MAIN['x'] - 8, WIN_MAIN['y'] + WIN_MAIN['h'] - 36), (WIN_MAIN['x'] + WIN_MAIN['w'] + 1,
                                                                              WIN_MAIN['y'] + WIN_MAIN['h'] - 24)):
         moss.clump(cv, rng, x_, y_, 7, 18, 'wall')
-    moss.patches(cv, rng, (WIN_MAIN['x'] - 30, sy + 12, WIN_MAIN['x'] + WIN_MAIN['w'] + 30, sy + 40), 5, size=(8, 16))
     moss.along(cv, rng, WIN_BELL['cx'] - WIN_BELL['hw'] - 12, WIN_BELL['cx'] + WIN_BELL['hw'] + 12, WIN_BELL['bottom'] + 1,
                'ledge', every=(10, 34), size=(12, 24), height=(4, 7), spores=0.5)
     moss.along(cv, rng, WIN_BELL['cx'] - WIN_BELL['hw'] - 10, WIN_BELL['cx'] + WIN_BELL['hw'] + 10, WIN_BELL['bottom'] + 8,

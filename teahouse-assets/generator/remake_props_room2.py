@@ -513,7 +513,11 @@ def sake_bottle_vase():
             put(a, x, y, 'paper3' if x < 10 else 'paper2')
     for x in range(5, 12):
         put(a, x, 25, 'paper4'); put(a, x, 32, 'paper1')
-    rune(a, 7, 27, 'S', 'ink')
+    for y in range(26, 32):
+        put(a, 8, y, 'ink')                                             # a bold brushed mark: a cross with a tick
+    for x in range(6, 11):
+        put(a, x, 28, 'ink')
+    put(a, 9, 26, 'ink'); put(a, 10, 31, 'wood1'); put(a, 6, 30, 'red2'); put(a, 7, 30, 'red2')
     put(a, 11, 26, 'paper1')                                            # peeling corner
     # neck cord
     for x in range(6, 11):
@@ -918,7 +922,7 @@ def teacup(tea='black', seed=1):
     # cup body
     top, bot = 8, H - 10
     body, bm = K.lathe(30, bot - top + 1, lambda t: 13.6 - 4.4 * t ** 1.6, GLAZE, spec_pow=40, spec_thr=0.88,
-                       spec_cols=['white'], seed=seed, amb=0.36, kd=0.8, cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+                       spec_cols=['white'], seed=seed, amb=0.5, kd=0.72, cuts=[0.2, 0.3, 0.46, 0.74, 1.04])
     paste(a, body, int(cx - 15), top)
     for x in range(int(cx - 9), int(cx + 10)):                    # foot ring, its shadow in the well
         put(a, x, bot + 1, 'stone2')
@@ -1116,8 +1120,8 @@ def teapot_customer():
     a = new(W, H)
     cx, y0, y1 = 25, 12, H - 3
     body, bm = K.lathe(36, y1 - y0 + 1, lambda t: 17 * (0.45 + 0.55 * math.sin(math.pi * min(1, 0.06 + t * 0.9)) ** 0.7),
-                       GLAZE, spec_pow=40, spec_thr=0.86, spec_cols=['white'], seed=11, amb=0.36, kd=0.8,
-                       cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+                       GLAZE, spec_pow=40, spec_thr=0.86, spec_cols=['white'], seed=11, amb=0.5, kd=0.72,
+                       cuts=[0.2, 0.3, 0.46, 0.74, 1.04])
     for y in (13, 14):
         for x in range(36):
             if bm[y, x]:
@@ -1129,11 +1133,11 @@ def teapot_customer():
     for k in range(15):
         t = k / 14
         x, y = cx + 15 + k, y0 + 15 - t * 12 - t * t * 2
-        for d in range(-2, 3):
-            r = 2.2 * (1 - t * 0.45)
+        for d in range(-3, 4):
+            r = 2.9 * (1 - t * 0.5)
             if abs(d) > r:
                 continue
-            put(a, x, y + d, 'white' if d < -0.5 else ('paper3' if d < 1 else 'stone2'))
+            put(a, x, y + d, 'white' if d < -0.5 * r else ('paper4' if d < 0.3 * r else ('paper3' if d < 0.8 * r else 'stone3')))
     put(a, cx + 29, y0, 'paper2'); put(a, cx + 30, y0 + 1, 'stone2')
     for k in range(5):
         put(a, cx + 26 - k // 2, y0 + 2 + k, 'copper2' if k < 3 else 'copper1')  # a tea drip
@@ -1147,7 +1151,7 @@ def teapot_customer():
     paste(a, body, cx - 18, y0)
     # lid
     lid, lm = K.lathe(24, 5, lambda t: 8 + 3.6 * t, GLAZE, spec_pow=30, spec_cols=['white'], spec_thr=0.86,
-                      amb=0.36, kd=0.8, cuts=[0.3, 0.45, 0.6, 0.78, 0.98])
+                      amb=0.5, kd=0.72, cuts=[0.2, 0.3, 0.46, 0.74, 1.04])
     paste(a, lid, cx - 12, y0 - 4)
     for x in range(cx - 12, cx + 12):
         put(a, x, y0 + 1, 'stone2')
@@ -1255,10 +1259,10 @@ def fern_pot():
     rng = random.Random(2050)
     W, H = 34, 24
     big = new(48, 40)
-    for k in range(13):
-        an = math.pi + (k + 0.5) * math.pi / 13 + rng.uniform(-0.08, 0.08)
-        ln = rng.randint(13, 19)
-        dead = k == 9
+    for k in range(15):
+        an = math.pi + (k + 0.5) * math.pi / 15 + rng.uniform(-0.08, 0.08)
+        ln = rng.randint(15, 21)
+        dead = k == 10
         for j in range(ln):
             t = j / ln
             x = 24 + math.cos(an) * j
@@ -1267,7 +1271,7 @@ def fern_pot():
             if j % 2 == 0 and j > 1:
                 for side in (-1, 1):
                     la = an + side * 1.25 + 0.3
-                    L = 2.6 * (1 - 0.6 * t)
+                    L = 3.4 * (1 - 0.55 * t)
                     for s_ in range(1, int(L) + 2):
                         c = ('wood3' if dead else ('leaf4' if t > 0.55 else 'leaf3')) if side < 0 else \
                             ('wood2' if dead else ('leaf2' if t < 0.5 else 'leaf3'))

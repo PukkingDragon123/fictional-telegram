@@ -105,10 +105,10 @@ def finish(design, comp, m, target, hidden=None):
 def make_hidden(design, comps):
     """A test for faces buried inside another plate's shell in the walking,
     half-curled and rolled poses alike (so no pose can show them)."""
-    poses = [0.0, 0.35, 0.7, 1.0]
+    poses = [0.0, 0.25, 0.5, 0.75, 1.0]
+    cs = comps
     worlds = []
     for c in poses:
-        cs = design.build(c)
         nodes = PM.body_nodes(design, PM.Pose(curl=c))
         worlds.append((nodes, cs))
     plate_nodes = set(design.body.names)
@@ -309,7 +309,8 @@ class GLB:
             bv = self._view_strided(nq.tobytes(), 4, 34962)
             self.accs.append(dict(bufferView=bv, componentType=5120, count=len(n), type='VEC3', normalized=True))
             na = len(self.accs) - 1
-            col = np.clip(np.round(c * 255), 0, 255).astype(np.uint8)
+            lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)     # sRGB -> linear
+            col = np.clip(np.round(lin * 255), 0, 255).astype(np.uint8)
             col = np.concatenate([col, np.full((len(col), 1), 255, np.uint8)], 1)
             ca = self.acc(col, 5121, 'VEC4', 34962, normalized=True)
             idx = f.astype(np.uint16 if len(v) < 65536 else np.uint32).reshape(-1)

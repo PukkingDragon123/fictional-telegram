@@ -113,49 +113,43 @@ def posts():
 
 
 # ---------------------------------------------------------------- ivy
-def _leaf_stamp(size, lit_side):
-    """An ivy leaf: three soft lobes, lit on its upper-left half, a darker vein."""
-    s = size
-    yy, xx = np.mgrid[0:s + 2, 0:s + 2].astype(float) - (s + 1) / 2
-    r = np.hypot(xx, yy * 1.05)
-    ang = np.arctan2(yy, xx)
-    lobe = s / 2 * (0.78 + 0.22 * np.cos(3 * (ang + math.pi / 2)))
-    m = r <= lobe
-    lit = (-xx * 0.6 - yy * 0.8) > 0
-    return m, lit, (np.abs(xx) < 0.6) & (yy > -s / 3)
+# hand-drawn ivy leaves (L lit, M mid, D shade, V vein), drawn for a leaf on the right of its stem
+IVY = [['.LL..', 'LLMV.', 'LMVMD', '.MMD.', '..D..'],
+       ['..L..', '.LLM.', 'LLVMD', 'LMMDD', '.D.D.'],
+       ['LL...', 'LMV..', '.MMD.', '..D..'],
+       ['.LLM..', 'LLMVM.', 'LMMVDD', '.MMDD.', '..DD..']]
+_IC = {'L': 'leaf4', 'M': 'leaf3', 'D': 'leaf2', 'V': 'leaf1'}
+LEAVES = [[(x, y, _IC[c]) for y, row in enumerate(t) for x, c in enumerate(row) if c in _IC] for t in IVY]
 
 
-def ivy_frame(f, strands, rng_seed=5):
+def ivy_frame(f, strands):
     cv = Canvas(W, H)
     a = cv.a
-    for (x, y0, ln, ph, side0) in strands:
+    for (x, y0, ln, ph, side0, seed) in strands:
+        r = random.Random(seed)
         pts = []
         for j in range(ln):
             t = j / ln
-            xx = x + math.sin(2 * math.pi * f / F + ph) * 2.2 * t * t + 1.2 * math.sin(j * 0.13 + ph)
+            xx = x + math.sin(2 * math.pi * f / F + ph) * 2.4 * t * t + 1.3 * math.sin(j * 0.11 + ph)
             pts.append((int(round(xx)), y0 + j))
         for (px_, py_) in pts:
             if 0 <= px_ < W and 0 <= py_ < H:
                 a[py_, px_] = (*PAL['leaf1'], 255)
         side = side0
-        for j in range(4, ln, 6):
+        for j in range(2, ln, 3):
             px_, py_ = pts[j]
             side = -side
-            size = 5 if j < ln - 12 else 4
-            m, lit, vein = _leaf_stamp(size, side)
-            ox_, oy_ = px_ + side * (size // 2 + 1) - (size + 2) // 2, py_ - (size + 2) // 2 + 1
-            hh, ww = m.shape
-            for yy in range(hh):
-                for xx in range(ww):
-                    if m[yy, xx]:
-                        X, Y = ox_ + xx, oy_ + yy
-                        if 0 <= X < W and 0 <= Y < H:
-                            c = 'leaf4' if lit[yy, xx] else 'leaf2'
-                            if vein[yy, xx]:
-                                c = 'leaf1'
-                            if lit[yy, xx] and (xx + yy) % 5 == 0:
-                                c = 'leaf3'
-                            a[Y, X] = (*PAL[c], 255)
+            leaf = LEAVES[r.randrange(len(LEAVES))]
+            if r.random() < 0.15:
+                continue
+            for (lx, ly, c) in leaf:
+                X = px_ + (lx + 1 if side > 0 else -lx - 1)
+                Y = py_ + ly - 2
+                if 0 <= X < W and 0 <= Y < H:
+                    cc = c
+                    if side < 0 and c == 'leaf4' and lx > 2:
+                        cc = 'leaf3'                                # the leaf on the left turns from the light
+                    a[Y, X] = (*PAL[cc], 255)
     cv.a = selout(a)
     return cv
 
@@ -164,10 +158,10 @@ def foreground():
     rng = random.Random(900)
     base = posts()
     strands = []
-    for cx in POSTS[1:-1]:
-        for k in range(rng.randint(4, 6)):
-            strands.append((cx + rng.randint(-POST_W // 2 - 4, POST_W // 2 + 4), 0, rng.randint(40, 120),
-                            rng.uniform(0, 6.28), rng.choice((-1, 1))))
+    for cx in POSTS:
+        for k in range(rng.randint(6, 8)):
+            strands.append((cx + rng.randint(-POST_W // 2 - 3, POST_W // 2 + 3), 0, rng.randint(30, 128),
+                            rng.uniform(0, 6.28), rng.choice((-1, 1)), rng.random() * 1000))
     from leaves import leafy
     DARK_GREEN = ['ink', 'leaf0', 'leaf0', 'leaf1', 'leaf2', 'leaf3']
     plant, ox, oy, _ = leafy(rng, [(0, 0, 44, 32), (-26, 18, 28, 22), (30, 22, 24, 20)], DARK_GREEN,

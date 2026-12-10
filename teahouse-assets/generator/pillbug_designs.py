@@ -89,7 +89,7 @@ class Design:
         self.cuts = belly_cuts(b, self.belly_drop)
         b.cuts = self.cuts
         self.head_pivot = np.array((b.w[0] / 2 - 0.12, 0.08, 0.0))
-        self.ant_base = np.array((0.3, -0.12, 0.2))
+        self.ant_base = np.array((0.36, -0.11, 0.2))
         self.mat_names = list(self.MATS)
 
     # ------------------------------------------------------------ geometry
@@ -171,16 +171,16 @@ class Design:
     def head(self):
         """A round little head under the front of T1: big bead eyes, a soft face."""
         h = Comp('head', 'head', 'head', step=0.006)
-        h.ell((0.0, 0.0, 0), (0.3, 0.24, 0.6), k=0.0)
-        h.ell((0.14, -0.04, 0), (0.22, 0.17, 0.5), k=0.08)            # the face, a little forward
-        h.ell((0.3, -0.1, 0), (0.06, 0.045, 0.13), k=0.05)           # a tiny mouth
+        h.ell((0.04, 0.0, 0), (0.3, 0.24, 0.6), k=0.0)
+        h.ell((0.2, -0.04, 0), (0.22, 0.17, 0.5), k=0.08)             # the face, a little forward
+        h.ell((0.37, -0.1, 0), (0.06, 0.045, 0.13), k=0.05)          # a tiny mouth
         e = Comp('eyes', 'head', 'eye', step=0.004)
         for s in (-1, 1):
             e.ell(self.eye_pos(s), (self.eye_r,) * 3)
         return [h, e]
 
     def eye_pos(self, s):
-        return np.array((0.22, 0.0, 0.38 * s))
+        return np.array((0.3, 0.01, 0.37 * s))
 
     def antennae(self):
         out = []
@@ -362,7 +362,7 @@ class Ashbark(Design):
             yc, tilt = self.cuts[j]
             hw = b.w[j] / 2
             g = Comp(f'{nm}_glow', nm, 'glow', step=0.005)
-            g.plate(np.eye(4), b.R[j] + 0.007, b.W[j] * 0.97, 0.02, yc + 0.03, 0.012, xoff=hw - 0.016, tilt=tilt)
+            g.plate(np.eye(4), b.R[j] - 0.012, b.W[j] * 0.97, 0.03, yc + 0.03, 0.01, xoff=hw + 0.0, tilt=tilt)
             out.append(g)
         # a forked twig crest on T1 with one ash leaf
         t = Comp('twig', 't1', 'twig', step=0.004)
@@ -462,7 +462,7 @@ class Mistberry(Design):
     MATS = {
         'shell': dict(ramp=[(26, 22, 46), (40, 36, 70), (58, 54, 98), (80, 78, 128), (104, 104, 156), (132, 134, 182),
                             (164, 168, 204)], base=(0.25, 0.24, 0.44), rough=0.3, metal=0.0),
-        'bloom': dict(ramp=[(70, 72, 112), (102, 108, 148), (138, 148, 182), (174, 184, 210), (206, 214, 232)],
+        'bloom': dict(ramp=[(50, 50, 92), (74, 78, 124), (104, 110, 156), (140, 148, 188), (178, 186, 216)],
                       base=(0.6, 0.64, 0.78), rough=0.95, metal=0.0),
         'head': dict(ramp=[(24, 20, 42), (38, 34, 64), (56, 52, 92), (78, 76, 122), (104, 104, 150), (134, 136, 178)],
                      base=(0.24, 0.23, 0.42), rough=0.35, metal=0.0),
@@ -543,7 +543,7 @@ class Mistberry(Design):
             # bloom: a powdery lighter layer; in shadow it reads as a dusty mid tone
             on = bl > 0.5
             m[on] = mi('bloom')
-            ii[on] = np.clip(ii[on] - 1, 0, 4)
+            ii[on] = np.clip(ii[on] - 2, 0, 4)
             # frost: tiny pale clusters on the bloom, a glossy dark sheen where rubbed
             fr = on & (_noise(L, 34.0, 3.0 + j) > 0.7)
             ii[fr] = np.minimum(ii[fr] + 1, 4)
@@ -598,7 +598,7 @@ class Ember(Design):
     def spikes_on(self, j):
         nm = self.body.names[j]
         if nm.startswith('t'):
-            return [(-0.9, 0.8), (0.0, 1.0), (0.9, 0.8)] if j % 2 == 0 else [(-0.45, 0.9), (0.45, 0.9)]
+            return [(-0.95, 1.15), (0.0, 1.4), (0.95, 1.15)] if j % 2 == 0 else [(-0.48, 1.25), (0.48, 1.25)]
         if nm in ('p1', 'p2'):
             return [(-0.4, 0.55), (0.4, 0.55)]
         return [(0.0, 0.5)]
@@ -657,7 +657,8 @@ class Ember(Design):
             warm = np.clip((np.cos(np.clip(ang, -2.5, 2.5)) - 0.1) * 1.6, -1, 1)
             n = _noise(L, 9.0, j * 1.3)
             ii = idx[sel]
-            shift = np.round(warm * 1.0 + (n - 0.5) * 0.8).astype(int)
+            front = (self.body.theta[j] - self.body.theta[-1]) / (self.body.theta[0] - self.body.theta[-1])
+            shift = np.round(warm * 0.8 + (front - 0.75) * 1.6 + (n - 0.5) * 0.8).astype(int)
             idx[sel] = np.clip(ii + shift, 0, 6)
 
     def col3d(self, comp, L, N):
@@ -845,12 +846,12 @@ class SilenceRoot(Design):
         rng = np.random.RandomState(40 + j)
         out = []
         nm = b.names[j]
-        n = 5 if nm.startswith('t') else 3
-        for k, a in enumerate(np.linspace(-1.15, 1.15, n)):
-            out.append((-hw * 0.35 + rng.uniform(-0.03, 0.03), a + rng.uniform(-0.08, 0.08),
-                        rng.uniform(0.85, 1.15) * (1.0 if nm.startswith('t') else 0.75)))
-        for k in range(3 if nm.startswith('t') else 1):
-            out.append((hw * rng.uniform(0.05, 0.5), rng.uniform(-1.3, 1.3), rng.uniform(0.45, 0.65)))
+        n = 4 if nm.startswith('t') else 2
+        for k, a in enumerate(np.linspace(-1.05, 1.05, n) + (0.2 if j % 2 else 0.0)):
+            out.append((-hw * 0.3 + rng.uniform(-0.03, 0.03), a + rng.uniform(-0.08, 0.08),
+                        rng.uniform(1.25, 1.55) * (1.0 if nm.startswith('t') else 0.75)))
+        for k in range(2 if nm.startswith('t') else 0):
+            out.append((hw * rng.uniform(0.1, 0.5), rng.uniform(-1.3, 1.3), rng.uniform(0.6, 0.8)))
         return out
 
     def plate(self, j, nm):

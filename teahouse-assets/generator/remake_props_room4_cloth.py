@@ -82,8 +82,7 @@ def chair_with_scarf():
         frames = []
         for f, P in enumerate(snaps):
             a = base.copy()
-            sc, cov = render(s, P, tex, W - 2, H - 2, fold=1.6, mid=0.6, spread=0.75, weave=0, weave_u=8, slubs=False,
-                             seed=4)
+            sc, cov = render(s, P, tex, W - 2, H - 2, fold=1.6, mid=0.6, spread=0.75, weave=0, slubs=False, seed=4)
             paste(a, sc, 1, 1)
             frames.append(K.finish(a))
         return frames
@@ -203,7 +202,7 @@ def noren_doorway():
                         return INDIGO[:3]                       # a darker band above the torn hem
                     return INDIGO
                 spr, cov = render(c, snaps[f], tex, 52, 100, ox=4 - p * 41, oy=4, fold=1.6, mid=0.7, spread=0.7,
-                                  weave=5.0, fray=0.5, seed=10 + p)
+                                  weave=8.0, fray=0.5, seed=10 + p, pleats=(3, 0.55))
                 spr = K.finish(spr)
                 paste(a, spr, p * 43 - 2, 0)
             frames.append(a)
