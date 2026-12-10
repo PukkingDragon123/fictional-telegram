@@ -27,16 +27,16 @@ TAU = 2 * math.pi
 
 # name, arc width along the back, radius factor, width factor
 PARTS = [
-    ('t1', 0.50, 1.000, 1.000),
-    ('t2', 0.40, 0.994, 0.995),
-    ('t3', 0.40, 0.988, 0.990),
-    ('t4', 0.40, 0.982, 0.984),
-    ('t5', 0.40, 0.976, 0.975),
-    ('t6', 0.40, 0.970, 0.960),
-    ('t7', 0.40, 0.964, 0.935),
-    ('p1', 0.26, 0.952, 0.870),
-    ('p2', 0.24, 0.940, 0.790),
-    ('tel', 0.30, 0.926, 0.640),
+    ('t1', 0.62, 1.000, 1.000),          # the helmet shield over the face
+    ('t2', 0.42, 0.994, 0.995),
+    ('t3', 0.42, 0.988, 0.990),
+    ('t4', 0.42, 0.982, 0.984),
+    ('t5', 0.42, 0.976, 0.975),
+    ('t6', 0.42, 0.970, 0.960),
+    ('t7', 0.40, 0.962, 0.935),
+    ('p1', 0.22, 0.950, 0.870),
+    ('p2', 0.20, 0.938, 0.790),
+    ('tel', 0.26, 0.926, 0.660),
 ]
 ROOT = 3                                     # T4 stays put; the rest unroll from it
 LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
@@ -147,7 +147,7 @@ def belly_cuts(body, depth=0.0):
     for j, M in enumerate(P):
         n = M[:3, :3].T @ np.array((0, 1.0, 0))          # world up, in the plate's frame
         tilt = math.atan2(-n[0], n[1])
-        yc = max(yb - M[1, 3], -0.72 * body.R[j])
+        yc = max(yb - M[1, 3], -0.93 * body.R[j])
         out.append((min(yc, 0.03), tilt))
     return out
 

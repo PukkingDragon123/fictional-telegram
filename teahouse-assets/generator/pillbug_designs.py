@@ -60,24 +60,26 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.66, 0.84
-    fan_t, fan_p = 0.33, 0.26
-    clearance = 0.075
+    R0, W0 = 0.7, 0.8
+    fan_t, fan_p = 0.42, 0.3
+    clearance = 0.035
     head_pitch = 0.12
-    fan_scale = (0.1, 0.55, 1.0, 1.15, 1.15, 1.15, 1.1, 1.0, 1.0)
+    fan_scale = (0.55, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+    bulge = 0.045
+    rim_w = 0.2
     head_tuck = -2.2
-    ant_spread, ant_raise, ant_bend = 0.6, 0.8, 0.5
-    ant_len0 = 0.27
-    ant_len1 = 0.34
-    ant_r = 0.046
-    eye_r = 0.2
+    ant_spread, ant_raise, ant_bend = 0.75, 0.05, 0.35
+    ant_len0 = 0.15
+    ant_len1 = 0.2
+    ant_r = 0.042
+    eye_r = 0.19
     plate_round = 0.035
-    pole_taper = 0.45
+    pole_taper = 1.0
     ball_taper = 0.02
     belly_drop = 0.0
-    lip_h = 0.024              # how proud the back lip stands
+    lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
-    flare = 0.0
+    flare = 0.075              # the thick rounded rim flaring out at the sides
     curl = 0.0
     MATS = {}
 
@@ -86,8 +88,8 @@ class Design:
         b = self.body
         self.cuts = belly_cuts(b, self.belly_drop)
         b.cuts = self.cuts
-        self.head_pivot = np.array((b.w[0] / 2 + 0.02, 0.2, 0.0))
-        self.ant_base = np.array((0.36, -0.06, 0.16))
+        self.head_pivot = np.array((b.w[0] / 2 - 0.12, 0.08, 0.0))
+        self.ant_base = np.array((0.3, -0.12, 0.2))
         self.mat_names = list(self.MATS)
 
     # ------------------------------------------------------------ geometry
@@ -103,7 +105,7 @@ class Design:
         comps += self.antennae()
         comps += self.legs()
         comps += self.extras()
-        return comps
+        return [c for c in comps if c.prims]
 
     def shell_mat(self, j):
         return 'shell'
@@ -119,9 +121,14 @@ class Design:
         c = Comp(f'{nm}_shell', nm, self.shell_mat(j), step=0.007)
         sh = front_ext / 2
         rnd = self.plate_round
-        tp = self.pole_taper + (self.ball_taper - self.pole_taper) * min(1.0, max(0.0, (self.curl - 0.55) / 0.45))
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        tp = self.pole_taper + (self.ball_taper - self.pole_taper) * cu
         c.plate(np.eye(4), R - 0.006 * (front_ext > 0), W, hw + sh, yc, rnd, xoff=sh, taper=tp, tilt=tilt,
-                flare=self.flare)
+                flare=self.flare * (1 - 0.7 * cu), bulge=self.bulge * (0.5 if j == 0 else 1.0), rim=self.rim_w,
+                tuck=0.1 * cu)
+        if j == 0:                                   # the shield arches up over each eye, like a brow
+            for p_, r_ in self.brow_holes():
+                c.ell(p_, r_, k=0.05, op=SUB)
         # the lip: a slightly proud band along the back edge, fading out down the sides
         lw = self.lip_w
         if self.lip_h > 0:
@@ -142,6 +149,20 @@ class Design:
             out.append(s)
         return out
 
+    def brow_holes(self):
+        """Where the eyes sit, in T1's frame (walking pose), and the arch over each."""
+        if getattr(self, '_brows', None) is None:
+            from pillbug_model import body_nodes, Pose
+            N = body_nodes(self, Pose(curl=0.0))
+            T1i = np.linalg.inv(N['t1'])
+            out = []
+            for s_ in (-1, 1):
+                pe = N['head'] @ np.array((*self.eye_pos(s_), 1.0))
+                q = (T1i @ pe)[:3]
+                out.append((q + (T1i[:3, :3] @ np.array((0.02, 0.06, 0.0))), (self.eye_r * 1.35,) * 3))
+            self._brows = out
+        return self._brows
+
     def hip_local(self, j, s):
         yc, tilt = self.cuts[j]
         n = np.array((-math.sin(tilt), math.cos(tilt), 0))
@@ -150,16 +171,16 @@ class Design:
     def head(self):
         """A round little head under the front of T1: big bead eyes, a soft face."""
         h = Comp('head', 'head', 'head', step=0.006)
-        h.ell((0.04, -0.01, 0), (0.34, 0.28, 0.62), k=0.0)
-        h.ell((0.2, -0.06, 0), (0.22, 0.19, 0.46), k=0.08)            # the face, a little forward
-        h.ell((0.37, -0.15, 0), (0.07, 0.055, 0.17), k=0.05)         # the mouth plate
+        h.ell((0.0, 0.0, 0), (0.3, 0.24, 0.6), k=0.0)
+        h.ell((0.14, -0.04, 0), (0.22, 0.17, 0.5), k=0.08)            # the face, a little forward
+        h.ell((0.3, -0.1, 0), (0.06, 0.045, 0.13), k=0.05)           # a tiny mouth
         e = Comp('eyes', 'head', 'eye', step=0.004)
         for s in (-1, 1):
             e.ell(self.eye_pos(s), (self.eye_r,) * 3)
         return [h, e]
 
     def eye_pos(self, s):
-        return np.array((0.31, 0.05, 0.37 * s))
+        return np.array((0.22, 0.0, 0.38 * s))
 
     def antennae(self):
         out = []
@@ -194,13 +215,13 @@ class Design:
             for s in (1, -1):
                 li = j * 2 + (0 if s > 0 else 1)
                 c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.005)
-                pts = [(0, 0, 0), (0.01, 0.0, 0.1 * s), (0.03, -0.03, 0.2 * s), (0.05, -0.1, 0.27 * s)]
-                rad = [0.05, 0.043, 0.034, 0.025]
+                pts = [(0, 0, 0), (0.01, 0.0, 0.08 * s), (0.02, -0.02, 0.15 * s), (0.03, -0.06, 0.19 * s)]
+                rad = [0.052, 0.046, 0.04, 0.034]
                 for k in range(3):
                     c.cap(pts[k], pts[k + 1], rad[k], rad[k + 1], k=0.02)
                 c.ell(pts[1], (0.048, 0.044, 0.044), k=0.015)
                 c.ell(pts[2], (0.038, 0.036, 0.036), k=0.015)
-                c.ell((0.062, -0.11, 0.28 * s), (0.04, 0.022, 0.03), k=0.02)
+                c.ell((0.035, -0.07, 0.195 * s), (0.045, 0.028, 0.04), k=0.02)
                 out.append(c)
         return out
 
@@ -216,12 +237,18 @@ class Design:
         R, W = b.R[j], b.W[j]
         rr = math.sqrt(max(0.0, 1 - (x / R) ** 2))
         y = R * rr * math.cos(ang)
-        sk = min(1.0, max(0.0, -y / 0.2))
-        sk = sk * sk * (3 - 2 * sk)
-        W1 = W * (1 - 0.1 * sk)
+        W1 = W
         p = np.array((x, y, W1 * rr * math.sin(ang)))
         n = _n((x / R ** 2, p[1] / R ** 2, p[2] / W1 ** 2))
-        return p + n * lift, n
+        hw = b.w[j] / 2
+        sink = self.bulge * (0.5 if j == 0 else 1.0) * (x / hw) ** 2      # the plate's bulge
+        return p + n * (lift - sink), n
+
+    def on_shell(self, j, x, ang, margin=0.06):
+        """Is this surface point really there (above the belly cut)?"""
+        p, n = self.surf(j, x, ang)
+        yc, tilt = self.cuts[j]
+        return -math.sin(tilt) * p[0] + math.cos(tilt) * p[1] - yc > margin
 
     def surf_frame(self, j, x, ang, lift=0.0, roll=0.0):
         """A 4x4 frame on the surface: y out of the surface, x along the body."""
@@ -280,7 +307,7 @@ class Ashbark(Design):
     title = 'Ashbark'
     blurb = 'An Ashwood Forest bug: silver bark plates split by charcoal fissures, a spirit glowing violet in the seams.'
     plate_round = 0.03
-    lip_h = 0.026
+    lip_h = 0.0
     MATS = {
         'shell': dict(ramp=[(34, 30, 44), (56, 52, 66), (84, 82, 94), (116, 116, 124), (150, 152, 156), (186, 188, 188),
                             (218, 220, 214)], base=(0.56, 0.56, 0.56), rough=0.82, metal=0.0),
@@ -426,10 +453,10 @@ class Mistberry(Design):
     name = 'mistberry'
     title = 'Mistberry'
     blurb = 'Plump as a berry in the morning mist: dusky violet plates under a pale bloom, a leaf crest, a berry crown.'
-    R0, W0 = 0.7, 0.86
-    fan_t, fan_p = 0.35, 0.28
+    R0, W0 = 0.72, 0.84
+    fan_t, fan_p = 0.44, 0.3
     plate_round = 0.05
-    lip_h = 0.014
+    lip_h = 0.0
     lip_w = 0.06
     eye_r = 0.205
     MATS = {
@@ -546,7 +573,7 @@ class Ember(Design):
     name = 'ember'
     title = 'Ember'
     blurb = 'A hearth bug: red-hot plates fading to orange, rows of blunt flame spikes, a belly full of warm light.'
-    lip_h = 0.02
+    lip_h = 0.0
     plate_round = 0.032
     MATS = {
         'shell': dict(ramp=[(46, 12, 22), (82, 20, 26), (126, 30, 30), (170, 50, 34), (208, 86, 42), (236, 130, 58),
@@ -584,6 +611,8 @@ class Ember(Design):
             sp = Comp(f'{nm}_spikes', nm, 'spike', step=0.004)
             tips = Comp(f'{nm}_flames', nm, 'flame', step=0.004)
             for k, (ang, sz) in enumerate(self.spikes_on(j)):
+                if not self.on_shell(j, -hw * 0.25, ang, 0.1):
+                    continue
                 F = self.surf_frame(j, -hw * 0.25, ang, -0.03)
                 p0, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
                 Ls = 0.2 * sz
@@ -655,8 +684,8 @@ class Ironclad(Design):
     name = 'ironclad'
     title = 'Ironclad'
     blurb = 'A toy from the Iron Roads: riveted iron plates with polished edges, a slotted visor and a brass headlamp.'
-    R0, W0 = 0.64, 0.84
-    fan_t, fan_p = 0.29, 0.24
+    R0, W0 = 0.7, 0.8
+    fan_t, fan_p = 0.42, 0.3
     plate_round = 0.02
     lip_h = 0.032
     lip_w = 0.085
@@ -700,6 +729,8 @@ class Ironclad(Design):
             for k, (x, angs) in enumerate(self.rivet_rows(j)):
                 lift = (self.lip_h if k == 1 else 0.0) - 0.01
                 for a in angs:
+                    if not self.on_shell(j, x, a):
+                        continue
                     F = self.surf_frame(j, x, a, lift)
                     rv.ell(F[:3, 3], (0.03, 0.022, 0.03), R=F[:3, :3])
             out.append(rv)
@@ -790,7 +821,7 @@ class SilenceRoot(Design):
     title = 'Silence Root'
     blurb = 'Bone-white and knobbly, pale roots curling off its sides; it sat so still the roots grew.'
     plate_round = 0.04
-    lip_h = 0.018
+    lip_h = 0.0
     MATS = {
         'shell': dict(ramp=[(46, 52, 72), (76, 84, 104), (112, 120, 138), (152, 158, 170), (192, 194, 196),
                             (222, 220, 212), (242, 240, 230)], base=(0.84, 0.82, 0.76), rough=0.72, metal=0.0),
@@ -826,6 +857,8 @@ class SilenceRoot(Design):
         out = super().plate(j, nm)
         sh = out[0]
         for (x, a, sz) in self.knobs(j):
+            if not self.on_shell(j, x, a, 0.06):
+                continue
             F = self.surf_frame(j, x, a, -0.012)
             sh.ell(F[:3, 3], (0.07 * sz, 0.045 * sz, 0.07 * sz), R=F[:3, :3], k=0.035)
         return out
@@ -915,9 +948,9 @@ class Amanita(Design):
     name = 'amanita'
     title = 'Amanita'
     blurb = 'A red amanita cap of a shell with white warts and a pink gilled rim, gold on its antenna and round its middle.'
-    flare = 0.11
+    flare = 0.13
     plate_round = 0.035
-    lip_h = 0.02
+    lip_h = 0.0
     W0 = 0.84
     MATS = {
         'shell': dict(ramp=[(44, 6, 22), (78, 10, 30), (118, 16, 36), (158, 24, 42), (194, 38, 50), (224, 70, 68),
@@ -967,6 +1000,8 @@ class Amanita(Design):
         for j, nm in enumerate(b.names):
             w = Comp(f'{nm}_warts', nm, 'wart', step=0.004)
             for (x, a, r) in self.warts(j):
+                if not self.on_shell(j, x, a, r):
+                    continue
                 F = self.surf_frame(j, x, a, -0.004)
                 w.ell(F[:3, 3], (r, 0.034, r * 0.92), R=F[:3, :3] @ rot_y(a * 0.7 + j), k=0.0)
                 w.ell(F[:3, 3] + F[:3, 1] * 0.022, (r * 0.62, 0.02, r * 0.56), R=F[:3, :3] @ rot_y(j * 0.9), k=0.02)

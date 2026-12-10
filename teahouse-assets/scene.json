@@ -257,23 +257,80 @@
    "sheet": "props/room1/furnace_fire_sheet.png"
   },
   {
+   "name": "stove_heat",
+   "room": 1,
+   "layer": "counter",
+   "x": 50,
+   "y": 225,
+   "w": 180,
+   "h": 125,
+   "draggable": false,
+   "desc": "The furnace warming round the fire spirit (lamp/fire light with alpha): calm, ignite, burn and settle - draw after furnace_fire, before fire_spirit; play the state her animation names in heat_for",
+   "placed_by_default": true,
+   "file": "props/room1/stove_heat.png",
+   "heat_for": {
+    "idle": "calm",
+    "talk": "calm",
+    "happy": "calm",
+    "curl": "calm",
+    "giggle": "calm",
+    "surprised": "calm",
+    "sleepy": "calm",
+    "grumpy": "calm",
+    "worried": "calm",
+    "proud": "calm",
+    "eat_firewood": "calm",
+    "chomp": "calm",
+    "angry": "calm",
+    "spit_fire": "calm",
+    "ignite": "ignite",
+    "burn": "burn",
+    "settle": "settle"
+   },
+   "frames": 16,
+   "fps": 10,
+   "sheet": "props/room1/stove_heat_sheet.png",
+   "anims": {
+    "calm": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/stove_heat_calm_sheet.png"
+    },
+    "ignite": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/stove_heat_ignite_sheet.png"
+    },
+    "burn": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/stove_heat_burn_sheet.png"
+    },
+    "settle": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/stove_heat_settle_sheet.png"
+    }
+   }
+  },
+  {
    "name": "fire_spirit",
    "room": 1,
    "layer": "counter",
-   "x": 104,
-   "y": 271,
-   "w": 72,
-   "h": 72,
+   "x": 84,
+   "y": 234,
+   "w": 112,
+   "h": 112,
    "draggable": true,
-   "desc": "Talking fire spirit sitting in the coals - all mouth and teeth: idle / talk / happy loops (12 frames each)",
+   "desc": "Hedgehog fire spirit on the coal bed: a round pygmy hedgehog facing you, her old burnt bow on her head, quill tips glowing like coals; fires up into flames that rise from her back. Animations: idle (16), talk (12), happy (12), ignite (16), burn (16), settle (12), curl (16), giggle (12), surprised (12), sleepy (16), grumpy (12), worried (12), proud (12), eat_firewood (24), chomp (10), angry (24), spit_fire (36) - stove_heat plays with her",
    "placed_by_default": true,
    "file": "props/room1/fire_spirit.png",
-   "frames": 12,
+   "frames": 16,
    "fps": 10,
    "sheet": "props/room1/fire_spirit_sheet.png",
    "anims": {
     "idle": {
-     "frames": 12,
+     "frames": 16,
      "fps": 10,
      "sheet": "props/room1/fire_spirit_idle_sheet.png"
     },
@@ -286,6 +343,76 @@
      "frames": 12,
      "fps": 10,
      "sheet": "props/room1/fire_spirit_happy_sheet.png"
+    },
+    "ignite": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_ignite_sheet.png"
+    },
+    "burn": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_burn_sheet.png"
+    },
+    "settle": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_settle_sheet.png"
+    },
+    "curl": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_curl_sheet.png"
+    },
+    "giggle": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_giggle_sheet.png"
+    },
+    "surprised": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_surprised_sheet.png"
+    },
+    "sleepy": {
+     "frames": 16,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_sleepy_sheet.png"
+    },
+    "grumpy": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_grumpy_sheet.png"
+    },
+    "worried": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_worried_sheet.png"
+    },
+    "proud": {
+     "frames": 12,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_proud_sheet.png"
+    },
+    "eat_firewood": {
+     "frames": 24,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_eat_firewood_sheet.png"
+    },
+    "chomp": {
+     "frames": 10,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_chomp_sheet.png"
+    },
+    "angry": {
+     "frames": 24,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_angry_sheet.png"
+    },
+    "spit_fire": {
+     "frames": 36,
+     "fps": 10,
+     "sheet": "props/room1/fire_spirit_spit_fire_sheet.png"
     }
    }
   },

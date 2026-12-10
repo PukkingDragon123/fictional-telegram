@@ -1,0 +1,71 @@
+{
+ "name": "exterior",
+ "layer": "teahouse",
+ "frames": 96,
+ "fps": 12,
+ "x": 92,
+ "y": 97,
+ "w": 309,
+ "h": 323,
+ "screen": [
+  640,
+  516
+ ],
+ "sheet": "exterior_sheet.png",
+ "sheet_cols": 12,
+ "sheet_columns": 12,
+ "sheet_rows": 8,
+ "sheet_order": "row by row, left to right: frame i is at column i % sheet_cols, row i // sheet_cols",
+ "frame0": "exterior.png",
+ "loops": true,
+ "ground_centre": [
+  243,
+  398
+ ],
+ "door": {
+  "box": [
+   205,
+   304,
+   32,
+   67
+  ],
+  "threshold": [
+   221,
+   371
+  ],
+  "note": "box x, y, w, h of the door opening (behind the noren); threshold: the middle of the sill"
+ },
+ "porch": {
+  "top_polygon": [
+   [
+    174,
+    377
+   ],
+   [
+    365,
+    377
+   ],
+   [
+    353,
+    371
+   ],
+   [
+    162,
+    371
+   ]
+  ],
+  "box": [
+   162,
+   371,
+   203,
+   6
+  ],
+  "floor_y_front": 377,
+  "note": "the engawa's walkable top, a parallelogram (front-left, front-right, back-right, back-left) in screen px; floor_y_front: the screen row of its front edge"
+ },
+ "draw_after": "08_meadow_back",
+ "draw_before": "09_meadow_front",
+ "scale": 1.6,
+ "replaces": "main_menu_wide/teahouse_big/teahouse.json (same canvas, same place)",
+ "note": "exterior.png is frame 0, cropped like every sheet cell to the box x, y, w, h of the 640x516 working canvas of main_menu_wide/teahouse_big (same coordinates); draw at (x, y). Loops seamlessly over the frames with menu_layout.wind / sway: the noren billows, the lanterns swing, the chime strip flutters, the rain chain swings, the smoke drifts, roof grass and ferns nod, the stone lantern flickers, the window light breathes; the grass at the footings uses the meadow tufts. The ground shadow is see-through (ink at alpha 60 / 105 / 140). ground_centre is the screen point under the middle of the door's shoe stone where it meets the ground."
+}

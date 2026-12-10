@@ -414,7 +414,7 @@ def shade_trunk(f, p, shadow_mask=None):
     # bark coordinates on each strand, twist removed, so the fibres run along the wrung strands
     u = mat * rs + k * 40.0
     v = Y
-    fis, crest = bark_net(u, v, 2.0, lam=5.2, slope=0.075, w=0.34)
+    fis, crest = bark_net(u, v, 2.0, lam=6.8, slope=0.075, w=0.37)
     val = np.clip(0.47 + 0.62 * lamf, 0, 1)
     val -= 0.25 * np.clip(1 - Y / 22.0, 0, 1)                        # the feet, damp and dark
     if shadow_mask is not None:
@@ -660,7 +660,7 @@ def log_band(cv, rng, x0, x1, y0, lit=0, seed=0.0, bark=0.25):
             cv.px(kx, y0 + 3, tone('ash', 3 + lit))
             cv.px(kx - 1, y0 + 1, tone('ash', 7 + lit))
     for x in range(x0, x1):                             # chinking: dark, with moss in it here and there
-        cv.px(x, y0 + LOG_H - 1, 'ashsoil1' if hsh(x // 4, y0) < 0.8 else 'sage1')
+        cv.px(x, y0 + LOG_H - 1, 'ashsoil1' if hsh(x // 4, y0) < 0.8 else 'ashleaf1')
 
 
 def front_wall(rng):
@@ -726,7 +726,7 @@ def framed_opening(cv, x0, x1, y0, y1, glow=True, inside=False, rng=None):
         for xx in range(x0, x1):
             u, v = (xx - x0) / max(1, x1 - x0 - 1), (yy - y0) / max(1, y1 - y0 - 1)
             g = math.exp(-((u - 0.45) / 0.45) ** 2 - ((v - 0.35) / 0.6) ** 2)
-            val = 0.15 + 0.85 * g + (BAYER4[yy % 4][xx % 4] - 0.5) * 0.14
+            val = 0.15 + 0.85 * g
             c = ('ashsoil1' if val < 0.3 else 'lamp0' if val < 0.45 else 'lamp1' if val < 0.62 else 'lamp2'
                  if val < 0.8 else 'lamp3')
             cv.px(xx, yy, c)
@@ -986,8 +986,10 @@ def backdrop():
             v = 5.2 - 1.6 * t + 0.0
             g = math.hypot((x - 470) / 1.4, y - 64)
             v += 0.9 * max(0.0, 1 - g / 90.0)
-            v += (BAYER4[y % 4][x % 4] - 0.5) * 0.6
-            cv.px(x, y, tone('mist', int(round(v))))
+            b = math.floor(v)
+            if v - b > 0.82 and (x + y) % 2 == 0:
+                b += 1
+            cv.px(x, y, tone('mist', int(b)))
     # the far row: pale, thin, twisting trunks (hand placed: x, width, lean)
     far = [(18, 7, 0.02), (64, 9, -0.03), (112, 6, 0.04), (150, 8, 0.0), (236, 7, -0.02), (300, 6, 0.03),
            (338, 9, -0.01), (420, 7, 0.02), (520, 8, -0.04), (552, 6, 0.01), (612, 9, 0.03)]
@@ -996,21 +998,17 @@ def backdrop():
     for (x0, wd, lean) in ((40, 12, 0.03), (190, 10, -0.02), (268, 11, 0.02), (392, 13, -0.03), (604, 12, 0.02)):
         trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 4, ['mist1', 'mist2', 'mist3'], seed=x0 + 1, grooves=True)
     # a bank of mist lying on the far floor
-    for y in range(GROUND_Y - 18, GROUND_Y + 2):
-        for x in range(W):
-            t = 1 - abs(y - (GROUND_Y - 8)) / 10.0
-            if t > 0 and BAYER4[y % 4][x % 4] < t * 0.75:
-                cv.px(x, y, 'mist5')
+    for x in range(W):
+        top = GROUND_Y - 13 + 3 * math.sin(x / 41.0) + 2 * math.sin(x / 17.0 + 2.0)
+        for y in range(int(top), GROUND_Y + 2):
+            cv.px(x, y, 'mist5' if y > top + 1 or (x + y) % 2 == 0 else cv.get(x, y)[:3])
     # the forest's edge: a dark band of undergrowth along the far side of the clearing (hand placed)
     edge = [(-4, 'fern'), (12, 'tuft_b'), (26, 'fern'), (44, 'fern_small'), (60, 'tuft_b'), (150, 'fern'),
             (168, 'tuft_b'), (402, 'fern'), (420, 'fern_small'), (436, 'tuft_b'), (452, 'fern'), (498, 'tuft_b'),
             (514, 'fern'), (534, 'fern_small'), (612, 'fern'), (628, 'tuft_b'), (340, 'tuft_b'), (356, 'fern_small')]
     for (x, nm) in edge:
         stamp(cv, nm, x, GROUND_Y + 5, ramp='mist', shift=-2)
-    for y in range(GROUND_Y + 2, GROUND_Y + 8):
-        for x in range(W):
-            if cv.get(x, y)[3] and BAYER4[y % 4][x % 4] < (y - GROUND_Y - 2) / 6.0:
-                cv.px(x, y, 'mist1')
+
     return cv
 
 
@@ -1034,13 +1032,13 @@ def ground():
     for y in range(GROUND_Y, H):
         t = (y - GROUND_Y) / (H - GROUND_Y)
         for x in range(W):
-            v = 4.6 - 1.4 * t + 0.35 * math.sin(x / 47.0 + y / 23.0) + 0.25 * math.sin(x / 13.0 - y / 9.0)
-            v += (BAYER4[y % 4][x % 4] - 0.5) * 0.5
-            cv.px(x, y, tone('ashsoil', int(round(v))))
+            v = 4.55 - 1.5 * t + 0.4 * math.sin(x / 61.0 + y / 29.0) + 0.3 * math.sin(x / 23.0 - y / 17.0 + 1.0)
+            cv.px(x, y, tone('ashsoil', int(math.floor(v))))
     # the near ground darkens toward the bottom edge, under the eye
-    for y in range(H - 30, H):
+    for y in range(H - 22, H):
         for x in range(W):
-            if BAYER4[y % 4][x % 4] < (y - (H - 30)) / 30.0:
+            edge = H - 22 + 3 * math.sin(x / 19.0) + 2 * math.sin(x / 7.0 + 1.0)
+            if y >= edge:
                 cv.shift(x, y, -1)
     # the trodden path: from the foot of the steps down out of the picture, a branch to the fire
     sx, sy = P((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4])
@@ -1057,7 +1055,7 @@ def ground():
                     for y in (int(cy), int(cy) + 1):
                         if 0 <= x < W and GROUND_Y <= y < H:
                             u = abs(x + 0.5 - cx) / hw
-                            if u < 0.78 or (u < 1.0 and BAYER4[y % 4][x % 4] > (u - 0.78) / 0.22):
+                            if u < 0.9:
                                 cv.px(x, y, 'ashsoil6' if u < 0.42 and (x * 3 + y) % 11 else 'ashsoil5' if u < 0.8 else 'ashsoil4')
     for (x, y) in PATH_STONES:
         stone_sprite(cv, x, y, 7, 3)
@@ -1066,7 +1064,7 @@ def ground():
         moss_swathe(cv, blobs, tufts)
     # the forest's edge: a dark band of undergrowth along the far side of the clearing
     for (x, nm) in EDGE:
-        s = outlined(stamp_canvas(nm, 'sage', -1), steps=1)
+        s = outlined(stamp_canvas(nm, 'ashleaf', -1), steps=1)
         cv.blit(s, x, GROUND_Y + 4 - s.h)
     # moss beds where the ground stays damp, drifts of fallen leaves where the wind leaves them
     for (x, y, nm) in GROUND_GROUPS:
@@ -1113,20 +1111,20 @@ def moss_swathe(cv, blobs, tufts):
     for y, x in zip(ys, xs):
         bx = (x + (y // 3) * 2) % 5
         by = y % 3
-        c = 'sage2'
+        c = 'ashleaf2'
         if bx == 0 and by == 0:
-            c = 'sage3'
+            c = 'ashleaf3'
         elif bx == 4 and by == 2:
-            c = 'sage1'
+            c = 'ashleaf1'
         if not up[y, x] or not lf[y, x]:
-            c = 'sage3' if (x + y) % 3 else 'sage4'
+            c = 'ashleaf3' if (x + y) % 3 else 'ashleaf4'
         if not dn[y, x]:
-            c = 'sage1'
+            c = 'ashleaf1'
         cv.px(x, y, c)
     for (x, nm) in tufts:
         col = np.nonzero(m[:, x])[0]
         if len(col):
-            s = outlined(stamp_canvas(nm, 'sage', 1), steps=1)
+            s = outlined(stamp_canvas(nm, 'ashleaf', 1), steps=1)
             cv.blit(s, x - s.w // 2, int(col[0]) + 2 - s.h)
 
 
@@ -1219,10 +1217,10 @@ def dress_hut(cv):
     for (x, nm) in ROOF_MOSS:
         z = EZ0 + 2.0
         sx, sy = P(x, EAVE + PITCH * 2.0, z)
-        cv.blit(outlined(stamp_canvas(nm, 'sage', 0)), int(sx) - 1, int(sy) - len(K.STAMPS[nm]) + 1)
+        cv.blit(outlined(stamp_canvas(nm, 'ashleaf', 0), steps=1), int(sx) - 1, int(sy) - len(K.STAMPS[nm]) + 1)
     for (x, nm) in ROOF_HANG:
         sx, sy = P(x, EAVE - EAVE_T, EZ0)
-        cv.blit(outlined(stamp_canvas(nm, 'sage', 0)), int(sx) - 1, int(sy))
+        cv.blit(outlined(stamp_canvas(nm, 'ashleaf', 0), steps=1), int(sx) - 1, int(sy))
     for ((x, z), nm) in ROOF_LITTER:
         y = EAVE + PITCH * (z - EZ0)
         sx, sy = P(x, y, z)
@@ -1234,7 +1232,7 @@ def foot_plants(cv):
     for (x, y, nm, flip) in ((206, 304, 'fern', False), (384, 300, 'fern_small', True), (236, 306, 'tuft_a', False),
                              (300, 312, 'tuft_c', False), (176, 300, 'tuft_b', True), (360, 306, 'tuft_a', True),
                              (420, 292, 'fern', True), (452, 300, 'tuft_b', False)):
-        cv.blit(outlined(stamp_canvas(nm, 'sage', 1, flip=flip)), x, y - len(K.STAMPS[nm]))
+        cv.blit(outlined(stamp_canvas(nm, 'ashleaf', 1, flip=flip)), x, y - len(K.STAMPS[nm]))
 
 
 # ---------------------------------------------------------------- the props in the clearing
@@ -1535,7 +1533,7 @@ def build_outside():
     foot_plants(front)
     for (x, y, nm, flip) in ((0, 360, 'fern', False), (14, 362, 'tuft_b', True), (600, 361, 'fern', True),
                              (626, 362, 'tuft_a', False), (96, 358, 'fern_small', False), (520, 360, 'tuft_c', True)):
-        front.blit(outlined(stamp_canvas(nm, 'sage', 0, flip=flip)), x, y - len(K.STAMPS[nm]) - 1)
+        front.blit(outlined(stamp_canvas(nm, 'ashleaf', -1, flip=flip)), x, y - len(K.STAMPS[nm]) - 1)
     # moving things
     frames = {k: [] for k in ('window_glow', 'scar_glow', 'drips', 'sign', 'lanterns', 'fire', 'smoke', 'leaves')}
     win_rects = [(Pi(WINDOW[0], WINDOW[3], 0), Pi(WINDOW[1], WINDOW[2], 0)), (Pi(HATCH[0], HATCH[3], 0), Pi(HATCH[1], HATCH[2], 0))]

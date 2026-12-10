@@ -24,6 +24,7 @@ import pixel
 from pixel import Canvas, PAL, RAMPS, LOOKUP, step
 import ash_palette as AP
 import woodgrain as WG
+from shapes import cobweb                             # noqa: F401  (re-exported)
 
 LIGHT = np.array([-0.52, -0.70, 0.50])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)

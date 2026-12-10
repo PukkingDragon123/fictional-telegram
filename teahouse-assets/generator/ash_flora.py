@@ -78,6 +78,12 @@ F_PLANT, FPS_PLANT = 8, 6
 LIGHT = np.array([-0.55, -0.62, 0.56])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 L2D = np.array([-0.62, -0.78])                       # the light's direction on screen
+# what still grows in Ashwood is grey-mauve, never green: moss, grass, ferns, stems
+ASHMOSS = [(28, 24, 33), (45, 39, 52), (66, 58, 74), (90, 81, 98), (117, 107, 124), (148, 139, 154), (182, 175, 186)]
+pixel.RAMPS['ashmoss'] = ASHMOSS
+for _i, _c in enumerate(ASHMOSS):
+    pixel.PAL[f'ashmoss{_i}'] = _c
+    pixel.LOOKUP.setdefault(_c, ('ashmoss', _i))
 RAMP = {k: np.array(v, np.uint8) for k, v in pixel.RAMPS.items()}
 
 
@@ -104,15 +110,15 @@ def adiff(a, b):
 
 # ---------------------------------------------------------------- the tube rasteriser
 @numba.njit(cache=True)
-def _tube(xs, ys, rs, us, zs, bid, ground, Z, S, U, R, TX, TY, ID):
+def _tube(xs, ys, rls, rrs, us, zs, bid, ground, Z, S, U, R, TX, TY, ID):
+    """Rasterise a tapering tube into the depth buffer. Each side has its own radius (rls on the
+    left of the direction of travel, rrs on the right), so an outline can bulge on one side only."""
     H, W = Z.shape
     for i in range(len(xs) - 1):
         ax = xs[i]
         ay = ys[i]
         bx = xs[i + 1]
         by = ys[i + 1]
-        ra = rs[i]
-        rb = rs[i + 1]
         dx = bx - ax
         dy = by - ay
         L2 = dx * dx + dy * dy
@@ -123,7 +129,7 @@ def _tube(xs, ys, rs, us, zs, bid, ground, Z, S, U, R, TX, TY, ID):
         ty = dy / L
         nx = -ty
         ny = tx
-        rm = max(ra, rb) + 1.0
+        rm = max(max(rls[i], rls[i + 1]), max(rrs[i], rrs[i + 1])) + 1.0
         x0 = max(0, int(math.floor(min(ax, bx) - rm)))
         x1 = min(W, int(math.ceil(max(ax, bx) + rm)) + 1)
         y0 = max(0, int(math.floor(min(ay, by) - rm)))
@@ -135,26 +141,33 @@ def _tube(xs, ys, rs, us, zs, bid, ground, Z, S, U, R, TX, TY, ID):
             for x in range(x0, x1):
                 px = x + 0.5
                 t = ((px - ax) * dx + (py - ay) * dy) / L2
+                ov = 0.0                                   # how far past this segment's own span
                 if t < 0.0:
+                    ov = -t * L
                     t = 0.0
                 elif t > 1.0:
+                    ov = (t - 1.0) * L
                     t = 1.0
                 cx = ax + t * dx
                 cy = ay + t * dy
-                r = ra + (rb - ra) * t
-                rr = max(r, 0.56)
                 ex = px - cx
                 ey = py - cy
+                c = ex * nx + ey * ny
+                if c >= 0.0:
+                    r = rls[i] + (rls[i + 1] - rls[i]) * t
+                else:
+                    r = rrs[i] + (rrs[i + 1] - rrs[i]) * t
+                rr = max(r, 0.56)
                 d2 = ex * ex + ey * ey
                 if d2 > rr * rr:
                     continue
-                s = (ex * nx + ey * ny) / rr
+                s = c / rr
                 if s < -1.0:
                     s = -1.0
                 elif s > 1.0:
                     s = 1.0
                 nzv = math.sqrt(max(0.0, 1.0 - s * s))
-                z = zs[i] + (zs[i + 1] - zs[i]) * t + nzv * r * 0.5
+                z = zs[i] + (zs[i + 1] - zs[i]) * t + nzv * r * 0.5 - ov * 0.6
                 if z > Z[y, x]:
                     Z[y, x] = z
                     S[y, x] = s
@@ -178,9 +191,11 @@ class Buf:
         self.TY = np.zeros((h, w))
         self.ID = np.full((h, w), -1, np.int32)
 
-    def tube(self, pts, r, u, z, bid, ground=-1):
+    def tube(self, pts, r, u, z, bid, ground=-1, r2=None):
+        r2 = r if r2 is None else r2
         _tube(np.ascontiguousarray(pts[:, 0], float), np.ascontiguousarray(pts[:, 1], float),
-              np.ascontiguousarray(r, float), np.ascontiguousarray(u, float), np.ascontiguousarray(z, float),
+              np.ascontiguousarray(r, float), np.ascontiguousarray(r2, float), np.ascontiguousarray(u, float),
+              np.ascontiguousarray(z, float),
               int(bid), int(ground), self.Z, self.S, self.U, self.R, self.TX, self.TY, self.ID)
 
 
@@ -305,6 +320,42 @@ class Limb:
         self.leafy = 0.0
         self.flex = None
         self.twist = 0.0         # spiral grain: across-shift per px along (the wrung bark)
+        self.rl = self.r.copy()  # the radius on each side of the limb (organic() makes them differ)
+        self.rr = self.r.copy()
+
+    def organic(self, rng, amt=1.0, wobble=True):
+        """No constant-width pipes: the centreline wanders and kinks a little, the taper is uneven,
+        and each side bulges and narrows on its own - burls, knot bumps, a pinch here and there."""
+        n = len(self.pts)
+        if n < 3:
+            return
+        u = self.u
+        r = self.r
+        if wobble:
+            tg = np.gradient(self.pts, axis=0)
+            tg = tg / np.maximum(np.hypot(tg[:, 0], tg[:, 1])[:, None], 1e-6)
+            nrm = np.stack([-tg[:, 1], tg[:, 0]], 1)
+            ph = [rng.uniform(0, 6.3) for _ in range(3)]
+            lat = (0.45 + 0.05 * r) * amt * (0.6 * np.sin(u / 9.0 + ph[0]) + 0.4 * np.sin(u / 4.1 + ph[1]))
+            for _ in range(int(u[-1] / 28) + 1):                          # kinks: a sideways step
+                c = rng.uniform(0, u[-1])
+                lat = lat + rng.choice((-1, 1)) * rng.uniform(0.5, 1.2) * amt / (1 + np.exp(-(u - c) / 1.2))
+            lat = lat - lat[0]
+            self.pts = self.pts + nrm * lat[:, None] * np.minimum(1.0, u / 6.0)[:, None]
+            seg = np.hypot(*np.diff(self.pts, axis=0).T)
+            self.u = u = np.concatenate([[0], np.cumsum(seg)])
+        taper = 1 + amt * (0.07 * np.sin(u / 13.0 + rng.uniform(0, 6.3)) + 0.05 * np.sin(u / 5.3 + rng.uniform(0, 6.3)))
+        sides = []
+        for _ in range(2):
+            f = taper * (1 + amt * (0.05 * np.sin(u / 6.1 + rng.uniform(0, 6.3)) + 0.04 * np.sin(u / 2.7 + rng.uniform(0, 6.3))))
+            sides.append(f)
+        for _ in range(int(u[-1] / 22 * amt) + 1):                       # burls, knot bumps and pinches
+            c = rng.uniform(0.05, 0.95) * u[-1]
+            w = rng.uniform(1.5, 5.0) * (1 + r.mean() / 10)
+            a = rng.choice((1, 1, 1, -0.4)) * rng.uniform(0.1, 0.26) * amt
+            sides[rng.randrange(2)] *= 1 + a * np.exp(-((u - c) / w) ** 2)
+        self.rl = np.maximum(r * sides[0], 0.5)
+        self.rr = np.maximum(r * sides[1], 0.5)
 
     def at_f(self, f):
         return self.at_u(self.u[-1] * f)
@@ -349,6 +400,7 @@ def grow(T, pid, k, ang, length, r0, rng, st, level=1, zoff=None, leafy=1.0, bar
     z0 = par.z[k] + (zoff if zoff is not None else rng.uniform(-1, 1) * (par.r[k] * 0.7 + 3))
     z = z0 + np.linspace(0, rng.uniform(-5, 5), n)
     L = Limb(pts, r, z, pid, k, level)
+    L.organic(rng, 0.6)
     L.bare = bare
     L.dim = 1 if z0 < -6 else 0
     lid = T.add(L)
@@ -395,6 +447,7 @@ class AshTree:
         self.p_violet = violet
         self.decos = []          # callables painting on the rest pose: f(D)
         self.D = None
+        self.skirt = None        # the soil, moss and litter heaped round the foot (made at rest)
         self.phase = 0.0
 
     def add(self, limb):
@@ -410,16 +463,14 @@ class AshTree:
         if ground >= 0:
             ground = int(round((ground + oy) * k_))
         pts, r = path_r(ctrl3)
-        if gnarl:
-            u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
-            ph = self.rng.uniform(0, 6.3)
-            r = r * (1 + gnarl * (0.6 * np.sin(u / 11.0 + ph) + 0.4 * np.sin(u / 4.7 + 2 * ph)))
         k = 0
         if parent >= 0:
             P = self.limbs[parent].pts
             k = int(np.argmin(np.hypot(*(P - pts[0]).T)))
         L = Limb(pts, r, z, parent, k, level, ground)
         L.end, L.violet, L.dim, L.leafy, L.bare, L.twist = end, violet, dim, leafy, bare, twist
+        if len(L.pts) > 4 and r.max() > 1.2 * k_:
+            L.organic(self.rng, (0.45 + gnarl * 4) * (1.0 if not self.far else 0.6))
         return self.add(L)
 
     def twigs(self, lid, rng, st, every=(10, 18), start=0.15, stop=0.95, lenf=(0.35, 0.6), rf=(0.4, 0.6),
@@ -477,7 +528,7 @@ class AshTree:
     def raster(self, offs):
         B = Buf(self.w, self.h)
         for lid, L in enumerate(self.limbs):
-            B.tube(L.pts + offs[lid], L.r, L.u, L.z, lid, L.ground)
+            B.tube(L.pts + offs[lid], L.rl, L.u, L.z, lid, L.ground, L.rr)
         return B
 
     def frame(self, f):
@@ -492,6 +543,13 @@ class AshTree:
             a = self.D.a
         else:
             self.D.apply(a, B, offs, f)
+        if self.skirt is None:
+            self.skirt = make_skirt(self, B, random.Random(self.seed + 5))
+        if self.skirt is not False:
+            sm = self.skirt[..., 3] > 0
+            a[sm] = self.skirt[sm]
+            B.ID[sm] = -4
+            B.Z[sm] = 1e6
         draw_leaves(a, B, self, offs, f)
         if self.far:
             a = far_swap(a)
@@ -502,80 +560,115 @@ class AshTree:
         return [self.frame(f) for f in range(F_TREE)]
 
 
-def shade_bark(B, T):
-    """Banded cylinder light across each branch, and the ash's interlacing furrows along it."""
+def _shift(a, dy, dx, fill):
+    out = np.full_like(a, fill)
+    h, w = a.shape
+    out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = a[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+    return out
+
+
+def ash_net(AC, U, ids, sx):
+    """The ash's bark: a net of crevices that branch and rejoin round raised, diamond-ish plates, the
+    plates drawn out along the grain. Cells of a staggered grid in (across, along), each with a jittered
+    centre, measured with a stretched L1 distance so the cells come out as long diamonds.
+    Returns (px from the nearest crevice, plate offset across, along, plate hash)."""
+    sy = sx * 2.7
+    X, Y = AC / sx, U / sy
+    d1 = np.full(AC.shape, 1e9)
+    d2 = np.full(AC.shape, 1e9)
+    cdx = np.zeros(AC.shape)
+    cdy = np.zeros(AC.shape)
+    cid = np.zeros(AC.shape)
+    i0 = np.floor(X)
+    for di in (-1, 0, 1):
+        i = i0 + di
+        yoff = 0.5 * np.mod(i, 2)
+        j0 = np.floor(Y - yoff)
+        for dj in (-1, 0, 1):
+            j = j0 + dj
+            px = i + 0.2 + 0.6 * hsh(i, j, ids)
+            py = j + yoff + 0.15 + 0.7 * hsh(i, j, ids + 3.3)
+            dx = (X - px) * sx
+            dy = (Y - py) * sy
+            d = np.abs(dx) + np.abs(dy) * (sx / sy)
+            closer = d < d1
+            d2 = np.where(closer, d1, np.minimum(d2, d))
+            cdx = np.where(closer, dx, cdx)
+            cdy = np.where(closer, dy, cdy)
+            cid = np.where(closer, hsh(i, j, ids + 7.7), cid)
+            d1 = np.where(closer, d, d1)
+    return (d2 - d1) * 0.5, cdx, cdy, cid
+
+
+def shade_bark(B, T, notch=True):
+    """Ash bark on every limb: a round form in a few bands (dark side, a little reflected light on the far
+    edge), the net of deep charcoal crevices with raised plates between them, each plate's bevel lit on
+    its upper left and shaded below, contact shadow wherever one limb lies over another and at the roots."""
     a = np.zeros((B.h, B.w, 4), np.uint8)
     m = B.ID >= 0
     if not m.any():
         return a
+    # cast and contact shadow, in screen space: something nearer just up-left of a pixel shades it
+    cast1 = np.zeros(m.shape, bool)
+    cast2 = np.zeros(m.shape, bool)
+    for (dy, dx, deep) in ((1, 1, True), (1, 0, False), (2, 1, False), (2, 2, False), (3, 2, False)):
+        Zs = _shift(B.Z, dy, dx, -1e9)
+        Is = _shift(B.ID, dy, dx, -1)
+        hit = m & (Is >= 0) & (Is != B.ID) & (Zs > B.Z + 1.2)
+        if deep:
+            cast2 |= hit
+        else:
+            cast1 |= hit
+    ys, xs = np.nonzero(m)
     ids = B.ID[m]
     S, U, R = B.S[m], B.U[m], B.R[m]
-    NX, NY = -B.TY[m], B.TX[m]
+    TX, TY = B.TX[m], B.TY[m]
+    NX, NY = -TY, TX
     nl = NX * LIGHT[0] + NY * LIGHT[1]
     nz = np.sqrt(np.clip(1 - S * S, 0, 1))
     lit = S * nl + nz * LIGHT[2]
     ph = hsh(ids, 3.1) * 6.3
-    lit = lit + 0.06 * np.sin(U * 0.17 + ph) + 0.04 * np.sin(U * 0.41 + 2 * ph)   # band edges meander
-    band = np.digitize(lit, [-0.18, 0.12, 0.36, 0.6, 0.84])                        # 0..5
-    idx = np.array([2, 3, 4, 5, 6, 7])[band]
+    lit = lit + 0.05 * np.sin(U * 0.13 + ph)
     dim = np.array([L.dim for L in T.limbs])[ids]
-    idx = idx - dim
-    thin = R < 1.5
-    idx = np.where(thin, np.where(lit > 0.3, 5, 4) - dim, idx)
-    # furrows: wandering lines along the grain, neighbours swinging in and out of phase so they
-    # meet and part (the ash's diamond net); broken here and there
-    big = R >= 2.6
-    AC = np.arcsin(np.clip(S, -1, 1)) * R
     twist = np.array([L.twist for L in T.limbs])[ids]
-    AC = AC - twist * U                                         # a wrung trunk: the grain spirals round it
-    sp = np.where(R > 9, 4.6, np.where(R > 5, 4.0, 3.4))
-    lam = 7.0 + 3.0 * hsh(ids, 1.7)
-    q = AC / sp
-    best = np.full(S.shape, 9.0)
-    sgn = np.zeros(S.shape)
-    bi = np.zeros(S.shape)
-    for di in (-1, 0, 1, 2):
-        i = np.floor(q) + di
-        phi = (np.mod(i, 2)) * math.pi + hsh(i, ids, 0.3) * 0.9
-        amp = 0.44 * sp * np.where(twist != 0, 0.22, 1.0)
-        arg = U / lam + phi
-        xi = i * sp + amp * np.sin(arg)
-        slope = amp / lam * np.cos(arg)
-        d = (AC - xi) / np.sqrt(1 + slope * slope)
-        seg = np.floor((U + hsh(i, ids) * 40) / (lam * 2.6))
-        present = hsh(i, seg, ids + 0.5) > 0.2
-        d = np.where(present, d, 9.0)
-        better = np.abs(d) < np.abs(best)
-        best = np.where(better, d, best)
-        sgn = np.where(better, np.sign(d), sgn)
-        bi = np.where(better, i, bi)
-    dscr = best * nz
-    # each bark plate between two furrows is a slightly different grey: painted patches, not noise
-    plate = np.where(sgn > 0, bi, bi - 1)
-    pv = hsh(plate, np.floor(U / (lam * 2.2) + 0.5 * np.mod(plate, 2)), ids + 0.25)
-    lit2 = lit + np.where(big, (pv - 0.5) * 0.26, 0.0)
-    # wrung bark: each spiral rib rounded like a twisted rope, lit on its upper side
-    rib = np.where(twist != 0, np.cos(2 * math.pi * (AC / (sp * 2.4))), 0.0)
-    lit2 = lit2 + 0.3 * rib * (twist != 0)
-    band = np.digitize(lit2, [-0.18, 0.12, 0.36, 0.6, 0.84])
-    idx = np.array([2, 3, 4, 5, 6, 7])[band] - dim
-    idx = np.where(thin, np.where(lit > 0.3, 5, 4) - dim, idx)
-    lightward = -np.sign(nl)                                   # which way along s the light comes from
-    furrow = big & (np.abs(dscr) < 0.5) & (np.abs(S) < 0.93)
-    wall = big & ~furrow & (np.abs(dscr) < 1.45) & (sgn == -lightward) & (lit > 0.0)
-    idx = np.where(wall, np.minimum(idx + 1, 8), idx)
-    rgb = RAMP['ash'][np.clip(idx, 0, 8)]
-    fidx = idx - 3
-    fur_rgb = np.where((fidx >= 2)[:, None], RAMP['ash'][np.clip(fidx, 0, 8)],
-                       RAMP['char'][np.clip(fidx + 1, 0, 2)])
-    rgb = np.where(furrow[:, None], fur_rgb, rgb)
-    # roots go dark where they meet the soil
-    ys = np.nonzero(m)[0]
+    big = R >= 2.4
+    thin = R < 1.4
+    AC = np.arcsin(np.clip(S, -1, 1)) * R - twist * U
+    sx = np.where(R > 10, 5.2, np.where(R > 5, 4.4, 3.6))
+    e, cdx, cdy, cid = ash_net(AC, U, ids, sx)
+    e_scr = e * np.maximum(nz, 0.3)
+    furrow = big & (e_scr < 0.46)
+    deep = big & (e_scr < 0.26)
+    # the plate's bevel: which way from the plate's middle this pixel lies, on screen
+    qx, qy = cdx / sx, cdy / (sx * 2.7 * 1.6)                       # mostly across: long ridges
+    vx = NX * qx + TX * qy
+    vy = NY * qx + TY * qy
+    toward = (vx * L2D[0] + vy * L2D[1]) / (np.hypot(vx, vy) + 1e-6)
+    bevel = big & ~furrow & (e_scr < 1.5)
+    plate = np.where(big, (cid - 0.5) * 0.16, 0.0)
+    idx = np.digitize(lit + plate, [-0.05, 0.3, 0.64]) + 2                 # 2 .. 5: the round form
+    idx = idx + np.where(bevel & (toward > 0.3), 1, 0) - np.where(bevel & (toward < -0.3), 1, 0)
+    idx = idx + np.where(bevel & (toward > 0.3) & (lit > 0.78), 1, 0)       # ash7 only on the best-lit ridges
+    refl = (S * nl > 0.0) & (np.abs(S) > 0.8) & (lit < 0.1) & big          # reflected light on the far edge
+    idx = np.where(refl, np.minimum(idx + 1, 3), idx)
+    idx = np.where(thin, np.where(lit > 0.32, 4, 3), np.where(R < 2.4, np.minimum(idx, 5), idx))
+    idx = idx - dim
+    idx = idx - cast1[m] - 2 * cast2[m]
     gr = np.array([L.ground for L in T.limbs])[ids]
-    near = (gr >= 0) & (ys > gr - 3)
-    rgb = np.where(near[:, None], RAMP['ash'][np.clip(idx - 2, 0, 8)], rgb)
+    near = (gr >= 0) & (ys > gr - 4)
+    idx = idx - near - (near & (ys > gr - 2))
+    idx = np.clip(idx, 1, 8)
+    rgb = RAMP['ash'][idx]
+    fur = np.where(deep[:, None], RAMP['char'][np.where(lit > 0.6, 2, 1)], RAMP['char'][2])
+    fur = np.where((~deep & (lit > 0.55))[:, None], RAMP['ash'][2], fur)
+    rgb = np.where(furrow[:, None], fur, rgb)
     a[m, :3] = rgb
     a[m, 3] = 255
+    if notch:                                                  # where a crevice meets the outline, it bites in
+        cut = furrow & (np.abs(S) > 0.8) & (R > 3.5)
+        a[ys[cut], xs[cut]] = 0
+        B.ID[ys[cut], xs[cut]] = -1
+        B.Z[ys[cut], xs[cut]] = -1e9
     return a
 
 
@@ -686,48 +779,156 @@ def ends(a, B, T, offs):
                 q = p + tg * (j + 0.3)
                 put(q[0], q[1], 'char1' if j == 1 else 'char2')
         elif L.end == 'cut':
-            A, Bw = max(1.5, r * 0.78), r + 0.2                 # the face, turned a little toward us
-            c = p + tg * 0.3
-            for y in range(int(c[1] - Bw - 2), int(c[1] + Bw + 3)):
-                for x in range(int(c[0] - Bw - 2), int(c[0] + Bw + 3)):
-                    d = np.array([x + 0.5, y + 0.5]) - c
-                    al, ac = d @ tg, d @ nrm
-                    e = math.sqrt((al / A) ** 2 + (ac / Bw) ** 2)
-                    if e > 1.0:
-                        continue
-                    toward = al * lt + ac * ln
-                    if e > 1.0 - 1.2 / Bw:
-                        col = 'ash6' if toward > 0 else 'ash3'          # the bark lip
-                    elif L.violet and e < 0.34:
-                        col = 'spirit4' if e < 0.16 else 'spirit3'
-                    elif L.violet and e < 0.5:
-                        col = 'spirit2'
-                    else:
-                        ring = (e * Bw / 1.6) % 1.0
-                        col = 'ash6' if ring < 0.3 else ('ash8' if toward > 0.2 * Bw else 'ash7')
-                    put(x, y, col)
+            cut_face(put, p, tg, r, L.violet, random.Random(lid * 13 + T.seed))
         elif L.end == 'broken':
-            # a torn end: a few long splinters, pale on the lit side, round a violet broken heart
-            rng = random.Random(lid * 7 + T.seed)
-            n = max(3, int(r * 0.6))
+            torn_end(put, p, tg, nrm, r, ln, L.violet, random.Random(lid * 7 + T.seed))
+
+
+def cut_face(put, p, tg, r, violet, rng):
+    """A sawn end seen a little from the side: a slanted oval, darker where it turns from the light, growth
+    rings, a dark pith or a violet heart, one check crack running out from the middle, an uneven bark lip."""
+    th = math.atan2(tg[1], tg[0]) + 0.4
+    ax_ = np.array([math.cos(th), math.sin(th)])                 # the face's short axis (tilted)
+    bx_ = np.array([-ax_[1], ax_[0]])
+    A, Bw = max(1.6, r * 0.55), r + 0.4
+    c = p + tg * (A * 0.35)
+    crack = rng.uniform(0, 6.3)
+    R_ = int(Bw) + 3
+    for y in range(int(c[1]) - R_, int(c[1]) + R_ + 1):
+        for x in range(int(c[0]) - R_, int(c[0]) + R_ + 1):
+            d = np.array([x + 0.5, y + 0.5]) - c
+            u, v = (d @ ax_) / A, (d @ bx_) / Bw
+            e = math.sqrt(u * u + v * v)
+            if e > 1.0:
+                continue
+            ang = math.atan2(v, u)
+            tw = (d @ L2D) / Bw
+            lip = 1.0 - (1.3 + 0.7 * (math.sin(ang * 3 + crack) > 0.3)) / Bw
+            if e > lip:
+                col = 'ash4' if tw > 0.25 else ('ash2' if tw > -0.3 else 'char2')
+            elif violet and e < 0.22:
+                col = 'spirit3' if e < 0.11 else 'spirit2'
+            elif e < 0.1:
+                col = 'ash3'
+            else:
+                ring = (e * Bw / 1.8) % 1.0
+                col = 'ash6' if tw > 0.35 else ('ash5' if tw > -0.25 else 'ash4')
+                if ring < 0.28:
+                    col = {'ash6': 'ash5', 'ash5': 'ash4', 'ash4': 'ash3'}[col]
+                if abs(adiff(ang, crack)) < 0.7 / (e * Bw + 1) and e > 0.12:
+                    col = 'char1'
+            put(x, y, col)
+
+
+def torn_end(put, p, tg, nrm, r, ln, violet, rng):
+    """A limb torn off: a dark broken socket and a ragged fringe of fibres, pale where they catch the
+    light, with the violet heart showing between them."""
+    for al in np.arange(-1.0, 1.01, 0.5):                           # the dark broken socket
+        for ac in np.arange(-r, r + 0.01, 0.5):
+            q = p + tg * al + nrm * ac
+            put(q[0], q[1], 'spirit2' if (violet and abs(ac) < r * 0.35) else 'char1')
+    n = int(r * 1.3) + 2
+    for j in range(n):
+        ac0 = -r * 0.95 + (j + rng.uniform(0.1, 0.9)) * 1.9 * r / n
+        edge = abs(ac0) / r
+        ln_ = rng.uniform(0.5, 2.2) * r * (1.0 - 0.5 * edge) + 1
+        if rng.random() < 0.25:
+            ln_ *= 0.4
+        wd = rng.choice((0.5, 0.5, 1.0, 1.5))
+        bend = rng.uniform(-0.3, 0.3)
+        litside = ac0 * ln > 0
+        core = violet and abs(ac0) < r * 0.3
+        for al in np.arange(0.5, ln_, 0.5):
+            t = al / ln_
+            for ac in np.arange(0, wd + 0.01, 0.5):
+                q = p + tg * al + nrm * (ac0 + ac + bend * al)
+                if core:
+                    col = 'spirit3' if t < 0.5 else 'spirit2'
+                elif litside:
+                    col = 'ash6' if t > 0.55 else 'ash5'
+                else:
+                    col = 'ash4' if t > 0.55 else 'ash3'
+                put(q[0], q[1], col)
+
+
+# ---------------------------------------------------------------- the ground at the foot
+def make_skirt(T, B, rng):
+    """Soil heaped round wherever the tree meets the ground, so its roots dive in under it instead of
+    sitting on top: a low mound, lit along its upper-left slopes, darker at its foot, with a few cushions
+    of ashmoss and fallen leaves lying on it. One mound per stretch of roots."""
+    grounded = [lid for lid, L in enumerate(T.limbs) if L.ground >= 0]
+    if not grounded:
+        return False
+    G = max(T.limbs[l_].ground for l_ in grounded)
+    h, w = B.ID.shape
+    band = np.isin(B.ID[max(0, G - 3):G + 1], grounded).any(0)
+    cols = np.nonzero(band)[0]
+    if not len(cols):
+        return False
+    runs, start = [], cols[0]
+    for c0, c1 in zip(cols[:-1], cols[1:]):
+        if c1 - c0 > 6:
+            runs.append((start, c0))
+            start = c1
+    runs.append((start, cols[-1]))
+    a = np.zeros((h, w, 4), np.uint8)
+    k = max(T.k, 0.5)
+    for (x0, x1) in runs:
+        pad = int(4 + 3 * k)
+        xs = np.arange(max(0, x0 - pad), min(w, x1 + pad + 1))
+        t = (xs - xs[0]) / max(1, xs[-1] - xs[0])
+        ph = rng.uniform(0, 6.3)
+        env = np.sin(np.pi * t) ** 0.5
+        hgt = env * (2.4 + 1.3 * np.sin(xs / 6.1 + ph) + 0.8 * np.sin(xs / 2.9 + 2 * ph)) * k
+        hgt = hgt + ((xs >= x0) & (xs <= x1)) * 2.5 * k
+        hgt = np.round(np.maximum(hgt, 0)).astype(int)
+        top = {}
+        for i, x in enumerate(xs):
+            n = hgt[i]
+            if n <= 0:
+                continue
+            left = hgt[i - 1] if i else 0
             for j in range(n):
-                ac0 = -r * 0.85 + (j + rng.uniform(0.2, 0.8)) * 1.7 * r / n
-                ln_ = rng.uniform(0.9, 2.3) * r * (0.6 if abs(ac0) > r * 0.7 else 1.0)
-                wd = rng.uniform(1.4, 2.4)
-                lean = rng.uniform(-0.25, 0.25)
-                for al in np.arange(-0.5, ln_, 0.5):
-                    t = al / ln_
-                    half = wd * (1 - t) * 0.5 + 0.3
-                    for ac in np.arange(-half, half + 0.01, 0.5):
-                        q = p + tg * al + nrm * (ac0 + ac + lean * al)
-                        lit = (ac0 + ac) * ln > 0 or ac < 0
-                        col = ('ash8' if t > 0.6 else 'ash7') if lit else ('ash4' if t > 0.5 else 'ash5')
-                        put(q[0], q[1], col)
-            if L.violet:
-                for al in np.arange(-1.0, 1.6, 0.5):
-                    for ac in np.arange(-r * 0.45, r * 0.45, 0.5):
-                        q = p + tg * al + nrm * ac
-                        put(q[0], q[1], 'spirit4' if abs(ac) < r * 0.2 and al > 0 else 'spirit3')
+                y = G - j
+                if not 0 <= y < h:
+                    continue
+                if j == n - 1:
+                    col = 'ashsoil4' if left < n else 'ashsoil3'
+                elif j == n - 2:
+                    col = 'ashsoil3' if left < n - 1 else 'ashsoil2'
+                elif j == 0:
+                    col = 'ashsoil1'
+                else:
+                    col = 'ashsoil2'
+                a[y, x] = (*C(col), 255)
+            top[x] = G - n + 1
+        if not top:
+            continue
+        tx = sorted(top)
+        # cushions of ashmoss on the mound
+        for _ in range(max(1, len(tx) // 28)):
+            c = rng.choice(tx)
+            bw = rng.randint(3, 6)
+            for dx in range(bw):
+                X = c + dx
+                if X not in top:
+                    continue
+                hh = 1 + int(math.sin(math.pi * (dx + 0.5) / bw) * 1.6)
+                for j in range(hh + 1):
+                    Y = top[X] - j
+                    if 0 <= Y < h:
+                        col = ('ashmoss4' if dx < bw * 0.6 else 'ashmoss3') if j == hh else ('ashmoss2' if j == 0 else 'ashmoss3')
+                        a[Y, X] = (*C(col), 255)
+        # fallen leaves lying on it
+        for _ in range(max(1, len(tx) // 16)):
+            X = rng.choice(tx)
+            ramp, base = rng.choice((('ashleaf', 3), ('ashleaf', 4), ('ashsoil', 4), ('ashleaf', 3), ('spirit', 2)))
+            leg = {'l': f'{ramp}{base + 1}', 'm': f'{ramp}{base}', 'd': f'{ramp}{base - 1}'}
+            for (dx, dy, col) in tpl(FLAT_LEAF[rng.randrange(len(FLAT_LEAF))], leg, 1, 1, rng.random() < 0.5):
+                Y, XX = top[X] + dy, X + dx
+                if 0 <= Y < h and 0 <= XX < w and Y <= G:
+                    a[Y, XX] = (*C(col), 255)
+    return a
 
 
 # ---------------------------------------------------------------- decorations (painted at rest)
@@ -743,7 +944,7 @@ def knot(D, lid, k, s, A=3.0, Bw=2.2):
         elif e < 1.0:
             col = 'ash3' if tw < -0.3 else 'char1'
         elif e < 1.0 + 1.4 / min(A, Bw):
-            col = 'ash7' if tw > 0.2 else ('ash5' if tw > -0.6 else 'ash2')
+            col = 'ash6' if tw > 0.2 else ('ash4' if tw > -0.6 else 'ash2')
         else:
             continue
         D.px(x, y, col, lid, k)
@@ -765,9 +966,9 @@ def hollow(D, lid, k, s, A=8.0, Bw=5.0):
             else:
                 col = 'char0'
         elif e < 1.0 + 1.5 / min(A, Bw):
-            col = 'ash2' if tw > 0.25 else ('ash6' if tw < -0.1 else 'ash4')
+            col = 'ash2' if tw > 0.25 else ('ash5' if tw < -0.1 else 'ash3')
         elif e < 1.0 + 2.8 / min(A, Bw):
-            col = 'ash7' if tw > 0.3 else ('ash3' if tw < -0.35 else None)
+            col = 'ash6' if tw > 0.3 else ('ash2' if tw < -0.35 else None)
             if col is None:
                 continue
         else:
@@ -788,19 +989,19 @@ def scar(D, lid, k, s, A=6.0, Bw=5.0, violet=False, stain=10):
         th = math.atan2(al / A, ac / Bw)
         if e < 1.0:
             if violet and e < 0.3:
-                col = 'spirit4' if e < 0.13 else 'spirit3'
+                col = 'spirit3' if e < 0.13 else 'spirit2'
             elif violet and e < 0.42:
-                col = 'spirit2'
+                col = 'spirit1'
             elif (e * nr) % 1.0 < 0.26 and e > 0.2:
-                col = 'ash5' if tw > -0.2 else 'ash4'
+                col = 'ash4' if tw > -0.2 else 'ash3'
             else:
-                col = 'ash7' if tw > -0.35 else 'ash6'
+                col = 'ash6' if tw > 0.25 else ('ash5' if tw > -0.35 else 'ash4')
             if e > 0.32 and any(abs(adiff(th, r_)) < 0.6 / (e * max(A, Bw)) for r_ in rays[:2]):
-                col = 'char2' if e < 0.85 else 'ash3'
+                col = 'char1' if e < 0.85 else 'ash2'
         elif e < 1.0 + 1.3 / min(A, Bw):
-            col = 'ash8' if tw > 0.15 else ('ash4' if tw > -0.4 else 'char2')
+            col = 'ash6' if tw > 0.15 else ('ash3' if tw > -0.4 else 'char2')
         elif e < 1.0 + 2.5 / min(A, Bw):
-            col = 'ash6' if tw > 0.2 else ('ash2' if tw < -0.3 else None)
+            col = 'ash5' if tw > 0.2 else ('ash2' if tw < -0.3 else None)
             if col is None:
                 continue
         else:
@@ -833,9 +1034,9 @@ def notch(D, lid, k, s, hn=7.0, wn=6.0):
             w = wn * (1 - (-al) / (hn * 0.5))
             if abs(ac) > w:
                 continue
-            col = 'ash8' if -al < 1.3 else ('ash6' if (int(ac + 20) % 3 == 0) else 'ash7')
+            col = 'ash6' if -al < 1.3 else ('ash4' if (int(ac + 20) % 3 == 0) else 'ash5')
             if abs(ac) > w - 1.1:
-                col = 'ash5'
+                col = 'ash3'
         D.px(x, y, col, lid, k)
 
 
@@ -851,9 +1052,9 @@ def peel(D, lid, k, s, length=14, wd=2.5, violet=False):
         w = wd * (0.55 + 0.45 * math.sin(math.pi * t))
         off = ac * -away
         if -w * 0.5 <= off <= w * 0.5:
-            col = 'ash8' if off < -w * 0.5 + 1.0 else 'ash7'
-        elif w * 0.5 < off <= w * 0.5 + 1.0:
-            col = 'char1'
+            col = 'ash6' if off < -w * 0.5 + 1.0 else 'ash5'
+        elif w * 0.5 < off <= w * 0.5 + 2.0:
+            col = 'char0' if off <= w * 0.5 + 1.0 else 'char2'
         elif violet and w * 0.5 + 1.0 < off <= w * 0.5 + 2.0 and 0.2 < t < 0.8:
             col = 'spirit2'
         else:
@@ -874,17 +1075,17 @@ def crack(D, lid, k, s, length=16, wmax=1.6):
         if abs(ac) <= w:
             col = 'spirit4' if (abs(ac) < w - 1.2 and 0.3 < t < 0.6) else ('spirit3' if abs(ac) < w - 0.6 else 'spirit1')
         elif abs(ac) <= w + 1.0:
-            col = 'char0' if tw > 0 else 'ash7'
+            col = 'char0' if tw > 0 else 'ash6'
         else:
             continue
         D.px(x, y, col, lid, k)
 
 
-LICHEN = {'sage': ('sage2', 'sage4', 'sage5', 'sage6'), 'pale': ('ash3', 'silroot3', 'silroot4', 'silroot5'),
+LICHEN = {'moss': ('ashmoss2', 'ashmoss4', 'ashmoss5', 'ashmoss6'), 'pale': ('ash3', 'silroot3', 'silroot4', 'silroot5'),
           'gold': ('lamp1', 'lamp2', 'lamp3', 'lamp4')}
 
 
-def lichen(D, lid, k, s, size=3.0, kind='sage', rng=None):
+def lichen(D, lid, k, s, size=3.0, kind='moss', rng=None):
     """a leafy lichen rosette: a few overlapping lobes, each lit on its upper left"""
     rng = rng or random.Random(lid * 31 + k)
     L = D.T.limbs[lid]
@@ -935,13 +1136,13 @@ def moss_top(D, lid, u0, u1, rng, height=(1, 3)):
             for j in range(-1, hh + 1):
                 Y = top - j
                 if j == hh:
-                    col = 'sage5' if dx < w * 0.6 else 'sage4'
+                    col = 'ashmoss5' if dx < w * 0.6 else 'ashmoss4'
                 elif j >= hh - 1 and dx < w * 0.5:
-                    col = 'sage4'
+                    col = 'ashmoss4'
                 elif j <= -1:
-                    col = 'sage2'
+                    col = 'ashmoss2'
                 else:
-                    col = 'sage3'
+                    col = 'ashmoss3'
                 D.px(X, Y, col, lid, k, over=True)
         x += w + rng.choice((0, 0, 0, 2, 5, 9))
 
@@ -967,7 +1168,7 @@ def glow_scar(D, lid, k, s, length=30, wmax=4.0):
         if e <= 1.0:
             D.glowpx(x, y, float(np.clip(1.0 - e * 0.85 - abs(t - 0.5) * 0.5, 0.1, 1.0)), lid, k)
         elif abs(ac) <= w + 1.0:
-            D.px(x, y, 'char0' if tw > 0 else 'ash8', lid, k)                    # the torn lips
+            D.px(x, y, 'char0' if tw > 0 else 'ash6', lid, k)                    # the torn lips
         elif abs(ac) <= w + 3.0 and 0.08 < t < 0.92:
             D.glowpx(x, y, 0.0, lid, k)                                          # its light on the bark
 
@@ -1337,7 +1538,7 @@ def far_swap(a):
     for i in range(6):
         lut[C(f'spirit{i}')] = C(('ashleaf3', 'ashleaf3', 'ashleaf4', 'spirit3', 'spirit4', 'spirit4')[i])
     for i in range(7):
-        lut[C(f'sage{i}')] = C(('mist1', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3', 'mist3')[i])
+        lut[C(f'ashmoss{i}')] = C(('mist1', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3', 'mist3')[i])
     for i in range(7):
         lut[C(f'ashsoil{i}')] = C(('mist0', 'mist0', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3')[i])
     for i in range(6):
@@ -1434,7 +1635,7 @@ def heartscar_ash(k=0.95, far=False):
             k = drng.randrange(len(L.pts) // 6, len(L.pts) * 4 // 5)
             if L.r[k] < 3.5:
                 continue
-            lichen(D, lid, k, drng.uniform(-0.7, 0.8), drng.uniform(2.2, 3.8), drng.choice(('sage', 'sage', 'pale')),
+            lichen(D, lid, k, drng.uniform(-0.7, 0.8), drng.uniform(2.2, 3.8), drng.choice(('moss', 'pale', 'pale')),
                    drng)
             done += 1
         moss_top(D, L1, 8, 84, drng, (2, 4))
@@ -1581,7 +1782,7 @@ def inner_hollow(D, lid, side, f0, f1):
         D.px(x, y, col, lid)
 
 
-def _lichens(D, T, rng, lids, n, size=(2.2, 3.6), kinds=('sage', 'sage', 'pale')):
+def _lichens(D, T, rng, lids, n, size=(2.2, 3.6), kinds=('moss', 'pale', 'pale')):
     done, tries = 0, 0
     while done < n and tries < n * 20:
         tries += 1
@@ -1633,7 +1834,7 @@ def wrungbark_ash(k=1.0, far=False):
         knot(D, trunk, tr.at_f(0.62), 0.35, 2.6, 1.8)
         scar(D, trunk, tr.at_f(0.46), -0.35, 5.0, 4.4, violet=True, stain=7)
         crack(D, left, T.limbs[left].at_f(0.12), 0.1, 12, 1.0)
-        _lichens(D, T, drng, [trunk, trunk, left, right, top], 7, kinds=('pale', 'pale', 'sage'))
+        _lichens(D, T, drng, [trunk, trunk, left, right, top], 7, kinds=('pale', 'pale', 'moss'))
         for lid in (1, 2, 3):
             moss_top(D, lid, 0, 18, drng, (1, 3))
     T.decos.append(deco)
@@ -1928,18 +2129,20 @@ def face(D, lid, c, rx, ry, rings=2.0, heart=None, checks=3, chops=False, rng=No
             tw = -0.62 * u - 0.78 * v
             th = math.atan2(v, u)
             if e > 1.0 - 1.6 / ry:
-                col = 'ash6' if tw > 0.3 else ('ash4' if tw > -0.4 else 'ash3')          # bark lip
+                col = 'ash5' if tw > 0.3 else ('ash3' if tw > -0.4 else 'ash2')          # bark lip
             elif e > 1.0 - 2.6 / ry:
-                col = 'ash3' if tw < 0 else 'ash5'                                      # the cambium line
+                col = 'ash2' if tw < 0 else 'ash4'                                      # the cambium line
             elif heart and e < heart:
-                col = 'spirit4' if e < heart * 0.45 else ('spirit3' if e < heart * 0.8 else 'spirit2')
+                col = 'spirit3' if e < heart * 0.45 else ('spirit2' if e < heart * 0.8 else 'spirit1')
             else:
                 ring = (e * rx / rings) % 1.0
-                col = 'ash5' if ring < 0.28 else ('ash8' if tw > 0.35 else ('ash7' if tw > -0.35 else 'ash6'))
+                col = 'ash4' if ring < 0.28 else ('ash6' if tw > 0.35 else ('ash5' if tw > -0.35 else 'ash4'))
+                if ring < 0.28 and tw < -0.35:
+                    col = 'ash3'
                 if chops and ((x * 2 + y * 3 + 7) % 9) in (0, 1) and e < 0.9:
-                    col = 'ash8' if (x * 2 + y * 3) % 9 == 0 else 'ash5'
+                    col = 'ash6' if (x * 2 + y * 3) % 9 == 0 else 'ash3'
                 if e > 0.2 and any(abs(adiff(th, r_)) < 0.55 / (e * rx + 1) for r_ in rays):
-                    col = 'char2' if e < 0.85 else 'ash3'
+                    col = 'char1' if e < 0.85 else 'ash2'
             D.px(x, y, col, lid, over=True)
 
 
@@ -1956,7 +2159,7 @@ def splinters(D, lid, c, rx, ry, rng, n=7, hmax=9, side=-1):
             half = wd * (1 - dy / max(hh, 1)) * 0.5
             for dx in np.arange(-half, half + 0.01, 0.5):
                 x, y = int(x0 + dx + dy * rng.uniform(-0.1, 0.1)), int(y0 - dy)
-                col = 'ash8' if dx < 0 and dy > 1 else ('ash6' if dx < 0.5 else 'ash4')
+                col = 'ash6' if dx < 0 and dy > 1 else ('ash5' if dx < 0.5 else 'ash3')
                 D.px(x, y, col, lid, over=True)
 
 
@@ -2018,7 +2221,7 @@ def stump(kind):
             for _ in range(7):                                          # chips on the soil
                 cx = drng.choice((drng.uniform(6, 26), drng.uniform(70, 92))) + T.off[0]
                 cy = G + drng.uniform(-1, 3) + T.off[1]
-                for dx, dy, col in ((0, 0, 'ash7'), (1, 0, 'ash8'), (2, 0, 'ash6'), (1, 1, 'ash5')):
+                for dx, dy, col in ((0, 0, 'ash5'), (1, 0, 'ash6'), (2, 0, 'ash4'), (1, 1, 'ash3')):
                     if drng.random() < 0.85:
                         D.px(cx + dx, cy + dy, col, body, 0, over=True)
             _lichens(D, T, drng, [body], 2, kinds=('pale',))
@@ -2312,13 +2515,13 @@ def leaf_tpl(ang, size, ramp, base):
 
 
 # palettes (deep, dark, body, lit, hi)
-SAGE = ('sage1', 'sage2', 'sage3', 'sage4', 'sage5')
-SAGE_BACK = ('sage0', 'sage1', 'sage2', 'sage3', 'sage4')
-SAGE_PALE = ('sage2', 'sage3', 'sage4', 'sage5', 'sage6')
-WISP = ('sage2', 'sage4', 'sage5', 'sage6', 'sage6')
-WISP_BACK = ('sage1', 'sage3', 'sage4', 'sage5', 'sage6')
+SAGE = ('ashmoss1', 'ashmoss2', 'ashmoss3', 'ashmoss4', 'ashmoss5')
+SAGE_BACK = ('ashmoss0', 'ashmoss1', 'ashmoss2', 'ashmoss3', 'ashmoss4')
+SAGE_PALE = ('ashmoss2', 'ashmoss3', 'ashmoss4', 'ashmoss5', 'ashmoss6')
+WISP = ('ashmoss2', 'ashmoss4', 'ashmoss5', 'ashmoss6', 'ashmoss6')
+WISP_BACK = ('ashmoss1', 'ashmoss3', 'ashmoss4', 'ashmoss5', 'ashmoss6')
 ASHGRASS = ('ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5')
-STEM = ('sage0', 'sage1', 'sage2', 'sage3', 'sage4')
+STEM = ('ashmoss0', 'ashmoss1', 'ashmoss2', 'ashmoss3', 'ashmoss4')
 PALE_STEM = ('silroot0', 'silroot1', 'silroot2', 'silroot3', 'silroot4')
 CANE = ('ashsoil0', 'ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4')
 
@@ -2469,7 +2672,7 @@ def grass(name, mirror=False):
 
 
 # ---------------------------------------------------------------- ferns
-def frond(P, ctrl, layer='f', ramp='sage', base=3, step=2.0, start=0.12, stop=0.88, size='l', curl_tip=None,
+def frond(P, ctrl, layer='f', ramp='ashmoss', base=3, step=2.0, start=0.12, stop=0.88, size='l', curl_tip=None,
           w0=0.8, sway=1.0, pal=None):
     """a fern frond: a stalk (hand-placed) with hand-drawn pinnae set along it by the fern's rule
     (alternate sides, swept toward the tip, small at the base and the tip)"""
@@ -2501,7 +2704,7 @@ CROZIER = ['.lll.',
            'l.h.d',
            '.l.d.',
            '....s']
-CROZIER_COL = {'l': 'sage5', 'h': 'sage4', 'd': 'sage3', 's': 'sage3'}
+CROZIER_COL = {'l': 'ashmoss5', 'h': 'ashmoss4', 'd': 'ashmoss3', 's': 'ashmoss3'}
 
 
 def hushfern(variant=0):
@@ -2585,7 +2788,7 @@ BUNCHES = [[(0, 1, 1), (-3, 3, 0), (2, 4, 1), (-1, 6, 1), (1, 9, 0)],
 
 
 def bunch_cells(i, mirror=False):
-    cells = [(0, j, 'sage2') for j in range(1, 2)]
+    cells = [(0, j, 'ashmoss2') for j in range(1, 2)]
     m = -1 if mirror else 1
     for (dx, dy, big) in BUNCHES[i]:
         cells += [(x + dx * m, y + dy, c) for (x, y, c) in tpl(BERRY_L if big else BERRY_S, BERRY_COL, 1, 0)]
@@ -2618,7 +2821,7 @@ def mistberry(variant):
             i = int(np.searchsorted(u, pos))
             d = rest[min(len(rest) - 1, i + 2)] - rest[max(0, i - 2)]
             ang = math.atan2(d[1], d[0]) + side * rng.uniform(0.9, 1.3)
-            ramp = 'sage' if rng.random() < 0.6 else 'ashleaf'
+            ramp = 'ashmoss' if rng.random() < 0.6 else 'ashleaf'
             P.stamp(si, pos / u[-1], leaf_tpl(ang, rng.choice('sl'), ramp, 3 if ly == 'f' else 2), z=LAYER_Z[ly] + 0.05)
             side = -side
             pos += rng.uniform(3.0, 4.5)
@@ -2679,24 +2882,24 @@ HEADS = {
                   'hllmd',
                   'lmmmd',
                   'lmxmd',
-                  'dx.xd'], {'s': 'sage3', 'h': 'mist6', 'l': 'mist5', 'm': 'mist4', 'd': 'mist3', 'x': 'spirit3'}, 2, 0),
+                  'dx.xd'], {'s': 'ashmoss3', 'h': 'mist6', 'l': 'mist5', 'm': 'mist4', 'd': 'mist3', 'x': 'spirit3'}, 2, 0),
     'spiritbell': (['.s.',
                     'lmd',
                     'lmd',
-                    'h.h'], {'s': 'sage2', 'l': 'spirit4', 'm': 'spirit3', 'd': 'spirit2', 'h': 'spirit5'}, 1, 0),
+                    'h.h'], {'s': 'ashmoss2', 'l': 'spirit4', 'm': 'spirit3', 'd': 'spirit2', 'h': 'spirit5'}, 1, 0),
     'thistle': (['f.f.f',
                  '.ffp.',
                  'fppqp',
                  '.pqq.',
                  'g.g.k',
                  '.ggk.',
-                 '..k..'], {'f': 'silroot4', 'p': 'spirit3', 'q': 'spirit2', 'g': 'sage4', 'k': 'sage2'}, 2, 6),
+                 '..k..'], {'f': 'silroot4', 'p': 'spirit3', 'q': 'spirit2', 'g': 'ashmoss4', 'k': 'ashmoss2'}, 2, 6),
     'ashlily': (['...s...',
                  '..lmd..',
                  '.lhmmd.',
                  'll.x.dd',
                  'l..x..d',
-                 '..x.x..'], {'s': 'sage2', 'l': 'ashleaf5', 'h': 'ashleaf6', 'm': 'ashleaf4', 'd': 'ashleaf3',
+                 '..x.x..'], {'s': 'ashmoss2', 'l': 'ashleaf5', 'h': 'ashleaf6', 'm': 'ashleaf4', 'd': 'ashleaf3',
                             'x': 'spirit1'}, 3, 0),
     'spire_bell': (['lm.',
                     'lmd',
@@ -2714,7 +2917,7 @@ HEADS = {
     'trefoil': (['ll.ll',
                  'lhmhm',
                  '.mdm.',
-                 '..d..'], {'l': 'sage5', 'h': 'sage6', 'm': 'sage4', 'd': 'sage3'}, 2, 3),
+                 '..d..'], {'l': 'ashmoss5', 'h': 'ashmoss6', 'm': 'ashmoss4', 'd': 'ashmoss3'}, 2, 3),
     'anemone': (['.h.h.',
                  'hlmlh',
                  '.mcm.',
@@ -2723,7 +2926,7 @@ HEADS = {
     'bluebell': (['.s.',
                   'lmd',
                   'lmd',
-                  'l.d'], {'s': 'sage2', 'l': 'mistberry4', 'm': 'mistberry3', 'd': 'mistberry2'}, 1, 0),
+                  'l.d'], {'s': 'ashmoss2', 'l': 'mistberry4', 'm': 'mistberry3', 'd': 'mistberry2'}, 1, 0),
 }
 
 
@@ -2757,8 +2960,8 @@ def _flower(species, variant=0):
                      (([(0, 0), (1, -22), (4, -38), (9, -42), (12, -39)], 'f'),):
             si = P.stroke(c, 0.8, 0.5, STEM, LAYER_Z[ly])
             P.stamp(si, 1.0, head('moonlily', c[-1][0] < 0), z=LAYER_Z[ly] + 0.3, swing=0.4)
-            P.stamp(si, 0.3, leaf_tpl(-2.2, 'l', 'sage', 3), z=LAYER_Z[ly] + 0.1)
-            P.stamp(si, 0.45, leaf_tpl(-0.8, 'l', 'sage', 3), z=LAYER_Z[ly] + 0.1)
+            P.stamp(si, 0.3, leaf_tpl(-2.2, 'l', 'ashmoss', 3), z=LAYER_Z[ly] + 0.1)
+            P.stamp(si, 0.45, leaf_tpl(-0.8, 'l', 'ashmoss', 3), z=LAYER_Z[ly] + 0.1)
         for c in ([(0, 0), (-6, -6), (-12, -8)], [(0, 0), (6, -5), (12, -6)]):
             P.stroke(c, 1.6, 0.45, SAGE, 0.5)
         return P
@@ -2769,7 +2972,7 @@ def _flower(species, variant=0):
             si = P.stroke(c, 0.7, 0.45, STEM, 1.0 + k)
             for fr in ((0.55, 0.68, 0.8, 0.92, 1.0) if k == 0 else (0.7, 0.85, 1.0)):
                 P.stamp(si, fr, head('spiritbell'), dy=1, z=1.5 + k, swing=0.6)
-            P.stamp(si, 0.3, leaf_tpl(-2.3 if k else -0.9, 'l', 'sage', 3), z=1.2 + k)
+            P.stamp(si, 0.3, leaf_tpl(-2.3 if k else -0.9, 'l', 'ashmoss', 3), z=1.2 + k)
         return P
     if species == 'thistle':
         P = Plant(f'gloamthistle_{v}', 'Gloam-thistle', 'flowers', 44, 52, (22, 49), amp=1.2, seed=621 + v)
@@ -2778,7 +2981,7 @@ def _flower(species, variant=0):
             si = P.stroke(c, 1.0, 0.7, STEM if ly != 'b' else SAGE_BACK, LAYER_Z[ly], hi=False)
             P.stamp(si, 1.0, head('thistle'), z=LAYER_Z[ly] + 0.3)
             for fr, ang in ((0.25, -2.6), (0.4, -0.5), (0.6, -2.4)):
-                P.stamp(si, fr, leaf_tpl(ang, 'l', 'sage', 3 if ly != 'b' else 2), z=LAYER_Z[ly] + 0.1)
+                P.stamp(si, fr, leaf_tpl(ang, 'l', 'ashmoss', 3 if ly != 'b' else 2), z=LAYER_Z[ly] + 0.1)
         return P
     if species == 'ashlily':
         P = Plant(f'ashlily_{v}', 'Ash-lily', 'flowers', 46, 50, (22, 47), amp=1.5, seed=631 + v)
@@ -2786,7 +2989,7 @@ def _flower(species, variant=0):
         for fr, dx in ((1.0, 0), (0.86, -1)):
             P.stamp(si, fr, head('ashlily', fr < 1), dx=dx * 3, dy=0 if fr == 1 else 1, z=1.4, swing=0.5)
         for fr, ang in ((0.2, -2.7), (0.32, -0.4), (0.46, -2.5), (0.6, -0.6)):
-            P.stamp(si, fr, leaf_tpl(ang, 'l', 'sage', 3), z=1.1)
+            P.stamp(si, fr, leaf_tpl(ang, 'l', 'ashmoss', 3), z=1.1)
         return P
     if species == 'candlespire':
         P = Plant(f'candlespire_{v}', 'Candle-spire', 'flowers', 40, 64, (20, 61), amp=1.6, seed=641 + v)
@@ -2823,8 +3026,8 @@ def _flower(species, variant=0):
             P.stamp(si, 1.0, head('anemone'), z=1.8, swing=0.3)
         for c in ([(0, 0), (-6, -4), (-12, -5)], [(0, 0), (6, -4), (12, -4)]):
             si = P.stroke(c, 0.5, 0.45, STEM, 1.0, hi=False)
-            P.stamp(si, 1.0, leaf_tpl(math.atan2(c[-1][1], c[-1][0]), 'l', 'sage', 3), z=1.1)
-            P.stamp(si, 0.6, leaf_tpl(math.atan2(c[-1][1], c[-1][0]) - 0.9, 's', 'sage', 3), z=1.1)
+            P.stamp(si, 1.0, leaf_tpl(math.atan2(c[-1][1], c[-1][0]), 'l', 'ashmoss', 3), z=1.1)
+            P.stamp(si, 0.6, leaf_tpl(math.atan2(c[-1][1], c[-1][0]) - 0.9, 's', 'ashmoss', 3), z=1.1)
         return P
     if species == 'bluebell':
         P = Plant(f'duskbluebell_{v}', 'Dusk-bluebell', 'flowers', 46, 40, (16, 37), amp=1.6, seed=681 + v)
@@ -2913,7 +3116,7 @@ def fungus_cluster(name):
     # moss and soil at the foot
     for x in range(10, 31):
         if a[21, x, 3] == 0 and abs(x - 20) < 9 - (x % 3):
-            a[21, x] = (*C('sage3' if x % 4 else 'sage4'), 255)
+            a[21, x] = (*C('ashmoss3' if x % 4 else 'ashmoss4'), 255)
     return sp, finish(a), (20, 21)
 
 
@@ -2964,9 +3167,9 @@ def moss_cushion(name):
                     if e > 1.0 or y > cy:
                         continue
                     tw = -0.62 * u - 0.78 * v
-                    col = 'sage5' if tw > 0.55 else ('sage4' if tw > -0.1 else ('sage3' if tw > -0.6 else 'sage2'))
+                    col = 'ashmoss5' if tw > 0.55 else ('ashmoss4' if tw > -0.1 else ('ashmoss3' if tw > -0.6 else 'ashmoss2'))
                     if y >= cy - 1:
-                        col = 'sage2'
+                        col = 'ashmoss2'
                     a[y, x] = (*C(col), 255)
                     own[y, x] = bi
         # a dark seam where a bump lies over the one behind
@@ -2976,7 +3179,7 @@ def moss_cushion(name):
                     for ex, ey in ((1, 0), (0, 1)):
                         if own[y + ey, x + ex] >= 0 and own[y + ey, x + ex] < own[y, x] - 0:
                             if own[y + ey, x + ex] != own[y, x]:
-                                a[y + ey, x + ex, :3] = C('sage2')
+                                a[y + ey, x + ex, :3] = C('ashmoss2')
         if name == 'ember_moss':
             for (dx, ln, ph) in EMBER_STALKS:
                 x = cx + dx
@@ -3004,7 +3207,7 @@ def lichen_patch(name):
     w, h = 30, 20
     a = np.zeros((h, w, 4), np.uint8)
     cx, cy = 15, 12
-    pal = ('sage3', 'sage4', 'sage5', 'sage6') if name == 'ashlace_lichen' else ('ash3', 'silroot3', 'silroot4', 'silroot5')
+    pal = ('ashmoss3', 'ashmoss4', 'ashmoss5', 'ashmoss6') if name == 'ashlace_lichen' else ('ash3', 'silroot3', 'silroot4', 'silroot5')
     for (dx, dy, r) in LICHEN_LOBES:
         for y in range(h):
             for x in range(w):
@@ -3018,7 +3221,7 @@ def lichen_patch(name):
                 a[y, x] = (*C(col), 255)
     if name == 'pixiecup_lichen':
         for (dx, dy) in ((-5, -1), (-1, -3), (3, -1), (6, -2)):
-            for (x, y, col) in tpl(PIXIE, {'h': 'silroot5', 'l': 'silroot4', 'm': 'silroot3', 'd': 'sage3'}):
+            for (x, y, col) in tpl(PIXIE, {'h': 'silroot5', 'l': 'silroot4', 'm': 'silroot3', 'd': 'ashmoss3'}):
                 a[cy + dy + y, cx + dx + x] = (*C(col), 255)
     return finish(a, steps=1), (cx, cy + 2)
 
@@ -3078,9 +3281,9 @@ def mossy_rock(name):
                 for j in range(-2, hh):
                     Y = top[X] - j
                     if 0 <= Y < h:
-                        col = 'sage5' if (j == hh - 1 and dx < bw * 0.6) else ('sage4' if j >= 0 else 'sage3')
+                        col = 'ashmoss5' if (j == hh - 1 and dx < bw * 0.6) else ('ashmoss4' if j >= 0 else 'ashmoss3')
                         if j == -2:
-                            col = 'sage2'
+                            col = 'ashmoss2'
                         a[Y, X] = (*C(col), 255)
         x += bw + rng.choice((0, 1, 3))
     # lichen rosettes on the face

@@ -114,7 +114,7 @@ def sky():
         v[y] = k
         if k + 1 < len(SKY_BANDS):                      # the last few rows before the next band
             y1 = SKY_BANDS[k + 1][1]
-            span = 10 if k < 2 else 8
+            span = 18 if k < 2 else 12
             if y > y1 - span:
                 v[y] = k + (y - (y1 - span)) / span
     lo = np.floor(v).astype(int)
@@ -533,8 +533,7 @@ def lake(above):
 HILL_RAMP = ('leaf0', 'teal1', 'jade2', 'jade3', 'jade4', 'jade5')
 BANK_RAMP = ('leaf0', 'leaf1', 'jade2', 'leaf2', 'jade3', 'leaf3')
 # (centre x, half-width, waterline y, height of the wood above the water)
-POINTS = [(70, 96, 186, 28), (300, 54, 183, 20), (470, 120, 188, 32), (700, 40, 182, 15), (880, 110, 187, 30),
-          (1090, 70, 184, 23), (1220, 30, 181, 11)]
+POINTS = [(60, 64, 187, 13), (318, 34, 182, 8), (540, 80, 188, 15), (884, 70, 186, 12), (1120, 44, 183, 9)]
 
 
 def _stamp_rgb(a, t, x, y, base, ramp):
@@ -639,3 +638,679 @@ def hills():
                     out[wl + d, X, :3] = _step_rgb(_step_rgb(c, -1), -1 if d > 3 else 0)
                     out[wl + d, X, 3] = 255
     return out
+
+
+# ---------------------------------------------------------------- 06 garden
+F_GARDEN = T.F
+LAWN = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5')
+REED_R = ('leaf0', 'leaf1', 'jade2', 'leaf2', 'leaf3', 'leaf4')
+
+
+def _blit(dst, src, x, y):
+    """Opaque pixels of src onto dst at (x, y); x wraps round the tile."""
+    h, w = src.shape[:2]
+    for yy in range(h):
+        Y = y + yy
+        if not 0 <= Y < dst.shape[0]:
+            continue
+        row = src[yy]
+        m = row[:, 3] > 0
+        if not m.any():
+            continue
+        xs = (x + np.nonzero(m)[0]) % dst.shape[1]
+        dst[Y, xs] = row[m]
+
+
+def _sheared(t, f, ph, amp, nf, gust):
+    """A template swayed for frame f: each row slides by a whole pixel amount growing to the top."""
+    sw = amp * (0.45 * math.sin(2 * math.pi * f / nf + ph) + 0.8 * math.sin(2 * math.pi * f / nf + gust))
+    rows = []
+    for r in range(t.h):
+        k = ((t.h - 1 - r) / max(1, t.h - 1)) ** 2
+        rows.append(int(round(sw * k)))
+    return rows
+
+
+def _stamp_sway(a, t, x, y, base, ramp, rows=None):
+    """Stamp a tone (or colour) template with per-row shifts; anchor = bottom centre at (x, y)."""
+    rgbs = ramp_arr(ramp) if ramp is not None else None
+    n = len(ramp) if ramp is not None else 0
+    for yy in range(t.h):
+        Y = y - (t.h - 1) + yy
+        if not 0 <= Y < a.shape[0]:
+            continue
+        dx = rows[yy] if rows else 0
+        for xx in range(t.w):
+            if t.mask[yy, xx]:
+                X = (x - t.w // 2 + xx + dx) % a.shape[1]
+                if t.cols is not None:
+                    a[Y, X, :3] = t.cols[yy, xx]
+                else:
+                    o = t.off[yy, xx]
+                    a[Y, X, :3] = rgbs[0 if o <= -9 else int(np.clip(base + o, 0, n - 1))]
+                a[Y, X, 3] = 255
+
+
+def ground_profile():
+    rng = random.Random(41)
+    xs = np.arange(W)
+    n = np.zeros(W)
+    for k, amp in ((2, 1.0), (5, 0.5), (12, 0.25)):
+        n += amp * np.sin(2 * np.pi * k * xs / W + rng.random() * 6.28)
+    return np.round(GROUND - 1.5 - n * 1.6).astype(int)
+
+
+def lawn(prof):
+    """The lawn: rolling swathes of light and shade, hand-drawn tufts all over, drifts of small
+    wildflowers, and the lake edge with stones, sedge and reeds. Static, but for the reeds."""
+    a = empty()
+    yy, xx = np.mgrid[0:H, 0:W]
+    below = yy >= prof[None, :]
+    swathe = fbm(xx, yy * 2.5, 7, 71, octaves=2)
+    tone = np.where(swathe > 0.56, 3, 2)
+    tone = np.where(yy < prof[None, :] + 2, 3, tone)
+    a[below, :3] = ramp_arr(LAWN)[tone[below]]
+    a[below, 3] = 255
+    rng = random.Random(72)
+    ts = A.TUFT_S + [t.flipped() for t in A.TUFT_S]
+    tm = A.TUFT_M + [t.flipped() for t in A.TUFT_M]
+    # tufts in rows, small far off, a little bigger nearer; each takes the tone of the swathe it grows in
+    y = int(prof.min()) + 3
+    while y < H:
+        x = rng.uniform(0, 6)
+        sp = 5 if y < GROUND + 16 else 7
+        while x < W:
+            xi = int(x) % W
+            if y >= prof[xi] + 3:
+                t = rng.choice(ts if y < GROUND + 26 else tm)
+                base = int(tone[y, xi]) + rng.choice((0, 0, 0, 1, -1))
+                _stamp_sway(a, t, xi, y, base, LAWN)
+            x += sp * rng.uniform(0.6, 1.3)
+        y += 3 if y < GROUND + 20 else 5
+    # wildflower drifts: where a slow noise is high, small flowers scattered thick
+    drift = fbm(xx, yy * 3, 11, 73, octaves=2)
+    for _ in range(1400):
+        x, y = rng.randrange(W), rng.randrange(GROUND + 2, H)
+        if y < prof[x] + 3 or drift[y, x] < 0.58:
+            continue
+        kind = (A.BUTTERCUP if drift[y, x] > 0.66 else [A.CLOVER, A.DAISY[2]])
+        _stamp_sway(a, rng.choice(kind), x, y, 0, None)
+    return a
+
+
+def shore(prof, f, nf):
+    """The lake edge: a line of pebbles and stones, sedge and reeds swaying (cattails in clumps)."""
+    a = empty()
+    rng = random.Random(74)
+    for x in range(W):                                          # wet edge and pebbles
+        y = prof[x]
+        a[y - 1, x, :3] = PAL['wood1'] if (x * 7) % 5 else PAL['stone1']
+        a[y - 1, x, 3] = 255
+    for _ in range(90):
+        x = rng.randrange(W)
+        _stamp_sway(a, rng.choice(A.STONES), x, prof[x], 0, None)
+    reeds = A.REED + [t.flipped() for t in A.REED]
+    x = rng.uniform(0, 30)
+    while x < W:
+        n = rng.randint(1, 4)
+        for k in range(n):
+            xi = int(x + k * rng.uniform(3, 6)) % W
+            t = rng.choice(reeds)
+            rows = _sheared(t, f, rng.uniform(0, 6.3), 1.2, nf, -2 * math.pi * xi / (W / 4))
+            _stamp_sway(a, t, xi, prof[xi] + 1, rng.choice((2, 3, 3)), REED_R, rows)
+            if rng.random() < 0.3:
+                _stamp_sway(a, A.CATTAIL, xi + rows[0] + 1, prof[xi] - t.h + 3, 0, None)
+        x += rng.uniform(40, 120)
+    return a
+
+
+GARDEN_BACK = [('oak', 21, 0.6, 40), ('cypress', 22, 0.7, 250), ('oak', 23, 0.64, 470), ('zelkova', 24, 0.56, 790),
+               ('cypress', 25, 0.66, 1010), ('oak', 26, 0.6, 1140)]
+GARDEN_FRONT = [('black_pine', 2, 0.92, 130), ('zelkova', 3, 0.9, 365), ('birch', 9, 0.85, 560),
+                ('willow', 7, 0.95, 690), ('oak', 4, 0.95, 910), ('cypress', 11, 0.88, 1065), ('birch', 19, 0.78, 1205)]
+BUSHES = [(11, 240, 40, 24, 'hyd'), (12, 760, 34, 20, 'green'), (13, 1080, 36, 20, 'green'), (14, 620, 28, 18, 'green'),
+          (15, 40, 40, 24, 'hyd'), (16, 1230, 30, 18, 'green'), (17, 470, 30, 18, 'hyd')]
+
+
+def _haze(a, steps=1, only=('leaf', 'jade', 'teal', 'alien')):
+    """Aerial perspective for the back row: its greens a step paler (bark and outline stay)."""
+    m = a[..., 3] > 0
+    from pixel import LOOKUP, RAMPS
+    out = a.copy()
+    cache = {}
+    ys, xs = np.nonzero(m)
+    for y, x in zip(ys, xs):
+        key = tuple(int(v) for v in a[y, x, :3])
+        if key not in cache:
+            hit = LOOKUP.get(key)
+            cache[key] = RAMPS[hit[0]][min(len(RAMPS[hit[0]]) - 1, hit[1] + steps)] if hit and hit[0] in only else key
+        out[y, x, :3] = cache[key]
+    return out
+
+
+def garden():
+    """F_GARDEN frames of the garden."""
+    prof = ground_profile()
+    base = lawn(prof)
+    gust = lambda x: -2 * math.pi * x / (W / 4.0)
+    sprites = []                                               # (frames, x, y, order)
+    for (kind, sd, k, x) in GARDEN_BACK:
+        tr = T.back_tree(kind, sd, k)
+        frs = [_haze(fr, 1) for fr in tr.frames(wind_phase=gust(x), wind=0.7)]
+        sprites.append((frs, x - tr.base[0], prof[x % W] + 1 - tr.base[1], -1000 - tr.h, tr))
+    for (kind, sd, k, x) in GARDEN_FRONT:
+        tr = getattr(T, kind)(sd, k)
+        frs = tr.frames(wind_phase=gust(x), wind=1.0)
+        sprites.append((frs, x - tr.base[0], prof[x % W] + 3 - tr.base[1], -tr.h, tr))
+    for (sd, x, w, h, kind) in BUSHES:
+        tr = T.hydrangea(sd, w, h) if kind == 'hyd' else T.shrub(sd, w, h)
+        frs = tr.frames(wind_phase=gust(x), wind=0.8)
+        sprites.append((frs, x - w // 2, prof[x % W] + 4 - h, 0, tr))
+    sprites.sort(key=lambda s_: s_[3])
+    # shadows the trees cast on the lawn, falling to the right, away from the light
+    for (frs, x, y, order, tr) in sprites:
+        if order == 0:
+            continue
+        fx = x + tr.base[0]
+        gy = prof[fx % W] + 2
+        rx = tr.R[0] * (0.7 if order > -1000 else 0.5)
+        for yy_ in range(gy, min(H, gy + 9)):
+            for xx_ in range(int(fx - rx * 0.4), int(fx + rx * 1.3)):
+                u = (xx_ - fx - rx * 0.45) / (rx * 0.85)
+                v = (yy_ - gy - 3) / 5.0
+                if u * u + v * v < 1 and base[yy_, xx_ % W, 3]:
+                    base[yy_, xx_ % W, :3] = _step_rgb(base[yy_, xx_ % W, :3], -1)
+    frames = []
+    for f in range(F_GARDEN):
+        a = base.copy()
+        for (frs, x, y, order, tr) in sprites:
+            _blit(a, frs[f], x, y)
+        sh = shore(prof, f, F_GARDEN)
+        _blit(a, sh, 0, 0)
+        frames.append(a)
+    # butterflies and dragonflies, and now and then a green leaf coming down (the pack's own)
+    import grove
+    import life
+    cvs = []
+    for a in frames:
+        c = Canvas(W, H, wrap=True)
+        c.a = a
+        cvs.append(c)
+    boxes = [(x, y, fr[0].shape[1], fr[0].shape[0] * 0.6, False) for (fr, x, y, o, tr) in sprites if o < 0]
+    life.garden_fall(cvs, boxes, lambda x: prof[int(x) % W] + 3, 'summer')
+    grove.garden_life(cvs, random.Random(43), GROUND)
+    return [c.a for c in cvs]
+
+
+# ---------------------------------------------------------------- 07 the bed under the window
+F_BED = 8
+BED_R = ('ink', 'leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5')
+
+
+def _stem(a, x, y0, h, rows_fn, tone, ramp, leaf_at=()):
+    """A flower stem from (x, y0) up h px, swaying with rows_fn(height fraction) -> dx."""
+    rgbs = ramp_arr(ramp)
+    pts = []
+    for j in range(h):
+        t = j / max(1, h - 1)
+        X = (x + rows_fn(t)) % W
+        Y = y0 - j
+        a[Y, X, :3] = rgbs[tone]
+        a[Y, X, 3] = 255
+        pts.append((X, Y))
+    for (frac, side) in leaf_at:
+        X, Y = pts[int(frac * (h - 1))]
+        lt = A.WILLOW_LEAF[0 if side > 0 else 1]
+        for yy in range(lt.h):
+            for xx in range(lt.w):
+                if lt.mask[yy, xx]:
+                    o = lt.off[yy, xx]
+                    a[Y - 1 + yy, (X + side + xx - (0 if side > 0 else 1)) % W, :3] = rgbs[int(np.clip(tone + 1 + o, 0, 6))]
+                    a[Y - 1 + yy, (X + side + xx - (0 if side > 0 else 1)) % W, 3] = 255
+    return pts[-1]
+
+
+def bed():
+    """F_BED frames: the bed just outside the glass."""
+    rng = random.Random(51)
+    items = []
+    tm = A.TUFT_M + [t.flipped() for t in A.TUFT_M]
+    tl = A.TUFT_L + [t.flipped() for t in A.TUFT_L]
+    ro = A.ROSETTE + [t.flipped() for t in A.ROSETTE]
+    fe = A.FERN + [t.flipped() for t in A.FERN]
+    flowers = ['daisy', 'daisy', 'bell', 'cosmos', 'lavender', 'buttercup', 'susuki', 'foxtail', 'daisy', 'cosmos']
+    tx_ = A.TUFT_XL + [t.flipped() for t in A.TUFT_XL]
+    # rows back to front: (y, spacing, tone, scale)
+    for (yo, spc, tone, big) in ((-2, 7, 2, 0), (1, 8, 3, 1), (4, 9, 3, 1), (7, 10, 4, 1)):
+        x = rng.uniform(0, spc)
+        while x < W:
+            y = BED + yo + rng.randint(-1, 1)
+            r = rng.random()
+            gust = -2 * math.pi * x / (W / 4.0)
+            if r < 0.2:
+                items.append(('flower', x, y, rng.choice(flowers), tone, rng.uniform(0, 6.3), gust, rng.randint(14, 28)))
+            elif r < 0.3:
+                items.append(('tpl', x, y, rng.choice(fe), tone, rng.uniform(0, 6.3), gust, 0))
+            elif r < 0.38:
+                items.append(('tpl', x, y, rng.choice(ro), tone, rng.uniform(0, 6.3), gust, 0))
+            else:
+                q = rng.random()
+                pick = tx_ if (big and q < 0.22) else (tl if big and q < 0.6 else tm)
+                items.append(('tpl', x, y, rng.choice(pick), tone, rng.uniform(0, 6.3), gust, 0))
+            x += spc * rng.uniform(0.55, 1.15)
+    items.sort(key=lambda it: it[2])
+    # the ground under the bed: dark grass, tufts all over it
+    ground = empty()
+    ground[BED + 1:, :, :3] = PAL['leaf1']
+    ground[BED + 1:, :, 3] = 255
+    gr = random.Random(52)
+    for y in range(BED + 6, H, 6):
+        x = gr.uniform(0, 8)
+        while x < W:
+            _stamp_sway(ground, gr.choice(tm), int(x), y, 2, BED_R)
+            x += gr.uniform(6, 11)
+    frames = []
+    for f in range(F_BED):
+        a = ground.copy()
+        for (kind, x, y, what, tone, ph, gust, hh) in items:
+            if kind == 'tpl':
+                rows = _sheared(what, f, ph, 1.3, F_BED, gust)
+                _stamp_sway(a, what, int(x), y, tone, BED_R, rows)
+                continue
+            sw = 1.6 * (0.45 * math.sin(2 * math.pi * f / F_BED + ph) + 0.8 * math.sin(2 * math.pi * f / F_BED + gust))
+            fn = lambda t, sw=sw: int(round(sw * t * t))
+            if what == 'susuki':
+                _stamp_sway(a, A.TUFT_L[int(ph) % 4], int(x), y, tone, BED_R, _sheared(A.TUFT_L[int(ph) % 4], f, ph, 1.3, F_BED, gust))
+                for k in range(2):
+                    tx, ty = _stem(a, int(x) - 2 + 4 * k, y - 3, hh + 6 + k * 3, fn, 4, BED_R)
+                    _stamp_sway(a, A.SUSUKI, tx + int(round(sw * 0.6)), ty + A.SUSUKI.h - 1, 0, None)
+                continue
+            leafs = ((0.35, 1), (0.6, -1)) if what != 'lavender' else ((0.3, 1),)
+            tx, ty = _stem(a, int(x), y - 1, hh, fn, 3, BED_R, leafs)
+            head = {'daisy': A.DAISY_L[int(ph * 3) % 2] if hh > 18 else A.DAISY[int(ph) % 2],
+                    'bell': A.BELL_L if hh > 20 else A.BELL[int(ph) % 2],
+                    'cosmos': A.COSMOS_L[int(ph * 3) % 2] if hh > 18 else A.COSMOS[int(ph) % 2],
+                    'lavender': A.LAVENDER, 'buttercup': A.BUTTERCUP[0], 'foxtail': A.FOXTAIL}[what]
+            _stamp_sway(a, head, tx, ty + head.h // 2, 0, None)
+        a = AP.despeckle(a)
+        frames.append(_wrap_selout(a))
+    return frames
+
+
+# ---------------------------------------------------------------- 08 wind: dandelion seeds and gusts
+F_WIND = 24
+SEED_T = [A._t('''
+.a.
+aba
+.c.
+''', legend={'a': 'white', 'b': 'cloud2', 'c': 'cloud1'}), A._t('''
+a.a
+.b.
+.c.
+''', legend={'a': 'cloud3', 'b': 'white', 'c': 'cloud1'}), A._t('''
+aa
+bc
+''', legend={'a': 'white', 'b': 'cloud2', 'c': 'cloud1'})]
+
+
+def wind():
+    import life
+    rng = random.Random(61)
+    frames = [empty() for _ in range(F_WIND)]
+    for i in range(46):
+        x0, y0 = rng.uniform(0, W), rng.uniform(40, 220)
+        fall, drift, amp = rng.uniform(16, 40), rng.uniform(60, 140), rng.uniform(2, 6)
+        ph0, sw = rng.randrange(F_WIND), rng.uniform(0, 6.3)
+        for f in range(F_WIND):
+            u = ((f - ph0) % F_WIND) / F_WIND
+            x = x0 + drift * u + amp * math.sin(4 * math.pi * u + sw)
+            y = y0 + fall * u - 6 * math.sin(math.pi * u)
+            t = SEED_T[(f // 3 + i) % 3 if 0.1 < u < 0.9 else 2]
+            al = 255 if 0.1 < u < 0.9 else 120
+            for yy in range(t.h):
+                for xx in range(t.w):
+                    if t.mask[yy, xx]:
+                        Y, X = int(y) + yy, (int(x) + xx) % W
+                        if 0 <= Y < H:
+                            frames[f][Y, X, :3] = t.cols[yy, xx]
+                            frames[f][Y, X, 3] = al
+    cvs = []
+    for a in frames:
+        c = Canvas(W, H, wrap=True)
+        c.a = a
+        cvs.append(c)
+    life.wind_streaks(cvs, 'summer')
+    return [c.a for c in cvs]
+
+
+# ---------------------------------------------------------------- 04 life on the lake and birds over it
+FPS_LIFE = 12
+NLIFE, NBIRD = 96, 144
+LAKE_Y, LAKE_H = 148, 64
+BIRDS_Y, BIRDS_H = 24, 128
+
+
+def _koi_tpl(kind, beat, d):
+    legend = A.KOI_KINDS[kind]
+    t = A.Tpl(A.KOI_FRAMES[beat], legend=legend)
+    return t if d > 0 else t.flipped()
+
+
+def _put(a, t, x, y, al=255, under=False):
+    """Colour template at (x, y) (its anchor), x wraps; `under` keeps what is already there."""
+    for yy in range(t.h):
+        Y = int(y) - t.ay + yy
+        if not 0 <= Y < a.shape[0]:
+            continue
+        for xx in range(t.w):
+            if t.mask[yy, xx]:
+                X = (int(x) - t.ax + xx) % a.shape[1]
+                if under and a[Y, X, 3]:
+                    continue
+                a[Y, X, :3] = t.cols[yy, xx]
+                a[Y, X, 3] = al
+
+
+def _px(a, x, y, c, al=255, under=False):
+    X, Y = int(x) % a.shape[1], int(y)
+    if al <= 0:
+        return
+    if 0 <= Y < a.shape[0] and not (under and a[Y, X, 3]):
+        a[Y, X, :3] = PAL[c]
+        a[Y, X, 3] = al
+
+
+def lake_life():
+    """Koi and carp gliding under the surface, now and then one jumping, two pairs of mandarin
+    ducks paddling with their wakes. NLIFE frames, a band (0, LAKE_Y, W, LAKE_H)."""
+    frames = [np.zeros((LAKE_H, W, 4), np.uint8) for _ in range(NLIFE)]
+    rng = random.Random(12)
+    for i in range(28):
+        cx, cy = rng.uniform(0, W), rng.uniform(8, 38)
+        rx, ry = rng.uniform(16, 46), rng.uniform(2, 5)
+        ph, dirn = rng.uniform(0, 6.3), rng.choice((1, -1))
+        kind = rng.choice(('kohaku', 'kohaku', 'sanke', 'ogon', 'carp', 'carp'))
+        for f in range(NLIFE):
+            t = dirn * 2 * math.pi * f / NLIFE + ph
+            x, y = cx + rx * math.cos(t), cy + ry * math.sin(t)
+            d = 1 if -dirn * math.sin(t) > 0 else -1
+            beat = (f // 2 + i) % 3
+            al = 150 if kind == 'carp' else 200
+            _put(frames[f], _koi_tpl(kind, beat, d), x, y, al)
+    # a fish jumping: an arc out of the water and back, splashes and rings
+    body = ('white', 'cloud3', 'cloud2', 'stone3', 'stone2')
+    yy, xx = np.mgrid[0:LAKE_H, 0:W]
+    for i in range(10):
+        jx, jy = (i + rng.uniform(0.1, 0.9)) * W / 10, rng.uniform(14, 36)
+        t0, d = rng.randrange(NLIFE), rng.choice((1, -1))
+        span, high = rng.uniform(12, 18), rng.uniform(9, 13)
+        for k in range(30):
+            a = frames[(t0 + k) % NLIFE]
+            if k < 9:
+                u = k / 8.0
+                x = jx + d * u * span
+                y = jy - high * 4 * u * (1 - u)
+                tilt = 1 if u > 0.55 else (-1 if u < 0.45 else 0)
+                for q in range(5):
+                    _px(a, x - q * d, y + (q * tilt) // 2, body[q])
+                    if q in (1, 2):
+                        _px(a, x - q * d, y + (q * tilt) // 2 + 1, 'fire3' if i % 2 else 'stone2')
+                _px(a, x - 5 * d, y + (5 * tilt) // 2 - 1, body[4])
+                _px(a, x - 5 * d, y + (5 * tilt) // 2 + 1, body[4])
+            if k in (0, 1, 2, 8, 9, 10):
+                sx = jx if k < 4 else jx + d * span
+                kk = k if k < 4 else k - 8
+                for q in range(-3, 4):
+                    _px(a, sx + q, jy - max(0, (3 - abs(q)) * (2 - kk)) - 1, 'white' if abs(q) < 2 else 'cloud3')
+            if k >= 2:
+                for (sx, k0) in ((jx, 2), (jx + d * span, 10)):
+                    if k >= k0:
+                        rr = 1.5 + (k - k0) * 0.9
+                        al = int(220 * (1 - (k - k0) / 20.0))
+                        if al > 0:
+                            dx_ = ((xx - sx + W / 2) % W - W / 2) / rr
+                            m = np.abs(np.hypot(dx_, (yy - jy) / (rr * 0.3)) - 1) < 0.1
+                            m &= a[..., 3] == 0
+                            a[m & (dx_ < 0)] = (*PAL['cloud2'], al)
+                            a[m & (dx_ >= 0)] = (*PAL['haze3'], al)
+    # mandarin ducks: drake and duck, side by side, their wakes spreading behind
+    for i in range(2):
+        cx, cy = rng.uniform(0, W), rng.uniform(16, 32)
+        rx, ry = rng.uniform(50, 90), rng.uniform(3, 6)
+        for f in range(NLIFE):
+            t = 2 * math.pi * f / NLIFE + i * 2
+            for k, lag in enumerate((0.0, 0.12)):
+                tt = t - lag
+                x, y = cx + rx * math.cos(tt), cy + ry * math.sin(tt) + k * 2
+                d = -1 if math.sin(tt) > 0 else 1
+                a = frames[f]
+                bob = 1 if (f // 6 + k) % 2 else 0
+                for j in range(1, 10):                               # the V of the wake
+                    al = max(0, 170 - j * 16)
+                    _px(a, x - (j + 3) * d, y + 1 + j // 2, 'cloud2' if j < 4 else 'haze3', al, under=True)
+                    _px(a, x - (j + 3) * d, y + 1 - j // 4, 'haze3', al - 30, under=True)
+                t_ = A.DRAKE if k == 0 else A.DUCK
+                _put(a, t_ if d > 0 else t_.flipped(), x, y - 2 + bob)
+                for q in range(-3, 3):                                 # the dark line where it sits in the water
+                    _px(a, x + q, y + 1 + bob, 'water0', 200)
+    return frames, (0, LAKE_Y)
+
+
+BIRD_COL = dict(sparrow=('wood2', 'wood1', 'wood0', 'wood0'), swallow=('indigo1', 'indigo0', 'indigo0', 'ink'),
+                egret=('white', 'cloud2', 'cloud1', 'cloud3'))
+
+
+def _bird(a, x, y, pose, kind, poses):
+    rows = poses[pose]
+    w_, d_, t_, b_ = BIRD_COL[kind]
+    ox, oy = len(rows[0]) // 2, len(rows) // 2
+    for r, row in enumerate(rows):
+        for c, ch in enumerate(row):
+            if ch != '.':
+                _px(a, x + c - ox, y + r - oy, {'w': w_, 'd': d_, 't': t_, 'b': b_}[ch])
+
+
+def _flock(frames, rng, kind, n, x0, y0, spread, poses, path=None, beat=6, glide=False, shape='cloud', big=False):
+    N = len(frames)
+    if shape == 'line':
+        offs = [(-k * spread + rng.uniform(-2, 2), rng.uniform(-2, 2) + k * 0.6) for k in range(n)]
+    else:
+        offs = []
+        gap = 9 if big else 6
+        tries = 0
+        while len(offs) < n and tries < n * 200:
+            tries += 1
+            o = (rng.gauss(0, spread), rng.gauss(0, spread * 0.45))
+            if all((o[0] - q[0]) ** 2 + ((o[1] - q[1]) * 1.6) ** 2 >= gap * gap for q in offs):
+                offs.append(o)
+    cyc = ['up', 'high', 'level', 'down', 'level', 'high']
+    gl = ['high', 'high', 'high', 'level', 'level', 'high']
+    ph = [rng.randrange(beat * 6) for _ in range(n)]
+    wob = [(rng.uniform(0, 6.3), rng.uniform(0.6, 1.8)) for _ in range(n)]
+    for f in range(N):
+        if path:
+            cx, cy = path(f)
+        else:
+            cx = x0 + W * f / N
+            cy = y0 + 4 * math.sin(2 * math.pi * f / N * 2 + x0)
+        br = 1 + 0.18 * math.sin(2 * math.pi * f / N * 3 + x0)
+        for k, (dx, dy) in enumerate(offs):
+            w0, wa = wob[k]
+            x = cx + dx * (br if shape == 'cloud' else 1) + wa * math.sin(2 * math.pi * f / 24 + w0)
+            y = cy + dy * (br if shape == 'cloud' else 1) + wa * 0.7 * math.cos(2 * math.pi * f / 36 + w0)
+            seq = gl if glide else cyc
+            _bird(frames[f], x, y, seq[((f + ph[k]) // max(1, beat // 2)) % 6], kind, poses)
+
+
+def birds():
+    """Swallows wheeling low over the water, small birds crossing, a line of egrets gliding by.
+    NBIRD frames, a band (0, BIRDS_Y, W, BIRDS_H)."""
+    frames = [np.zeros((BIRDS_H, W, 4), np.uint8) for _ in range(NBIRD)]
+    rng = random.Random(2)
+
+    def wheel(cx, cy, rx, ry, turns=1, phase=0.0):
+        return lambda f: (cx + rx * math.sin(2 * math.pi * f / NBIRD * turns + phase),
+                          cy + ry * math.sin(4 * math.pi * f / NBIRD * turns + phase) * 0.6)
+    for k in range(3):
+        _flock(frames, rng, 'swallow', rng.randint(6, 9), 0, 0, 12, A.SWALLOW,
+               path=wheel(k * W / 3 + 100, BIRDS_H - 34, rng.uniform(60, 110), 12, turns=2, phase=k * 2), beat=4)
+    _flock(frames, rng, 'egret', 6, W * 0.15, 46, 13, A.BIRD_BIG, beat=10, glide=True, shape='line', big=True)
+    for k in range(2):
+        _flock(frames, rng, 'sparrow', rng.randint(10, 16), k * W / 2 + 300, rng.uniform(24, 50), 13, A.BIRD_SMALL)
+    return frames, (0, BIRDS_Y)
+
+
+# ---------------------------------------------------------------- all of it
+def all_layers():
+    """(name, frames (RGBA arrays), parallax, fps or None[, (x, y) crop]) back to front."""
+    import time
+    t = time.time()
+    sk, cl, mt = sky(), clouds(), mountains()
+    above = sk.copy()
+    for L in (cl, mt):
+        m = L[..., 3] > 0
+        above[m] = L[m]
+    water = lake(above)
+    fish, fo = lake_life()
+    bd, bo = birds()
+    print('  far layers %.1fs' % (time.time() - t))
+    hl = hills()
+    gd = garden()
+    print('  garden %.1fs' % (time.time() - t))
+    fl = bed()
+    wd = wind()
+    print('  all %.1fs' % (time.time() - t))
+    return [('00_sky', [sk], 0.04, None), ('01_clouds', [cl], 0.08, None), ('02_mountains', [mt], 0.12, None),
+            ('03_lake', water, 0.12, 6), ('04_lake_life', fish, 0.12, FPS_LIFE, fo),
+            ('04_birds', bd, 0.14, FPS_LIFE, bo), ('05_hills_trees', [hl], 0.22, None),
+            ('06_garden_trees', gd, 0.34, 6), ('07_flowers_close', fl, 0.62, 6), ('08_wind', wd, 0.75, 6)]
+
+
+def grid_sheet(frames, max_w=4096):
+    h, w = frames[0].shape[:2]
+    cols = max(1, min(len(frames), max_w // w))
+    rows = int(math.ceil(len(frames) / cols))
+    sh = np.zeros((rows * h, cols * w, 4), np.uint8)
+    for i, fr in enumerate(frames):
+        r, c = divmod(i, cols)
+        sh[r * h:(r + 1) * h, c * w:(c + 1) * w] = fr
+    return sh, cols
+
+
+def export(layers, out=OUT):
+    d = os.path.join(out, 'layers', 'outside')
+    os.makedirs(d, exist_ok=True)
+    os.makedirs(os.path.join(out, 'parts'), exist_ok=True)
+    recs = []
+    for name, frames, par, fps, *off in layers:
+        Image.fromarray(frames[0]).save(os.path.join(d, name + '.png'), optimize=True)
+        rec = dict(name=name, file='layers/outside/%s.png' % name, parallax=par, tile_width=W, frames=len(frames),
+                   w=int(frames[0].shape[1]), h=int(frames[0].shape[0]))
+        if off:
+            rec.update(x=off[0][0], y=off[0][1])
+        if len(frames) > 1:
+            sh, cols = grid_sheet(frames)
+            Image.fromarray(sh).save(os.path.join(d, name + '_sheet.png'), optimize=True)
+            rec.update(sheet='layers/outside/%s_sheet.png' % name, fps=fps, sheet_cols=cols, sheet_columns=cols)
+        recs.append(rec)
+    note = ('The window view, remade at the pack resolution: each layer tiles every 1280 px and is 360 tall; draw at '
+            'screen_x = -camera_x * parallax, repeated every tile_width. Cropped layers (x, y, w, h) sit at (x, y) '
+            'inside each tile. Sheets are grids: frames left to right, sheet_cols to a row, rows top to bottom. '
+            'Summer only. Built by generator/remake_outside.py.')
+    with open(os.path.join(out, 'parts', 'outside.json'), 'w') as fh:
+        json.dump(dict(part='outside', note=note, layers=recs), fh, indent=1)
+    return recs
+
+
+# ---------------------------------------------------------------- checking: old against new
+def _old_layers():
+    """The pack's current window view, frame 0 of each layer: [(name, rgba, parallax, (x, y))]."""
+    sc = json.load(open(os.path.join(ROOT, 'scene.json')))
+    out = []
+    for r in sc['layers']:
+        if not r['file'].startswith('layers/outside/'):
+            continue
+        a = np.array(Image.open(os.path.join(ROOT, r['file'])).convert('RGBA'))
+        out.append((r['name'], a, r['parallax'], (r.get('x', 0), r.get('y', 0))))
+    return out
+
+
+def _new_layers(layers, f=0):
+    out = []
+    for name, frames, par, fps, *off in layers:
+        fr = frames[min(f, len(frames) - 1)] if fps != FPS_LIFE else frames[(f * 2) % len(frames)]
+        out.append((name, fr, par, off[0] if off else (0, 0)))
+    return out
+
+
+def view(ls, cam_x, width=640, shell=True):
+    """What the camera at cam_x sees: the outside layers in parallax, then the room shell over them."""
+    cv = Image.new('RGBA', (width, H), (0, 0, 0, 255))
+    for name, a, par, (ox, oy) in ls:
+        im = Image.fromarray(a)
+        origin = int(round(-cam_x * par)) % W - W
+        x = origin
+        while x < width:
+            cv.alpha_composite(im, (x + ox, oy)) if x + ox >= 0 else cv.paste(im, (x + ox, oy), im)
+            x += W
+    if shell:
+        sh = Image.open(os.path.join(ROOT, 'layers', 'room', '10_room_shell.png')).convert('RGBA')
+        cv.alpha_composite(sh.crop((cam_x, 0, cam_x + width, H)))
+    return cv
+
+
+def compare(layers, out=OUT):
+    d = os.path.join(out, 'preview', 'outside')
+    os.makedirs(d, exist_ok=True)
+    old = _old_layers()
+    new = _new_layers(layers)
+    S = 3
+
+    def pair(a, b, path, gap=6):
+        w_, h_ = a.size
+        im = Image.new('RGBA', (w_ * S, (h_ * 2) * S + gap), (24, 20, 28, 255))
+        im.paste(a.resize((w_ * S, h_ * S), Image.NEAREST), (0, 0))
+        im.paste(b.resize((w_ * S, h_ * S), Image.NEAREST), (0, h_ * S + gap))
+        im.save(path)
+    # through the windows: the seating room, the bedroom's moon window
+    for cam, tag, box in ((640, 'room2_window', (120, 40, 520, 230)), (1920, 'room4_moon', (150, 50, 330, 210))):
+        a = view(old, cam).crop(box)
+        b = view(new, cam).crop(box)
+        pair(a, b, os.path.join(d, 'compare_%s_3x.png' % tag))
+    # the whole view without the room, old over new, in two halves
+    for i in range(2):
+        a = view(old, 0, W, shell=False).crop((i * 640, 0, i * 640 + 640, 240))
+        b = view(new, 0, W, shell=False).crop((i * 640, 0, i * 640 + 640, 240))
+        pair(a, b, os.path.join(d, 'compare_view_%d_3x.png' % i))
+    # layer by layer (a strip of each, on a neutral ground)
+    strips = {'02_mountains': (60, 160), '05_hills_trees': (150, 200), '06_garden_trees': (20, 200),
+              '07_flowers_close': (170, 230), '01_clouds': (60, 150)}
+    om = {n: a for n, a, _, _ in old}
+    nm = {n: a for n, a, _, _ in new}
+    for name, (y0, y1) in strips.items():
+        for x0 in (0, 640):
+            a = Image.new('RGBA', (640, y1 - y0), (110, 150, 190, 255))
+            b = a.copy()
+            a.alpha_composite(Image.fromarray(om[name][y0:y1, x0:x0 + 640]))
+            b.alpha_composite(Image.fromarray(nm[name][y0:y1, x0:x0 + 640]))
+            pair(a, b, os.path.join(d, 'compare_%s_%d_3x.png' % (name, x0)))
+    # the seating room window over one second of animation
+    frs = []
+    for f in range(12):
+        frs.append(view(_new_layers(layers, f), 640).crop((120, 40, 520, 230)).resize((800, 380), Image.NEAREST)
+                   .convert('RGB'))
+    frs[0].save(os.path.join(d, 'window_life_new.gif'), save_all=True, append_images=frs[1:], duration=166, loop=0)
+
+
+def main():
+    layers = all_layers()
+    recs = export(layers)
+    for r in recs:
+        print('  %-18s %dx%d  frames %3d  parallax %.2f%s' % (r['name'], r['w'], r['h'], r['frames'], r['parallax'],
+                                                           '  at (%d, %d)' % (r['x'], r['y']) if 'x' in r else ''))
+    if '--no-compare' not in sys.argv:
+        compare(layers)
+
+
+if __name__ == '__main__':
+    main()

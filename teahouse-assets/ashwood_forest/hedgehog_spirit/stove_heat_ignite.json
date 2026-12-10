@@ -1,0 +1,19 @@
+{
+ "name": "stove_heat_ignite",
+ "frames": 16,
+ "fps": 10,
+ "w": 180,
+ "h": 125,
+ "sheet_cols": 16,
+ "anchor": [
+  0,
+  0
+ ],
+ "sheet": "stove_heat_ignite_sheet.png",
+ "file": "stove_heat_ignite.png",
+ "scene_xy": [
+  50,
+  225
+ ],
+ "blend": "normal alpha"
+}

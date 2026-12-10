@@ -42,7 +42,7 @@ BARK_GREY = ('ink', 'wood0', 'wood1', 'stone1', 'stone2', 'stone3')
 BARK_BROWN = ('ink', 'wood0', 'wood1', 'wood2', 'wood3', 'wood4')
 BARK_PINE = ('ink', 'wood0', 'bark1', 'wood1', 'wood2', 'stone2')
 BARK_BIRCH = ('ink', 'stone1', 'stone2', 'stone4', 'cloud2', 'cloud3')
-BARK_BACK = ('wood0', 'stone1', 'stone1', 'stone2', 'stone2', 'stone3')
+BARK_BACK = ('ink', 'wood0', 'wood1', 'wood1', 'stone1', 'stone2')
 
 
 def _h(*a):
@@ -420,16 +420,17 @@ def zelkova(seed=3, k=1.0, back=False):
     limbs = []
     for (ex, ey, mx, my) in ((-74, -100, -44, -46), (-40, -124, -30, -66), (-4, -134, -10, -84), (32, -126, 26, -64),
                              (70, -102, 46, -50)):
-        limb = _bez(top[:2], (bx + mx * s, by + my * s), (bx + ex * s, by + ey * s), 3.2 * s, 1.1 * s, 8)
-        limbs.append(limb)
-        mid = limb[4]
-        limbs.append(_bez(mid[:2], (mid[0] + ex * 0.25 * s, mid[1] - 10 * s), (mid[0] + ex * 0.45 * s, mid[1] - 22 * s),
-                          1.6 * s, 0.8 * s, 4))
-    cl = [(-78, -104, 26, 16, -0.2), (76, -104, 26, 16, -0.2), (-40, -128, 30, 18, -0.3), (36, -128, 30, 18, -0.3),
-          (-2, -138, 30, 18, -0.2), (-58, -116, 26, 16, 0.3), (56, -116, 26, 16, 0.25), (-20, -120, 28, 18, 0.45),
-          (20, -118, 26, 16, 0.4), (-92, -94, 16, 11, 0.2), (92, -94, 16, 11, 0.1), (0, -106, 30, 12, 0.6)]
+        limbs.append(_bez(top[:2], (bx + mx * s, by + my * s), (bx + ex * s, by + ey * s), 3.2 * s, 1.1 * s, 8))
+    cl = [(-78, -104, 26, 18, -0.2), (76, -104, 26, 18, -0.2), (-40, -128, 30, 20, -0.3), (36, -128, 30, 20, -0.3),
+          (-2, -140, 30, 18, -0.2), (-58, -114, 26, 18, 0.3), (56, -114, 26, 18, 0.25), (-20, -118, 28, 20, 0.45),
+          (20, -116, 26, 18, 0.4), (-92, -90, 18, 13, 0.2), (92, -90, 18, 13, 0.1), (0, -100, 30, 16, 0.6),
+          (-62, -82, 18, 13, 0.35), (60, -80, 18, 13, 0.3), (-34, -92, 20, 14, 0.5), (34, -90, 20, 14, 0.5)]
     clumps = [(bx + x * s + rng.uniform(-3, 3) * s, by + y * s + rng.uniform(-2, 2) * s, rx * s, ry * s, z)
               for (x, y, rx, ry, z) in cl]
+    for (cx, cy, rx, ry, z) in clumps:                    # a fork off the nearest limb into every clump
+        p = min((q for L_ in limbs[:5] for q in L_[2:7]), key=lambda q: (q[0] - cx) ** 2 + (q[1] - cy) ** 2)
+        if (p[0] - cx) ** 2 + (p[1] - cy) ** 2 > 100:
+            limbs.append(_bez(p[:2], ((p[0] + cx) / 2, p[1] - 6 * s), (cx, cy + ry * 0.3), 1.5 * s, 0.8 * s, 4))
     ramps = [LEAF_FRONT, LEAF_COOLF] if not back else [LEAF_BACK]
     return Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.BROAD, ramps,
                 BARK_GREY if not back else BARK_BACK, seed)
@@ -510,6 +511,7 @@ def birch(seed=9, k=1.0):
     cl = [(-20, -132, 16, 13, 0.0), (14, -126, 16, 12, 0.1), (-6, -154, 13, 11, -0.1), (-32, -112, 12, 11, 0.2),
           (32, -104, 12, 10, 0.2), (2, -110, 14, 11, -0.3), (-16, -92, 11, 9, 0.3), (22, -86, 10, 8, 0.1),
           (-4, -138, 12, 10, 0.4), (-36, -94, 8, 8, -0.1), (40, -120, 9, 8, -0.2), (8, -96, 10, 8, 0.5)]
+    cl = [(x, y, rx * 1.25, ry * 1.25, z) for (x, y, rx, ry, z) in cl]
     clumps = _place(rng, bx, by, s, cl, 2, 2)
     t = Tree(w, h, (int(bx), int(by)), trunk, limbs, clumps, A.SMALL, [LEAF_FRESH], BARK_BIRCH, seed,
              spacing=(5.4, 4.0), sway=1.4, birch=True)
@@ -541,16 +543,17 @@ def cypress(seed=11, k=1.0, back=False):
 def shrub(seed, w=44, h=26, ramp=None, leaf=None):
     """A clipped garden shrub: a few lobes of leaves, no trunk showing."""
     rng = random.Random(seed)
-    cx, cy = w / 2, h * 0.6
-    cl = []
-    nl = max(3, int(w / 12))
+    cx = w / 2
+    nl = max(3, int(w / 11))
+    clumps = []
     for i in range(nl):
         t = (i + 0.5) / nl
-        x = (t - 0.5) * w * 0.7
-        hump = math.sin(math.pi * t)
-        cl.append((x + rng.uniform(-2, 2), -h * 0.3 * hump - 2 + rng.uniform(-1, 1), w * 0.2 + 2, h * 0.32 * (0.6 + 0.4 * hump) + 2,
-                   rng.uniform(-0.2, 0.3)))
-    clumps = [(cx + x, h - 3 + y - h * 0.25, rx, ry, z) for (x, y, rx, ry, z) in cl]
+        hump = math.sin(math.pi * t) ** 0.7
+        rx = w * 0.17 + 2
+        ry = h * 0.22 + 2 + hump * h * 0.12
+        clumps.append((cx + (t - 0.5) * (w - 2 * rx - 2) + rng.uniform(-1.5, 1.5), h - 2 - ry - hump * h * 0.32 + 2,
+                       rx, ry, rng.uniform(-0.2, 0.3)))
+    clumps.append((cx + rng.uniform(-3, 3), h - 2 - h * 0.62, w * 0.22, h * 0.24, 0.4))
     return Tree(w, h, (int(cx), h - 2), [(cx, h - 2, 0.1), (cx, h - 3, 0.1)], [], clumps, leaf or A.BROAD,
                 [ramp or LEAF_FRONT], BARK_BROWN, seed, spacing=(5.4, 3.8), sway=0.6)
 

@@ -1,0 +1,15 @@
+{
+ "name": "hedgehog_spirit_worried",
+ "frames": 12,
+ "fps": 10,
+ "w": 112,
+ "h": 112,
+ "sheet_cols": 12,
+ "anchor": [
+  56,
+  108
+ ],
+ "sheet": "hedgehog_spirit_worried_sheet.png",
+ "file": "hedgehog_spirit_worried.png",
+ "heat": "calm"
+}

@@ -388,14 +388,14 @@ def tube(scene, A, B, ra, rb, part, shade, tex_seed=0.0, cap=True, u0=0.0):
     scene.put(ys + y0, xs + x0, rgb, z[inside], part)
 
 
-def fibre_bark(seed=0.0, lift=0, twist=0.0, lam=4.2):
+def fibre_bark(seed=0.0, lift=0, twist=0.0, lam=5.6):
     """Shading for a barked ash log or limb: the form light across it, long fibres along it (slanted by
     `twist` for the wrung limbs), each fissure with a dark and a lit flank."""
     def f(lam3, s, u, r):
         lamf = lam3
         val = np.clip(0.47 + 0.62 * lamf, 0, 1) + 0.08 * lift
         across = np.arcsin(np.clip(s, -1, 1)) * np.maximum(r, 1.0) * 1.2 + twist * u
-        fis, crest = bark_net(across, u, seed, lam=lam, slope=0.08, w=0.33)
+        fis, crest = bark_net(across, u, seed, lam=lam, slope=0.08, w=0.36)
         fis &= r > 2.2
         names = bark_tones(val, fis, crest)
         solid = np.ones(names.shape, bool)
@@ -659,9 +659,9 @@ CLUMPS = {
 
 # groups composed by hand from the stamps: a moss bed, a drift of fallen leaves, a spray of leaves
 GROUPS = {
-    'moss_bed': [('moss_c', 0, 0, 'sage', 0), ('moss_a', 9, 2, 'sage', 0), ('moss_b', -3, 3, 'sage', -1),
-                 ('tuft_c', 4, -3, 'sage', 1), ('moss_b', 16, 3, 'sage', 0)],
-    'moss_low': [('moss_a', 0, 0, 'sage', 0), ('moss_b', 8, 1, 'sage', -1), ('moss_b', -4, 1, 'sage', 0)],
+    'moss_bed': [('moss_c', 0, 0, 'ashleaf', 0), ('moss_a', 9, 2, 'ashleaf', 0), ('moss_b', -3, 3, 'ashleaf', -1),
+                 ('tuft_c', 4, -3, 'ashleaf', 1), ('moss_b', 16, 3, 'ashleaf', 0)],
+    'moss_low': [('moss_a', 0, 0, 'ashleaf', 0), ('moss_b', 8, 1, 'ashleaf', -1), ('moss_b', -4, 1, 'ashleaf', 0)],
     'leaf_drift': [('litter_a', 0, 2, 'ashleaf', 1), ('litter_b', 4, 0, 'ashleaf', 2), ('leaf_one', 8, 3, 'ashleaf', 1),
                    ('litter_a', 10, 1, 'ashleaf', 0), ('litter_b', 2, 4, 'ashleaf', 0), ('leaf_one', 14, 4, 'spirit', 1),
                    ('litter_a', 16, 2, 'ashleaf', 2)],
@@ -725,7 +725,7 @@ def clump_canvas(name, ramp='ashleaf', shift=0):
 
 STAMP_LEGENDS = {
     'leaf': {'w': 'ash3', 'c': 'char1'},
-    'moss': {'k': 'copper3', 'g': 'gold2'},
+    'moss': {'k': 'spirit3', 'g': 'ash4'},
     'shroom': {'L': 'lamp4', 'l': 'lamp5', 'm': 'lamp2', 'M': 'lamp3', 's': 'silroot3', 'S': 'silroot4',
                'G': 'silroot5', 'g': 'silroot4', 'f': 'silroot2', 'h': 'silroot3',
                'V': 'spirit3', 'v': 'spirit2',

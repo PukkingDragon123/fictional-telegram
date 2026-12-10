@@ -44,7 +44,7 @@ for _mod in (HEARTH, WALL, TABLE):
 
 def old_records():
     s = json.load(open(os.path.join(ROOT, 'scene.json')))
-    return {p['name']: p for p in s['props'] if p['room'] == 1 and p['name'] not in SKIP}
+    return {p['name']: p for p in s['props'] if p['room'] == 1 and p['name'] not in SKIP and p['name'] in REG}
 
 
 def shadow_kind(rec, art_h, py):
@@ -68,6 +68,8 @@ def build(name, rec):
     ax = px_ - 1 - rec['x']                # the art (with its 1 px margin) sits here inside the record
     ay = py_ - 1 - rec['y']
     kind = shadow_kind(rec, frames[0].h, py_)
+    if ax < 0 or ay < 0 or ax + frames[0].w > rec['w'] or ay + frames[0].h > rec['h']:
+        print(f'  ! {name}: art {frames[0].w}x{frames[0].h} at ({ax},{ay}) does not fit {rec["w"]}x{rec["h"]}')
     res = [K.compose(f, rec['w'], rec['h'], ax, ay, kind, **skw.get(kind, {})) for f in frames]
     return res, kind
 

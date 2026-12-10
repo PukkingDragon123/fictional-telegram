@@ -1,41 +1,52 @@
 """The hearth's fire spirit, redrawn as a hedgehog (room 1's stone furnace).
 
-She is an African pygmy hedgehog sitting on the furnace's coal bed in three-quarter view,
-facing a little toward you and to the left (into the light, which comes from the upper left):
-cream-white face and belly fur, salt-and-pepper quills fanning back from the crown, big rounded
-pink-grey ears, black bead eyes with a catchlight, a wet black nose with a shine, little pink-grey
-paws and a soft smile. On her head sits a big red plush bow, held on by a thin clear strap under
-her chin - old and burnt now: faded dusky red, singed brown-black edges, a scorched hole, frayed
-tails. When she fires up, the quill tips along her back glow ember-orange and flames rise from
-her back in licking tongues; the furnace heats up around her.
+She is an African pygmy hedgehog on all fours on the furnace's coal bed, round like a ball and
+facing you like the reference photo: a white face with a pinkish-grey snout, black bead eyes with
+a catchlight, a wet dark nose with a shine, big round pink-grey ears, rosy cheeks, salt-and-pepper
+quills (cream with dark bands, white spikes on the crown) rising behind and over her, two little
+front paws peeking out under her chin above a fringe of soft white fur. On her head sits a big red
+plush bow with red straps down to her ears and a clear elastic under her chin - old and burnt
+now: faded dusky red, singed brown-black ends, a scorched hole, frayed tails. Her quill tips glow
+like coals even at rest; when she makes fire her cheeks flush bright red, she turns fierce, and
+flames rise from her back in licking tongues while the furnace heats up round her.
 
-How she is painted
-  * Every form is a hand-placed ellipsoid or cone (skull, cheek, snout, quill dome, ears, paws,
-    bow loops). Light comes from the upper left, and each form is cut into 3-5 tones of ONE ramp:
-    the face by painted zones (a light shape over brow and bridge, shadow shapes along the jaw and
-    where the cheek turns away), the rest from its lit ellipsoid. The edges between tones are
-    feathered with short strokes that run along the fur - never per-pixel noise or dither.
-  * Quills are strokes laid in overlapping rows that fan back from the crown, snapped to clean
-    pixel slopes: a dark band and a pale tip each, gathered into lighter and darker locks, so the
-    coat reads as salt-and-pepper with a grain; the outer row pokes out as the spiky silhouette.
-  * Every texture is painted once and moved whole (head bob, breathing as a one-pixel rise of the
-    back), so nothing boils from frame to frame.
-  * Flames are tongues - a swaying spine with a tapering width - whose heat is cut into the fire
-    ramp (deep red rim, orange, yellow, a white-yellow core), with wisps that break off the tips.
-    Every motion uses whole-number frequencies over its loop, so all loops close exactly.
-  * Every frame gets ash_palette.despeckle() (eyes, nose shine, strap and quill strokes are
-    spared) and then ash_palette.selout(); sparks and smoke are laid on after the outline.
+How she is painted (2D, by hand-designed shapes - no 3D model)
+  * Every part is a drawn shape (face outline under the quill line, snout, cheeks, ears, paws, bow
+    loops, knot and straps) shaded with designed tone clusters: a light shape over the brow and
+    the lit cheek, shadow shapes where the right cheek turns away, round the eyes, under the snout
+    and the chin, a velvet sheen and inner folds on the bow - each cut from ONE ramp, its edges
+    feathered with short strokes that run along the fur, never per-pixel noise or dither.
+  * Quills are tapered strokes laid in rows fanning out from behind her face (outer rows first,
+    so inner tips lie over the roots behind): root, dark band, pale tip, snapped to clean pixel
+    slopes; foreshortened inside, long spikes on the rim; cream on the lit upper left, a cool lilac
+    in the deep shadow on the right, ember-warm just above the coals.
+  * Face rig: eyelids (blink, half-lidded, sleepy, a fierce squint), happy/closed/squeezed eyes,
+    eyes glancing, brows suggested by fur tufts, mouths (smile, talk, grin, o, pout, frown, yawn,
+    chew, smug, shout, spit, lick), rosy cheeks that flush red, puffed cheeks, ears that perk,
+    droop and flatten, bristling quills, paws that pat, tap, stomp, make fists and hold a snack.
+  * Textures are painted once and moved whole (head bob, the back rising a pixel on the
+    in-breath), so nothing boils. Flames are tongues with a swaying, hooking spine and a tapering
+    width cut into the fire ramp (dark red rim, orange, yellow, white-yellow core); sparks, some
+    shaped like little stars; ember motes drift round her. Every motion uses whole-number
+    frequencies over its loop, so loops close exactly. At her default spot the flames stay under
+    the furnace's arch.
+  * Every frame gets ash_palette.despeckle() (eyes, shines, strap and quill strokes are spared) and
+    then ash_palette.selout(); sparks, motes, smoke and steam go on after the outline.
 
-Animations (frames; 10 fps): idle 16, talk 12, happy 12, ignite 16, burn 16, settle 12, curl 16.
-``stove_heat`` is the furnace's warm light for each state (calm 16, ignite 16, burn 16, settle
-12): plain RGBA pixels from the lamp and fire ramps with alpha, in the furnace's 180x125 box.
+Animations (112x112 frames, sitting point ANCHOR; 10 fps): idle 16, talk 12, happy 12, ignite 16,
+burn 16, settle 12, curl 16, giggle 12, surprised 12, sleepy 16, grumpy 12, worried 12, proud 12,
+eat_firewood 24, chomp 10, angry 24 (wants your attention), spit_fire 36 (a beetle walks by and
+gets singed). ``stove_heat`` is the furnace's warm light (calm 16, ignite 16, burn 16, settle 12):
+plain RGBA pixels from the lamp and fire ramps with alpha in the furnace's 180x125 box; HEAT_FOR
+says which state goes with each of her animations.
 
     python3 teahouse-assets/generator/hedgehog_spirit.py      # rebuild(): everything below
 
-rebuild() writes teahouse-assets/ashwood_forest/hedgehog_spirit/ (sheets, frame 0, JSON, 4x
-previews and GIFs per animation, the furnace heat, the dialogue portraits and a composite check)
-and replaces the fire spirit in the pack (props/room1, props_3x/room1, scene.json and
-demo/scene.js). The pack build (props_cook.py) draws her through prop_anims() and heat_anims().
+rebuild() writes teahouse-assets/ashwood_forest/hedgehog_spirit/ (per animation: sheet, frame 0,
+JSON, 4x preview, GIF; the heat; the beetle on its own; a contact sheet; a furnace check) and
+replaces the fire spirit in the pack (props/room1, props_3x/room1, preview/fire_spirit_*.gif,
+scene.json and demo/scene.js). The pack build (props_cook.py) draws her through prop_anims() and
+heat_anims().
 """
 import json
 import math
@@ -94,6 +105,7 @@ W, H = 112, 112
 ANCHOR = (56, 108)                # her sitting point inside the frame
 FPS = 10
 SCENE_XY = (84, 234)              # frame's top-left in the scene at her default spot (sits at 140, 342)
+SCALE = 1.0                       # px per local unit: she is about 58 px wide
 HEAT_XY = (50, 225)               # the furnace box (same as furnace_fire / furnace_coals)
 HEAT_W, HEAT_H = 180, 125
 
@@ -454,14 +466,16 @@ class Hog:
     """Her static layers, painted once in local units (anchor = sitting point, s px per unit),
     and frame(q) to put a pose together. Front view, face centred."""
 
-    def __init__(self, w=W, h=H, anchor=ANCHOR, s=1.0, quill_px=None, env=None):
+    HDY = 10.0                 # her face sits this low in the ball of quills (local units)
+
+    def __init__(self, w=W, h=H, anchor=ANCHOR, s=SCALE, quill_px=None, env=None):
         self.w, self.h, self.anchor, self.s = w, h, anchor, s
         self.big = s >= 1.5
-        self.qp = quill_px or (dict(L=8, w0=2, row=2.6, gap=2.4) if not self.big else
+        self.qp = quill_px or (dict(L=7, w0=2, row=2.4, gap=2.3) if not self.big else
                                dict(L=6.6 * s, w0=1.3 * s, row=2.3 * s, gap=1.45 * s))
         self.env = env                    # top row the flames may reach, per column (the arch)
         self._ears, self._halos = {}, {}
-        g = self.g = dict(Q=(0.0, -33.0), halo=(0.0, -36.5, 30.0, 31.0), face_c=(0.0, -34.0),
+        g = self.g = dict(Q=(0.0, -21.0), halo=(0.0, -27.0, 27.0, 27.0), face_c=(0.0, -34.0),
                           eye=9.5, eye_y=-35.5, nose=(0.0, -30.6), mouth_y=-27.6,
                           ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(2.0, -54.0), chest=(0.0, -13.0, 15.5, 12.0))
         self._build()
@@ -477,8 +491,7 @@ class Hog:
     def _build(self):
         self.halo(0)
         self.L_face = {0: self._face(0), 1: self._face(1)}
-        self._bellies = {}
-        self.belly(0)
+        self.L_fringe = self._fringe()
         self.L_bow, self.bow_info = self._bow()
         self.L_strap = {k: self._strap(k) for k in (0, 1)}
         self._ridge()
@@ -492,7 +505,7 @@ class Hog:
         P = self.P()
         hx, hy, rx, ry = self.g['halo']
         grow = 2.6 * puff
-        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 2.4) & (P.Y < -4.0)
+        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 2.4) & (P.Y < -1.0)
         qx, qy = self.g['Q']
         th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
         lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
@@ -673,159 +686,74 @@ class Hog:
                 if 0 <= X < P.w and 0 <= Y < P.h and not P.a[Y, X, 3]:
                     P.pxi(X, Y, c)
 
-    def belly(self, swell=0):
-        """Her round furry belly: soft cream fur in layered tufts, lighter in the middle, shaded where
-        it turns away on the right and under her chin, a few longer wisps on its edge, ember-lit
-        from below. swell = 1 when she breathes in to spit fire."""
-        if swell in self._bellies:
-            return self._bellies[swell]
+    def _fringe(self):
+        """The soft white fur under her chin, between her front paws: lit on the left, shaded on
+        the right, wisps falling to the coals, a warm rim from the embers below."""
         P = self.P()
         s = self.s
-        g = 1.1 * swell
-        cx, cy, rx, ry = 0.0, -12.6 - 0.5 * g, 14.6 + g, 12.6 + g * 0.6
-        m = P.ell(cx, cy, rx, ry) & (P.Y < -0.3)
-        st = fur_strokes(P, np.zeros_like(P.X), np.ones_like(P.X), period=2.8 * (1.6 if self.big else 1), seed=9)
-        z = np.full(P.X.shape, 4)
-        z = feather(z, P.ell(-1.6, -12.0, 8.0, 7.6), 5, st, 0.6)                 # lightest in the middle
-        z = feather(z, P.ell(10.8 + g, -12.0, 6.0, 11.5), 3, st, 0.6)            # turning away on the right
-        z = feather(z, P.ell(15.0 + g, -11.0, 2.6, 8.5), 2, st, 0.5)
-        z = feather(z, P.ell(-13.0 - g, -13.0, 2.4, 7.0), 3, st, 0.5)            # and a little on the left
-        z = feather(z, P.ell(0, -23.6 - g * 0.5, 10.5, 3.0), 3, st, 0.4)         # in the shadow of her chin
-        z = feather(z, P.ell(0, -24.8 - g * 0.5, 6.5, 1.6), 2, st, 0.3)
+        m = P.ell(0, -5.0, 12.8, 5.8) & (P.Y < -0.3)
+        st = fur_strokes(P, np.zeros_like(P.X), np.ones_like(P.X), period=2.4, seed=9)
+        z = np.full(P.X.shape, 3)
+        z = feather(z, P.ell(-3.0, -5.0, 6.5, 3.6), 4, st, 0.6)
+        z = feather(z, P.ell(8.5, -4.5, 5.0, 5.0), 2, st, 0.5)
+        z = feather(z, P.ell(0, -9.8, 8.5, 1.6), 2, st, 0.4)                       # under her chin
         paint_tones(P, m, z, FUR)
-        # layered tufts: rows of soft scallops, each a little darker along its lower edge
-        rows = [(-20.5, 3, 5.2), (-16.5, 4, 5.0), (-12.5, 5, 4.8), (-8.5, 4, 5.0), (-4.6, 3, 5.4)]
-        for k, (y, n, dx) in enumerate(rows):
-            for i in range(n):
-                x = (i - (n - 1) / 2) * dx + (0.0 if k % 2 == 0 else 0.4)
-                if not m[min(P.h - 1, max(0, P.to_px(x, y)[1])), min(P.w - 1, max(0, P.to_px(x, y)[0]))]:
-                    continue
-                w = 1.7 if not self.big else 1.9
-                pts = [(x - w, y - 0.5), (x - w * 0.5, y + 0.4), (x, y + 0.8), (x + w * 0.5, y + 0.4), (x + w, y - 0.5)]
-                X0, Y0 = P.to_px(x, y)
-                under = z[Y0, X0] if 0 <= X0 < P.w and 0 <= Y0 < P.h else 4
-                col = FUR[max(1, under - 1)]
-                for (a, b), (c, d) in zip(pts, pts[1:]):
-                    for t in np.linspace(0, 1, int(3 * s) + 2):
-                        X, Y = P.to_px(a + (c - a) * t, b + (d - b) * t)
-                        if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
-                            P.pxi(X, Y, col)
-                if self.big:                                       # a lit crest on each tuft
-                    for t in np.linspace(-0.6, 0.6, 5):
-                        X, Y = P.to_px(x + t * w, y - 0.9 - 0.4 * (1 - abs(t)))
-                        if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
-                            P.pxi(X, Y, FUR[min(5, under + 1)])
-        if self.big:
-            self._strands(P, m, z, (0, 0), seed=17, n=int(220 * s / 2.45), down=True)
-            self._outline_tufts(P, m, (0.0, -14.0), seed=18, step=2)
-        # longer wisps on the outline
-        wisps = [(-14.2, -17.0, -1.0, 0.2), (-15.0, -11.5, -1.0, 0.5), (-13.6, -6.0, -0.9, 0.8),
-                 (-9.0, -1.8, -0.5, 1.0)]
         n = max(2, int(round(2.4 * s)))
-        for (x, y, dx, dy) in wisps:
-            for sgn in (-1, 1):
-                X0, Y0 = P.to_px(sgn * (abs(x) + g), y)
-                col = FUR[4] if sgn < 0 else FUR[2]
-                for i in range(n):
-                    P.pxi(int(math.floor(X0 + 0.5 + sgn * abs(dx) * i * 0.9)), int(math.floor(Y0 + 0.5 + dy * i * 0.9)),
-                          col)
+        for x in np.arange(-11.0, 11.5, 2.6):                                      # wisps on the coals
+            X0, Y0 = P.to_px(x, -1.2 - 0.6 * math.cos(x))
+            dx = 0.35 if x > 0 else -0.35
+            col = FUR[4] if x < -2 else (FUR[3] if x < 6 else FUR[2])
+            for i in range(n):
+                X, Y = int(math.floor(X0 + 0.5 + dx * i)), Y0 + i
+                if 0 <= X < P.w and 0 <= Y < P.h and not P.a[Y, X, 3]:
+                    P.pxi(X, Y, col)
         mm = P.a[..., 3] > 0
-        ed = edge_down(mm)
-        P.put(ed & (np.abs(P.X) < 12), LAMP[3])
-        P.put(np.roll(ed, -1, axis=0) & mm & (np.abs(P.X) < 7), LAMP[4])
-        self._bellies[swell] = P
+        P.put(edge_down(mm) & (np.abs(P.X) < 10), LAMP[3])
         return P
 
-    def feet(self, pen, q):
-        """Two little pink-grey feet poking out under her belly, toes forward."""
-        for sgn, lift in ((-1, q['foot_l']), (1, q['foot_r'])):
-            cx, cy = sgn * 7.0, -1.7 - lift
-            cells = pen.ell(cx, cy, 4.3, 2.5, None)
-            for (X, Y, u, v) in cells:
-                c = SKIN[3]
-                if v < -0.3 and u * sgn < 0.3:
-                    c = SKIN[4]
-                if u * sgn > 0.45 or v > 0.5:
-                    c = SKIN[2]
-                pen.F.pxi(X, Y, c, keep=False)
-            for k in (-1, 0, 1):
-                pen.px(cx + k * 1.5 - sgn * 0.2, cy + 1.6, SKIN[1])
-                if self.big:
-                    pen.px(cx + k * 1.5 - sgn * 0.2, cy + 1.2, SKIN[1])
-                    pen.ell(cx + k * 1.5 - sgn * 0.2, cy + 2.1, 0.35, 0.25, FUR[4])   # tiny claws
-            if lift < 0.3:
-                pen.line([(cx - 3.0, cy + 2.3), (cx + 3.0, cy + 2.3)], LAMP[3], 1.0, keep=False)
-
-    ARM = {   # paw (x, y), elbow (x, y), paw kind - for her right arm (x > 0); mirrored for the left
-        'rest': ((6.6, -11.2), (15.4, -14.6), 'rest'), 'side': ((16.8, -6.8), (17.0, -14.0), 'rest'),
-        'hold': ((3.2, -21.4), (14.4, -15.8), 'hold'), 'wave': ((21.5, -37.5), (20.6, -26.0), 'wave'),
-        'up': ((20.0, -31.0), (20.0, -23.0), 'fist'), 'fist': ((8.2, -15.6), (16.2, -15.0), 'fist'),
-        'pat': ((4.6, -9.0), (13.8, -12.0), 'rest'), 'reach': ((5.6, -4.2), (14.6, -10.0), 'rest'),
-        'hip': ((14.8, -10.0), (19.0, -15.5), 'fist'), 'tap': ((9.0, -18.5), (17.2, -16.5), 'point'),
-        'mouth': ((2.8, -23.6), (14.2, -16.4), 'rest'), 'cheek': ((14.2, -27.4), (19.6, -19.0), 'rest'),
-        'cross': ((-4.2, -14.2), (13.8, -14.6), 'rest'), 'wring': ((2.6, -17.4), (14.0, -14.2), 'fist'),
-        'cheer': ((18.5, -33.0), (19.2, -23.5), 'fist'),
+    PAW = {   # her right front paw (mirrored for the left): (x, y), kind
+        'rest': ((6.6, -2.2), 'rest'), 'fist': ((6.2, -2.4), 'fist'), 'lift': ((7.6, -6.6), 'rest'),
+        'tap': ((6.0, -5.4), 'point'), 'pat': ((5.4, -4.4), 'rest'), 'hold': ((2.9, -9.2), 'hold'),
+        'together': ((2.7, -6.2), 'fist'),
     }
+    PAW_ALIAS = {'side': 'rest', 'wave': 'lift', 'up': 'lift', 'reach': 'rest', 'hip': 'fist', 'mouth': 'hold',
+                 'cheek': 'lift', 'cross': 'together', 'wring': 'together', 'cheer': 'lift'}
 
-    def arm_spec(self, a, side):
+    def paw_spec(self, a):
+        def get(k):
+            return self.PAW[self.PAW_ALIAS.get(k, k)]
         if isinstance(a, str):
-            (px_, py_), (ex, ey), kind = self.ARM[a]
-        elif len(a) == 3 and isinstance(a[0], str):              # (preset_a, preset_b, t): in between
-            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]]
-            t = a[2]
-            px_, py_ = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
-            ex, ey = e0[0] + (e1[0] - e0[0]) * t, e0[1] + (e1[1] - e0[1]) * t
-            kind = k0 if t < 0.5 else k1
-        else:
-            px_, py_, kind, ex, ey = a
-        return (side * px_, py_), (side * ex, ey), kind
+            return get(a)
+        (p0, k0), (p1, k1) = get(a[0]), get(a[1])
+        t = a[2]
+        return (p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t), (k0 if t < 0.5 else k1)
 
-    def arms(self, F, q, ox, oy):
-        """Her two little furry arms, drawn as shapes in front of the belly, each with a dark seam
-        where it lies over her fur, and pink-grey paws (resting, fist, waving, holding)."""
-        s = self.s
-        for side, spec in ((-1, q['arm_l']), (1, q['arm_r'])):
-            (pxx, pyy), (ex, ey), kind = self.arm_spec(spec, side)
-            sx, sy = side * 12.6, -20.6
+    def paws(self, F, q, ox, oy):
+        """Her two little front paws peeking out under her chin. They pat, tap, stomp, make fists
+        and hold a snack up to her mouth; lifted, a furry wrist shows above them."""
+        for side, spec, lift in ((-1, q['arm_l'], q['foot_l']), (1, q['arm_r'], q['foot_r'])):
+            (x, y), kind = self.paw_spec(spec)
+            x, y = side * x, y - lift
             P = self.P()
-            pts = []
-            for i in range(13):
-                t = i / 12
-                # quadratic through the elbow
-                x = (1 - t) ** 2 * sx + 2 * (1 - t) * t * (2 * ex - 0.5 * (sx + pxx)) + t * t * pxx
-                y = (1 - t) ** 2 * sy + 2 * (1 - t) * t * (2 * ey - 0.5 * (sy + pyy)) + t * t * pyy
-                pts.append((x, y, 2.7 - 0.5 * t))
             m = np.zeros((self.h, self.w), bool)
-            for (x, y, r) in pts:
-                m |= P.ell(x, y, r, r)
-            # fur tones: lit on the upper left of each limb
-            dirs = [(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(12)]
-            z = np.full(P.X.shape, 3)
-            for (x, y, r), (dx, dy) in zip(pts[:-1], dirs):
-                n = math.hypot(dx, dy) + 1e-6
-                nx, ny = -dy / n, dx / n
-                if nx * LIGHT[0] + ny * LIGHT[1] < 0:
-                    nx, ny = -nx, -ny
-                z[P.ell(x + nx * r * 0.55, y + ny * r * 0.55, r * 0.5, r * 0.5) & m] = 5 if side < 0 else 4
-                z[P.ell(x - nx * r * 0.6, y - ny * r * 0.6, r * 0.45, r * 0.45) & m] = 2
-            paint_tones(P, m, z, FUR)
-            # paw
-            pm = self._paw_shape(P, pxx, pyy, kind, side)
+            if y < -3.8:                                     # a furry wrist up to the body
+                for t in np.linspace(0, 1, 7):
+                    wx, wy = x + (side * 6.0 - x) * t * 0.3, y - 1.0 - t * 2.4
+                    m |= P.ell(wx, wy, 2.3, 2.0)
+                z = np.where(P.X * side < x * side, 4 if side < 0 else 3, 3 if side < 0 else 2)
+                paint_tones(P, m, z, FUR)
+            pm = self._paw_shape(P, x, y, kind, side)
             mm = m | pm
-            # a seam where the arm lies over the body
             edge = mm & ~ndi.binary_erosion(mm)
-            under = F.a[..., 3] > 0
-            sh_x, sh_y = ox, oy
-            e2 = np.zeros_like(edge)
-            e2[max(0, sh_y):self.h + min(0, sh_y), max(0, sh_x):self.w + min(0, sh_x)] = \
-                edge[max(0, -sh_y):self.h - max(0, sh_y), max(0, -sh_x):self.w - max(0, sh_x)]
-            seam = e2 & under
             Fr = Frame(self.w, self.h)
             Fr.over(P, ox, oy)
-            ys, xs = np.nonzero(seam)
+            e2 = np.zeros_like(edge)
+            e2[max(0, oy):self.h + min(0, oy), max(0, ox):self.w + min(0, ox)] = \
+                edge[max(0, -oy):self.h - max(0, oy), max(0, -ox):self.w - max(0, ox)]
+            ys, xs = np.nonzero(e2 & (F.a[..., 3] > 0))
             for Y, X in zip(ys, xs):
                 c = tuple(int(v) for v in Fr.a[Y, X, :3])
-                Fr.a[Y, X, :3] = pixel.step(c, -2) if c not in [tuple(v) for v in FUR[:3]] else FUR[1]
+                Fr.a[Y, X, :3] = pixel.step(c, -2)
             F.over(Fr)
 
     def _paw_shape(self, P, x, y, kind, side):
@@ -891,7 +819,7 @@ class Hog:
         P = self.P()
         s = self.s
         kx, ky = self.g['knot']
-        loops = [(-1, (kx - 10.4, ky - 1.8), 10.4, 7.2, 0.24), (1, (kx + 10.4, ky - 2.4), 10.8, 7.6, -0.2)]
+        loops = [(-1, (kx - 9.4, ky - 1.6), 9.4, 6.8, 0.24), (1, (kx + 9.4, ky - 2.2), 9.8, 7.1, -0.2)]
         rng = random.Random(3)
         for sgn, (cx, cy), rx, ry, ang in loops:
             m = P.ell(cx, cy, rx, ry, ang) | taper(P, (kx, ky), (cx, cy), 2.6, ry * 0.8)
@@ -965,15 +893,15 @@ class Hog:
             if m[Y, X]:
                 P.pxi(X, Y, BOW[1])
         # scorched hole in the right loop (see-through) and a scorch mark on the left
-        hx, hy = kx + 16.0, ky - 6.6                       # burnt through at the loop's upper edge
+        hx, hy = kx + 14.6, ky - 6.0                       # burnt through at the loop's upper edge
         hole = P.ell(hx, hy, 1.5, 0.9, -0.5) | P.ell(hx + 1.2, hy - 0.9, 1.1, 0.8)
         solid = P.a[..., 3] > 0
         P.put(P.ell(hx - 0.6, hy + 0.7, 3.2, 2.2, -0.5) & ~P.ell(hx, hy, 2.2, 1.5, -0.5) & solid, SINGE[2])
         P.put(P.ell(hx, hy, 2.2, 1.5, -0.5) & ~hole & solid, SINGE[0])
         P.a[hole] = 0
-        mk = P.ell(kx - 14.0, ky + 1.8, 1.8, 1.3) & solid
+        mk = P.ell(kx - 12.8, ky + 1.6, 1.7, 1.2) & solid
         P.put(mk, SINGE[2])
-        P.put(P.ell(kx - 14.1, ky + 1.9, 0.8, 0.6) & solid, SINGE[1])
+        P.put(P.ell(kx - 12.9, ky + 1.7, 0.8, 0.6) & solid, SINGE[1])
         return P, dict(loops=loops, hole=(hx, hy))
 
     def _strap(self, cheeks=0):
@@ -1403,7 +1331,7 @@ class Hog:
         F = Frame(self.w, self.h)
         s = self.s
         bx, by = int(q['dx']), int(q['dy'])
-        hx, hy = bx + int(q['head_dx']), by + int(q['head_dy'])
+        hx, hy = bx + int(q['head_dx']), by + int(q['head_dy']) + int(round(self.HDY * s))
         if q['flame'] > 0:
             F.over(self.flames(q), bx, by)
         F.over(self.ember_halo(q), bx, by)
@@ -1411,9 +1339,8 @@ class Hog:
             F.over(self.flames(dict(q, flame=q['flame'] * 0.9), front=True), bx, by)
         for side, a in ((-1, q['ear_l']), (1, q['ear_r'])):
             F.over(self.ear(side, a, q['ear_drop']), hx, hy)
-        F.over(self.belly(q['swell']), bx, by)
+        F.over(self.L_fringe, bx, by)
         pb = Pen(F, self.anchor, s, bx, by)
-        self.feet(pb, q)
         F.over(self.L_face[q['cheeks']], hx, hy)
         F.over(self.L_strap[q['cheeks']], hx, hy)
         pen = Pen(F, self.anchor, s, hx, hy)
@@ -1423,7 +1350,7 @@ class Hog:
         self.bow_tails(pen, q)
         F.over(self.L_bow, hx, hy)
         self.stick(pb, q)
-        self.arms(F, q, bx, by)
+        self.paws(F, q, bx, by)
         if q['sweat'] >= 0:
             self.sweat(pen, q)
         if q['bug']:
@@ -1448,10 +1375,25 @@ class Hog:
         wide."""
         x, y, d = b['x'], b['y'], b['dir']
         st = b.get('state', 'walk')
+        k = 1.25
+
+        class _P:                                        # the beetle's own little frame, 1.25x
+            def __init__(s2, pen):
+                s2.pen, s2.F = pen, pen.F
+
+            def ell(s2, cx, cy, rx, ry, col, ang=0.0, keep=True):
+                return s2.pen.ell(x + (cx - x) * k, y + (cy - y) * k, rx * k, ry * k, col, ang, keep)
+
+            def line(s2, pts, col, w=1.0, keep=True):
+                return s2.pen.line([(x + (a - x) * k, y + (b2 - y) * k) for a, b2 in pts], col, w, keep)
+
+            def px(s2, px_, py_, col, keep=True):
+                return s2.pen.px(x + (px_ - x) * k, y + (py_ - y) * k, col, keep)
+        pen = _P(pen)
         step = b.get('step', 0)
         MB = ramp('mistberry')
         burnt = st in ('char', 'flee')
-        shell = [CHAR[0], CHAR[1], CHAR[2], ASH[3]] if burnt else [MB[0], MB[1], MB[2], MB[4]]
+        shell = [CHAR[0], CHAR[1], CHAR[2], ASH[3]] if burnt else [MB[1], MB[2], MB[3], MB[5]]
         # legs (behind the shell)
         for i, lx in enumerate((-2.0, 0.0, 2.0)):
             sw = (1 if (step + i) % 2 else -1) * (0.9 if st == 'flee' else 0.6)
@@ -1583,7 +1525,7 @@ class Hog:
                 ang = rng.uniform(-math.pi * 0.85, -math.pi * 0.15)
                 dist = (10 + 22 * age) * rng.uniform(0.7, 1.2)
                 x = math.cos(ang) * dist * 1.2
-                y = -52 + math.sin(ang) * dist + 14 * age * age
+                y = -50 + math.sin(ang) * dist + 14 * age * age
                 X, Y = A[0] + s * x + bx, A[1] + s * y + by
                 c = FIRE[5] if age < 0.4 else (FIRE[4] if age < 0.75 else LAMP[3])
                 star(X, Y, age < 0.55 and i % 2 == 0, c, FIRE[4] if age < 0.4 else FIRE[3])
@@ -1681,8 +1623,9 @@ class Hog:
         qx, qy = 0.0, -9.0
         th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
         lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
-        P.put(m & (lit > 0.5), QUILL[1])
-        P.put(m & (lit <= 0.5), CHAR[1])
+        P.put(m & (lit > 0.62), QUILL[3])
+        P.put(m & (lit <= 0.62) & (lit > 0.4), QUILL[2])
+        P.put(m & (lit <= 0.4), QUILL[1])
         rng = random.Random(41)
         cl = clump(P, 9.0, 6)
         qp = self.qp
@@ -1700,9 +1643,10 @@ class Hog:
                 X, Y = int(bx_), int(by_)
                 if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
                     rho = min(1.0, rr / max(1.0, self._edge_r(m, QX, QY, aa)))
-                    cols = quill_cols(math.degrees(aa), 0.4 + 0.6 * rho, cl[Y, X])
-                    tilt = (0.16 if (k + int(a / dth)) % 2 else -0.16)
-                    tp = quill(P, bx_, by_, aa - math.pi / 2 + tilt, qp['L'] * rng.uniform(0.9, 1.1), qp['w0'], cols, s)
+                    cols = quill_cols(math.degrees(aa), max(0.64, rho), cl[Y, X], dark=rng.random() < 0.3)
+                    tilt = rng.uniform(-0.32, 0.32) * (1 - 0.6 * rho)
+                    ln = qp['L'] * rng.uniform(0.85, 1.15) * (0.42 + 0.62 * rho ** 1.6)
+                    tp = quill(P, bx_, by_, aa - math.pi / 2 + tilt, ln, qp['w0'], cols, s)
                     if rho > 0.7 and tp and 0 <= tp[-1][0] < P.w and 0 <= tp[-1][1] < P.h:
                         tips.append((tp[-1][0], tp[-1][1], math.degrees(aa), rho))
                 a += dth
@@ -1744,10 +1688,10 @@ class Hog:
         F.over(out)
         F.over(Fz)
         pen = Pen(F, self.anchor, s)
-        nx, ny = 0.0, -5.6
-        for (X, Y, u, v) in pen.ell(nx, ny, 2.2, 1.5, None):
-            F.pxi(X, Y, CHAR[1] if v < -0.4 and u < 0.3 else CHAR[0])
-        pen.px(nx - 0.9, ny - 0.9, GLINT)
+        nx, ny = 0.0, -5.4
+        for (X, Y, u, v) in pen.ell(nx, ny, 2.5, 1.3, None):
+            F.pxi(X, Y, CHAR[1] if v < -0.3 and u < 0.3 else CHAR[0])
+        pen.px(nx - 1.2, ny - 0.8, ASH[5])
         for sgn in (-1, 1):                                   # asleep
             pen.line([(sgn * 6.4, -8.6), (sgn * 5.2, -7.9), (sgn * 3.6, -8.0)], CHAR[1], 1.0)
         # the bow, now on top of the ball, and its tails
@@ -1896,7 +1840,7 @@ def _proud(f, n=12):
                 ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3, arm_l='hip', arm_r='hip')
 
 
-STICK_TOP = (0.0, -26.0)
+STICK_TOP = (0.0, -16.2)
 
 
 def _stick_at(ln, ang=0.1, glow=0.0, bob=0.0):
@@ -1916,13 +1860,13 @@ def _eat(f, n=24):
                     head_dy=1 if f == 2 else 0, **q)
     if f == 3:
         return pose(look=(0.0, 0.8), lid=0.25, arm_l='reach', arm_r='reach', head_dy=1,
-                    stick=dict(x=-6.0, y=-3.4, len=12.0, ang=math.pi / 2, glow=0.0), **q)
+                    stick=dict(x=-6.0, y=-1.8, len=12.0, ang=math.pi / 2, glow=0.0), **q)
     if f == 4:
         return pose(eyes='wide', arm_l=('reach', 'hold', 0.4), arm_r=('reach', 'hold', 0.4),
-                    stick=dict(x=-4.0, y=-9.0, len=12.0, ang=1.1, glow=0.0), **q)
+                    stick=dict(x=-4.0, y=-4.0, len=12.0, ang=1.1, glow=0.0), **q)
     if f == 5:
         return pose(eyes='wide', arm_l=('reach', 'hold', 0.75), arm_r=('reach', 'hold', 0.75),
-                    stick=dict(x=-2.2, y=-13.0, len=12.0, ang=0.5, glow=0.0), **q)
+                    stick=dict(x=-2.2, y=-6.0, len=12.0, ang=0.5, glow=0.0), **q)
     lens = {6: 12, 7: 12, 8: 12, 9: 12, 10: 12, 11: 12, 12: 9, 13: 9, 14: 9, 15: 9, 16: 6}
     seq = {6: ('smile', 0, 0), 7: ('bite', 0, 0), 8: ('chew', 0, 1), 9: ('chew', 1, 1), 10: ('chew', 0, 0),
            11: ('bite', 0, 0), 12: ('chew', 0, 1), 13: ('chew', 1, 1), 14: ('chew', 0, 0), 15: ('bite', 0, 0),
@@ -1977,17 +1921,17 @@ def _spit(f, n=36):
     """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks and belly
     swell), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
     while she pats her belly, satisfied."""
-    tx, ty = 23.5, -4.0
+    tx, ty = 31.0, -3.0
     if f <= 9:
-        bx = 56.0 - f * 3.4
-        bug = dict(x=max(tx, bx), y=-3.2, dir=-1, state='walk' if bx > tx else 'look', step=f)
+        bx = 58.0 - f * 3.2
+        bug = dict(x=max(tx, bx), y=-2.2, dir=-1, state='walk' if bx > tx else 'look', step=f)
     elif f <= 19:
-        bug = dict(x=tx, y=-3.2, dir=-1, state='look', step=0)
+        bug = dict(x=tx, y=-2.2, dir=-1, state='look', step=0)
     elif f <= 24:
-        bug = dict(x=tx, y=-3.2, dir=-1, state='char', step=0)
+        bug = dict(x=tx, y=-2.2, dir=-1, state='char', step=0)
     else:
-        bug = dict(x=tx + (f - 24) * 4.2, y=-3.2, dir=1, state='flee', step=f)
-    if bug['x'] > 60:
+        bug = dict(x=tx + (f - 24) * 3.6, y=-2.2, dir=1, state='flee', step=f)
+    if bug['x'] > 62:
         bug = None
     q = dict(t=f / 12, bow=0.6 * _cyc(f, n, 2), bug=bug, embers=0.3)
     if f <= 3:
@@ -2048,6 +1992,110 @@ def anim_frames(name, hog=None):
     return [hog.frame(fn(f, n)) for f in range(n)]
 
 
+# ---------------------------------------------------------------- the furnace's heat
+HEAT_STATES = {'calm': 16, 'ignite': 16, 'burn': 16, 'settle': 12}
+# which heat to play with each of her animations
+HEAT_FOR = {a: 'calm' for a in ('idle', 'talk', 'happy', 'curl', 'giggle', 'surprised', 'sleepy', 'grumpy',
+                                'worried', 'proud', 'eat_firewood', 'chomp', 'angry', 'spit_fire')}
+HEAT_FOR.update(ignite='ignite', burn='burn', settle='settle')
+_HEAT = {}
+
+
+def _heat_geometry():
+    if 'g' not in _HEAT:
+        from counter import in_mouth
+        import furnace as FURN
+        yy, xx = np.mgrid[0:HEAT_H, 0:HEAT_W]
+        inside = np.array([[in_mouth(x + HEAT_XY[0] + 1, y + HEAT_XY[1] + 1) for x in range(HEAT_W)]
+                           for y in range(HEAT_H)])
+        d_out = ndi.distance_transform_edt(~inside)
+        coal = np.zeros((HEAT_H, HEAT_W))
+        for l in FURN.BACK_LUMPS:
+            u = (xx + 0.5 - (l['x'] - FURN.FX0)) / l['rx']
+            v = (yy + 0.5 - (l['y'] - FURN.FY0)) / l['ry']
+            m = (np.abs(u + l['tilt'] * v) ** 2.6 + np.abs(v) ** 2.2 <= 1) & (v > -0.15) & inside
+            coal = np.maximum(coal, np.where(m, 0.6 + 0.4 * l['heat'], 0))
+        _HEAT['g'] = (yy, xx, inside, d_out, coal)
+    return _HEAT['g']
+
+
+def heat_frame(state, f):
+    """The warm light of the furnace, as plain RGBA pixels from the lamp and fire ramps with alpha:
+    a glow on the firebrick round her, spilling a little onto the arch stones, the coals glowing
+    brighter, and (while she burns) heat shimmer rising above the flames."""
+    yy, xx, inside, d_out, coal = _heat_geometry()
+    n = HEAT_STATES[state]
+    t = f / n
+    fl = 0.5 + 0.5 * math.sin(2 * math.pi * 2 * t) * 0.6 + 0.2 * math.sin(2 * math.pi * 3 * t + 1.3)
+    if state == 'calm':
+        k = 0.24 + 0.06 * math.sin(2 * math.pi * t)
+    elif state == 'ignite':
+        k = 0.24 + 0.76 * _clip((f - 2) / 11) ** 1.2 + 0.05 * fl
+    elif state == 'burn':
+        k = 0.92 + 0.08 * fl
+    else:
+        k = 0.24 + 0.76 * _clip(1 - f / 10) ** 1.3 + 0.04 * fl
+    cx, cy = 90.0, 92.0                           # her, in the furnace box
+    rx, ry = 52 + 28 * k, 44 + 24 * k
+    d = np.hypot((xx + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry)
+    G = k * np.clip(1 - d, 0, 1) ** 1.2
+    G = np.where(inside, G, G * 0.6 * np.clip(1 - d_out / (6 + 8 * k), 0, 1))   # onto the arch stones
+    out = np.zeros((HEAT_H, HEAT_W, 4), np.uint8)
+    levels = [(0.08, LAMP[1], 30), (0.18, LAMP[2], 46), (0.32, FIRE[3], 62), (0.5, LAMP[3], 80), (0.72, LAMP[4], 100)]
+    for th, c, al in levels:
+        m = G > th
+        out[m, :3] = c
+        out[m, 3] = al
+    # the coals glow up from within: red-orange, hottest at the bottom of each lump
+    cg = coal * k * (0.85 + 0.15 * fl)
+    for th, c, al in ((0.25, FIRE[2], 70), (0.5, FIRE[3], 92), (0.78, FIRE[4], 110)):
+        m = cg > th
+        out[m, :3] = c
+        out[m, 3] = al
+    if state != 'calm' and k > 0.45:              # heat shimmer: wavy bands drifting up over the fire
+        rng = random.Random(4)
+        for i in range(7):
+            x0 = rng.uniform(62, 112)
+            ph = rng.random()
+            a = (t * 2 + ph) % 1.0
+            y = 66 - a * 34
+            ln = rng.randint(6, 11)
+            for j in range(ln):
+                X = int(x0 + j)
+                Y = int(round(y + 1.2 * math.sin(j * 0.8 + 2 * math.pi * (t * 2 + ph))))
+                if 0 <= X < HEAT_W and 0 <= Y < HEAT_H and inside[Y, X] and (j + i) % 3:
+                    out[Y, X, :3] = LAMP[5]
+                    out[Y, X, 3] = int(40 * min(1.0, (k - 0.45) * 2.5) * (1 - abs(a - 0.5) * 1.4))
+    return out
+
+
+def heat_frames(state):
+    return [heat_frame(state, f) for f in range(HEAT_STATES[state])]
+
+
+# ---------------------------------------------------------------- the pack build
+def _canvas(a):
+    c = pixel.Canvas(a.shape[1], a.shape[0])
+    c.a = a.copy()
+    return c
+
+
+def prop_anims():
+    """For props_cook.py: every animation as a list of pixel.Canvas (idle first)."""
+    return {name: [_canvas(f) for f in anim_frames(name)] for name in ANIMS}
+
+
+def heat_anims():
+    return {s: [_canvas(f) for f in heat_frames(s)] for s in HEAT_STATES}
+
+
+DESC = ('Hedgehog fire spirit on the coal bed: a round pygmy hedgehog facing you, her old burnt bow on her head, '
+        'quill tips glowing like coals; fires up into flames that rise from her back. Animations: ' +
+        ', '.join(f'{k} ({v[0]})' for k, v in ANIMS.items()) + ' - stove_heat plays with her')
+HEAT_DESC = ('The furnace warming round the fire spirit (lamp/fire light with alpha): calm, ignite, burn and settle - '
+             'draw after furnace_fire, before fire_spirit; play the state her animation names in heat_for')
+
+
 # ---------------------------------------------------------------- finishing
 def finish(a, keep=None):
     """despeckle (sparing the kept pixels), then the selective outline; 1 px margin kept free."""
@@ -2073,3 +2121,198 @@ def preview(frames, scale=4, pad=4, bg=BG, cols=None):
     for i, f in enumerate(frames):
         im.alpha_composite(Image.fromarray(f, 'RGBA'), (pad + (i % cols) * (w + pad), pad + (i // cols) * (h + pad)))
     return im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+
+
+# ---------------------------------------------------------------- export
+def _save(a, path, scale=1):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    im = Image.fromarray(a, 'RGBA')
+    if scale != 1:
+        im = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+    im.save(path, optimize=True)
+
+
+def _strip(frames):
+    return np.concatenate(frames, axis=1)
+
+
+def _gif(frames, path, scale=4, ms=100, bg=BG, under=None):
+    """An animated GIF on a dark warm ground (or over `under` frames), nearest-neighbour scaled."""
+    ims = []
+    for i, f in enumerate(frames):
+        im = Image.new('RGBA', (f.shape[1], f.shape[0]), bg + (255,))
+        if under is not None:
+            im.alpha_composite(Image.fromarray(under[i % len(under)], 'RGBA'))
+        im.alpha_composite(Image.fromarray(f, 'RGBA'))
+        ims.append(im.resize((im.width * scale, im.height * scale), Image.NEAREST).convert('RGB'))
+    ims[0].save(path, save_all=True, append_images=ims[1:], duration=ms, loop=0)
+
+
+def _write_set(out, name, frames, fps, anchor, extra=None, under=None):
+    """sheet (frames left to right), frame 0, JSON record, 4x preview and a GIF."""
+    h, w = frames[0].shape[:2]
+    _save(_strip(frames), os.path.join(out, f'{name}_sheet.png'))
+    _save(frames[0], os.path.join(out, f'{name}.png'))
+    rec = dict(name=name, frames=len(frames), fps=fps, w=w, h=h, sheet_cols=len(frames), anchor=list(anchor),
+               sheet=f'{name}_sheet.png', file=f'{name}.png')
+    rec.update(extra or {})
+    with open(os.path.join(out, f'{name}.json'), 'w') as fh:
+        json.dump(rec, fh, indent=1)
+    shown = frames if under is None else [_over(under[i % len(under)], f) for i, f in enumerate(frames)]
+    preview(shown, scale=4, cols=min(len(frames), 8)).save(os.path.join(out, f'{name}_4x.png'))
+    _gif(frames, os.path.join(out, f'{name}.gif'), 4, 1000 // fps, under=under)
+    return rec
+
+
+def _over(a, b):
+    im = Image.fromarray(a, 'RGBA').copy()
+    im.alpha_composite(Image.fromarray(b, 'RGBA'))
+    return np.array(im)
+
+
+def bug_frames():
+    """The little mistberry beetle on its own: walk (4 frames) and charred (4 frames), 18x12."""
+    hog = sprite_hog()
+    sets = {}
+    for state in ('walk', 'flee'):
+        fr = []
+        for k in range(4):
+            F = Frame(18, 12)
+            pen = Pen(F, (8, 10), 1.0)
+            hog.bug(pen, dict(x=0.0, y=0.4, dir=-1 if state == 'walk' else 1, state=state, step=k))
+            fr.append(finish(F.a, F.keep))
+        sets['bug_' + ('walk' if state == 'walk' else 'charred')] = fr
+    return sets
+
+
+def _furnace_under(n):
+    """furnace_fire frames from the pack (unchanged by this module), to show the heat over."""
+    ff = np.array(Image.open(os.path.join(ROOT, 'props', 'room1', 'furnace_fire_sheet.png')).convert('RGBA'))
+    return [ff[:, (i % 12) * HEAT_W:(i % 12 + 1) * HEAT_W] for i in range(n)]
+
+
+def furnace_check(path, picks=(('idle', 0, 'calm'), ('burn', 5, 'burn'), ('curl', 6, 'calm')), scale=3):
+    """Room 1's furnace at 3x with her in place: furnace_fire, stove_heat, her, furnace_coals - over
+    the room preview (whose old spirit the furnace_fire frame paints out)."""
+    room = Image.open(os.path.join(ROOT, 'preview', 'room_1_3x.png')).convert('RGBA').resize((640, 360), Image.NEAREST)
+    ff = Image.open(os.path.join(ROOT, 'props', 'room1', 'furnace_fire_sheet.png')).convert('RGBA')
+    fc = Image.open(os.path.join(ROOT, 'props', 'room1', 'furnace_coals_sheet.png')).convert('RGBA')
+    box = (40, 196, 240, 362)
+    tiles = []
+    for anim, f, heat in picks:
+        im = room.copy()
+        k = f % 12
+        im.alpha_composite(ff.crop((k * HEAT_W, 0, (k + 1) * HEAT_W, HEAT_H)), HEAT_XY)
+        im.alpha_composite(Image.fromarray(heat_frame(heat, f % HEAT_STATES[heat]), 'RGBA'), HEAT_XY)
+        n, fn = ANIMS[anim]
+        im.alpha_composite(Image.fromarray(sprite_hog().frame(fn(f, n)), 'RGBA'), SCENE_XY)
+        im.alpha_composite(fc.crop((k * HEAT_W, 0, (k + 1) * HEAT_W, HEAT_H)), HEAT_XY)
+        tiles.append(im.crop(box))
+    w, h = tiles[0].size
+    out = Image.new('RGBA', (w * len(tiles) + 4 * (len(tiles) - 1), h), (20, 12, 18, 255))
+    for i, t in enumerate(tiles):
+        out.alpha_composite(t, (i * (w + 4), 0))
+    out = out.resize((out.width * scale, out.height * scale), Image.NEAREST)
+    out.save(path)
+    return out
+
+
+def contact_sheet(path, all_frames):
+    """Every animation, one key frame each, labelled."""
+    keys = dict(idle=0, talk=2, happy=3, ignite=12, burn=4, settle=5, curl=6, giggle=1, surprised=4, sleepy=12,
+                grumpy=6, worried=2, proud=4, eat_firewood=9, chomp=2, angry=4, spit_fire=16)
+    names = list(all_frames)
+    cols = 6
+    cw, ch = 96, 108
+    cv = pixel.Canvas(cols * cw, ((len(names) + cols - 1) // cols) * ch, fill=BG)
+    for i, name in enumerate(names):
+        fr = all_frames[name][keys.get(name, 0)][12:108, 8:104]
+        x, y = (i % cols) * cw, (i // cols) * ch
+        cv.blit(_canvas(fr), x, y)
+        pixel.text(cv, x + cw // 2 - pixel.text_width(name.upper().replace('_', ' ')) // 2, y + 99,
+                   name.upper().replace('_', ' '), 'paper3', script='latin')
+    cv.save(path, scale=3)
+
+
+def _scene_json(anim_counts):
+    """Point scene.json's fire_spirit record at her and add the stove_heat record after
+    furnace_fire; the file keeps its json.dump(indent=1) form and demo/scene.js follows it."""
+    path = os.path.join(ROOT, 'scene.json')
+    with open(path) as fh:
+        scene = json.load(fh)
+    d = 'props/room1/'
+    fs = dict(name='fire_spirit', room=1, layer='counter', x=SCENE_XY[0], y=SCENE_XY[1], w=W, h=H, draggable=True,
+              desc=DESC, placed_by_default=True, file=d + 'fire_spirit.png', frames=anim_counts['idle'], fps=FPS,
+              sheet=d + 'fire_spirit_sheet.png',
+              anims={a: dict(frames=n, fps=FPS, sheet=d + f'fire_spirit_{a}_sheet.png') for a, n in anim_counts.items()})
+    sh = dict(name='stove_heat', room=1, layer='counter', x=HEAT_XY[0], y=HEAT_XY[1], w=HEAT_W, h=HEAT_H,
+              draggable=False, desc=HEAT_DESC, placed_by_default=True, file=d + 'stove_heat.png', heat_for=HEAT_FOR,
+              frames=HEAT_STATES['calm'], fps=FPS, sheet=d + 'stove_heat_sheet.png',
+              anims={s: dict(frames=n, fps=FPS, sheet=d + f'stove_heat_{s}_sheet.png') for s, n in HEAT_STATES.items()})
+    props = [p for p in scene['props'] if p['name'] != 'stove_heat']
+    out = []
+    for p in props:
+        if p['name'] == 'fire_spirit':
+            out.append(fs)
+        else:
+            out.append(p)
+        if p['name'] == 'furnace_fire':
+            out.append(sh)
+    scene['props'] = out
+    with open(path, 'w') as fh:
+        json.dump(scene, fh, indent=1)
+    demo = os.path.join(ROOT, 'demo', 'scene.js')
+    if os.path.exists(demo):
+        with open(demo, 'w') as fh:
+            fh.write('window.SCENE = ' + json.dumps(scene) + ';\n')
+
+
+def rebuild():
+    """Draw everything and write it: ashwood_forest/hedgehog_spirit/ (every animation, the
+    furnace heat, the beetle, a contact sheet and a furnace check) and the pack's fire spirit
+    (props/room1, props_3x/room1, the fire_spirit GIFs in preview/, scene.json, demo/scene.js)."""
+    os.makedirs(OUT, exist_ok=True)
+    hog = sprite_hog()
+    frames = {name: anim_frames(name, hog) for name in ANIMS}
+    heat = {s: heat_frames(s) for s in HEAT_STATES}
+    index = dict(name='hedgehog_spirit', native='1 art px = 1 screen px at 640x360', frame=[W, H],
+                 anchor=list(ANCHOR), scene_xy=list(SCENE_XY), sits_at=[SCENE_XY[0] + ANCHOR[0], SCENE_XY[1] + ANCHOR[1]],
+                 draw='furnace_fire, stove_heat, fire_spirit, furnace_coals', heat_for=HEAT_FOR,
+                 anims={}, stove_heat={}, bug={})
+    for name, fr in frames.items():
+        rec = _write_set(OUT, f'hedgehog_spirit_{name}', fr, FPS, ANCHOR, dict(heat=HEAT_FOR[name]))
+        index['anims'][name] = rec['sheet']
+    under = _furnace_under(16)
+    for s, fr in heat.items():
+        rec = _write_set(OUT, f'stove_heat_{s}', fr, FPS, (0, 0), dict(scene_xy=list(HEAT_XY), blend='normal alpha'),
+                         under=under)
+        index['stove_heat'][s] = rec['sheet']
+    for name, fr in bug_frames().items():
+        rec = _write_set(OUT, f'hedgehog_spirit_{name}', fr, 12, (8, 10),
+                         dict(note='the beetle she singes in spit_fire, on its own for reuse'))
+        index['bug'][name] = rec['sheet']
+    with open(os.path.join(OUT, 'hedgehog_spirit.json'), 'w') as fh:
+        json.dump(index, fh, indent=1)
+    contact_sheet(os.path.join(OUT, 'contact_sheet_3x.png'), frames)
+    furnace_check(os.path.join(OUT, 'furnace_check_3x.png'))
+    # the pack: replace the old flame spirit under its own names, add the new animations and the heat
+    for scale, root in ((1, 'props'), (3, 'props_3x')):
+        d = os.path.join(ROOT, root, 'room1')
+        _save(frames['idle'][0], os.path.join(d, 'fire_spirit.png'), scale)
+        _save(_strip(frames['idle']), os.path.join(d, 'fire_spirit_sheet.png'), scale)
+        for name, fr in frames.items():
+            _save(_strip(fr), os.path.join(d, f'fire_spirit_{name}_sheet.png'), scale)
+        _save(heat['calm'][0], os.path.join(d, 'stove_heat.png'), scale)
+        _save(_strip(heat['calm']), os.path.join(d, 'stove_heat_sheet.png'), scale)
+        for s, fr in heat.items():
+            _save(_strip(fr), os.path.join(d, f'stove_heat_{s}_sheet.png'), scale)
+    for name, fr in frames.items():                  # the close-up GIFs the build writes to preview/
+        ims = [Image.fromarray(f, 'RGBA').resize((W * 5, H * 5), Image.NEAREST) for f in fr]
+        ims[0].save(os.path.join(ROOT, 'preview', f'fire_spirit_{name}.gif'), save_all=True, append_images=ims[1:],
+                    duration=90, loop=0, disposal=2)
+    _scene_json({name: len(fr) for name, fr in frames.items()})
+    return frames, heat
+
+
+if __name__ == '__main__':
+    rebuild()

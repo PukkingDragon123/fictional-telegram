@@ -355,6 +355,54 @@ LLMMMDDDD
 .MMDDDDD.
 ''')]
 
+# tall grass for the front of the bed: long arching blades, the lit ones bending left into the light
+TUFT_XL = [_t('''
+L.............
+.L.........H..
+.L........L...
+..L.......L...
+..L..L...LM...
+..LL.L...LM..L
+...L.LM..M..L.
+...LLLM.LM..M.
+....LLMLMM.M..
+.L..LMMLMMMM..
+..L.LMMMMDMD.D
+..LLMMMMDMMD.D
+.LLMMMDMMDDDD.
+LLMMMDDMDDDD..
+.MMMDDDDDDDD..
+'''), _t('''
+.......H......
+......L.......
+..L...L.......
+..L..LM.....L.
+...L.LM....L..
+...L.LM...LM..
+...LLLMM..M...
+L...LLMM.LM...
+.L..LMMMLMM..D
+.LL.LMMMMMD.D.
+..LLMMMMMDMDD.
+..LMMMMDDMDD..
+.LLMMMDDDDDD..
+LMMMMDDDDDDD..
+'''), _t('''
+..........L..
+.H........L..
+.L.......L...
+..L..L...L...
+..L..L..LM...
+..LL.LM.LM.L.
+...L.LM.M..M.
+...LLLMLM.M..
+L..LLMMMMMM..
+.L.LMMMMMDM.D
+.LLLMMMDMDDD.
+LLMMMDMDDDD..
+.MMMDDDDDDD..
+''')]
+
 # broad-leaved plants for the bed: plantain and hosta-like rosettes, fern sprays
 ROSETTE = [_t('''
 ..L.....L..
@@ -467,6 +515,55 @@ ppqp.
 .qyqp
 pp.q.
 ''', legend={'p': 'pink3', 'q': 'pink2', 'y': 'gold3'})]
+
+# bigger heads for the bed under the window, where they are seen close
+DAISY_L = [_t('''
+..w.w..
+.wwwww.
+wwwggwc
+.wgyyw.
+cwwyww.
+.cwcwc.
+..c.c..
+''', legend={'w': 'white', 'g': 'gold3', 'y': 'gold2', 'c': 'cloud2'}), _t('''
+.w..w.
+wwwwwc
+wwggw.
+.wgyww
+cwwwc.
+..c.c.
+''', legend={'w': 'white', 'g': 'gold3', 'y': 'gold2', 'c': 'cloud2'})]
+COSMOS_L = [_t('''
+.pp..p.
+ppqqpp.
+.qqyqqp
+pqyyqp.
+.pqqqpp
+.pp.pq.
+''', legend={'p': 'pink4', 'q': 'pink3', 'y': 'gold3'}), _t('''
+..p.pp.
+.ppqqp.
+ppqyqqp
+.qqyyqp
+.pqqp..
+pp..p..
+''', legend={'p': 'pink3', 'q': 'pink2', 'y': 'gold4'})]
+BELL_L = _t('''
+..s....
+.ab.s..
+abbc.ab
+abbcabbc
+.dc.abbc
+.....dc.
+''', legend={'a': 'purp3', 'b': 'purp2', 'c': 'purp1', 'd': 'purp0', 's': 'leaf2'})
+FOXTAIL = _t('''
+.a.
+aab
+abb
+.bc
+.bc
+..c
+''', legend={'a': 'paper4', 'b': 'paper3', 'c': 'gold1'})
 
 LAVENDER = _t('''
 .a.

@@ -129,7 +129,8 @@ def _process_prop(p):
 
 # ---------------------------------------------------------------- scene
 # hand-drawn wobble everywhere except the characters and the fx
-ORGANIC_SKIP = {'dragon_peek', 'dragon_peek_front', 'fire_spirit', 'furnace_fire', 'furnace_coals', 'uncle_pong', 'alien_lucky_cat'}
+ORGANIC_SKIP = {'dragon_peek', 'dragon_peek_front', 'fire_spirit', 'stove_heat', 'furnace_fire', 'furnace_coals', 'uncle_pong',
+                'alien_lucky_cat'}
 
 class Scene:
     def __init__(self):

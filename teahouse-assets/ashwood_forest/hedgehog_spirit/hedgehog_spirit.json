@@ -1,0 +1,69 @@
+{
+ "name": "hedgehog_spirit",
+ "native": "1 art px = 1 screen px at 640x360",
+ "frame": [
+  112,
+  112
+ ],
+ "anchor": [
+  56,
+  108
+ ],
+ "scene_xy": [
+  84,
+  234
+ ],
+ "sits_at": [
+  140,
+  342
+ ],
+ "draw": "furnace_fire, stove_heat, fire_spirit, furnace_coals",
+ "heat_for": {
+  "idle": "calm",
+  "talk": "calm",
+  "happy": "calm",
+  "curl": "calm",
+  "giggle": "calm",
+  "surprised": "calm",
+  "sleepy": "calm",
+  "grumpy": "calm",
+  "worried": "calm",
+  "proud": "calm",
+  "eat_firewood": "calm",
+  "chomp": "calm",
+  "angry": "calm",
+  "spit_fire": "calm",
+  "ignite": "ignite",
+  "burn": "burn",
+  "settle": "settle"
+ },
+ "anims": {
+  "idle": "hedgehog_spirit_idle_sheet.png",
+  "talk": "hedgehog_spirit_talk_sheet.png",
+  "happy": "hedgehog_spirit_happy_sheet.png",
+  "ignite": "hedgehog_spirit_ignite_sheet.png",
+  "burn": "hedgehog_spirit_burn_sheet.png",
+  "settle": "hedgehog_spirit_settle_sheet.png",
+  "curl": "hedgehog_spirit_curl_sheet.png",
+  "giggle": "hedgehog_spirit_giggle_sheet.png",
+  "surprised": "hedgehog_spirit_surprised_sheet.png",
+  "sleepy": "hedgehog_spirit_sleepy_sheet.png",
+  "grumpy": "hedgehog_spirit_grumpy_sheet.png",
+  "worried": "hedgehog_spirit_worried_sheet.png",
+  "proud": "hedgehog_spirit_proud_sheet.png",
+  "eat_firewood": "hedgehog_spirit_eat_firewood_sheet.png",
+  "chomp": "hedgehog_spirit_chomp_sheet.png",
+  "angry": "hedgehog_spirit_angry_sheet.png",
+  "spit_fire": "hedgehog_spirit_spit_fire_sheet.png"
+ },
+ "stove_heat": {
+  "calm": "stove_heat_calm_sheet.png",
+  "ignite": "stove_heat_ignite_sheet.png",
+  "burn": "stove_heat_burn_sheet.png",
+  "settle": "stove_heat_settle_sheet.png"
+ },
+ "bug": {
+  "bug_walk": "hedgehog_spirit_bug_walk_sheet.png",
+  "bug_charred": "hedgehog_spirit_bug_charred_sheet.png"
+ }
+}

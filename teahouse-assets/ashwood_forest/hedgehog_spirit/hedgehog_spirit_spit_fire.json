@@ -1,0 +1,15 @@
+{
+ "name": "hedgehog_spirit_spit_fire",
+ "frames": 36,
+ "fps": 10,
+ "w": 112,
+ "h": 112,
+ "sheet_cols": 36,
+ "anchor": [
+  56,
+  108
+ ],
+ "sheet": "hedgehog_spirit_spit_fire_sheet.png",
+ "file": "hedgehog_spirit_spit_fire.png",
+ "heat": "calm"
+}

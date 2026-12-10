@@ -10,7 +10,7 @@ from propkit import prop, glyph
 from furn import R, wood_face, inset, ring_pull, bar_pull, knob, label_tag, box
 from shade import paint, lathe_shade, ellipse_mask, poly_mask
 import objects as O
-import fire as FIRE
+import hedgehog_spirit as HOG
 import teaware as TW
 import furnace as FURN
 import crafted as CR
@@ -41,11 +41,15 @@ def furnace_fire():
     return FURN.fire_frames()
 
 
-@prop('fire_spirit', 1, 'counter', FIREBOX['cx'] - FIRE.W // 2, FIREBOX['bottom'] - FIRE.H - 6,
-      'Talking fire spirit sitting in the coals - all mouth and teeth: idle / talk / happy loops (12 frames each)',
-      fps=10, shadow='none')
+@prop('stove_heat', 1, 'counter', HOG.HEAT_XY[0] + 1, HOG.HEAT_XY[1] + 1, HOG.HEAT_DESC, drag=False, fps=HOG.FPS,
+      shadow='none', meta=dict(heat_for=HOG.HEAT_FOR))
+def stove_heat():
+    return HOG.heat_anims()
+
+
+@prop('fire_spirit', 1, 'counter', HOG.SCENE_XY[0] + 1, HOG.SCENE_XY[1] + 1, HOG.DESC, fps=HOG.FPS, shadow='none')
 def fire_spirit():
-    return FIRE.sheets()
+    return HOG.prop_anims()
 
 
 @prop('furnace_coals', 1, 'counter', FURN.FX0, FURN.FY0,

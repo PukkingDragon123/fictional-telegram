@@ -1,0 +1,15 @@
+{
+ "name": "hedgehog_spirit_chomp",
+ "frames": 10,
+ "fps": 10,
+ "w": 112,
+ "h": 112,
+ "sheet_cols": 10,
+ "anchor": [
+  56,
+  108
+ ],
+ "sheet": "hedgehog_spirit_chomp_sheet.png",
+ "file": "hedgehog_spirit_chomp.png",
+ "heat": "calm"
+}

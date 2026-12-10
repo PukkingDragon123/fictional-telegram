@@ -39,8 +39,8 @@ RAFTER = 34
 ROOF_Y = CEIL_Y - 8            # the roof boards; the rafters hang below them down to CEIL_Y and rest on the girder
 YY, XX = grid()
 # rooms with a tie beam across the front of the ceiling: depth (back, front), height, sag at mid-span
-TIE = {0: dict(D=(150, 162), y=(CEIL_Y, CEIL_Y + 13), sag=1.2),
-       3: dict(D=(146, 158), y=(CEIL_Y, CEIL_Y + 14), sag=3.6)}
+TIE = {3: dict(D=(168, 180), y=(ROOF_Y + 6, ROOF_Y + 19), sag=3.4)}
+GIRDER_SAG = {2: 2.2}           # the tea room's girder has sagged at mid-span
 SIDE_POST_D = (30, 37)
 
 
@@ -62,11 +62,18 @@ def boxes_for(ri):
 
 
 def _sag(ri):
-    t = TIE.get(ri)
-    if not t:
-        return None
-    a = t['sag']
-    return {17: lambda x: a * np.clip(1 - ((x - SW / 2) / HALF) ** 2, 0, 1)}
+    out = {}
+    if ri in TIE:
+        a = TIE[ri]['sag']
+        out[17] = lambda x: a * np.clip(1 - ((x - SW / 2) / HALF) ** 2, 0, 1)
+    if ri in GIRDER_SAG:
+        out[10] = girder_sag(ri)
+    return out
+
+
+def girder_sag(ri):
+    g = GIRDER_SAG.get(ri, 0)
+    return lambda x: np.round(g * np.clip(1 - ((x - SW / 2) / HALF) ** 2, 0, 1))
 
 
 def _contrast(v, dv):
@@ -102,7 +109,7 @@ def _ceiling(P, R, ri, rng):
         P.add(m & (d >= 0.8) & (d < 1.0), 1)
     if ri == 3:                                                           # boards gone: the roof shows
         g = np.zeros((SH, SW), bool)
-        for (bc, d0, d1) in ((2, 44, 96), (-4, 104, 130)):
+        for (bc, d0, d1) in ((2, 34, 74), (-4, 70, 92)):
             cx = SW / 2 + bc * RAFTER
             rel = xb - (cx - RAFTER / 2)
             jag = hashf(np.floor(rel / 3.0), bc) * 6
@@ -167,8 +174,9 @@ def _structure(P, R, ri, rng):
     # back girder: face lit along the top arris, the underside dark, its shadow on the wall
     g = lab == 10
     _box_wood(P, R, [10], base={FF: 3, FD: 1}, along='x', seed=13.0)
-    P.add(g & (face == FF) & (yb < CEIL_Y + 1.2), 1)
-    P.add(g & (face == FF) & (yb > WALL_TOP - 1.6), -1)
+    gs = girder_sag(ri)(xb)
+    P.add(g & (face == FF) & (yb - gs < CEIL_Y + 1.2), 1)
+    P.add(g & (face == FF) & (yb - gs > WALL_TOP - 1.6), -1)
     # corner posts and side-wall posts
     for pid, kind in ((13, 'post'), (14, 'post'), (15, 'spost'), (16, 'spost')):
         m = lab == pid
@@ -374,13 +382,21 @@ def _floor(P, R, ri, rng):
     P.add(m & (ds > 0) & (b < ds / 12), -1)
     if ri == 3:                                                       # broken and missing boards
         hole = np.zeros((SH, SW), bool)
-        for (jj, s0, f0, f1) in ((16, 1, 0.25, 0.6), (9, 2, 0.3, 0.58), (21, 0, 0.3, 0.66)):
-            fr = np.mod(D + off, 96) / 96
-            hole |= m & (j == jj) & (seg == s0) & (fr > f0 + 0.04 * np.sin(u * 1.3)) & (fr < f1 + 0.05 * np.sin(u * 0.9))
+        dd = np.mod(D + off, 96)
+        for (hx, d0, d1) in ((196, 168, 214), (382, 122, 158), (404, 128, 150), (520, 200, 236)):
+            jj = int((hx - 6) // bw)
+            jag0 = 8 * hashf(np.floor(u / 2.4), jj, 1.0)              # splintered ends, sliver by sliver
+            jag1 = 7 * hashf(np.floor(u / 2.1), jj, 2.0)
+            hole |= m & (j == jj) & (D > d0 + jag0) & (D < d1 - jag1) & (u > 0.6) & (u < bw - 0.4)
         P.fill(hole, 'ink', 0)
-        P.fill(hole & ~sh(hole, 1, 0), 'wood', 1)                  # the far broken end's face
-        P.fill(sh(hole, -1, 0) & m & ~hole, 'wood', 4)              # the near broken end, lit
-        P.fill(hole & (np.mod(xb, 7) < 1.2) & sh(hole, 2, 0), 'wood', 0)   # joist below
+        far_end = hole & ~sh(hole, 1, 0)                               # the broken end grain facing you
+        P.fill(far_end, 'wood', 3)
+        P.fill(sh(far_end, 1, 0) & hole & (k > 1.3), 'wood', 2)
+        jo = hole & (np.abs(np.mod(D, 40) - 20) < 2.2) & ~far_end     # a joist down in the dark
+        P.fill(jo, 'wood', 1)
+        P.fill(jo & ~sh(jo, 1, 0), 'wood', 2)
+        P.add(sh(hole, -1, 0) & m & ~hole, 1)                          # the near edge, lit
+        P.add(sh(hole, 1, 0) & m & ~hole, -1)
         R['floor_hole'] = hole
 
 
@@ -423,8 +439,9 @@ def _back_wall(ri, rng, seed):
             P.fill(hole & ~sh(hole, -1, 0), 'wood', 2)
         # the girder's shadow and grime above the rail
         b = bayer(SH, SW)
-        P.add(clip & (YY < WALL_TOP + 2), -1)
-        P.add(clip & (YY >= WALL_TOP + 2) & (YY < WALL_TOP + 6) & (b < (WALL_TOP + 6 - YY) / 5), -1)
+        gy = YY - girder_sag(ri)(XX)
+        P.add(clip & (gy < WALL_TOP + 2), -1)
+        P.add(clip & (gy >= WALL_TOP + 2) & (gy < WALL_TOP + 6) & (b < (WALL_TOP + 6 - gy) / 5), -1)
         P.add(clip & (YY > RAIL[0] - 7) & (b < (YY - RAIL[0] + 7) / 9), -1)
         RW.rail(P, rng, x0, x1)
         RW.wainscot(P, rng, x0, x1, seed=seed + 1)

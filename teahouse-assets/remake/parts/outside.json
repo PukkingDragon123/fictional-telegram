@@ -1,0 +1,124 @@
+{
+ "part": "outside",
+ "note": "The window view, remade at the pack resolution: each layer tiles every 1280 px and is 360 tall; draw at screen_x = -camera_x * parallax, repeated every tile_width. Cropped layers (x, y, w, h) sit at (x, y) inside each tile. Sheets are grids: frames left to right, sheet_cols to a row, rows top to bottom. Summer only. Built by generator/remake_outside.py.",
+ "layers": [
+  {
+   "name": "00_sky",
+   "file": "layers/outside/00_sky.png",
+   "parallax": 0.04,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "01_clouds",
+   "file": "layers/outside/01_clouds.png",
+   "parallax": 0.08,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "02_mountains",
+   "file": "layers/outside/02_mountains.png",
+   "parallax": 0.12,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "03_lake",
+   "file": "layers/outside/03_lake.png",
+   "parallax": 0.12,
+   "tile_width": 1280,
+   "frames": 12,
+   "w": 1280,
+   "h": 360,
+   "sheet": "layers/outside/03_lake_sheet.png",
+   "fps": 6,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "04_lake_life",
+   "file": "layers/outside/04_lake_life.png",
+   "parallax": 0.12,
+   "tile_width": 1280,
+   "frames": 96,
+   "w": 1280,
+   "h": 64,
+   "x": 0,
+   "y": 148,
+   "sheet": "layers/outside/04_lake_life_sheet.png",
+   "fps": 12,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "04_birds",
+   "file": "layers/outside/04_birds.png",
+   "parallax": 0.14,
+   "tile_width": 1280,
+   "frames": 144,
+   "w": 1280,
+   "h": 128,
+   "x": 0,
+   "y": 24,
+   "sheet": "layers/outside/04_birds_sheet.png",
+   "fps": 12,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "05_hills_trees",
+   "file": "layers/outside/05_hills_trees.png",
+   "parallax": 0.22,
+   "tile_width": 1280,
+   "frames": 1,
+   "w": 1280,
+   "h": 360
+  },
+  {
+   "name": "06_garden_trees",
+   "file": "layers/outside/06_garden_trees.png",
+   "parallax": 0.34,
+   "tile_width": 1280,
+   "frames": 16,
+   "w": 1280,
+   "h": 360,
+   "sheet": "layers/outside/06_garden_trees_sheet.png",
+   "fps": 6,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "07_flowers_close",
+   "file": "layers/outside/07_flowers_close.png",
+   "parallax": 0.62,
+   "tile_width": 1280,
+   "frames": 8,
+   "w": 1280,
+   "h": 360,
+   "sheet": "layers/outside/07_flowers_close_sheet.png",
+   "fps": 6,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  },
+  {
+   "name": "08_wind",
+   "file": "layers/outside/08_wind.png",
+   "parallax": 0.75,
+   "tile_width": 1280,
+   "frames": 24,
+   "w": 1280,
+   "h": 360,
+   "sheet": "layers/outside/08_wind_sheet.png",
+   "fps": 6,
+   "sheet_cols": 3,
+   "sheet_columns": 3
+  }
+ ]
+}

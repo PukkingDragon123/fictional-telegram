@@ -584,7 +584,7 @@ def front_wall(rng):
     door = lambda X, Y: not (DOOR[0] - 1 <= X <= DOOR[1] and Y >= r(DOOR_TOP) - 2)
     win = lambda X, Y: not (WIN[0] - 3 <= X <= WIN[1] + 3 and r(WIN[3]) - 3 <= Y <= r(WIN[2]) + 3)
     keep = lambda X, Y: door(X, Y) and win(X, Y)
-    streaks(cv, rng, 0, w, r(HEAD[0]), si(7), (6, 26), keep)
+    streaks(cv, rng, 0, w, r(HEAD[0]), si(4), (6, 22), keep)
     # peeling: mostly low on the boards, where the sun and the splashing rain get at them
     for _ in range(si(9)):
         pw, ph = rng.randint(3, 6), rng.randint(5, 12)
@@ -596,8 +596,10 @@ def front_wall(rng):
     for (x, pw, b) in boards:
         if pw < 4:
             continue
-        nail(cv, x + pw // 2 - 1, r(HEAD[0]) + 2, rust=rng.choice((0, 2, 3, 5)), keep=keep)
-        nail(cv, x + pw // 2 - 1, rail - 4, rust=rng.choice((0, 1, 2)), keep=keep)
+        if rng.random() < 0.55:
+            nail(cv, x + pw // 2 - 1, r(HEAD[0]) + 2, rust=rng.choice((0, 2, 3, 5)), keep=keep)
+        if rng.random() < 0.4:
+            nail(cv, x + pw // 2 - 1, rail - 4, rust=rng.choice((0, 1, 2)), keep=keep)
     # run down and patched: a warped board left of the door, a replacement board and a tin patch
     # right of the window, a batten over a split below the sign
     wb = [b for b in boards if 22 <= b[0] <= 28]
@@ -740,11 +742,8 @@ def side_wall(rng):
                             lit_edge=False)
     bleach(cv, rng, boards, 0, rail, 0.45)
     streaks(cv, rng, 0, w, r(HEAD[0]), si(3), (5, 18))
-    for _ in range(si(4)):
-        pw, ph = rng.randint(3, 5), rng.randint(5, 11)
-        peel(cv, rng, rng.randint(0, w - pw), rng.randint(r(HEAD[0]) + 2, rail - ph - 1), pw, ph,
-             grey=('stone2', 'stone3', 'stone4'))
-    peel(cv, rng, 3, rail - 16, 6, 13, grey=('stone2', 'stone3', 'stone4'))         # a big bare patch
+    for (px_, py_, pw, ph) in ((22, r(HEAD[0]) + 4, 6, 6), (28, rail - 9, 6, 7), (2, rail - 14, 7, 11)):
+        peel(cv, rng, px_, py_, pw, ph, grey=('stone2', 'stone3', 'stone4'))
     grime(cv, rng, 0, w, rail, 3)
     for (x, pw, b) in boards:
         if rng.random() < 0.6:
@@ -1026,7 +1025,7 @@ def _damage(names, m, ci, qi, k, r, salt, missing, cracked, slipped):
     for (c0, q0) in cracked:
         t = m & (ci == c0) & (qi == q0) & (k < 3)
         line = t & (((r == 1) & (k == 0)) | ((r == 2) & (k == 1)) | ((r == 3) & (k == 1)) | ((r == 4) & (k == 2)))
-        lip = t & (((r == 1) & (k == 1)) | ((r == 2) & (k == 2)) | ((r == 4) & (k == 0)))
+        lip = t & (((r == 1) & (k == 1)) | ((r == 2) & (k == 2)))
         names[line] = 'fgrey0'
         names[lip] = 'fgrey3'
     for (c0, q0) in slipped:
@@ -1039,19 +1038,31 @@ def _damage(names, m, ci, qi, k, r, salt, missing, cracked, slipped):
         names[lo & (r == C - 1) & (k == 2)] = 'fgrey2'
 
 
-def _moss(names, m, U, Vc, k, r, qi, salt, blobs, band=1.0, chan=0.3):
+def _moss(names, m, U, Vc, k, r, qi, salt, blobs, band=1.0, chan=0.3, q=None):
     """Moss where the damp sits, as cushions: a lumpy band along the lowest courses, threads that
     climb the wet pan channels, and round cushions further up. Shaded like moss.clump: a lit rim
     on the upper left, a dark rim lower right, the body in two clustered tones."""
     n = WG.noise2(U / 7.0, Vc / 3.0, 3.0 + salt)
     dens = np.full(m.shape, -1.0)
+    qq = (q / COURSE) if q is not None else qi
     if band > 0:
-        dens = np.maximum(dens, n * 0.9 + band * 0.55 - 0.62 * qi - 0.4)
-    if chan > 0:
-        ch_h = _hash2(np.floor(U / CH).astype(int), 3, salt + 5)
-        seg = WG.noise2(U / 3.0, Vc / 2.5, 21.0 + salt)
-        climb = (ch_h < chan) & (k >= 3) & (qi <= (ch_h / chan * 4).astype(int) + 1) & (seg > 0.35)
-        dens = np.where(climb, np.maximum(dens, 0.2), dens)
+        dens = np.maximum(dens, n * 0.9 + band * 0.55 - 0.62 * qq - 0.15)
+    if chan > 0:                                       # tufts sitting in the wet pan channels above the band
+        rr = random.Random(salt * 31 + 7)
+        umin, umax = float(np.nanmin(np.where(m, U, np.nan))), float(np.nanmax(np.where(m, U, np.nan)))
+        for _ in range(int(chan * (umax - umin) / CH)):
+            cu = umin + (rr.randint(0, int((umax - umin) / CH)) + 0.75) * CH
+            qv = rr.uniform(2.0, 4.6)
+            sel = m & (np.abs(U - cu) < 3.0)
+            if not sel.any():
+                continue
+            qs = np.where(sel, qq, np.nan)
+            near = sel & (np.abs(qs - qv) < 0.45)
+            if not near.any():
+                continue
+            cv_ = float(np.nanmean(np.where(near, Vc, np.nan)))
+            dd = np.hypot((U - cu) / 3.4, (Vc - cv_) / 4.5)
+            dens = np.maximum(dens, 1.0 - dd + (n - 0.5) * 0.4)
     for (bu, bv, ru, rv) in blobs:
         dd = np.hypot((U - bu) / ru, (Vc - bv) / rv)
         dens = np.maximum(dens, 1.0 - dd + (n - 0.5) * 0.6)
@@ -1119,7 +1130,7 @@ def shade_roof(s, f, p, rng):
     idx = np.where((tone < -0.32) & (k < 3) & (r > 0), idx - 1, idx)
     put_idx(m, idx, TILE)
     _damage(names, m, ci, qi, k, r, 1, **DAMAGE_FRONT)
-    _moss(names, m, X, Z, k, r, qi, 1, MOSS_FRONT, band=1.0, chan=0.2)
+    _moss(names, m, X, Z, k, r, qi, 1, MOSS_FRONT, band=1.0, chan=0.25, q=q)
     # the left hip: lit by the sun
     m = f == F_HIP
     d = X - EX0
@@ -1134,7 +1145,7 @@ def shade_roof(s, f, p, rng):
     idx = _weather(idx, ci, qi, k, 2)
     put_idx(m, idx, TILE)
     _damage(names, m, ci, qi, k, r, 2, **DAMAGE_HIP)
-    _moss(names, m, Z * 0.7, X * 1.4, k, r, qi, 2, MOSS_HIP, band=0.7, chan=0.12)
+    _moss(names, m, Z * 0.7, X * 1.4, k, r, qi, 2, MOSS_HIP, band=0.55, chan=0.15, q=q)
     # the eave fascias: round tile ends, the dark under them, the fascia board, a bold course of
     # rafter ends with black gaps between
     for face, along, lit in ((F_FASCIA, X - EX0, 0), (F_SFASCIA, (EZ1 - Z) / (CHZ / CH), 1), (F_RFASCIA, X, -1)):
@@ -1202,7 +1213,7 @@ def shade_roof(s, f, p, rng):
         names[drip] = 'paper2'
         # the fallen patch: lath strips with dark gaps, a lit plaster edge below, a shadowed edge above
         pz, py_ = RIDGE_Z + sf(6), base + sf(7)
-        pd = np.hypot((Z - pz) / sf(6.5), (Y - py_) / sf(3.6)) + (WG.noise2(Z / 2.0, Y / 2.0, 8.0) - 0.5) * 0.5
+        pd = np.hypot((Z - pz) / sf(4.6), (Y - py_) / sf(2.8)) + (WG.noise2(Z / 2.0, Y / 2.0, 8.0) - 0.5) * 0.45
         lath = m & (pd < 1.0)
         names[lath] = np.where(np.mod(np.floor(Y), 2) == 0, 'wood2', 'wood0')[lath]
         names[lath & (np.mod(np.floor(Y), 2) == 0) & (np.mod(np.floor(Z / 2) + np.floor(Y / 2), 7) == 0)] = 'wood3'
@@ -1372,6 +1383,7 @@ def _timbers():
     bx.append((WIN[0] - 3, WIN[1] + 3, WIN[3], WIN[3] + 3, -3, 0, 'whead'))
     bx.append((WIN[0] - 3, WIN[0], WIN[2], WIN[3], -3, 0, 'wpost'))
     bx.append((WIN[1], WIN[1] + 3, WIN[2], WIN[3], -3, 0, 'wpost'))
+    bx.append((WIN[0] - 3, WIN[1] + 3, WIN[2], WIN[2] + 2, -3, 0, 'whead'))
     bx.append((WIN[0] - si(4), WIN[1] + si(4), WIN[2] - 3, WIN[2], -7, 0, 'sill'))
     return bx
 
@@ -1582,22 +1594,29 @@ def step_box(dst, gb, rng):
     """The wooden step at the door, its top dished and worn pale by feet, its corners knocked off."""
     x0, x1, y0, y1, z0, z1 = STEP_BOX
     w, h = int(x1 - x0), int(y1 - y0)
-    front = wood_tex(w, h, 'wood2', 'h', 3.3, contrast=1.0)
-    front.hline(0, w - 1, h - 1, 'wood0')
-    front.px(0, 0, 'wood1'); front.px(w - 1, 0, 'wood1')
-    for y in range(h - 3, h):
+    G = ('stone',)
+    front = wood_tex(w, h, 'stone2', 'h', 3.3, contrast=0.8, ramps=G)
+    front.hline(0, w - 1, 0, 'stone3')
+    front.hline(0, w - 1, h // 2, 'stone1')                    # two boards, one over the other
+    front.hline(0, w - 1, h // 2 + 1, 'stone3')
+    front.hline(0, w - 1, h - 1, 'stone0')
+    front.px(0, 0, 'stone2'); front.px(w - 1, 0, 'stone1')
+    for y in range(h - 3, h - 1):                              # damp and grime at the foot
         for x in range(w):
-            if y == h - 1 or (x + y) % 2 == 0:
+            if (x // 2 + y) % 3 == 0 or y == h - 2:
                 front.shift(x, y, -1)
+    for x in (3, w - 5):                                       # nail heads
+        front.px(x, 2, 'stone0'); front.px(x, h // 2 + 2, 'stone0')
     nr = max(2, int(round((z1 - z0) / 4)))
-    top = wood_tex(w, nr, 'wood3', 'h', 3.9, contrast=0.7, bev=False)
+    top = wood_tex(w, nr, 'stone3', 'h', 3.9, contrast=0.6, bev=False, ramps=G)
     for row in range(nr):
         for x in range(w):
             c = abs(x - w / 2) / (w / 2)
-            if c < 0.55 - 0.12 * row:
-                top.px(x, row, 'wood5' if (row > 0 and c < 0.3) else 'wood4')
-    top.hline(0, w - 1, nr - 1, 'wood4')
-    left = wood_tex((z1 - z0) / 2, h, 'wood3', 'h', 4.4, contrast=0.6)
+            if c < 0.6 - 0.1 * row:
+                top.px(x, row, 'stone4')                       # worn pale and smooth by feet
+    top.hline(0, w - 1, nr - 1, 'stone4')
+    top.px(2, nr - 1, 'stone2'); top.px(w - 3, nr - 1, 'stone2')
+    left = wood_tex((z1 - z0) / 2, h, 'stone3', 'h', 4.4, contrast=0.6, ramps=G)
     box(dst, x0, x1, y0, y1, z0, z1, front, left, top, gb)
 
 
@@ -1639,11 +1658,11 @@ def firewood(cv, rng):
                     lit = -0.7 * u - 0.7 * v
                     ang = math.atan2(v, u)
                     fis = math.sin(ang * 7 + sd * 9) > 0.55          # bark fissures run along the log
-                    c = 'wood3' if lit > 0.45 else ('wood2' if lit > -0.2 else ('wood1' if lit > -0.65 else 'wood0'))
+                    c = 'wood2' if lit > 0.45 else ('wood1' if lit > -0.35 else 'wood0')
+                    if lit > 0.8:
+                        c = 'wood3'
                     if fis:
                         c = stepc(c, -1)
-                    if sd < 0.25:                                    # a birch-pale log or two
-                        c = {'wood3': 'paper3', 'wood2': 'paper2', 'wood1': 'stone2', 'wood0': 'stone1'}.get(c, 'stone1')
                     cv.px(xx, yy, c)
     for (cx, cy, rr, zf, sd) in sorted(logs, key=lambda l: -l[3]):      # the cut ends
         sx, sy = P(cx, cy, zf)
@@ -1756,9 +1775,9 @@ def gutter_y(x):
             t = (x - hs[i]) / (hs[i + 1] - hs[i])
             sag = 1.2 * math.sin(math.pi * t)
             if i + 1 == GUT_BROKEN:
-                sag += 5.0 * t ** 1.6
+                sag += 9.0 * t ** 1.8
             if i == GUT_BROKEN:
-                sag += 5.0 * (1 - t) ** 1.6
+                sag += 9.0 * (1 - t) ** 1.8
             return top - sag
     return top
 
@@ -1796,8 +1815,9 @@ def gutter(cv, rng):
             cv.px(sx + 1, cols[sx] - 2, 'copper1')
             continue
         for y in range(top, cols[sx]):
-            cv.px(sx, y, 'stone1')
-        cv.px(sx, cols[sx], 'stone2')
+            cv.px(sx, y, 'stone2')
+            cv.px(sx + 1, y, 'stone0')
+        cv.px(sx, cols[sx], 'stone3')
     # leaves and moss choking the low point
     lx, ly = lowest
     for dx in range(-7, 8):
@@ -1821,22 +1841,23 @@ def gutter(cv, rng):
 
 
 def rain_chain(cv, f, top, bottom_y):
-    """The kusari-doi: copper links from the gutter's funnel down into the barrel, swinging a little."""
+    """The kusari-doi: copper links gone green, from the gutter's funnel down into the barrel, an
+    oval link seen flat then one seen edge-on, swinging a little in the wind."""
     x0, y0 = top
     s = sway(x0, f, amp=0.6, lag=2.0) * S
     n = bottom_y - y0
     for k in range(0, n):
         t = k / max(1, n)
         x = x0 + int(round(s * t * (1 - t) * 2.2))
-        link = k // 3
-        ph = k % 3
-        if link % 2 == 0:
-            c = 'teal3' if ph == 0 else ('teal2' if ph == 1 else 'teal1')
-            cv.px(x, y0 + k, c)
-            if ph == 1:
-                cv.px(x + 1, y0 + k, 'teal0')
+        ph = k % 4
+        if ph == 0:
+            cv.px(x, y0 + k, 'teal3'); cv.px(x + 1, y0 + k, 'teal2')
+        elif ph == 1:
+            cv.px(x, y0 + k, 'teal2'); cv.px(x + 1, y0 + k, 'teal0')
+        elif ph == 2:
+            cv.px(x, y0 + k, 'teal2'); cv.px(x + 1, y0 + k, 'teal1')
         else:
-            cv.px(x, y0 + k, 'teal2' if ph != 1 else 'copper2')
+            cv.px(x, y0 + k, 'copper2' if (k // 4) % 3 == 1 else 'teal1')
 
 
 BARREL_Z = GUT_Z - 1.0
@@ -2183,8 +2204,8 @@ def smoke(f):
 
 ROOF_TUFTS = [(sf(-9.0), sf(2.0)), (sf(88.0), sf(-15.0)), (sf(118.0), sf(-14.0)), (sf(60.0), sf(-16.5)),
               (sf(36.0), sf(-15.5))]
-ROOF_FERNS = [(sf(92.0), sf(-12.0), 6, False), (sf(18.0), sf(-11.0), 5, True), (sf(40.0), sf(-13.5), 4, False),
-              (sf(14.0), sf(-14.0), 4, True), (sf(26.0), sf(28.0), 5, False)]
+ROOF_FERNS = [(sf(96.0), sf(-7.0), 8, False), (sf(57.0), sf(-4.5), 7, True), (sf(21.0), sf(-6.5), 6, False),
+              (sf(-6.0), sf(16.0), 7, True), (sf(33.0), sf(21.0), 6, False), (sf(80.0), sf(-11.0), 5, True)]
 
 
 def roof_tufts(cv, f):
@@ -2205,32 +2226,41 @@ def roof_tufts(cv, f):
 
 
 def roof_ferns(cv, f):
-    """Little ferns grown out of the moss cushions (and one by the chimney): arching fronds with
-    paired leaflets, lit on top, nodding with the wind."""
+    """Little ferns rooted in the moss and the broken tiles: a dark crown, arching fronds with
+    paired leaflets lit on their upper side, darker under, nodding with the wind."""
     rng = random.Random(77)
     for (x, z, size, flip) in ROOF_FERNS:
         top = _roof(float(x), float(z))[0]
         bx, by = _sx(x, z), _sy(top, z) + 1
         s = sway(bx, f, amp=0.7, lag=1.5) * S
-        n = 4 if size > 4 else 3
+        n = 5 if size > 6 else 4
+        fronds = []
         for k in range(n):
-            a = math.pi * (0.2 + 0.6 * (k + rng.uniform(-0.15, 0.15)) / max(1, n - 1))
+            a = math.pi * (0.12 + 0.76 * (k + rng.uniform(-0.15, 0.15)) / max(1, n - 1))
             if flip:
                 a = math.pi - a
-            L_ = size * rng.uniform(0.75, 1.0)
+            fronds.append((a, size * rng.uniform(0.7, 1.0)))
+        fronds.sort(key=lambda fr_: -abs(math.cos(fr_[0])))         # the upright ones in front
+        for (a, L_) in fronds:
             prev = None
-            for i in range(int(L_ * 2) + 1):
-                t = i / (L_ * 2)
-                x_ = bx + math.cos(a) * L_ * t * 1.2 + s * t * t
-                y_ = by - math.sin(a) * L_ * t + (L_ * 0.6) * t * t
+            pts = []
+            for i in range(int(L_ * 3) + 1):
+                t = i / (L_ * 3)
+                x_ = bx + math.cos(a) * L_ * t * 1.25 + s * t * t
+                y_ = by - math.sin(a) * L_ * t * 1.1 + (L_ * 0.55) * t * t
                 X, Y = int(round(x_)), int(round(y_))
-                if (X, Y) == prev:
-                    continue
+                if (X, Y) != prev:
+                    pts.append((X, Y, t))
                 prev = (X, Y)
-                cv.px(X, Y, 'leaf2' if t < 0.25 else 'leaf3')
-                if 0.25 < t < 0.9 and i % 2 == 0:
-                    cv.px(X, Y - 1, 'leaf4' if t < 0.6 else 'leaf3')
-                    cv.px(X, Y + 1, 'leaf1')
+            for j, (X, Y, t) in enumerate(pts):
+                cv.px(X, Y, 'leaf1' if t < 0.2 else 'leaf2')
+                if 0.18 < t < 0.92 and j % 2 == 1:
+                    cv.px(X, Y - 1, 'leaf4' if t < 0.55 else 'leaf3')   # leaflets, lit on top
+                    cv.px(X, Y + 1, 'leaf2' if t < 0.6 else 'leaf1')
+            if pts:
+                X, Y, _ = pts[-1]
+                cv.px(X, Y, 'leaf3')
+        cv.px(bx, by, 'leaf0'); cv.px(bx - 1, by, 'leaf1'); cv.px(bx + 1, by, 'leaf0')
 
 
 # ---------------------------------------------------------------- the sign, the stone lantern, the ground
@@ -2430,21 +2460,42 @@ def ground_shadow():
 STEP_Z = sf(-27)
 STEP_GROUND = (int(math.floor(SX0 + (DOOR[0] + DOOR[1]) / 2 - A * (STEP_Z - sf(1)))),
                int(math.floor(SY0 - B * (STEP_Z - sf(1)))))
-LANTERN_AT = (-sf(35.0), -sf(15.0))                          # the stone lantern's foot (world x, z)
+LANTERN_AT = (-sf(46.0), -sf(14.0))                          # the stone lantern's foot (world x, z)
 
 
 def shoe_stone(rng):
-    """The kutsunugi-ishi at the door: a broad flat stone, its top worn smooth and pale where the
-    feet go, moss in the cracks round its edge."""
-    sw, sh = si(19), si(6)
-    st = Canvas(sw + 1, sh + 1)
-    CT._rock(st, rng, 0, 0, sw, sh, CT.STONE)
-    for y in range(1, 3):
-        for x in range(4, sw - 4):
-            if st.a[y, x, 3] and abs(x - sw / 2) < sw / 2 - 4 - y:
-                st.px(x, y, 'stone4' if y == 1 else 'stone3')
-    MOSS.clump(st, rng, si(13), sh, si(5), 2, 'ledge', spores=0.0, shadow=False)
-    MOSS.clump(st, rng, 1, sh, 4, 2, 'ledge', spores=0.0, shadow=False)
+    """The kutsunugi-ishi at the door: a broad flat slab, its top worn smooth and pale where the feet
+    go, its front a rough lower band, moss in the cracks round its edge."""
+    sw, th, fh = si(19), 5, 4
+    w, h = sw + 2, th + fh + 1
+    st = Canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            if y < th:                                            # the top, seen from above
+                inset = [3, 1, 0, 0, 0][y]
+                if x < inset or x >= w - inset + (1 if y == 0 else 0) - 1:
+                    continue
+                u = abs(x - w / 2) / (w / 2)
+                c = 'stone3' if y > 0 else 'stone4'
+                if u < 0.45 and 0 < y < th - 1:
+                    c = 'stone4'                                  # worn smooth by feet
+                if x <= inset + 1 and y > 0:
+                    c = 'stone4'
+                if x >= w - inset - 3:
+                    c = 'stone2'
+            else:                                                 # the rough front
+                inset = [0, 1, 2, 4, 6][min(4, y - th)]
+                if x < inset or x >= w - inset:
+                    continue
+                c = 'stone2' if x < w * 0.4 else 'stone1'
+                if y == th:
+                    c = 'stone1' if x > w * 0.25 else 'stone2'
+                if (x * 5 + y * 3) % 11 == 0:
+                    c = 'stone0'
+            st.px(x, y, c)
+    st.px(w // 2 + 3, 2, 'stone2'); st.px(w // 2 + 4, 2, 'stone2'); st.px(w // 2 + 5, 3, 'stone2')   # a crack
+    MOSS.clump(st, rng, w - 7, th + 1, 6, 2, 'ledge', spores=0.0, shadow=False)
+    MOSS.clump(st, rng, 1, th + 2, 4, 2, 'ledge', spores=0.0, shadow=False)
     o = Canvas(st.w + 2, st.h + 2)
     o.blit(st, 1, 1)
     o.a = AP.selout(o.a)
@@ -2456,7 +2507,7 @@ def ground_items(rng):
     items = []
     st = shoe_stone(rng)
     gy = STEP_GROUND[1]
-    items.append((gy, _sx(DOOR[0] + si(1), STEP_Z) - 1, gy - st.h + 2, st))
+    items.append((gy, _sx(DOOR[0] + si(1), STEP_Z) - 1, gy - st.h + 3, st))
     for (x, y, w_) in ((230, 250, 9), (222, 254, 9), (216, 258, 8)):
         x, y = T(x, y)
         w_, h_ = si(w_), si(4)
@@ -2509,7 +2560,7 @@ def roof_moss(cv, rng):
     for (x, z, w_, h_) in cush:
         x, z = sf(x), sf(z)
         top = _roof(float(x), float(z))[0]
-        MOSS.clump(cv, rng, _sx(x, z), _sy(top, z) + 2, w_, h_, 'ledge', spores=0.3)
+        MOSS.clump(cv, rng, _sx(x, z), _sy(top, z) + 2, w_, h_, 'ledge', spores=0.12)
     for (x, w_, d_) in hang:
         x = sf(x)
         bot = _roof(float(x), float(EZ0))[0] - EAVE_T
@@ -2531,28 +2582,25 @@ def cobwebs(cv):
     """Cobwebs where nothing has been swept for years: under the eave in the corner of the right
     post and the head beam, and in the left corner above the sign."""
     def web(x, y, size, corner):
+        """A corner web: three anchor threads fanning out of the corner, two threads strung across
+        them sagging toward the corner. (x, y) is the corner; it opens right ('tl') or left ('tr')."""
         sx = 1 if corner in ('tl', 'bl') else -1
-        for a in (0.0, 0.45, 0.9, 1.35):
+        angles = (0.08, 0.78, 1.45)
+        for a in angles:
             for k in range(1, size + 1):
-                X = x + sx * int(round(math.cos(a) * k))
-                Y = y + int(round(math.sin(a) * k))
-                if k % 4 != 3:
-                    cv.px(X, Y, 'paper1' if k > size // 2 else 'paper2')
+                cv.px(x + sx * int(round(math.cos(a) * k)), y + int(round(math.sin(a) * k)),
+                      'stone3' if k < size * 0.6 else 'stone2')
         for r_ in (size * 0.45, size * 0.8):
-            prev = None
-            for i in range(9):
-                a = 0.05 + 1.3 * i / 8
-                rr = r_ - 0.9 * math.sin(a * 2.3) if 0 < i < 8 else r_
-                X = x + sx * int(round(math.cos(a) * rr))
-                Y = y + int(round(math.sin(a) * rr + 0.6 * math.sin(i * 1.7)))
-                if prev != (X, Y):
-                    cv.px(X, Y, 'paper2')
-                prev = (X, Y)
-        cv.px(x + sx * 2, y + 2, 'paper3')                    # a dusty clot caught in it
+            for j in range(len(angles) - 1):
+                a0, a1 = angles[j], angles[j + 1]
+                for i in range(1, 6):
+                    a = a0 + (a1 - a0) * i / 6
+                    rr = r_ - 0.9 * math.sin(math.pi * i / 6)          # sags in toward the corner
+                    cv.px(x + sx * int(round(math.cos(a) * rr)), y + int(round(math.sin(a) * rr)),
+                          'stone3' if r_ < size * 0.6 else 'stone2')
     a, b = POSTS_FRONT[3]
-    web(_sx(a - 1, -3), _sy(HEAD[0] - 1, -3), 8, 'tr')
-    web(_sx(DOOR[0] - 6, -3), _sy(HEAD[0] - 1, -3), 6, 'tr')
-    web(_sx(5, -2), _sy(HEAD[0] - 1, -2), 6, 'tl')
+    web(_sx(a, -3) - 1, _sy(HEAD[0], -3) + 1, 9, 'tr')
+    web(_sx(4, -2), _sy(HEAD[0], -2) + 1, 7, 'tl')
 
 
 def _oni_plate():

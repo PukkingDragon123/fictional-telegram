@@ -1,0 +1,15 @@
+{
+ "name": "hedgehog_spirit_sleepy",
+ "frames": 16,
+ "fps": 10,
+ "w": 112,
+ "h": 112,
+ "sheet_cols": 16,
+ "anchor": [
+  56,
+  108
+ ],
+ "sheet": "hedgehog_spirit_sleepy_sheet.png",
+ "file": "hedgehog_spirit_sleepy.png",
+ "heat": "calm"
+}

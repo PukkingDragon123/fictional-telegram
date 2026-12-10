@@ -1,0 +1,15 @@
+{
+ "name": "hedgehog_spirit_burn",
+ "frames": 16,
+ "fps": 10,
+ "w": 112,
+ "h": 112,
+ "sheet_cols": 16,
+ "anchor": [
+  56,
+  108
+ ],
+ "sheet": "hedgehog_spirit_burn_sheet.png",
+ "file": "hedgehog_spirit_burn.png",
+ "heat": "burn"
+}

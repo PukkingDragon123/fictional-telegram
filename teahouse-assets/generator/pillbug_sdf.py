@@ -72,13 +72,13 @@ class Comp:
 
     def __init__(self, name, node, mat, step=0.008):
         self.name, self.node, self.mat, self.step = name, node, mat, step
-        self.prims = []                    # (kind, op, k, M(4x4 canonical->node), a, b, r)
+        self.prims = []                    # (kind, op, k, M(4x4 canonical->node), a, b, r, e)
         self.disp = None                   # mesh-only displacement: f(P_local, comp) -> offset (+ out)
         self.mesh = True
 
-    def _add(self, kind, op, k, M, a, b, r):
+    def _add(self, kind, op, k, M, a, b, r, e=(0.0, 0.0, 0.0)):
         self.prims.append((kind, op, float(k), np.asarray(M, float), tuple(map(float, a)), tuple(map(float, b)),
-                           tuple(map(float, r))))
+                           tuple(map(float, r)), tuple(map(float, e))))
         return self
 
     def ell(self, c, r, R=None, k=0.0, op=UNION):
@@ -93,13 +93,14 @@ class Comp:
     def tor(self, c, R_major, r_minor, R=None, k=0.0, op=UNION):
         return self._add(TOR, op, k, affine(R, c), (0, 0, 0), (0, 0, 0), (R_major, r_minor, 0))
 
-    def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, k=0.0, op=UNION):
-        return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare))
+    def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, bulge=0.0, rim=0.16, tuck=0.0,
+              k=0.0, op=UNION):
+        return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare), (bulge, rim, tuck))
 
     def bound(self):
         """Centre and radius of a sphere round every union primitive (node frame)."""
         pts = []
-        for kind, op, k, M, a, b, r in self.prims:
+        for kind, op, k, M, a, b, r, e in self.prims:
             if op == SUB:
                 continue
             c = M[:3, 3]
@@ -125,7 +126,7 @@ class Comp:
     def aabb(self):
         lo = np.full(3, 1e9)
         hi = np.full(3, -1e9)
-        for kind, op, k, M, a, b, r in self.prims:
+        for kind, op, k, M, a, b, r, e in self.prims:
             if op == SUB:
                 continue
             c = M[:3, 3]
@@ -151,7 +152,7 @@ class Comp:
 def compile_model(comps, node_world, only=None, local=False):
     """Pack components into numba tables. node_world: {node: 4x4 node->world}.
     local=True ignores the node poses (for meshing a component in its own frame)."""
-    kinds, ops, ks, cid, Mi, A, B, Rr = [], [], [], [], [], [], [], []
+    kinds, ops, ks, cid, Mi, A, B, Rr, E = [], [], [], [], [], [], [], [], []
     cs, ce, cb, cr, cnode = [], [], [], [], []
     names = []
     nodes = sorted(set(c.node for c in comps))
@@ -165,7 +166,7 @@ def compile_model(comps, node_world, only=None, local=False):
             continue
         Wn = np.eye(4) if local else node_world[c.node]
         cs.append(len(kinds))
-        for kind, op, k, M, a, b, r in c.prims:
+        for kind, op, k, M, a, b, r, e in c.prims:
             Mw = Wn @ M
             if kind == CAP:                                    # endpoints straight to world
                 a = tuple((Wn @ np.array((*a, 1.0)))[:3])
@@ -179,6 +180,7 @@ def compile_model(comps, node_world, only=None, local=False):
             A.append(a)
             B.append(b)
             Rr.append(r)
+            E.append(e)
         ce.append(len(kinds))
         bc, br = c.bound()
         cb.append((Wn @ np.array((*bc, 1.0)))[:3])
@@ -188,6 +190,7 @@ def compile_model(comps, node_world, only=None, local=False):
     T = dict(kinds=np.array(kinds, np.int64), ops=np.array(ops, np.int64), ks=np.array(ks, np.float64),
              Mi=np.array(Mi, np.float64).reshape(-1, 12), A=np.array(A, np.float64).reshape(-1, 3),
              B=np.array(B, np.float64).reshape(-1, 3), R=np.array(Rr, np.float64).reshape(-1, 3),
+             E=np.array(E, np.float64).reshape(-1, 3),
              cs=np.array(cs, np.int64), ce=np.array(ce, np.int64), cb=np.array(cb, np.float64).reshape(-1, 3),
              cr=np.array(cr, np.float64), cnode=np.array(cnode, np.int64), NM=NM)
     T['comps'] = names
@@ -216,7 +219,7 @@ def _smax(a, b, k):
 
 
 @njit(cache=True, fastmath=True)
-def _prim(px, py, pz, kind, m, a, b, r):
+def _prim(px, py, pz, kind, m, a, b, r, e):
     if kind == 1:
         bx, by, bz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
         ax, ay, az = px - a[0], py - a[1], pz - a[2]
@@ -247,13 +250,16 @@ def _prim(px, py, pz, kind, m, a, b, r):
     ca, sa = math.cos(a[2]), math.sin(a[2])
     hcut = -sa * qx + ca * qy - yc                 # height above the belly cut
     # below the roll axis the skirt tucks in a little (so it hides inside the ball)
-    sk = min(1.0, max(0.0, -qy / 0.2))
+    sk = min(1.0, max(0.0, -qy / 0.35))
     sk = sk * sk * (3 - 2 * sk)
-    W1 = W0 * (1.0 - 0.1 * sk)
+    W1 = W0 * (1.0 - e[2] * sk)
     if fl > 0:                                     # the rim flares out just above the cut
-        fu = min(1.0, max(0.0, hcut / 0.16))
+        fu = min(1.0, max(0.0, hcut / e[1]))
         W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu))
     d = _ell(qx, qy, qz, R0, R0, W1)
+    if e[0] > 0:                                   # each plate bulges: its front and back edges sink
+        ux = (qx - a[0]) / hw
+        d = d + e[0] * ux * ux
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
     rho = math.sqrt(qx * qx + qy * qy) / R0
@@ -267,7 +273,7 @@ def _prim(px, py, pz, kind, m, a, b, r):
 
 
 @njit(cache=True, fastmath=True)
-def _sdf(px, py, pz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr):
+def _sdf(px, py, pz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr):
     """-> (distance, component, primitive)"""
     dmin = 1e9
     cbest = -1
@@ -281,7 +287,7 @@ def _sdf(px, py, pz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr):
         best = 1e9
         own = -1
         for i in range(cs[c], ce[c]):
-            di = _prim(px, py, pz, kinds[i], Mi[i], A[i], B[i], R[i])
+            di = _prim(px, py, pz, kinds[i], Mi[i], A[i], B[i], R[i], E[i])
             k = ks[i]
             op = ops[i]
             if op == 0:
@@ -308,9 +314,9 @@ def _sdf(px, py, pz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr):
 
 
 @njit(cache=True, fastmath=True, parallel=True)
-def _grid(P, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr, out_d, out_c, out_p):
+def _grid(P, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr, out_d, out_c, out_p):
     for i in prange(P.shape[0]):
-        d, c, p = _sdf(P[i, 0], P[i, 1], P[i, 2], kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)
+        d, c, p = _sdf(P[i, 0], P[i, 1], P[i, 2], kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)
         out_d[i] = d
         out_c[i] = c
         out_p[i] = p
@@ -322,13 +328,13 @@ def eval_points(T, P):
     d = np.empty(n)
     c = np.empty(n, np.int64)
     p = np.empty(n, np.int64)
-    _grid(P, T['kinds'], T['ops'], T['ks'], T['Mi'], T['A'], T['B'], T['R'], T['cs'], T['ce'], T['cb'], T['cr'],
+    _grid(P, T['kinds'], T['ops'], T['ks'], T['Mi'], T['A'], T['B'], T['R'], T['E'], T['cs'], T['ce'], T['cb'], T['cr'],
           d, c, p)
     return d, c, p
 
 
 @njit(cache=True, fastmath=True, parallel=True)
-def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr,
+def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr,
            hit, nrm, comp, prim, pos, ao, zb):
     eps = 0.25 / scale
     for py in prange(h):
@@ -349,7 +355,7 @@ def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R
                 qx = V[0, 0] * vx + V[1, 0] * vy + V[2, 0] * z
                 qy = V[0, 1] * vx + V[1, 1] * vy + V[2, 1] * z
                 qz = V[0, 2] * vx + V[1, 2] * vy + V[2, 2] * z
-                d, c, pr = _sdf(qx, qy, qz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)
+                d, c, pr = _sdf(qx, qy, qz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)
                 d -= th
                 if d < 0.02 / scale:
                     found = True
@@ -359,12 +365,12 @@ def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R
                     break
             if not found:
                 continue
-            gx = _sdf(qx + eps, qy, qz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0] - \
-                _sdf(qx - eps, qy, qz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0]
-            gy = _sdf(qx, qy + eps, qz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0] - \
-                _sdf(qx, qy - eps, qz, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0]
-            gz = _sdf(qx, qy, qz + eps, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0] - \
-                _sdf(qx, qy, qz - eps, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0]
+            gx = _sdf(qx + eps, qy, qz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0] - \
+                _sdf(qx - eps, qy, qz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0]
+            gy = _sdf(qx, qy + eps, qz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0] - \
+                _sdf(qx, qy - eps, qz, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0]
+            gz = _sdf(qx, qy, qz + eps, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0] - \
+                _sdf(qx, qy, qz - eps, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0]
             gl = math.sqrt(gx * gx + gy * gy + gz * gz) + 1e-12
             gx /= gl
             gy /= gl
@@ -372,7 +378,7 @@ def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R
             occ = 0.0
             for s in range(1, 4):
                 hd = s * 0.07
-                ds = _sdf(qx + gx * hd, qy + gy * hd, qz + gz * hd, kinds, ops, ks, Mi, A, B, R, cs, ce, cb, cr)[0]
+                ds = _sdf(qx + gx * hd, qy + gy * hd, qz + gz * hd, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr)[0]
                 occ += max(0.0, hd - ds) / hd / s
             hit[py, px] = True
             nrm[py, px, 0] = V[0, 0] * gx + V[0, 1] * gy + V[0, 2] * gz
@@ -394,7 +400,7 @@ def trace(T, w, h, scale, origin, V, bound, steps=160, thick=0.34):
     g = dict(hit=np.zeros((h, w), np.bool_), n=np.zeros((h, w, 3)), comp=np.full((h, w), -1, np.int64),
              prim=np.full((h, w), -1, np.int64), p=np.zeros((h, w, 3)), ao=np.ones((h, w)), z=np.full((h, w), -1e9))
     _trace(w, h, float(scale), float(origin[0]), float(origin[1]), np.asarray(V, np.float64), float(bound), steps,
-           thick / scale, T['kinds'], T['ops'], T['ks'], T['Mi'], T['A'], T['B'], T['R'], T['cs'], T['ce'], T['cb'],
+           thick / scale, T['kinds'], T['ops'], T['ks'], T['Mi'], T['A'], T['B'], T['R'], T['E'], T['cs'], T['ce'], T['cb'],
            T['cr'], g['hit'], g['n'], g['comp'], g['prim'], g['p'], g['ao'], g['z'])
     # the point in its node's own frame (the paint is fixed there)
     loc = np.zeros_like(g['p'])

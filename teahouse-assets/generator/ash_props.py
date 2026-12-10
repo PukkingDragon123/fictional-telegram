@@ -32,7 +32,7 @@ ROOT = ['silroot0', 'silroot1', 'silroot2', 'silroot3', 'silroot4', 'silroot5']
 SPIRIT = ['spirit0', 'spirit1', 'spirit2', 'spirit3', 'spirit4', 'spirit5']
 ROPE = ['paper0', 'paper1', 'paper2', 'paper3', 'paper4']
 STONE = ['stone0', 'stone1', 'stone2', 'stone3', 'stone4']
-SAGE = ['sage1', 'sage2', 'sage3', 'sage4', 'sage5']
+MOSS = ['ashleaf1', 'ashleaf2', 'ashleaf3', 'ashleaf4', 'ashleaf5']
 LAMP = ['lamp0', 'lamp1', 'lamp2', 'lamp3', 'lamp4', 'lamp5']
 
 
@@ -46,9 +46,11 @@ def _paint(mask, ramp, cv=None, profile='round', amb=0.25, spec=0.0, spec_col=No
 
 
 def end_grain(cv, cx, cy, rx, ry, kind='ash', crack=True, bark=True):
-    """The sawn end of a log: rings round the pith, lighter on the upper left, a bark rim, a check."""
+    """The sawn end of a log: pale end grain lit on its upper left, rings round a darker pith, a one
+    pixel rim of bark (lit on the left, near black on the right), a drying check from the pith."""
     pale = {'ash': ['ash4', 'ash5', 'ash6', 'ash7'], 'char': ['ash2', 'ash3', 'ash4', 'ash5'],
             'heart': ['spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
+    R = max(rx, ry)
     for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
         for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
             u, v = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
@@ -56,21 +58,20 @@ def end_grain(cv, cx, cy, rx, ry, kind='ash', crack=True, bark=True):
             if d > 1.0:
                 continue
             lit = -0.6 * u - 0.75 * v
-            i = 2 if lit > -0.2 else 1
-            if lit > 0.45:
+            i = 2 if lit > -0.35 else 1
+            if lit > 0.5:
                 i = 3
-            ring = (d * max(rx, ry) * 0.62) % 1.0
-            if 0.2 < d < 0.92 and ring < 0.3 and max(rx, ry) >= 3:
-                i -= 1
-            if d < 0.18 and max(rx, ry) >= 3:
-                i = 0
+            if R >= 3.5 and 0.3 < d < 0.85 and abs(d * R - round(d * R / 2.0) * 2.0) < 0.5:
+                i -= 1                                      # a ring every two pixels
+            if d < 0.22 and R >= 3:
+                i = 0                                       # the pith
             c = pale[max(0, min(3, i))]
-            if bark and d > 1.0 - 1.2 / max(1.0, min(rx, ry)):
-                c = 'char1' if lit < 0.3 else 'ash2'
+            if bark and d > 1.0 - 1.0 / max(1.5, min(rx, ry)):
+                c = 'ash3' if lit > 0.15 else ('char2' if lit > -0.4 else 'char1')
             cv.px(x, y, c)
-    if crack and max(rx, ry) >= 4:
-        for k in range(int(max(rx, ry) * 0.8)):
-            cv.px(int(cx + k * 0.6), int(cy - k * 0.2 + 0.5), pale[0])
+    if crack and R >= 4:
+        for k in range(int(R * 0.75)):
+            cv.px(int(cx + k * 0.7), int(cy - k * 0.25 + 0.5), pale[0])
 
 
 # ---------------------------------------------------------------- bark
@@ -180,17 +181,20 @@ def split_end(cv, cx, cy, r, a0, spread=1.9):
 
 
 def firewood_bundle(w, h, seed=0, tied=True):
-    """Split ash logs stacked end-on and tied with rope: wedges of the round, pith to the middle."""
-    rng = random.Random(seed)
+    """Short ash rounds stacked three and two, sawn ends toward you (rings, a check, bark rims), tied
+    with a band of rope."""
     cv = Canvas(w, h)
-    r = max(3.0, min(w, h) * 0.32)
-    cx, cy = w / 2, h / 2 + 0.5
-    spots = [(-0.5, -0.5, 0.8), (0.5, -0.5, 2.4), (-0.5, 0.48, -0.8), (0.5, 0.48, -2.4), (0.0, -0.05, 1.57)]
-    for (fx, fy, a0) in spots:
-        x, y = cx + fx * r * 1.15, cy + fy * r * 1.1
-        split_end(cv, x - math.cos(a0) * r * 0.5, y - math.sin(a0) * r * 0.5, r * 0.95, a0, 1.6)
+    r = max(2.6, min((w - 1) / 6.0, (h - 1) / 3.8))
+    rows = [(h - r - 0.5, 3, 0.0), (h - r * 2.75 - 0.5, 2, r)]
+    k = 0
+    for (cy, n, off) in rows:
+        for i in range(n):
+            cx = (w - n * 2 * r) / 2 + r + i * 2 * r + 0.25 * ((i + k) % 2)
+            kind = 'ash' if (i + k) % 5 else 'char'
+            end_grain(cv, cx, cy, r * 0.98, r * 0.96, kind, crack=(i + k) % 2 == 0, bark=True)
+        k += 1
     if tied:
-        ty = int(cy)
+        ty = int(h - r * 1.85)
         for x in range(w):
             if cv.get(x, ty)[3]:
                 cv.px(x, ty, 'paper3' if x % 3 else 'paper1')
@@ -843,7 +847,7 @@ def woodpile(w, h, seed=0, roof=True):
                     c = 'ashsoil5' if k else 'ashsoil2'
                 cv.px(x, yy, c)
         for x in range(0, w, 7):
-            stamp(cv, 'moss_b', x + int(hsh(x, seed) * 3), 1, ramp='sage', shift=0)
+            stamp(cv, 'moss_b', x + int(hsh(x, seed) * 3), 1, ramp='ashleaf', shift=0)
     return cv
 
 

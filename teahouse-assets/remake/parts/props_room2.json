@@ -325,5 +325,72 @@
   "sheet": "remake/props/room2/curtain_right_sheet.png",
   "sheet_cols": 12,
   "desc": "Jade linen drape, right side (cloth physics, 12 frames)"
+ },
+ {
+  "name": "uncle_pong",
+  "room": 2,
+  "layer": "npc",
+  "x": 875,
+  "y": 82,
+  "w": 168,
+  "h": 216,
+  "draggable": true,
+  "placed_by_default": false,
+  "file": "remake/props/room2/uncle_pong.png",
+  "frames": 12,
+  "fps": 8,
+  "sheet": "remake/props/room2/uncle_pong_sheet.png",
+  "sheet_cols": 12,
+  "anims": {
+   "idle": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_idle_sheet.png",
+    "sheet_cols": 12
+   },
+   "talk": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_talk_sheet.png",
+    "sheet_cols": 12
+   },
+   "happy": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_happy_sheet.png",
+    "sheet_cols": 12
+   },
+   "angry": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_angry_sheet.png",
+    "sheet_cols": 12
+   },
+   "surprised": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_surprised_sheet.png",
+    "sheet_cols": 12
+   },
+   "sad": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_sad_sheet.png",
+    "sheet_cols": 12
+   },
+   "sip": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_sip_sheet.png",
+    "sheet_cols": 12
+   },
+   "flex": {
+    "frames": 12,
+    "fps": 8,
+    "sheet": "remake/props/room2/uncle_pong_flex_sheet.png",
+    "sheet_cols": 12
+   }
+  },
+  "desc": "Uncle Pong: big bare-chested elephant x fireback uncle in a checked pha khao ma, chunky 3x pixels. Moods: idle (blinks), talk, happy (thumbs up), angry (fist slam), surprised, sad, sip, flex (12 frames each). Draw after the counter layer; his body stops at the counter edge."
  }
 ]

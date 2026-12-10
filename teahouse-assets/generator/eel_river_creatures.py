@@ -1,0 +1,421 @@
+"""The creatures of the Eel River, drawn at full scene resolution (1 art px = 1 screen px).
+
+THE EEL GUARDIAN - the ancient protector of the river. A huge, calm, heavy dragon-like eel rising
+out of a deep pool: a broad old face with heavy brow ridges and wise half-lidded gold-green eyes,
+tubular nostrils, long drifting barbels and a chin beard, a mane of tattered trailing fins, dull
+scarred scales, barnacle crusts on the brow and back, green and brown water weeds hanging from its
+jaw and back, and a long string of old prayer beads (worn wood, pale jade, dark river stone, one big
+guru bead with a faded red tassel) wrapped twice round its neck. A row of soft glowing spots runs
+down its sides. A second coil arches out of the pool behind it; the tail tip curls up in front.
+
+THE PLUM-SEED FISH - a bloated, round goldfish whose body is a plum stone: wrinkled and ridged like
+a pit, with the stone's seam running round it, plum-red-brown on the back fading to gold on the
+belly, with goldfish veils, big shiny eyes and a tiny mouth. It leaps out of the river and hands
+you a bundle of plum seeds.
+
+OLD MOSSBACK, THE SHRINE-BEARER - a river turtle so old that moss has grown over its shell, and on
+the moss stands a tiny wooden shrine with a candle the guardian's keepers light for the river. It
+floats in the guardian's pool; when it bows, the candle flares and spirit motes rise.
+
+PLUM SEEDS - the special item: a bundle of glossy plum stones tied with a red cord, faintly golden.
+
+How they are drawn
+  * Every creature is a hand-placed sculpture: spline centre-lines, lofted cross-sections, sheets
+    (fins, veils, weeds) and spheres (beads), all in creature units = scene pixels. A tiny 3D
+    renderer (numba point splatting into a z-buffer, two samples per pixel) turns them into
+    per-pixel part / normal / surface-coordinate buffers. A light-space depth map gives real cast
+    shadows (brow over the eyes, head on the neck, beads and barbels on the skin).
+  * Then the painting, the hand-drawn way of the goat-dragon (wyvern.py) and the hedgehog: light
+    from the upper left is cut into 4-6 tones of ONE hue-shifted ramp per material, the edges
+    between tones are feathered with short strokes that run along the form, cast shadows are flat
+    shapes one or two tones down, reflected light from the water lifts the undersides. Every texture
+    (scales, belly plates, barnacles, scars, algae film, bead grain, plum-stone wrinkles) lives in
+    the surface's own coordinates, so it turns with the creature and never boils.
+  * Inner contours are drawn where one part passes in front of another (dark on the shadow side,
+    softer on the lit side), then ash_palette.despeckle() removes lone pixels (glints, eye and glow
+    pixels are spared) and ash_palette.selout() puts the selective outline round the silhouette.
+  * Water is part of each sprite: what is under the surface is drawn tinted toward the deep pool in
+    three alpha steps, with a foam collar at the water line, ripple rings, streams and spray.
+
+Output (teahouse-assets/eel_river/creatures/): for every animation a sheet (frames left to right,
+wrapping to rows of at most 4096 px), frame 0, a JSON {name, anim, frames, fps, w, h, sheet_cols,
+anchor, ...}, a 3x preview of frame 0 and a 3x GIF over a river backdrop; the guardian's dialogue
+portraits; the Plum Seeds icons; an overview sheet.
+
+    python3 teahouse-assets/generator/eel_river_creatures.py      # rebuild()
+"""
+import json
+import math
+import os
+import random
+
+import numba
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+
+import pixel
+import ash_palette as AP
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, 'eel_river', 'creatures')
+
+# ---------------------------------------------------------------- colours (dark -> light, hue-shifted)
+RIVER_RAMPS = {
+    # the guardian's old hide: blue-black in the deep shadow, mossy olive, dull khaki in the light
+    'eelhide':  [(12, 18, 24), (19, 30, 34), (28, 44, 44), (40, 60, 54), (56, 78, 62), (76, 96, 70),
+                 (102, 116, 80), (132, 138, 94), (166, 164, 114)],
+    # throat, lips, belly plates: old ivory and ochre, stained
+    'eelbelly': [(40, 34, 34), (66, 56, 48), (98, 84, 62), (134, 116, 80), (170, 152, 104), (202, 186, 134),
+                 (228, 216, 170)],
+    # the trailing fins: dusky teal membrane going violet at the tips
+    'eelfin':   [(18, 22, 36), (30, 38, 56), (44, 58, 74), (62, 84, 94), (88, 114, 114), (122, 148, 136),
+                 (164, 182, 160)],
+    'finedge':  [(36, 26, 52), (60, 42, 78), (88, 64, 104), (120, 94, 130), (156, 130, 160)],
+    # weeds: hair algae and brown kelp
+    'algae':    [(14, 28, 20), (22, 44, 26), (36, 66, 32), (58, 90, 38), (88, 116, 46), (124, 144, 60),
+                 (166, 176, 84)],
+    'kelp':     [(30, 22, 18), (50, 36, 22), (76, 56, 28), (106, 80, 36), (138, 108, 50), (170, 140, 72)],
+    # barnacles: chalky lilac-grey
+    'barnacle': [(40, 36, 46), (72, 66, 74), (108, 102, 106), (146, 140, 138), (186, 180, 168), (220, 214, 196),
+                 (242, 238, 222)],
+    # prayer beads: worn dark wood, pale jade, river basalt; the faded red tassel; old gold
+    'beadwood': [(30, 16, 14), (52, 28, 20), (80, 44, 28), (112, 66, 38), (146, 92, 52), (180, 124, 72),
+                 (208, 158, 100)],
+    'jade':     [(18, 40, 38), (30, 62, 54), (48, 90, 72), (74, 120, 92), (108, 152, 116), (150, 186, 148),
+                 (196, 220, 186)],
+    'basalt':   [(16, 16, 22), (28, 28, 36), (44, 44, 54), (64, 64, 74), (90, 90, 98), (124, 122, 126)],
+    'tassel':   [(44, 14, 22), (76, 22, 30), (112, 32, 36), (150, 46, 42), (184, 70, 54), (214, 108, 80)],
+    'cord':     [(40, 26, 20), (70, 48, 32), (104, 76, 48), (140, 110, 70), (176, 146, 98)],
+    # the guardian's glow and the eye: pale jade-gold light
+    'glow':     [(30, 74, 66), (56, 122, 98), (96, 172, 126), (150, 214, 156), (210, 242, 196), (246, 252, 230)],
+    'eye':      [(38, 30, 14), (82, 62, 20), (136, 108, 34), (186, 160, 58), (222, 204, 104), (246, 236, 170)],
+    # the mouth inside
+    'maw':      [(22, 10, 16), (44, 16, 24), (74, 28, 34), (110, 48, 50), (146, 76, 70)],
+    # the pool: water seen from above, foam
+    'pool':     [(10, 26, 36), (16, 40, 50), (24, 58, 66), (38, 80, 86), (60, 106, 106), (92, 138, 132)],
+    'foam':     [(66, 112, 118), (106, 152, 152), (152, 194, 186), (200, 228, 218), (238, 250, 242)],
+    # the plum-seed fish: plum stone red-brown going to gold; goldfish veils
+    'plum':     [(34, 12, 20), (60, 20, 30), (92, 30, 38), (128, 44, 44), (164, 66, 50), (196, 98, 56),
+                 (220, 136, 66), (240, 178, 88), (252, 216, 128)],
+    'pit':      [(40, 20, 18), (66, 36, 26), (98, 58, 36), (134, 84, 48), (170, 114, 64), (204, 148, 86),
+                 (230, 186, 120)],
+    'veil':     [(98, 30, 34), (150, 52, 40), (202, 88, 48), (236, 132, 64), (250, 180, 102), (254, 222, 160),
+                 (255, 244, 214)],
+    'fisheye':  [(14, 10, 20), (30, 22, 40), (54, 40, 70), (88, 70, 110)],
+    # old mossback: shell horn, skin, moss, shrine wood, candle
+    'shell':    [(24, 22, 18), (40, 36, 26), (60, 54, 36), (84, 76, 48), (112, 100, 62), (144, 128, 80)],
+    'turtle':   [(26, 30, 28), (42, 50, 42), (62, 74, 56), (88, 100, 70), (118, 128, 88), (152, 158, 112),
+                 (188, 186, 140)],
+    'moss':     [(18, 34, 22), (28, 52, 28), (44, 76, 34), (68, 102, 40), (100, 130, 48), (140, 160, 62),
+                 (184, 196, 92)],
+    'shrine':   [(32, 18, 18), (54, 30, 26), (82, 48, 36), (114, 70, 48), (148, 98, 64), (182, 132, 86)],
+    'roof':     [(22, 26, 30), (36, 42, 46), (54, 62, 62), (76, 86, 80), (102, 112, 100)],
+    'flame':    [(130, 50, 30), (210, 104, 40), (246, 170, 70), (255, 222, 140), (255, 250, 220)],
+    'gold':     [(70, 44, 22), (122, 84, 30), (180, 132, 44), (226, 182, 72), (250, 222, 132), (255, 246, 206)],
+}
+for _r, _cols in RIVER_RAMPS.items():
+    pixel.RAMPS['er_' + _r] = _cols
+    for _i, _c in enumerate(_cols):
+        pixel.PAL[f'er_{_r}{_i}'] = _c
+        pixel.LOOKUP.setdefault(tuple(_c), ('er_' + _r, _i))
+
+
+def R(name):
+    return np.array(RIVER_RAMPS[name], np.uint8)
+
+
+# ---------------------------------------------------------------- small maths
+def _norm(v):
+    v = np.asarray(v, float)
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
+
+
+def smooth01(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def hash2(x, y, s=0.0):
+    h = np.sin(np.asarray(x) * 127.1 + np.asarray(y) * 311.7 + s * 74.7) * 43758.5453
+    return h - np.floor(h)
+
+
+def vnoise(x, y, s=0.0):
+    """Smooth value noise (used only at low frequency, for shapes - never as per-pixel grain)."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    ix, iy = np.floor(x), np.floor(y)
+    fx, fy = x - ix, y - iy
+    ux, uy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a, b = hash2(ix, iy, s), hash2(ix + 1, iy, s)
+    c, d = hash2(ix, iy + 1, s), hash2(ix + 1, iy + 1, s)
+    return a + (b - a) * ux + (c - a + (a - b - c + d) * ux) * uy
+
+
+def fbm(x, y, s=0.0, oct=3):
+    v, amp, tot = 0.0, 1.0, 0.0
+    for o in range(oct):
+        v = v + amp * vnoise(x * (2 ** o), y * (2 ** o), s + o * 13.1)
+        tot += amp
+        amp *= 0.5
+    return v / tot
+
+
+def catmull(pts, n=12, closed=False):
+    """Catmull-Rom through hand-placed points (2D or 3D)."""
+    P = [np.asarray(p, float) for p in pts]
+    P = ([P[-1]] + P + [P[0], P[1]]) if closed else ([2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]])
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            t = k / n
+            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    if not closed:
+        out.append(P[-2])
+    return np.array(out)
+
+
+def resample(curve, n):
+    """n points evenly spaced by arc length along a polyline."""
+    c = np.asarray(curve, float)
+    seg = np.linalg.norm(np.diff(c, axis=0), axis=1)
+    s = np.r_[0, np.cumsum(seg)]
+    t = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(t, s, c[:, k]) for k in range(c.shape[1])], axis=1), s[-1]
+
+
+def frames_along(C, up_hint):
+    """Tangent / normal / binormal along a curve; the normal is the up_hint (one per point, or one
+    for all) made perpendicular to the tangent - so the 'dorsal' side can twist along a body."""
+    T = _norm(np.gradient(C, axis=0))
+    U = np.broadcast_to(np.asarray(up_hint, float), C.shape)
+    N = _norm(U - (U * T).sum(1, keepdims=True) * T)
+    B = np.cross(T, N)
+    return T, N, B
+
+
+# ---------------------------------------------------------------- the little renderer
+PITCH = math.radians(13)          # the scene is seen from a little above: the pool is a flat ellipse
+CP, SP = math.cos(PITCH), math.sin(PITCH)
+VIEW = np.array([0.0, SP, CP])    # toward the viewer
+LIGHT = _norm([-0.52, 0.68, 0.52])   # upper left, a little in front
+
+
+class Cloud:
+    """Surface samples: position, normal, part id and surface coordinates (u, v) plus two spare
+    channels (a, b) a painter can use (e.g. where on a fin, which bead)."""
+
+    def __init__(self):
+        self.chunks = []
+
+    def add(self, P, N, part, u, v, a=None, b=None):
+        P = np.asarray(P, np.float32).reshape(-1, 3)
+        n = len(P)
+        f = lambda q, d=0.0: (np.full(n, d, np.float32) if q is None else
+                              np.broadcast_to(np.asarray(q, np.float32), np.asarray(u).shape).reshape(-1).astype(np.float32)
+                              if np.ndim(q) else np.full(n, q, np.float32))
+        self.chunks.append(dict(P=P, N=np.asarray(N, np.float32).reshape(-1, 3), part=np.full(n, part, np.int16),
+                                u=np.asarray(u, np.float32).reshape(-1), v=np.asarray(v, np.float32).reshape(-1),
+                                a=f(a), b=f(b)))
+
+    def merged(self):
+        return {k: np.concatenate([c[k] for c in self.chunks]) for k in self.chunks[0]}
+
+
+def grid_normals(P, outward=None, two_sided=False):
+    """Normals of a sampled surface P[i, j]; flipped to point away from `outward` (a centre per
+    sample) or, for two-sided sheets, toward the viewer."""
+    Pu = np.gradient(P, axis=0)
+    Pv = np.gradient(P, axis=1)
+    N = _norm(np.cross(Pu, Pv))
+    if outward is not None:
+        flip = ((P - outward) * N).sum(-1) < 0
+        N[flip] *= -1
+    if two_sided:
+        flip = (N @ VIEW) < 0
+        N[flip] *= -1
+    return N
+
+
+def project(P, zoom, ox, oy):
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    return ox + zoom * x, oy - zoom * (y * CP - z * SP), z * CP + y * SP
+
+
+@numba.njit
+def _splat(X, Y, D, W, H, zbuf, ibuf):
+    for k in range(X.shape[0]):
+        xi = int(math.floor(X[k]))
+        yi = int(math.floor(Y[k]))
+        if xi < 0 or yi < 0 or xi >= W or yi >= H:
+            continue
+        if D[k] > zbuf[yi, xi]:
+            zbuf[yi, xi] = D[k]
+            ibuf[yi, xi] = k
+
+
+class Buffers:
+    """What the renderer hands the painter, one entry per pixel (idx -1 = empty)."""
+
+    def __init__(self, cloud, idx, depth, W, H):
+        self.W, self.H, self.idx, self.depth = W, H, idx, depth
+        self.m = idx >= 0
+        ii = np.where(self.m, idx, 0)
+        for k, arr in cloud.items():
+            val = arr[ii]
+            if val.ndim == 1:
+                val = np.where(self.m, val, 0)
+            else:
+                val = np.where(self.m[..., None], val, 0)
+            setattr(self, k, val)
+        self.part = np.where(self.m, self.part, -1)
+        self.shadow = np.zeros((H, W), bool)
+
+    def of(self, *parts):
+        out = np.zeros((self.H, self.W), bool)
+        for p in parts:
+            out |= self.part == p
+        return out
+
+
+def render(cloud, W, H, zoom, ox, oy, ss=2, thin=(), shadows=True, shadow_bias=1.6):
+    """Splat the cloud at ss samples per pixel, keep the nearest, and come down to pixels: a pixel
+    is covered when at least half its samples are (any sample for thin parts: barbels, cords)."""
+    C = cloud.merged()
+    X, Y, D = project(C['P'], zoom * ss, ox * ss, oy * ss)
+    zb = np.full((H * ss, W * ss), -1e9, np.float64)
+    ib = np.full((H * ss, W * ss), -1, np.int64)
+    _splat(X.astype(np.float64), Y.astype(np.float64), D.astype(np.float64), W * ss, H * ss, zb, ib)
+    zb4 = zb.reshape(H, ss, W, ss).transpose(0, 2, 1, 3).reshape(H, W, ss * ss)
+    ib4 = ib.reshape(H, ss, W, ss).transpose(0, 2, 1, 3).reshape(H, W, ss * ss)
+    cov = (ib4 >= 0).sum(-1)
+    best = zb4.argmax(-1)
+    idx = np.take_along_axis(ib4, best[..., None], -1)[..., 0]
+    depth = np.take_along_axis(zb4, best[..., None], -1)[..., 0]
+    part = np.where(idx >= 0, C['part'][np.where(idx >= 0, idx, 0)], -1)
+    is_thin = np.isin(part, list(thin)) if thin else np.zeros_like(cov, bool)
+    ok = (cov * 2 >= ss * ss) | ((cov >= 1) & is_thin)
+    idx = np.where(ok, idx, -1)
+    buf = Buffers(C, idx, np.where(ok, depth, -1e9), W, H)
+    if shadows:
+        buf.shadow = shadow_map(C, buf, zoom, shadow_bias)
+    return buf
+
+
+def shadow_map(C, buf, zoom, bias):
+    """Which visible points the light cannot see (a depth map rendered from the light)."""
+    Lz = LIGHT
+    Lx = _norm(np.cross([0.0, 1.0, 0.0], Lz))
+    Ly = np.cross(Lz, Lx)
+    s = zoom * 2.0
+    P = C['P'].astype(np.float64)
+    a, b, d = P @ Lx * s, -(P @ Ly) * s, P @ Lz
+    a0, b0 = a.min() - 2, b.min() - 2
+    Wl, Hl = int(a.max() - a0) + 4, int(b.max() - b0) + 4
+    zb = np.full((Hl, Wl), -1e9)
+    ib = np.full((Hl, Wl), -1, np.int64)
+    _splat(a - a0, b - b0, d, Wl, Hl, zb, ib)
+    zb = ndi.maximum_filter(zb, 2)            # close pin-holes between samples
+    V = buf.P[buf.m].astype(np.float64)
+    va, vb, vd = V @ Lx * s - a0, -(V @ Ly) * s - b0, V @ Lz
+    ai = np.clip(va.astype(int), 0, Wl - 1)
+    bi = np.clip(vb.astype(int), 0, Hl - 1)
+    out = np.zeros((buf.H, buf.W), bool)
+    out[buf.m] = zb[bi, ai] > vd + bias
+    return out
+
+
+# ---------------------------------------------------------------- surfaces
+def tube(cloud, C, R, dorsal, part, zoom, flat=None, u0=0.0, dens=1.5, ccap=False):
+    """A body along centre-line C (n,3) with radius R(n), its cross-section measured from the
+    dorsal direction (per point): u = arc length, v = angle from the back (0 dorsal, pi belly).
+    flat (n): lateral squash (1 = round)."""
+    C = np.asarray(C, float)
+    T, Nn, B = frames_along(C, dorsal)
+    seg = np.linalg.norm(np.diff(C, axis=0), axis=1)
+    s = np.r_[0, np.cumsum(seg)] + u0
+    L = s[-1] - s[0]
+    nu = max(8, int(L * zoom * dens * 2))
+    nv = max(12, int(2 * math.pi * float(np.max(R)) * zoom * dens * 2))
+    t = np.linspace(0, len(C) - 1, nu)
+    k = np.clip(t.astype(int), 0, len(C) - 2)
+    f = (t - k)[:, None]
+    lerp = lambda A: A[k] * (1 - f) + A[k + 1] * f if A.ndim == 2 else A[k] * (1 - f[:, 0]) + A[k + 1] * f[:, 0]
+    Cc, Tc, Nc, Bc = lerp(C), _norm(lerp(T)), _norm(lerp(Nn)), _norm(lerp(B))
+    Rc, sc = lerp(np.asarray(R, float)), lerp(s)
+    fl = lerp(np.asarray(flat, float)) if flat is not None else np.ones(nu)
+    th = np.linspace(-math.pi, math.pi, nv, endpoint=False)
+    ct, st = np.cos(th)[None, :], np.sin(th)[None, :]
+    P = Cc[:, None, :] + Rc[:, None, None] * (ct[..., None] * Nc[:, None, :] + (st * fl[:, None])[..., None] * Bc[:, None, :])
+    N = grid_normals(P, outward=Cc[:, None, :])
+    u = np.broadcast_to(sc[:, None], th.shape[1:] and (nu, nv))
+    v = np.broadcast_to(th[None, :], (nu, nv))
+    rr = np.broadcast_to(Rc[:, None], (nu, nv))
+    cloud.add(P, N, part, u, v, a=rr)
+    return dict(C=Cc, T=Tc, N=Nc, B=Bc, R=Rc, s=sc)
+
+
+def sphere(cloud, c, r, part, zoom, axis=(0, 1, 0), squash=1.0, tag=0.0, dens=1.6):
+    """A sphere (a bead): u = latitude along `axis` (the string hole), v = longitude; b = tag."""
+    n = max(10, int(2 * math.pi * r * zoom * dens * 2))
+    lat = np.linspace(-math.pi / 2, math.pi / 2, n // 2)
+    lon = np.linspace(-math.pi, math.pi, n, endpoint=False)
+    A = _norm(axis)
+    E1 = _norm(np.cross(A, [0.3, 0.2, 0.93] if abs(A[2]) < 0.9 else [1.0, 0, 0]))
+    E2 = np.cross(A, E1)
+    cl, sl = np.cos(lat)[:, None], np.sin(lat)[:, None]
+    P = (np.asarray(c, float)[None, None, :] + r * (sl[..., None] * A * squash
+                                                     + (cl * np.cos(lon)[None, :])[..., None] * E1
+                                                     + (cl * np.sin(lon)[None, :])[..., None] * E2))
+    N = grid_normals(P, outward=np.asarray(c, float)[None, None, :])
+    cloud.add(P, N, part, np.broadcast_to(lat[:, None], P.shape[:2]), np.broadcast_to(lon[None, :], P.shape[:2]),
+              a=r, b=tag)
+
+
+def sheet(cloud, base, out, length, part, zoom, wave=None, nt=None, edge=None, u_tag=None, a_tag=0.0, dens=1.5):
+    """A fin / veil / weed ribbon: from the attachment curve `base` (n,3) along unit directions
+    `out` (n,3) for `length` (n): P = base + t*length*out (+ wave(s, t) displacement). u = s (0..1
+    along the base), v = t (0..1 out to the edge); edge(s) trims the far edge (ragged fins)."""
+    base, out = np.asarray(base, float), _norm(np.asarray(out, float))
+    length = np.asarray(length, float)
+    Lb = np.linalg.norm(np.diff(base, axis=0), axis=1).sum()
+    ns = max(6, int(Lb * zoom * dens * 2))
+    nt = nt or max(6, int(float(length.max()) * zoom * dens * 2))
+    sb = np.linspace(0, 1, len(base))
+    s = np.linspace(0, 1, ns)
+    B = np.stack([np.interp(s, sb, base[:, k]) for k in range(3)], 1)
+    O = _norm(np.stack([np.interp(s, sb, out[:, k]) for k in range(3)], 1))
+    Ln = np.interp(s, sb, length)
+    if edge is not None:
+        Ln = Ln * edge(s)
+    t = np.linspace(0, 1, nt)
+    P = B[:, None, :] + (t[None, :, None] * Ln[:, None, None]) * O[:, None, :]
+    if wave is not None:
+        P = P + wave(s[:, None], t[None, :], P)
+    N = grid_normals(P, two_sided=True)
+    u = np.broadcast_to(s[:, None], (ns, nt))
+    v = np.broadcast_to(t[None, :], (ns, nt))
+    cloud.add(P, N, part, u, v, a=np.broadcast_to((Ln * 0 + a_tag)[:, None], (ns, nt)),
+              b=np.broadcast_to(Ln[:, None], (ns, nt)))
+    return P
+
+
+def strand(cloud, pts, r0, r1, part, zoom, tag=0.0, dens=1.6):
+    """A thin tapering tube along a 3D polyline (barbel, weed filament, cord, tassel thread)."""
+    C, L = resample(catmull(pts, 8), max(4, int(sum(np.linalg.norm(np.diff(np.asarray(pts, float), axis=0), axis=1)) * zoom * dens * 2)))
+    n = len(C)
+    T = _norm(np.gradient(C, axis=0))
+    ref = np.where(np.abs(T[:, 1:2]) > 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]])
+    Nn = _norm(np.cross(T, ref))
+    B = np.cross(T, Nn)
+    rr = np.linspace(r0, r1, n)
+    nv = max(6, int(2 * math.pi * r0 * zoom * dens * 2))
+    th = np.linspace(-math.pi, math.pi, nv, endpoint=False)
+    P = C[:, None, :] + rr[:, None, None] * (np.cos(th)[None, :, None] * Nn[:, None, :] + np.sin(th)[None, :, None] * B[:, None, :])
+    N = grid_normals(P, outward=C[:, None, :])
+    u = np.broadcast_to(np.linspace(0, 1, n)[:, None], (n, nv))
+    cloud.add(P, N, part, u, np.broadcast_to(th[None, :], (n, nv)), a=L, b=tag)
+    return C

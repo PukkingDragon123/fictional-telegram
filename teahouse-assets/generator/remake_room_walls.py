@@ -84,11 +84,12 @@ def _peel(P, rng, x, y, w, h, ramp_under='paper', clip=None):
     sd = rng.uniform(0, 100)
     ex = ((XX - x - w / 2) / (w / 2)) ** 2 + ((YY - y - h / 2) / (h / 2)) ** 2
     n = 0.6 * vnoise(XX / 2.2, YY / 9.0, sd) + 0.4 * vnoise(XX / 1.3, YY / 3.0, sd + 3)
-    m = (n > 0.38 + 0.55 * ex) & (ex < 1)
+    m = (n > 0.3 + 0.42 * ex) & (ex < 1)
     if clip is not None:
         m &= clip
-    m = shrink(grow(m)) | (m & shrink(m))                  # close pinholes, drop lone specks
-    m &= grow(shrink(m)) | (sh(m, 1, 0) & sh(m, -1, 0))
+    m = shrink(grow(m)) & (grow(m) if clip is None else clip)   # close pinholes
+    nb = sh(m, 1, 0).astype(int) + sh(m, -1, 0) + sh(m, 0, 1) + sh(m, 0, -1)
+    m &= nb >= 2                                            # drop lone specks and hairs
     if not m.any():
         return m
     P.fill(m, ramp_under, 0 if ramp_under == 'paper' else 3)
@@ -152,7 +153,7 @@ def plank_age(P, rng, spans, y0, y1, plank_clip, holes=1, patch=True, seed=0):
     # peeled lacquer, mostly low down and on the older boards
     for _ in range(max(2, len(spans) // 5)):
         x, w, k = rng.choice(painted)
-        pw, ph = rng.randint(8, 16), rng.randint(18, 50)
+        pw, ph = rng.randint(10, 18), rng.randint(24, 60)
         py = rng.randint(y0 + 14, y1 - ph - 4) if rng.random() < 0.35 else rng.randint(y1 - 76, y1 - ph - 2)
         _peel(P, rng, x + rng.randint(-3, max(-2, w - pw + 3)), py, pw, ph,
               clip=plank_clip & _rect(x + 2, y0, x + w + (6 if rng.random() < 0.4 else 0), y1))
@@ -176,15 +177,18 @@ def plank_age(P, rng, spans, y0, y1, plank_clip, holes=1, patch=True, seed=0):
     # broken foot of a board: splintered top edge, the dark cavity behind
     for _ in range(holes):
         x, w, k = rng.choice(spans[1:-1])
-        top = y1 - rng.randint(12, 22)
-        jag = np.array([int(3 * abs(math.sin(i * 1.9 + x))) + (2 if i % 3 == 1 else 0) for i in range(w)])
+        top = y1 - rng.randint(13, 20)
         cav = np.zeros((SH, SW), bool)
-        for i in range(1, w - 1):
-            cav[top + jag[i]:y1 - 1, x + i] = True
+        for i in range(2, w - 1):
+            t = top + int(5 * hashf(i, x)) + (0 if i % 3 else -3 * (hashf(i, x, 2.0) > 0.5))
+            cav[t:y1, x + i] = True
+        cav[y1 - 2:y1, x + 1:x + w] = True
         P.fill(cav, 'ink', 0)
-        P.fill(cav & ~sh(cav, 1, 0), 'wood', 4)                       # the splinter tips catch the light
-        P.fill(cav & sh(cav, 1, 0) & ~sh(cav, 2, 0), 'wood', 1)
-        P.fill(cav & (YY > y1 - 5) & ((XX - x) % 4 == 1), 'wood', 0)  # the stud behind
+        tips = cav & ~sh(cav, 1, 0)
+        P.fill(sh(tips, -1, 0) & ~cav & _rect(x, y0, x + w, y1), 'wood', 4)   # splintered ends, lit
+        P.fill(tips, 'wood', 1)
+        P.fill(cav & (YY > y1 - 7) & ((XX - x) % 5 == 2), 'wood', 0)          # a batten behind
+        P.fill(cav & (YY == y1 - 5) & ((XX - x) % 5 != 2), 'wood', 1)
     # a short board nailed across an old hole
     if patch:
         x0 = spans[len(spans) // 3][0] + rng.randint(-6, 6)
