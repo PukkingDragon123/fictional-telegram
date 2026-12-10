@@ -246,3 +246,281 @@ def contact(group, scale=4, recs=None, out_dir=None):
         Image.fromarray(cv, 'RGBA').resize((W * scale, H * scale), Image.NEAREST).save(p, optimize=True)
         paths.append(p)
     return paths
+
+
+# ================================================================ PETS: the cat
+# A grey mackerel tabby with a white bib and white socks, amber eyes. Facing right.
+CAT = dict(k='ash0', o='ash1', d='ash2', m='ash3', l='ash5', h='ash6', w='ash6', W='ash7', e='gold3',
+           n='bark3', p='bark2', s='ash4')
+
+CAT_HEAD = G("""
+..d..h..
+.dm.hlm.
+.mhhhhh.
+mldhhekh
+mdlllwwn
+.mlwwWo.
+..mwww..
+""")
+CAT_HEAD_BLINK = G("""
+..d..h..
+.dm.hlm.
+.mhhhhh.
+mldhhooh
+mdlllwwn
+.mlwwWo.
+..mwww..
+""")
+CAT_TORSO = G("""
+...hhhhdhhhd..
+.hhlldlllldlh.
+hllldllldlllww
+lhhdsssdsssdWw
+mhlsssssssssWw
+.mlm......mmW.
+""")
+# the tail held up in a question mark, swaying: four keys
+CAT_TAIL = [G("""
+...dd.
+..ld..
+.hl...
+.hd...
+.lm...
+..dm..
+...mm.
+"""), G("""
+..dd..
+.ld...
+.hl...
+.hd...
+.lm...
+..dm..
+...mm.
+"""), G("""
+.dd...
+.ld...
+.hl...
+.hd...
+.lm...
+..dm..
+...mm.
+"""), G("""
+..dd..
+..ld..
+.hl...
+.hd...
+.lm...
+..dm..
+...mm.
+""")]
+
+# walk keys per leg phase: (wrist dx, paw dx, lift) for the forelegs, (hock dx, paw dx, lift) for the hind.
+# 0 = paw lands ahead, 1-4 stance (the paw slides back under the body), 5-7 swing (lifted, folded, reaching)
+FORE = [(1, 2, 0), (1, 1, 0), (0, 0, 0), (0, -1, 0), (-1, -2, 0), (-1, -2, 1), (0, 0, 2), (1, 2, 1)]
+HIND = [(-1, 1, 0), (-1, 0, 0), (-1, -1, 0), (-2, -2, 0), (-2, -3, 0), (-2, -3, 1), (-1, -1, 2), (-1, 0, 1)]
+
+
+def _fore(a, sx, top, ground, ph, cols, keys=FORE, w=2):
+    wd, pd, lift = keys[ph]
+    lit, dark, paw = cols
+    leg(a, [(sx, top), (sx + wd, ground - 2), (sx + pd, ground - lift)], lit, dark, paw, w=w)
+
+
+def _hind(a, hx, top, ground, ph, cols, keys=HIND, w=2):
+    hd, pd, lift = keys[ph]
+    lit, dark, paw = cols
+    leg(a, [(hx, top), (hx + hd, ground - 3), (hx + pd, ground - lift)], lit, dark, paw, w=w)
+
+
+def cat_walk():
+    N = 8
+    bob = [0, 1, 1, 0, 0, 1, 1, 0]
+    hbob = [0, 0, 1, 1, 0, 0, 1, 1]
+    offs = dict(nh=0, ff=1, fh=4, nf=5)
+    near = (PAL['ash5'], PAL['ash4'], PAL['ash7'])
+    far = (PAL['ash3'], PAL['ash2'], PAL['ash5'])
+    frames = []
+    for f in range(N):
+        a = new(24, 18)
+        ox, oy = 1, 1
+        b = bob[f]
+        g = oy + 15
+        _hind(a, ox + 6, oy + 10 + b, g, (f + offs['fh']) % N, far)
+        _fore(a, ox + 15, oy + 10 + b, g, (f + offs['ff']) % N, far)
+        stamp(a, CAT_TAIL[(f // 2 + 1) % 4], CAT, ox + 0, oy + 0 + b)
+        stamp(a, CAT_TORSO, CAT, ox + 3, oy + 5 + b)
+        stamp(a, CAT_HEAD, CAT, ox + 14, oy + 0 + hbob[f])
+        _hind(a, ox + 5, oy + 10 + b, g, (f + offs['nh']) % N, near)
+        _fore(a, ox + 14, oy + 10 + b, g, (f + offs['nf']) % N, near)
+        frames.append(outline(a))
+    record('pets', 'cat', 'walk', frames, 10, (12, 16), 'right')
+
+
+# sitting, side on: the body without head (the head grid goes on at column 8). Rows 10-15: haunch on the
+# left with its lit arc, a shadow crease, then the near foreleg (white sock) and the far foreleg behind it.
+CAT_SIT = G("""
+.................
+.................
+.................
+.................
+.................
+.......hl........
+......hlld.......
+.....hlldllwW....
+....hlldlllwWW...
+...hllldllswWW...
+..hlldlhhlmlsm...
+..hldhhlldmlsm...
+.hldhlldlsmlsm...
+.hdhlldllsmWwm...
+.lhllldlssmWwm...
+.sllssWWwsmWWw...
+""")
+# the same with the near foreleg lifted away (grooming): the far foreleg carries the chest
+CAT_SIT_NOLEG = G("""
+.................
+.................
+.................
+.................
+.................
+.......hl........
+......hlld.......
+.....hlldllwW....
+....hlldlllwWW...
+...hllldllswWW...
+..hlldlhhlmssm...
+..hldhhlldmmsm...
+.hldhlldlsm.sm...
+.hdhlldllsm.sm...
+.lhllldlssm.sm...
+.sllssWWwsm.ww...
+""")
+# the tail along the ground in front of the paws: resting, lifting, flicked up, curled back
+CAT_SIT_TAIL = [G("""
+...............
+...............
+hhdhhdhhdhhhdd.
+lssdssdssdsss..
+"""), G("""
+...............
+............dd.
+hhdhhdhhdhhh...
+lssdssdssdss...
+"""), G("""
+.............d.
+............dd.
+hhdhhdhhdhhh...
+lssdssdssdss...
+"""), G("""
+...........dd..
+............d..
+hhdhhdhhdhhh...
+lssdssdssdss...
+""")]
+CAT_HEAD_LICK = G("""
+.d.h....
+.dmhl...
+mhhhhhl.
+mldhhhhl
+mdllmmhl
+.mlllwww
+..mlwwwn
+...mwWp.
+""")
+CAT_HEAD_WIPE = G("""
+........
+.d.h....
+.dmhl...
+mhhhhhl.
+mldhhhhl
+mdllmmhl
+.mlllwww
+..mlwwwn
+""")
+# the near foreleg raised: to the mouth (lick) and up over the face (wipe)
+CAT_PAW_LICK = G("""
+..WW
+.lW.
+ls..
+ls..
+""")
+CAT_PAW_WIPE = G("""
+...WW
+..lW.
+..l..
+.ls..
+ls...
+ls...
+""")
+
+
+def cat_sit():
+    N = 16
+    tail = [0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0]
+    frames = []
+    for f in range(N):
+        a = new(19, 20)
+        ox, oy = 1, 1
+        stamp(a, CAT_SIT, CAT, ox, oy)
+        stamp(a, CAT_HEAD_BLINK if f in (12, 13) else CAT_HEAD, CAT, ox + 8, oy)
+        stamp(a, CAT_SIT_TAIL[tail[f]], CAT, ox + 0, oy + 14)
+        frames.append(outline(a))
+    record('pets', 'cat', 'sit', frames, 8, (9, 18), 'right')
+
+
+def cat_groom():
+    """Lick the raised paw twice (head bobbing, tongue out), wipe it over the face, lick again."""
+    keys = ['lick', 'lick2', 'lick', 'lick2', 'lick', 'wipe', 'wipe2', 'wipe', 'lick', 'lick2', 'lick', 'lick2']
+    frames = []
+    for k in keys:
+        a = new(19, 20)
+        ox, oy = 1, 1
+        stamp(a, CAT_SIT_NOLEG, CAT, ox, oy)
+        stamp(a, CAT_SIT_TAIL[0], CAT, ox + 0, oy + 14)
+        if k.startswith('lick'):
+            stamp(a, CAT_HEAD_LICK, CAT, ox + 8, oy + (1 if k == 'lick2' else 0))
+            if k == 'lick2':                                   # tongue in on the up-stroke
+                px(a, ox + 14, oy + 8, CAT['W'])
+            stamp(a, CAT_PAW_LICK, CAT, ox + 11, oy + 8 + (1 if k == 'lick2' else 0))
+        else:
+            stamp(a, CAT_HEAD_WIPE, CAT, ox + 8, oy + (1 if k == 'wipe2' else 0))
+            stamp(a, CAT_PAW_WIPE, CAT, ox + 10 + (1 if k == 'wipe2' else 0), oy + 2 + (0 if k == 'wipe2' else 2))
+        frames.append(outline(a))
+    record('pets', 'cat', 'groom', frames, 8, (9, 18), 'right')
+
+
+# curled up asleep, head tucked on the right, the tail round the front with its tip over the nose
+CAT_SLEEP = G("""
+......hhh...d..h..
+...hhhllldlhdm.hm.
+.hlldllldllhhhhl..
+hldllllddllmldhhhl
+lldlllldllmllooww.
+sldsssdsssmslwwWn.
+.msssmssssmswwwdd.
+.lldlldlldlldlll..
+..sssssssssssss...
+""")
+
+
+def cat_sleep():
+    """Slow breathing (the back rises a pixel, the middle first), and once an ear flicks."""
+    N = 24
+    rise = [0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 0, 0]
+    frames = []
+    for f in range(N):
+        a = new(20, 12)
+        ox, oy = 1, 2
+        body = new(20, 12)
+        stamp(body, CAT_SLEEP, CAT, ox, oy)
+        if rise[f]:
+            cols = range(ox + 3, ox + 10) if rise[f] == 2 else range(ox + 4, ox + 8)
+            for x in cols:                                 # the back swells: the column lifts, its lowest body row stays
+                body[0:oy + 6, x] = body[1:oy + 7, x]
+        a = body
+        if f in (13, 14):                                  # the near ear flicks back
+            px(a, ox + 15, oy + 0, None) if False else None
+            a[oy + 0, ox + 15, 3] = 0
+            px(a, ox + 16, oy + 1, CAT['h'])
+        frames.append(outline(a))
+    record('pets', 'cat', 'sleep', frames, 8, (9, 10), 'right')
