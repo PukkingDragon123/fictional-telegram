@@ -188,7 +188,7 @@ def plan(f):
                 pb.lift = 0.0
                 pb.flip = 1.0
                 pb.rock = 0.08 * math.sin(t * 9)
-                pb.legs = SP._legs_wave(t * 3.2, 0.55, 0.55, ripple=0.21)
+                pb.legs = SP._legs_wave(t * 3.2, 0.5, 0.35, ripple=0.21, base=-0.75)
                 pb.ant = SP._ant(t * 2.2, 0.45, 0.3, bend=-0.2)
             if f == clash:
                 fx.append(('impact', 146, 0))

@@ -402,17 +402,16 @@ def bonsai_pine():
     bark_limb(a, [(28, 34), (19, 30), (10, 26)], 2.0, 0.8)
     bark_limb(a, [(32, 28), (42, 24), (53, 20)], 1.9, 0.8)
     bark_limb(a, [(30, 25), (37, 28), (41, 30)], 1.2, 0.7)
-    for k in range(5):                                               # jin: a dead stub, bleached silver
-        put(a, 34 + k, 36 - k // 2, 'stone4' if k < 3 else 'stone3')
-    put(a, 34, 37, 'stone2'); put(a, 35, 37, 'stone1')
+    for k in range(3):                                               # jin: a dead stub, bleached silver
+        put(a, 34 + k, 35 - k // 2, 'stone3')
     NEED = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4')
     pads = [[(30, 11, 9, 4.2), (21, 12, 5.5, 3.2), (39, 12, 5.5, 3.2), (29, 7, 6, 3)],
             [(53, 18, 7.5, 3.6), (46, 19, 4.5, 2.8), (59, 19, 4.5, 2.8)],
             [(11, 22, 7.5, 3.6), (4, 23, 4.5, 2.8), (17, 23, 4, 2.8)],
             [(42, 28, 5, 2.8), (46, 29, 3.5, 2.2)]]
     for lobes in pads:
-        K.foliage(a, lobes, NEED, rng, leaf_len=(2, 3), kind='needle', spacing=2.0, under=0.5, up_bias=1.2,
-                  cuts=[0.3, 0.45, 0.6, 0.76])
+        K.foliage(a, lobes, NEED, rng, leaf_len=(2, 3), kind='needle', spacing=2.0, under=0.55, up_bias=1.2,
+                  cuts=[0.36, 0.54, 0.7, 0.88], amb=0.1)
     # pot: a shallow oval tray, glazed, with a rim and two feet
     X, Y = K.grid(W, H)
     body = K.rect(W, H, 13, 43, 40, 7)
@@ -612,7 +611,7 @@ def white_flower_pot():
     a = new(W, H)
     G = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5')
     K.foliage(a, [(19, 19, 14, 10), (10, 22, 7, 6), (29, 21, 7.5, 6), (19, 12, 9, 6)], G, rng, leaf_len=(3, 4),
-              leaf_w=1.6, spacing=2.6, under=0.4, cuts=[0.24, 0.38, 0.52, 0.66, 0.82])
+              leaf_w=1.6, spacing=2.6, under=0.45, cuts=[0.28, 0.43, 0.58, 0.74, 0.9])
     for (fx, fy) in ((11, 11), (23, 8), (30, 15), (17, 17), (7, 19), (26, 20), (15, 6)):
         daisy(a, fx, fy, 2.2)
     put(a, 33, 10, 'leaf3'); put(a, 33, 9, 'paper4'); put(a, 34, 9, 'paper3')                # buds

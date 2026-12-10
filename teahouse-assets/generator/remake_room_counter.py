@@ -395,15 +395,17 @@ def prep_table(P, rng):
         P.fill(lg & (YY < fy + 13), 'wood', 1)                              # in the apron's shadow
         P.add(lg & (YY > H - 9), -1)
         P.fill(rect(lx - 1, fy + 10, lx, H) | rect(lx + 12, fy + 10, lx + 13, H), 'ink', 0)
-        if li == 2:                                                         # split, lashed with rope
-            P.fill(lg & (np.abs(XX - lx - 6 - 0.3 * (YY - 312)) < 0.6) & (YY > 304) & (YY < 336), 'ink', 0)
-            for ry in range(318, 328, 3):
-                rp = rect(lx - 1, ry, lx + 13, ry + 2) & ~((YY == ry + 1) & ((XX + ry) % 3 == 0))
-                P.fill(rp, 'paper', 1)
-                P.fill(rp & (YY == ry) & (XX < lx + 8), 'paper', 2)
-                P.fill(rp & (XX >= lx + 9), 'paper', 0)
-            P.fill(rect(lx + 12, 327, lx + 13, 334), 'paper', 1)                    # the loose end
-            P.fill(rect(lx + 13, 333, lx + 14, 336), 'paper', 0)
+        if li == 2:                                                         # split, a splint nailed over it
+            P.fill(lg & (np.abs(XX - lx - 7 - 0.25 * (YY - 312)) < 0.6) & (YY > 304) & (YY < 352), 'ink', 0)
+            spl = rect(lx + 3, 314, lx + 9, 338)
+            P.fill(spl, 'wood', 4)
+            P.fill(spl & (XX == lx + 3), 'wood', 5)
+            P.fill(spl & (XX == lx + 8), 'wood', 2)
+            P.fill(spl & ((YY == 314) | (YY == 337)), 'wood', 3)
+            P.fill(rect(lx + 9, 315, lx + 10, 339), 'wood', 1)               # its shadow on the leg
+            for ny in (317, 334):
+                P.fill((XX == lx + 5) & (YY == ny), 'stone', 1)
+                P.fill((XX == lx + 6) & (YY == ny), 'stone', 3)
     # stretcher and the low shelf
     st = rect(x0 + 8, 306, x1 - 8, 310)
     P.fill(st & ~np.any([rect(lx, 0, lx + 12, H) for lx in legs], axis=0), 'wood', 2)

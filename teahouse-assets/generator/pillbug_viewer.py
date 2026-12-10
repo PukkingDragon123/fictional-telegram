@@ -439,7 +439,7 @@ async function battle() {
   await tween(0.8, (u) => {
     const e = ease(u);
     controls.target.lerpVectors(t0, new THREE.Vector3(0, 0.014, 0), e);
-    camera.position.lerpVectors(c0, new THREE.Vector3(0.015, 0.075, 0.2), e);
+    camera.position.lerpVectors(c0, new THREE.Vector3(0.012, 0.105, 0.29), e);
   });
   // the face-off: a wiggle each
   await tween(0.9, (u) => {

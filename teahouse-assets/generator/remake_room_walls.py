@@ -433,7 +433,7 @@ def plaster_age(P, rng, x0, x1, holes=((22, 138, 44, 46), (452, 146, 58, 40), (3
         plaster = P.is_('paper') & _rect(x0, WALL_TOP, x1, FLOOR)
     n = 0.55 * fbm(XX / 40.0, YY / 30.0, seed + 3.0) + 0.3 * vnoise(XX / 12.0, YY / 9.0, seed + 7.0) + \
         0.15 * vnoise(XX / 4.0, YY / 4.0, seed + 9.0)
-    v = n + (bayer(SH, SW) - 0.47) * 0.08
+    v = n + (bayer(SH, SW) - 0.47) * 0.035
     v -= 0.22 * np.clip(1 - (YY - TIE_Y - 9) / 18.0, 0, 1)                    # soot under the tie rail
     v -= 0.1 * np.clip((YY - 150) / 46.0, 0, 1)                               # grime toward the floor
     lvl = np.where(v < 0.3, 1, np.where(v < 0.66, 2, 3))
@@ -450,11 +450,11 @@ def plaster_age(P, rng, x0, x1, holes=((22, 138, 44, 46), (452, 146, 58, 40), (3
             a, b = int(X + off - ww / 2), int(X + off + ww / 2) + 1
             st[TIE_Y + 9 + k, max(0, a):min(SW, b)] = True
         st &= plaster
-        cloud = vnoise(XX / 5.0, YY / 9.0, sx * 0.3) > 0.42
-        P.add(st & cloud, -1)
-        P.add(st & (~sh(st, 0, 1) | ~sh(st, 0, -1)) & (YY % 7 > 1), -1)     # darker margins
+        cloud = vnoise(XX / 5.0, YY / 9.0, sx * 0.3) > 0.4
+        st &= cloud | shrink(st, 2)
+        P.add(st, -1)
         edge = sh(st, 1, 0) & ~st & plaster
-        P.add(edge & (YY > TIE_Y + 9 + ln * 0.6), -1)                        # tide line
+        P.add(edge & (YY > TIE_Y + 9 + ln * 0.55), -1)                       # the tide line where it dried
     # hairline cracks (a dark line with a lit lip under it)
     for _ in range(9):
         cx, cy = rng.randint(x0 + 20, x1 - 20), rng.randint(TIE_Y + 14, WAIN4 - 20)
@@ -494,26 +494,30 @@ def lath_hole(P, rng, x, y, w, h, plaster):
     # straw and clay coat
     P.fill(m, 'copper', 1)
     cl = hashf(np.floor(XX / 2.0), np.floor(YY / 2.0), x * 0.7)
-    P.fill(m & (cl < 0.35), 'wood', 2)
-    P.fill(m & (cl > 0.8), 'paper', 0)
-    straw = m & (hashf(XX, YY, 5.0) > 0.93)
-    P.fill(straw, 'gold', 2)
-    P.fill(sh(straw, 0, 1) & coat & (hashf(XX, YY, 6.0) > 0.5), 'gold', 1)
-    # the lath: vertical canes every 5 px, horizontal canes woven over/under every 6
-    vx, hy = (XX - x) % 5, (YY - y) % 6
+    P.fill(m & (cl < 0.4), 'wood', 2)
+    P.fill(m & (cl > 0.82), 'paper', 0)
+    straw = m & (hashf(XX, YY, 5.0) > 0.95)
+    P.fill(straw, 'gold', 1)
+    # the lath: split bamboo canes, uprights about every 5 px, cross canes woven over and under every 6
+    cv_ = np.floor((XX - x) / 5.0)
+    jx = np.round(hashf(cv_, x) * 1.4)                                  # no two canes quite in line
+    vx = np.mod(XX - x - jx, 5.0)
+    hy = np.mod(YY - y + np.round(hashf(np.floor((YY - y) / 6.0), y) * 1.2), 6.0)
     gap = core & (vx > 1) & (hy > 1)
-    P.fill(gap, 'ink', 0)
-    P.fill(gap & (hashf(XX, YY, 8.0) > 0.6), 'copper', 0)               # clay squeezed through
-    vc = core & (vx <= 1)
-    P.fill(vc & (vx == 0), 'gold', 2)
-    P.fill(vc & (vx == 1), 'gold', 1)
-    P.fill(vc & ((YY - y) % 11 == 0), 'wood', 2)                         # cane nodes
+    P.fill(gap, 'wood', 0)
+    P.fill(gap & (hashf(XX, YY, 8.0) > 0.55), 'copper', 0)              # clay squeezed through
+    P.fill(gap & (hashf(np.floor(XX / 2), np.floor(YY / 2), 9.0) > 0.85), 'ink', 0)
+    broke = hashf(cv_, np.floor((YY - y) / 9.0), 4.0) < 0.12
+    vc = core & (vx <= 1) & ~broke
+    P.fill(vc & (vx < 1), 'paper', 3)
+    P.fill(vc & (vx >= 1), 'paper', 1)
+    P.fill(vc & (np.mod(YY - y + cv_ * 4, 13) < 1), 'wood', 2)          # cane nodes
     hc = core & (hy <= 1) & (vx > 1)
-    over = (((XX - x) // 5 + (YY - y) // 6) % 2) == 0
-    P.fill(hc & (hy == 0), 'gold', 3)
-    P.fill(hc & (hy == 0) & ~over, 'gold', 1)
-    P.fill(hc & (hy == 1), 'wood', 1)
-    P.fill(core & (hashf(XX, YY, 12.0) > 0.975), 'paper', 1)            # cord ties
+    over = ((np.floor((XX - x) / 5.0) + np.floor((YY - y) / 6.0)) % 2) == 0
+    P.fill(hc & (hy < 1), 'paper', 2)
+    P.fill(hc & (hy < 1) & ~over, 'paper', 1)
+    P.fill(hc & (hy >= 1), 'wood', 1)
+    P.fill(core & (hashf(XX, YY, 12.0) > 0.98), 'paper', 0)             # cord ties
     # the hole's inner shadow under the broken crust (top / left inner edge)
     P.fill(m & ~sh(m, 1, 0), 'wood', 0)
     P.fill(m & sh(m, 1, 0) & ~sh(m, 2, 0) & ~core, 'wood', 1)

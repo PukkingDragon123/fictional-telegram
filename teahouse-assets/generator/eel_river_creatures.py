@@ -64,15 +64,15 @@ OUT = os.path.join(ROOT, 'eel_river', 'creatures')
 # ---------------------------------------------------------------- colours (dark -> light, hue-shifted)
 RIVER_RAMPS = {
     # the guardian's old hide: blue-black in the deep shadow, mossy olive, dull khaki in the light
-    'eelhide':  [(12, 18, 24), (19, 30, 34), (28, 44, 44), (40, 60, 54), (56, 78, 62), (76, 96, 70),
-                 (102, 116, 80), (132, 138, 94), (166, 164, 114)],
+    'eelhide':  [(13, 17, 24), (21, 28, 35), (31, 41, 46), (44, 56, 57), (60, 73, 66), (80, 92, 77),
+                 (104, 112, 88), (132, 134, 104), (166, 162, 128)],
     # throat, lips, belly plates: old ivory and ochre, stained
-    'eelbelly': [(40, 34, 34), (66, 56, 48), (98, 84, 62), (134, 116, 80), (170, 152, 104), (202, 186, 134),
-                 (228, 216, 170)],
+    'eelbelly': [(38, 32, 34), (62, 54, 50), (92, 82, 68), (124, 112, 88), (156, 144, 108), (188, 176, 134),
+                 (218, 208, 168)],
     # the trailing fins: dusky teal membrane going violet at the tips
-    'eelfin':   [(18, 22, 36), (30, 38, 56), (44, 58, 74), (62, 84, 94), (88, 114, 114), (122, 148, 136),
-                 (164, 182, 160)],
-    'finedge':  [(36, 26, 52), (60, 42, 78), (88, 64, 104), (120, 94, 130), (156, 130, 160)],
+    'eelfin':   [(16, 22, 34), (26, 38, 52), (40, 56, 68), (58, 78, 86), (82, 104, 104), (112, 134, 124),
+                 (150, 168, 150)],
+    'finedge':  [(40, 32, 52), (62, 52, 74), (88, 78, 98), (118, 108, 124), (152, 144, 152)],
     # weeds: hair algae and brown kelp
     'algae':    [(14, 28, 20), (22, 44, 26), (36, 66, 32), (58, 90, 38), (88, 116, 46), (124, 144, 60),
                  (166, 176, 84)],
@@ -446,12 +446,12 @@ BODY = (P_NECK, P_COIL, P_TAIL)
 H_TOP = prof([(-30, 11), (-22, 16), (-12, 20), (-2, 22.5), (5, 23), (11, 20), (16, 15.5), (23, 12.5), (31, 10.8),
               (39, 9.4), (46, 8), (53, 6)])
 H_MOUTH = prof([(-30, -7.5), (-11, -9), (-2, -8), (10, -6), (22, -4), (34, -2.4), (45, -1.2), (53, -0.6)])
-H_BOT = prof([(-30, -24), (-16, -24.5), (-4, -22.5), (8, -19), (20, -14.5), (31, -10.5), (39, -8.4), (46, -6.5),
-              (53, -3.5)])
+H_BOT = prof([(-30, -26), (-16, -27.5), (-4, -26), (8, -22), (20, -16.5), (31, -12), (39, -9.6), (46, -7.4),
+              (53, -3.8)])
 H_W = prof([(-30, 23), (-20, 27), (-10, 29), (0, 28.5), (7, 26.5), (13, 23), (19, 19.5), (27, 16.8), (35, 15.2),
             (43, 14.2), (49, 13), (53, 11)])
-EYE_X = 12.5
-EYE_DIR = (0.52, 0.4, 0.75)            # the eyes look forward and out, from under the brow
+EYE_X = 16.5
+EYE_DIR = (0.7, 0.36, 0.62)            # the eyes look forward and out, from under the brow
 HINGE = (-10.0, -7.0)
 SNOUT = 53.5
 
@@ -471,14 +471,14 @@ def head_section(x, phi, lower):
     ym = H_MOUTH(x)
     c, s = np.cos(phi), np.sin(phi)
     if not lower:
-        n = 2.7
+        n = 2.5
         w, h = H_W(x) * tf, (H_TOP(x) - ym) * tf
-        z = w * np.sign(c) * np.abs(c) ** (2 / n)
+        z = w * np.sign(c) * np.abs(c) ** (2 / n) * (1 - 0.2 * np.abs(s) ** 2)
         y = ym + h * np.abs(s) ** (2 / n)
     else:
         n = 2.3
-        jowl = 3.2 * np.exp(-((x + 4) / 10.0) ** 2)
-        w, h = (H_W(x) * 0.93 + jowl) * tf, (ym - H_BOT(x)) * tf
+        jowl = 2.0 * np.exp(-((x + 6) / 10.0) ** 2)
+        w, h = (H_W(x) * 0.88 + jowl) * tf, (ym - H_BOT(x)) * tf
         z = w * np.sign(c) * np.abs(c) ** (2 / n)
         y = ym - h * np.abs(s) ** (2 / n)
     return y, z
@@ -498,7 +498,8 @@ def head_bumps(x, y, z, upper):
     amp = np.zeros_like(x)
     if upper:
         top = np.clip((y - H_MOUTH(x) - 6) / 8, 0, 1)
-        amp += top * 4.6 * np.exp(-((x - 7.5) / 7.5) ** 2 - ((az - 14.5) / 6.0) ** 2)            # brow ridges
+        amp += top * 5.8 * np.exp(-((x - 8.5) / 7.0) ** 2 - ((az - 14.0) / 5.5) ** 2)            # brow ridges
+        amp -= top * 2.2 * np.exp(-(z / 5.0) ** 2) * np.exp(-((x - 10) / 9.0) ** 2)              # the furrow between
         for kx, kz, ka in ((2.5, 18.5, 1.7), (-4.5, 19.5, 1.5), (9.5, 19.5, 1.2), (-11, 18, 1.2)):
             amp += top * ka * np.exp(-((x - kx) ** 2 + (az - kz) ** 2) / 5.5)                    # bony knobs
         amp += top * 1.8 * np.exp(-(z / 4.5) ** 2) * smooth01((x + 24) / 8) * smooth01((6 - x) / 8)   # crown crest
@@ -506,7 +507,7 @@ def head_bumps(x, y, z, upper):
         for side in (1, -1):
             e = eye_centre(side)
             d2 = (x - e[0]) ** 2 + (y - e[1]) ** 2 + (z - e[2]) ** 2
-            amp -= 1.9 * np.exp(-d2 / 22.0)                                                      # eye socket
+            amp += 1.3 * np.exp(-d2 / 16.0) - 1.4 * np.exp(-d2 / 60.0)                          # the eyeball bulges in its socket
     else:
         amp += 1.4 * np.exp(-((x - 42) / 5) ** 2) * np.exp(-(z / 6) ** 2)                        # chin knob
     return amp
@@ -677,8 +678,8 @@ def build_soft(cl, p, fr, neck, zoom):
         zs = side * np.interp(xs, [-8, 9], [17.5, 14.5])
         base = to_world(fr, xs, H_TOP(xs) + 1.5, zs)
         f = np.linspace(0, 1, len(xs))[:, None]
-        out = _norm(-(0.55 + 0.25 * f) * F + (0.78 - 0.25 * f) * U + side * 0.32 * L)
-        ln = np.interp(xs, [-8, 0, 9], [30, 26, 12])
+        out = _norm(-(0.5 + 0.3 * f) * F + (0.75 - 0.25 * f) * U + side * 0.5 * L)
+        ln = np.interp(xs, [-8, 0, 9], [38, 32, 14])
         ph = T + 0.6 + side * 0.8
         wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 4.0) * 1.6 * sw * t ** 1.5)[..., None] * L[None, None, :]
                                            + (3.0 * t ** 2)[..., None] * (-F)[None, None, :]))(ph)
@@ -718,21 +719,27 @@ def build_soft(cl, p, fr, neck, zoom):
                 d = _norm(d * (1 - 0.45) + down * 0.45 + cur * 0.08 * p['drift'] + swing * 0.05)
                 pts.append(pts[-1] + d * seg + swing)
             strand(cl, pts, r0, 0.45, P_BARBEL, zoom, tag={'long': 0, 'corner': 1, 'chin': 2}[kind])
-    # -- hair algae hanging off the jaw like a beard
+    # -- weeds hanging off the jaw like an old beard: clumps of strands that curl and drift
     rng = random.Random(5)
-    for j in range(26):
-        x = rng.uniform(-10, 30)
-        zz = rng.uniform(-0.75, 0.75)
-        y = H_BOT(np.array([x]))[0] + 1.5
-        z = zz * H_W(np.array([x]))[0] * 0.8 * (1 - 0.3 * abs(zz))
-        P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z]))[0]
-        n = rng.randint(3, 5)
-        pts = [P0]
-        ln = rng.uniform(5, 9) * (1.25 if abs(x - 10) < 12 else 0.8)
-        for k in range(n):
-            ph = T + j * 0.7 + k * 0.6
-            pts.append(pts[-1] + np.array([math.sin(ph) * 1.1 * sw + 0.6 * p['drift'], -ln, math.cos(ph) * 0.8 * sw]))
-        strand(cl, pts, 0.9, 0.5, P_ALGAE, zoom, tag=rng.random())
+    for j, (x, zz, tag) in enumerate(((38, 0.05, 0.6), (30, -0.3, 0.8), (27, 0.35, 0.15), (18, -0.15, 0.6),
+                                       (13, 0.38, 0.45), (6, -0.4, 0.7), (-2, 0.2, 0.15), (-8, -0.3, 0.6),
+                                       (22, 0.1, 0.9))):
+        y = H_BOT(np.array([float(x)]))[0] + 1.2
+        z0 = zz * H_W(np.array([float(x)]))[0] * 0.75
+        ln_c = rng.uniform(26, 44) * (1.2 if abs(x - 16) < 14 else 0.85)
+        for k in range(rng.randint(3, 5)):
+            P0 = to_world(fr, np.array([x + rng.uniform(-1.5, 1.5)]), np.array([y]),
+                          np.array([z0 + rng.uniform(-1.5, 1.5)]))[0]
+            ln = ln_c * rng.uniform(0.55, 1.0)
+            n = 5
+            spread = np.array([rng.uniform(-1, 1), 0, rng.uniform(-1, 1)]) * 0.6
+            pts = [P0]
+            for q in range(n):
+                f = (q + 1) / n
+                ph = T + j * 0.9 + k * 0.4 + q * 0.7
+                pts.append(pts[-1] + np.array([math.sin(ph) * 1.0 * sw * f + 0.9 * f * p['drift'], -ln / n, math.cos(ph) * 0.7 * sw])
+                           + spread * f * 3)
+            strand(cl, pts, 1.15, 0.45, P_ALGAE, zoom, tag=tag + rng.uniform(-0.08, 0.08))
     # -- algae trailing from the crest and the coil (draped weeds)
     for j, (sidx, ln, n) in enumerate(((0.55, 7, 4), (0.7, 8, 5), (0.82, 6, 4), (0.42, 7, 3))):
         i = int(sidx * (len(C) - 1))
@@ -921,7 +928,7 @@ def shifted(a, dy, dx, fill=0):
     return out
 
 
-def light_of(b, amb=0.2, wrap=0.35):
+def light_of(b, amb=0.12, wrap=0.28):
     lam = b.N @ LIGHT
     v = np.clip((lam + wrap) / (1 + wrap), 0, 1)
     return amb + (1 - amb) * v
@@ -1011,11 +1018,12 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     arc = b.v * b.a
     av = np.abs(b.v)
     seed = np.where(part == P_NECK, 1, np.where(part == P_COIL, 2, 3))
-    belly_w = 0.95 + 0.12 * np.sin(b.u * 0.45) + 0.06 * np.sin(b.u * 1.7)
+    belly_w = 0.74 + 0.1 * np.sin(b.u * 0.45) + 0.05 * np.sin(b.u * 1.7)
     belly = body & (av > math.pi - belly_w) & (part != P_TAIL)
     hide = body & ~belly
     key, d, h, fc = body_scales(b.u * detail, arc * detail, seed)
-    vb = v - 0.05 * (av > 1.2) + 0.08 * np.clip(-b.N[..., 1] - 0.15, 0, 1)          # water bounce underneath
+    bounce = 0.22 * np.clip(-b.N[..., 1] - 0.1, 0, 1) + 0.12 * np.clip(b.N[..., 0] - 0.4, 0, 1) * (b.N @ LIGHT < 0)
+    vb = v - 0.05 * (av > 1.2) + bounce                                               # light bounced off the pool
     vcell = cell_mean(key, vb, hide)
     idx = quant(vcell + 0.06 * (h - 0.5), 9, 1, 7)
     rim = (d > -0.13) & (d < 0.07)
@@ -1045,11 +1053,11 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     ai = np.clip(quant(vcell, 7, 1, 5) - 1 * rim - 2 * shadow - np.round(1.4 * ao).astype(int), 0, 6)
     img.ramp(alg, 'algae', ai)
     # belly plates: broad, ivory, stained, dark seams
-    pu = b.u * detail / 5.4
+    pu = b.u * detail / 6.6
     pa = pu - np.floor(pu)
     pkey = np.floor(pu).astype(np.int64) * 16 + seed
     pv = cell_mean(pkey, v, belly)
-    bi = quant(pv, 7, 1, 5) - 2 * (pa < 0.16) + 1 * ((pa >= 0.16) & (pa < 0.36))
+    bi = quant(pv, 7, 1, 4) - 1 * (pa < 0.15) + 1 * ((pa >= 0.15) & (pa < 0.3))
     bi = bi - 1 * (fbm(b.u * 0.09, arc * 0.2, 9.0) > 0.66) - 2 * shadow - np.round(1.6 * ao).astype(int)
     img.ramp(belly, 'eelbelly', bi)
     seam = belly & (av < math.pi - belly_w + 0.13)
@@ -1064,7 +1072,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     rel = hy - ym
     bump = np.where(head, head_bumps(hx, hy, hz, True), 0)
     face_st = np.sin(hz * 1.7 + 0.9 * np.sin(hx * 0.35)) * (0.6 + 0.4 * np.sin(hx * 1.1 + hz * 0.5))
-    vh = v + 0.05 * np.clip(bump, 0, 3) - 0.05
+    vh = v + 0.05 * np.clip(bump, 0, 3) - 0.05 + bounce
     hi = quant(vh, 9, 1, 7, 0.32 * face_st)
     # small scales over the crown and down the back of the skull
     crown = head & (rel > 7.5) & (hx < 17) & (np.abs(hz) < H_W(hx) * 0.8)
@@ -1095,8 +1103,9 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
     jw = jaw
     wj = H_W(hx) * 0.93
-    under_j = jw & ((rel < -4.5 - 0.25 * np.clip(14 - hx, 0, 30)) | (np.abs(hz) < wj * 0.42))
-    ji = quant(v, 9, 1, 7, 0.3 * face_st) - 2 * shadow - np.round(1.6 * ao).astype(int)
+    under_j = jw & (np.abs(hz) < wj * 0.3) & (rel < -3.0)
+    vj = v + bounce * 1.3
+    ji = quant(vj, 9, 1, 7, 0.3 * face_st) - 1 * shadow - np.round(1.6 * ao).astype(int)
     for yk in (-3.4, -6.4):
         fold = jw & (np.abs(rel - yk - 0.04 * (hx - 5) ** 2 / 10) < 0.45) & (hx > -12) & (hx < 22)
         ji = ji - 2 * fold
@@ -1104,10 +1113,10 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     tp = -hx / 3.6
     ta = tp - np.floor(tp)
     tkey = np.floor(tp).astype(np.int64) * 4 + 7
-    tv = cell_mean(tkey, v, under_j)
+    tv = cell_mean(tkey, vj, under_j)
     img.ramp(under_j, 'eelbelly', quant(tv, 7, 1, 5) - 2 * (ta < 0.18) + 1 * ((ta > 0.18) & (ta < 0.4))
-             - 2 * shadow - np.round(1.6 * ao).astype(int))
-    img.ramp(jw & (rel > -1.2), 'eelbelly', quant(v, 7, 1, 5) - 1 - 2 * shadow)          # the lower lip
+             - 1 * shadow - np.round(1.6 * ao).astype(int))
+    img.ramp(jw & (rel > -1.2), 'eelbelly', quant(vj, 7, 1, 5) - 1 - 1 * shadow)          # the lower lip
     # wet glints on the snout and brow
     hw = (head | jw) & (sp > 0.62) & ~shadow & (face_st > -0.2)
     img.ramp(hw & ~lipband & ~bone, 'eelhide', np.where(sp > 0.85, 8, 7))
@@ -1116,8 +1125,8 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     img.ramp(maw, 'maw', np.clip(1 + np.round((hx + 6) / 16).astype(int) + (b.a > 0.5), 0, 4) - shadow)
     # nostrils: tubes with a dark opening
     nose = part == P_NOSE
-    img.ramp(nose, 'eelhide', quant(v, 9, 2, 7) - shadow)
-    img.ramp(nose & (b.u > 0.78), 'eelhide', 0)
+    img.ramp(nose, 'eelhide', quant(v, 9, 3, 7) - shadow)
+    img.ramp(nose & (b.u > 0.9) & (b.N @ VIEW > 0.3), 'eelhide', 1)
     # ------------------------------------------------ barbels, weeds
     bar = part == P_BARBEL
     bi_ = quant(v, 9, 2, 7) - shadow
@@ -1132,13 +1141,13 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     img.ramp(kelp, 'kelp', ki)
     # ------------------------------------------------ fins: translucent membrane, dark rays, violet edges
     fin = np.isin(part, (P_CREST, P_MANE, P_TAILFIN))
-    nr = np.where(part == P_MANE, 7.0, np.where(part == P_TAILFIN, 11.0, np.where(b.a > 1.5, 20.0, np.where(b.a > 0.5, 9.0, 34.0))))
+    nr = np.where(part == P_MANE, 5.0, np.where(part == P_TAILFIN, 9.0, np.where(b.a > 1.5, 16.0, np.where(b.a > 0.5, 5.0, 26.0))))
     rp = b.u * nr
-    ray = np.abs(rp - np.round(rp)) < 0.09 + 0.05 * (1 - b.v)
-    vf = 0.3 + 0.6 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1) - 0.12 * b.v
-    fi = quant(vf, 7, 1, 5, 0.25 * np.sin(rp * 6.283 + b.v * 3))
-    fi = fi - 2 * ray - 2 * shadow - np.round(1.2 * ao).astype(int)
-    tip = b.v > 0.68 + 0.1 * np.sin(rp * 3.1)
+    ray = np.abs(rp - np.round(rp)) < 0.08 + 0.05 * (1 - b.v)
+    vf = 0.42 + 0.55 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1) - 0.1 * b.v
+    fi = quant(vf, 7, 1, 6, 0.25 * np.sin(rp * 6.283 + b.v * 3))
+    fi = fi - 1 * ray - 1 * (ray & (b.v < 0.5)) - 1 * shadow - np.round(1.2 * ao).astype(int)
+    tip = b.v > 0.8 + 0.08 * np.sin(rp * 3.1)
     img.ramp(fin & ~tip, 'eelfin', fi)
     img.ramp(fin & tip, 'finedge', np.clip(fi - 1 + 1 * (b.v > 0.9), 0, 4))
     # ------------------------------------------------ beads, cord, tassel
@@ -1177,7 +1186,7 @@ def eye_axes(side):
     return eye_centre(side), n, t1, t2
 
 
-def paint_eyes(img, b, p, hx, hy, hz, ER=(5.2, 3.9)):
+def paint_eyes(img, b, p, hx, hy, hz, ER=(6.6, 5.0)):
     """Wise old eyes: a dark limbal ring, a gold iris that glows pale jade round the pupil and
     brighter toward the bottom, a heavy lid with a lash line and a fold, a pale lower lid, bags
     underneath, and the wet glints. lid: 0 shut .. 1 wide open."""
@@ -1229,7 +1238,7 @@ def paint_eyes(img, b, p, hx, hy, hz, ER=(5.2, 3.9)):
 
 
 def stamp_barnacle(img, x, y, r, rng):
-    """A little cone shell: chalky, lit on the upper left, a dark opening."""
+    """A little cone shell: chalky grey-lilac, its rim lit on the upper left, a dark slit opening."""
     H, W = img.al.shape
     R_ = int(math.ceil(r)) + 1
     for dy in range(-R_, R_ + 1):
@@ -1237,26 +1246,25 @@ def stamp_barnacle(img, x, y, r, rng):
             X, Y = x + dx, y + dy
             if not (0 <= X < W and 0 <= Y < H) or img.al[Y, X] == 0:
                 continue
-            d = math.hypot(dx * 0.95, dy * 1.1)
-            if d > r:
+            d = math.hypot(dx * 0.95, dy * 1.15)
+            if d > r + 0.2:
                 continue
-            lit = -(dx + dy) / (r + 1e-6)
-            if d < r * 0.42:
-                k = 0 if r >= 2 or (dx, dy) == (0, 0) else 2
-            elif d > r - 0.75 and dx + dy > 0:
+            if d < r * 0.38 and r >= 1.5:
+                k = 0
+            elif dx + dy > 0.6 * r:
                 k = 1
+            elif dx + dy < -0.6 * r:
+                k = 4
             else:
-                k = int(np.clip(3 + round(lit * 1.6), 2, 5))
+                k = 3 if dx + dy < 0 else 2
             img.rgb[Y, X] = RIVER_RAMPS['barnacle'][k]
             img.keep[Y, X] = True
-    hx_, hy_ = x - max(1, int(r * 0.6)), y - max(1, int(r * 0.6))
-    if 0 <= hx_ < W and 0 <= hy_ < H and img.al[hy_, hx_]:
-        img.rgb[hy_, hx_] = RIVER_RAMPS['barnacle'][6]
 
 
-HEAD_BARNACLES = [(4, 23.5, 15, 3), (-2, 24, 18, 2), (8, 22.5, 12, 2), (-12, 21, 10, 3), (-16, 20.5, 14, 2),
-                  (-8, 23, -15, 3), (-3, 23.5, -18, 2), (6, 22, -12, 2), (-18, 20, -8, 2), (30, 11, 9, 2),
-                  (2, 4, 28.5, 2), (-4, 1, 29, 3)]
+HEAD_BARNACLES = [(2, 25.5, 12, 3), (-3, 25.2, 15, 2), (6, 25, 9, 2), (-1, 24.5, 9.5, 2),
+                  (-12, 21.5, 9, 3), (-16, 20.5, 12, 2), (-14, 21, 5, 2),
+                  (-6, 24.5, -12, 3), (-1, 25, -15, 2), (-10, 23, -9, 2), (-20, 19.5, -6, 2), (-22, 18.5, -11, 3),
+                  (36, 11, 4, 2), (33, 11.6, 7.5, 1)]
 BODY_BARNACLES = [(P_NECK, 150, 0.2, 3), (P_NECK, 156, -0.3, 2), (P_NECK, 120, 0.5, 3), (P_NECK, 126, 0.9, 2),
                   (P_NECK, 70, 0.6, 3), (P_NECK, 76, 0.2, 2), (P_NECK, 40, -0.4, 2), (P_COIL, 40, 0.1, 3),
                   (P_COIL, 48, 0.5, 2), (P_COIL, 70, -0.3, 3), (P_COIL, 76, 0.2, 2), (P_COIL, 100, 0.4, 2),
@@ -1271,9 +1279,9 @@ def paint_barnacles(img, b, hx, hy, hz):
         if d.flat[i] < 4.0:
             Y, X = np.unravel_index(i, d.shape)
             rng = random.Random(k)
-            stamp_barnacle(img, X, Y, r * 0.8 + 0.3, rng)
-            if r >= 3:
-                stamp_barnacle(img, X + 2 + k % 2, Y + 1, 1.2, rng)
+            for j in range(r + 1):
+                ox, oy = (0, 0) if j == 0 else (rng.randint(-3, 3), rng.randint(-2, 2))
+                stamp_barnacle(img, X + ox, Y + oy, (r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.8), rng)
     arc = b.v * b.a
     for k, (prt, u, v, r) in enumerate(BODY_BARNACLES):
         m = b.part == prt
@@ -1282,21 +1290,143 @@ def paint_barnacles(img, b, hx, hy, hz):
         if d.flat[i] < 3.0:
             Y, X = np.unravel_index(i, d.shape)
             rng = random.Random(100 + k)
-            stamp_barnacle(img, X, Y, r * 0.8 + 0.3, rng)
-            stamp_barnacle(img, X - 2, Y + 2, 1.2, rng)
+            for j in range(r + 2):
+                ox, oy = (0, 0) if j == 0 else (rng.randint(-4, 4), rng.randint(-3, 3))
+                stamp_barnacle(img, X + ox, Y + oy, (r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.9), rng)
 
 
 def paint_glow(img, b, p):
     """Soft glowing spots along the lateral line, breathing with p['glow']."""
     body = np.isin(b.part, BODY)
     av = np.abs(b.v)
-    step = np.where(b.part == P_TAIL, 7.0, 10.0)
+    step = np.where(b.part == P_TAIL, 9.0, 15.0)
     du = b.u - np.round(b.u / step) * step
-    dv = (av - 1.62) * b.a
-    d = np.hypot(du, dv * 1.1)
-    rr = np.where(b.part == P_TAIL, 0.7, 1.0)
-    core = body & (d < 1.05 * rr)
-    halo = body & (d >= 1.05 * rr) & (d < 2.1 * rr)
+    side = np.where(b.v > 0, 1, -1)
+    dv = (av - 1.5) * b.a
+    d = np.hypot(du * 0.8, dv * 1.25)
+    rr = np.where(b.part == P_TAIL, 0.75, 1.0)
+    vis = body & (b.part != P_COIL) | (body & (side < 0))
+    core = vis & (d < 0.95 * rr)
+    halo = vis & (d >= 0.95 * rr) & (d < 1.9 * rr)
     g = p['glow']
-    img.ramp(halo, 'glow', 1 + (g > 0.5), keep=True)
-    img.ramp(core, 'glow', 3 + (g > 0.35) + (g > 0.8), keep=True)
+    img.ramp(halo, 'glow', 0 + (g > 0.5), keep=True)
+    img.ramp(core, 'glow', 2 + (g > 0.35) + (g > 0.8), keep=True)
+
+
+def draw_guardian(p, zoom=1.0, W=GW, H=GH, ox=GOX, oy=GOY, detail=1.0):
+    """One frame of the guardian: build, render, paint, outline. Returns RGBA."""
+    cl, info = build_guardian(p, zoom)
+    b = render(cl, W, H, zoom, ox, oy, thin=THIN)
+    img = paint_guardian(b, p, info, zoom, detail)
+    hx, hy, hz = to_local(info['fr'], b.P)
+    paint_glow(img, b, p)
+    paint_barnacles(img, b, hx, hy, hz)
+    info['ox'], info['oy'] = ox, oy
+    guardian_eyes(img, b, p, info, zoom)
+    inner_lines(img, b, skip=THIN)
+    a = img.rgba()
+    keep = img.keep.copy()
+    d = AP.despeckle(a)
+    d[keep] = a[keep]
+    return AP.selout(d), b, info
+
+
+def pixel_eye(img, X, Y, rx, ry, lid, look, inner, allow, glow=0.5, hide_idx=4, kind='guardian'):
+    """A hand-placed pixel eye in screen space. (X, Y) centre, rx/ry half sizes in px, lid 0 shut ..
+    1 open, look = pupil offset (-1..1), inner = +1 if the inner corner is to the right; allow =
+    pixels the eye may cover. The outer corner droops a little: calm, old, wise."""
+    H, W = img.al.shape
+    x0, x1 = int(math.floor(X - rx - 2)), int(math.ceil(X + rx + 2))
+    y0, y1 = int(math.floor(Y - ry - 4)), int(math.ceil(Y + ry + 4))
+    hide, belly = RIVER_RAMPS['eelhide'], RIVER_RAMPS['eelbelly']
+    eyec, glw, dark = RIVER_RAMPS['eye'], RIVER_RAMPS['glow'], RIVER_RAMPS['fisheye']
+    big = rx >= 8
+    for py in range(max(0, y0), min(H, y1 + 1)):
+        for px in range(max(0, x0), min(W, x1 + 1)):
+            if not allow[py, px]:
+                continue
+            u = (px + 0.5 - X) / rx * inner             # +1 at the inner corner
+            v = (py + 0.5 - Y) / ry                     # +1 at the bottom
+            q = max(0.0, 1 - u * u)
+            droop = 0.28 * max(0.0, -u) ** 2
+            top = -(q ** 0.5) * (1.0 - 0.06 * u) + droop
+            bot = 0.78 * q ** 0.75 + droop * 0.5
+            lid_v = top + (bot - top + 0.15) * (1 - lid)
+            inside = abs(u) < 1 and top < v < bot
+            col = None
+            if inside:
+                if v < lid_v:
+                    col = hide[hide_idx]                                  # the heavy lid
+                    if v > lid_v - (1.6 if big else 1.05) / ry:
+                        col = hide[0]                                     # lash line
+                else:
+                    cu, cv = u - 0.12 - look[0] * 0.35, v - 0.05 - look[1] * 0.3
+                    r = math.hypot(cu * rx / ry, cv)
+                    if r < (0.36 if big else 0.42) * (1.0 if lid > 0.3 else 0.8):
+                        col = dark[0]
+                    elif r < 0.62:
+                        col = glw[3 + (glow > 0.6)] if r < 0.5 else glw[2 + (glow > 0.6)]
+                    elif r > 0.98 or abs(u) > 0.9:
+                        col = eyec[1]
+                    else:
+                        col = eyec[2] if cv < -0.25 else (eyec[3] if cv < 0.3 else eyec[4])
+                    if v < lid_v + (1.4 if big else 1.0) / ry:
+                        col = eyec[1] if col is not dark[0] else col                    # the lid's shadow
+                    if big and col is eyec[3] and (int(px * 7 + py * 3) % 5 == 0) and r > 0.66:
+                        col = eyec[2]                                                  # iris fibres
+            else:
+                if abs(u) < 1.12 and top - 1.0 / ry < v <= top and v < lid_v + 0.01:
+                    col = hide[1]                                                       # upper rim
+                elif abs(u) < 0.95 and bot <= v < bot + 0.95 / ry:
+                    col = belly[3]                                                      # pale lower lid
+                elif abs(u) < 0.8 and top - 2.4 / ry < v <= top - 1.0 / ry:
+                    col = hide[min(8, hide_idx + 2)]                                    # lit fold above the lid
+                elif abs(u) < 0.62 and bot + 1.9 / ry <= v < bot + 2.9 / ry:
+                    col = hide[max(0, hide_idx - 2)]                                    # a bag below
+            if col is not None:
+                img.rgb[py, px] = col
+                img.al[py, px] = 255
+                img.keep[py, px] = True
+    if lid > 0.25:                                                                       # glints
+        gx = X + inner * (-0.2 * rx) + look[0] * 0.35 * rx * inner
+        gy = Y - 0.05 * ry + look[1] * 0.3 * ry
+        lid_top = Y + ry * (-1 + (1.78 + 0.15) * (1 - lid))
+        for dx, dy, c in ((-0.32 * rx * inner, -0.28 * ry, 5), (0.3 * rx * inner, 0.3 * ry, 4)):
+            qx, qy = int(math.floor(gx + dx)), int(math.floor(gy + dy))
+            if 0 <= qx < W and 0 <= qy < H and allow[qy, qx] and qy > lid_top + 1:
+                img.rgb[qy, qx] = glw[c]
+                img.keep[qy, qx] = True
+                if big and c == 5 and qx + 1 < W:
+                    img.rgb[qy, qx + 1] = glw[4]
+
+
+def guardian_eyes(img, b, p, info, zoom):
+    """Place both eyes from the 3D eye centres: foreshortened by how much each faces you, hidden
+    where the head turns them away."""
+    fr = info['fr']
+    O, F, U, L = fr
+    head = b.part == P_HEAD
+    hx, hy, hz = to_local(fr, b.P)
+    v = light_of(b)
+    for side in (1, -1):
+        ec, n, t1, t2 = eye_axes(side)
+        Pw = to_world(fr, *[np.array([c]) for c in ec])[0]
+        nw = _norm(n[0] * F + n[1] * U + n[2] * L)
+        face = float(nw @ VIEW)
+        if face < 0.12:
+            continue
+        X, Y, D = project(Pw, zoom, info['ox'], info['oy'])
+        Xi, Yi = int(X), int(Y)
+        if not (0 <= Xi < b.W and 0 <= Yi < b.H):
+            continue
+        if b.depth[Yi, Xi] > D + 4 * zoom:                                  # something passes in front
+            continue
+        t1w = t1[0] * F + t1[1] * U + t1[2] * L
+        inner = 1 if t1w[0] > 0 else -1
+        if abs(t1w[0]) < 0.25:
+            inner = 1 if side * L[0] < 0 else -1
+        k = max(0.45, face) ** 0.6
+        rx, ry = 6.0 * zoom * k, 4.2 * zoom
+        near = head & (np.abs(hz - ec[2]) < 8) & (np.abs(hx - ec[0]) < 10) & (np.abs(hy - ec[1]) < 9)
+        hi_ = int(np.clip(round(float(np.median(v[near])) * 6) if near.any() else 3, 2, 6))
+        pixel_eye(img, X, Y, rx, ry, p['lid'], p['look'], inner, head | (b.part == P_JAW), p['glow'], hi_)

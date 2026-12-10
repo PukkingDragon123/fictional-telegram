@@ -740,11 +740,11 @@ def paint_ground(M):
     G[dry] = sage[dry]
     ash = xx > 1172 + 10 * noise((H, W), 12, 23)
     M['ash'] = ash
-    ashg = np.where((n1 + 0.4 * n2) > 0.15, ci('ashsoil3'), np.where((n1 + 0.3 * n2) < -0.3, ci('sage2'),
-                                                                     ci('ashsoil2')))
+    ashg = np.where((n1 + 0.4 * n2) > 0.25, ci('ashsoil2'), np.where((n1 + 0.3 * n2) < -0.35, ci('sage1'),
+                                                                     ci('ashsoil1')))
     G[ash] = ashg[ash]
     edge_ash = (xx > 1150 + 10 * noise((H, W), 12, 23)) & ~ash
-    G[edge_ash] = np.where(light, ci('sage4'), ci('sage3'))[edge_ash]
+    G[edge_ash] = np.where(light, ci('sage3'), ci('sage2'))[edge_ash]
     # fields
     fmask = np.zeros((H, W), bool)
     for poly, kind, ang in FIELDS:
@@ -799,9 +799,6 @@ def paint_ground(M):
     wd = M['water_d']
     bank = land & (wd <= 1.2) & ~M['sea_d'].__le__(2)
     G[bank] = np.where(M['gx'][bank] >= 0, ci('wood3'), ci('paper3'))
-    # the city ground: worn cobbles
-    city = M['city'] & ~M['water']
-    G[city] = ci('stone3')
     # water bodies
     cd = M['coast_d']
     sea = M['sea']
@@ -1147,50 +1144,81 @@ def sp_willow(r, seed=0):
 
 
 def sp_deadash(hgt, seed=0, spirit=False):
-    """A dead ash of the Ashwood seen from above-and-front: a pale silver trunk forking into bare
-    limbs, a few clinging tufts of ashen leaves, sometimes a last violet leaf."""
+    """A dead ash of the Ashwood: a pale silver trunk two pixels wide (lit left, shaded right) that
+    splits into a few bold bare limbs, a small cap of ashen leaves on the limb tips, and on a few
+    trees a last violet leaf or a split showing the violet heartwood."""
     rnd = random.Random(seed)
-    w = hgt + 2
-    s = _new(w + 4, hgt + 5)
-    cx = (w + 4) // 2
-    base_y = hgt + 2
-    trunk_top = base_y - rnd.randint(3, 4)
-    for y in range(trunk_top, base_y + 1):
+    w = hgt + 4
+    s = _new(w, hgt + 3)
+    cx = w // 2 - 1
+    base = hgt + 1
+    trunk = rnd.randint(int(hgt * 0.40), int(hgt * 0.55))
+    for y in range(base - trunk, base + 1):
         s[y, cx] = ci('ash5')
         s[y, cx + 1] = ci('ash3')
-    limbs = []
-    for k in range(rnd.choice((3, 4, 4, 5))):
-        a = math.radians(-90 + rnd.uniform(-60, 60) + (k - 2) * 18)
-        L = rnd.uniform(hgt * 0.45, hgt * 0.75)
-        x0, y0 = cx + 0.5, trunk_top + 0.5
-        x1, y1 = x0 + math.cos(a) * L, y0 + math.sin(a) * L
-        limbs.append((x1, y1))
-        n = int(L * 2) + 1
-        for i in range(n + 1):
-            t = i / n
-            x = x0 + (x1 - x0) * t
-            y = y0 + (y1 - y0) * t
-            xi, yi = int(x), int(y)
-            if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
-                s[yi, xi] = ci('ash6') if x < cx else ci('ash4')
-    # tufts of ashen leaves at the limb ends
-    for (x1, y1) in limbs:
-        if rnd.random() < 0.7:
-            for dy in range(-1, 2):
-                for dx in range(-1, 2):
-                    if abs(dx) + abs(dy) <= 1 + (rnd.random() < 0.3):
-                        xi, yi = int(x1) + dx, int(y1) + dy
-                        if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
-                            s[yi, xi] = ci('ashleaf4') if dx + dy < 0 else ci('ashleaf3')
+    s[base, cx - 1] = ci('ash4')
+    s[base, cx + 2] = ci('ash2')
+    top = base - trunk
+    nl = rnd.choice((2, 3, 3))
+    tips = []
+    for k in range(nl):
+        side = (-1 if k == 0 else 1 if k == 1 else rnd.choice((-1, 1)))
+        L = rnd.randint(int(hgt * 0.45), int(hgt * 0.65))
+        x, y = cx + (0 if side < 0 else 1) + 0.0, float(top)
+        dx = side * rnd.uniform(0.45, 0.8)
+        for i in range(L):
+            y -= 1
+            x += dx * (1.0 if i < L * 0.6 else 0.5)
+            xi, yi = int(round(x)), int(round(y))
+            if 0 <= yi < s.shape[0] and 0 <= xi < w:
+                s[yi, xi] = ci('ash5') if side < 0 else ci('ash4')
+            if i == int(L * 0.55) and rnd.random() < 0.7:          # a fork
+                fx, fy = x, y
+                for j in range(rnd.randint(2, 3)):
+                    fy -= 1
+                    fx -= side * 0.6
+                    fxi, fyi = int(round(fx)), int(round(fy))
+                    if 0 <= fyi < s.shape[0] and 0 <= fxi < w:
+                        s[fyi, fxi] = ci('ash4')
+                tips.append((int(round(fx)), int(round(fy))))
+        tips.append((int(round(x)), int(round(y))))
+    for (x, y) in tips:
+        if rnd.random() < 0.75:
+            for (dx, dy) in ((0, 0), (-1, 0), (0, -1), (1, 0)):
+                xi, yi = x + dx, y + dy
+                if 0 <= yi < s.shape[0] and 0 <= xi < w and rnd.random() < 0.85:
+                    s[yi, xi] = ci('ashleaf4') if dx <= 0 and dy <= 0 else ci('ashleaf2')
     if spirit:
-        x1, y1 = limbs[rnd.randrange(len(limbs))]
-        for dx, dy in ((0, 0), (1, 0), (0, 1)):
-            xi, yi = int(x1) + dx, int(y1) + dy
-            if 0 <= yi < s.shape[0] and 0 <= xi < s.shape[1]:
-                s[yi, xi] = ci('spirit3') if dx == 0 and dy == 0 else ci('spirit2')
-    s = outline_idx(s, steps=2, lit_steps=2)
+        if rnd.random() < 0.5:
+            x, y = tips[rnd.randrange(len(tips))]
+            if 0 <= y < s.shape[0] and 0 <= x < w:
+                s[y, x] = ci('spirit4')
+                if y + 1 < s.shape[0]:
+                    s[y + 1, x] = ci('spirit2')
+        else:
+            for y in range(base - trunk + 1, base - 1):
+                s[y, cx + 1] = ci('spirit2') if y % 2 else ci('spirit3')
+    s = np.pad(s, 1, constant_values=-1)
+    s = outline_idx(s, steps=3, lit_steps=2)
     ys, _ = np.nonzero(s >= 0)
-    return s, cx, int(ys.max())
+    return s, cx + 1, int(ys.max())
+
+
+def sp_mist(w, h, seed=0):
+    """A low bank of mist lying between the trunks: pale core, darker hem, a broken top edge."""
+    rnd = random.Random(seed)
+    s = _new(w, h)
+    yy, xx = np.mgrid[0:h, 0:w]
+    q = ((xx + 0.5 - w / 2) / (w / 2)) ** 2 + ((yy + 0.5 - h * 0.55) / (h / 2)) ** 2
+    wav = 0.12 * np.sin(xx * 0.7 + rnd.uniform(0, 6)) + 0.08 * np.sin(xx * 1.9 + rnd.uniform(0, 6))
+    m = q < 1 + wav
+    core = q < 0.45 + wav
+    s[m] = ci('mist2')
+    s[core] = ci('mist3')
+    s[m & (yy < h * 0.4) & (q < 0.8)] = ci('mist4')
+    edge = m & ~erode(m, 1)
+    s[edge & ((xx + yy) % 2 == 0)] = -1
+    return s
 
 
 def sp_boulder(r, seed=0):
@@ -1422,20 +1450,23 @@ def plant_trees(M, P):
     swc = poly_mask([(-4, 588), (90, 600), (150, 616), (120, 640), (-4, 640)]) & (n2 > -0.4)
     zone(swc, 6.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 105)
 
-    # 5. the Ashwood: dead silver ash, close together, a few still holding a violet leaf
-    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 20)
+    # 5. the Ashwood: dead silver ash standing apart, low mist lying between the trunks
+    ashz = M['ash'] & ~(np.hypot(xx - CAMP[0], (yy - CAMP[1]) * 1.2) < 22)
     ashz &= ~((yy > 646) & (M['sea_d'] < 6))
 
     def ch_ash(x, y):
-        if rnd.random() < 0.10:
-            return ('spiritash', rnd.choice((9, 10, 11)))
-        if rnd.random() < 0.07:
+        if rnd.random() < 0.12:
+            return ('spiritash', rnd.choice((11, 12, 13)))
+        if rnd.random() < 0.06:
             return ('sageshrub', 2.5)
-        return ('deadash', rnd.choice((8, 9, 10, 11, 12)))
-    zone(ashz, 5.6, ch_ash, 106)
+        return ('deadash', rnd.choice((10, 11, 12, 13, 14)))
+    zone(ashz, 9.5, ch_ash, 106)
+    for i, (x, y) in enumerate(poisson(M['ash'] & (yy > 110) & (yy < 640), 20, 113)):
+        mw, mh = rnd.randint(24, 46), rnd.randint(5, 8)
+        P.add(sp_mist(mw, mh, i), mw // 2, mh - 1, x, y + 2, depth=y + 2)
     # the forest edge thins out into the iron road strip
-    ashedge = (xx > 1140) & ~M['ash'] & (n2 > 0.1) & (yy > 150)
-    zone(ashedge, 9.0, lambda x, y: ('deadash', rnd.choice((8, 9))), 107)
+    ashedge = (xx > 1150) & ~M['ash'] & (n2 > 0.1) & (yy > 150)
+    zone(ashedge, 11.0, lambda x, y: ('deadash', rnd.choice((9, 10))), 107)
 
     # 6. river banks: poplars and willows in a loose line, never on roads or in the city
     for key, line, wfun, every in (('gr', GREAT_RIVER, lambda t: interp_w(GR_WIDTH, t), 15),
@@ -1489,14 +1520,14 @@ def plant_trees(M, P):
     zone(strip, 10.0, lambda x, y: ('pine', rnd.choice((3, 3.5))), 111)
     # stumps where the city has been felling the north woods and the Ashwood's edge
     stumps = (M['felled'] | (np.hypot(xx - LOGGING[0], yy - LOGGING[1]) < 22)) & ~forbid
-    for (x, y) in poisson(stumps, 5, 112):
+    for (x, y) in poisson(stumps, 7, 112):
         P.add(STUMP, 1, 2, x, y, shadow=(1.5, 0.8, 1.2, 0, 1))
     M['stumps'] = stumps
     return used
 
 
 STUMP = np.array([[-1, -1, -1, -1], [-1, 0, 0, -1], [-1, 0, 0, -1], [-1, -1, -1, -1]], np.int16)
-STUMP[1, 1], STUMP[1, 2] = ci('hinoki3'), ci('hinoki2')
+STUMP[1, 1], STUMP[1, 2] = ci('hinoki2'), ci('hinoki1')
 STUMP[2, 1], STUMP[2, 2] = ci('wood2'), ci('wood1')
 
 
@@ -1732,13 +1763,14 @@ HUT_ART = [
     "..kkkkk..",
 ]
 
-TENT_ART = [     # an Ashwood tribe hut: hide over a frame of grey poles, a lantern at the door
-    "...kk....",
-    "..kAas...",
-    ".kAAasS..",
-    ".kAasSSd.",
-    "kAAasSSdk",
-    "kAaslSSdk",
+TENT_ART = [     # an Ashwood tribe hut: grey hide over a frame of poles, warm light at the door
+    "...p.p...",
+    "...kpk...",
+    "..kAask..",
+    "..kAassk.",
+    ".kAAassSk",
+    ".kAAlLsSk",
+    "kAAalLtSdk"[:9],
     "kkkkkkkkk",
 ]
 
@@ -1796,7 +1828,8 @@ def place_art(P, rows, x, y, legend=None, shadow=True, outline=False, ax=None, z
 
 # ====================================================================== buildings (3/4 boxes)
 ROOFS = {
-    'slate': ('indigo', 2), 'tile': ('red', 3), 'terra': ('copper', 3), 'grey': ('stone', 3),
+    'slate': ('stone', 2), 'blue': ('indigo', 2), 'tile': ('red', 3), 'terra': ('copper', 3),
+    'grey': ('stone', 3),
     'green': ('jade', 2), 'thatch': ('hinoki', 3), 'dark': ('stone', 2), 'tar': ('ash', 2),
 }
 WALLS = {
@@ -2048,8 +2081,9 @@ def paint_places(M, G):
 
 
 # ====================================================================== Ketropolis
-CITY_EW = [(318, 2), (352, 2), (390, 2), (432, 4), (470, 2), (506, 2), (540, 2)]
-CITY_NS = [(694, 2), (736, 2), (778, 2), (816, 2), (852, 4), (892, 2), (932, 2), (972, 2), (1012, 2)]
+CITY_EW = [(312, 4), (340, 4), (368, 4), (398, 4), (432, 6), (462, 4), (492, 4), (522, 4)]
+CITY_NS = [(690, 3), (724, 3), (758, 3), (792, 3), (822, 3), (852, 5), (884, 3), (914, 3), (946, 3),
+           (980, 3), (1014, 3)]
 PLAZA = (852, 432, 18, 13)
 PARK = [(782, 474), (814, 474), (814, 502), (782, 502)]
 HALL = (880, 392)
@@ -2073,7 +2107,13 @@ def plan_city(M, G):
     px0, py0, prx, pry = PLAZA
     plaza = (np.abs(xx - px0) <= prx) & (np.abs(yy - py0) <= pry) & city
     park = poly_mask(PARK) & city
-    G[city] = ci('stone3')
+    ed = ndi.distance_transform_edt(city)
+    core = city & (ed + 9 * noise((H, W), 10, 55) > 12)
+    paved = core & ((np.hypot(xx - PLAZA[0], (yy - PLAZA[1]) * 1.25) < 62) | (xx > 944))
+    G[paved] = ci('stone3')
+    yards = core & ~paved
+    G[yards] = np.where(np.mod(xx[yards] * 7 + yy[yards] * 3, 13) == 0, ci('leaf2'), ci('leaf3'))
+    streets &= (ed + 6 * noise((H, W), 6, 56) > 3)
     G[streets | quay] = ci('stone4')
     G[(streets | quay) & (np.mod(xx + 2 * yy, 7) == 0)] = ci('stone3')
     G[plaza] = np.where(np.mod(xx[plaza] // 3 + yy[plaza] // 3, 2) == 0, ci('paper3'), ci('paper4'))
@@ -2083,6 +2123,7 @@ def plan_city(M, G):
     G[pond] = ci('teal2')
     G[dilate(pond, 1) & ~pond & park] = ci('stone4')
     blocks = city & ~streets & ~quay & ~plaza & ~park & ~edge
+    M['city_core'] = core
     lab, n = ndi.label(blocks)
     rnd = random.Random(51)
     lots = []
@@ -2091,12 +2132,13 @@ def plan_city(M, G):
         if len(xs_) < 24:
             continue
         bx0, bx1, by0, by1 = xs_.min(), xs_.max() + 1, ys.min(), ys.max() + 1
-        rows = [(by0, by1)] if by1 - by0 < 16 else [(by0, (by0 + by1) // 2), ((by0 + by1) // 2, by1)]
+        rows = [(by0, by1)] if by1 - by0 < 14 else [(by0, (by0 + by1) // 2), ((by0 + by1) // 2 + 1, by1)]
         for ry0, ry1 in rows:
             x = bx0
             while x < bx1 - 3:
-                lw = rnd.randint(5, 10)
-                if bx1 - (x + lw) < 4:
+                near = math.hypot(x - PLAZA[0], (ry0 - PLAZA[1]) * 1.25) < 60
+                lw = rnd.randint(9, 15) if near else (rnd.randint(4, 7) if x < 772 else rnd.randint(6, 11))
+                if bx1 - (x + lw) < 5:
                     lw = bx1 - x
                 lx0, lx1 = x, x + lw
                 sub = lab[ry0:ry1, lx0:lx1] == i
@@ -2106,7 +2148,8 @@ def plan_city(M, G):
     M['built'] |= city
     M['city_streets'] = streets | quay
     M['city_edge'] = edge
-    return {'lots': lots, 'park': park, 'plaza': plaza, 'edge': edge}
+    return {'lots': lots, 'park': park, 'plaza': plaza, 'edge': edge,
+            'edge_d': ndi.distance_transform_edt(city)}
 
 
 def build_city(M, P, plan):
@@ -2117,22 +2160,56 @@ def build_city(M, P, plan):
     cxc, cyc = PLAZA[0], PLAZA[1]
     for (x0, y0, w, d) in plan['lots']:
         cx, cy = x0 + w / 2, y0 + d / 2
-        dist = math.hypot(cx - cxc, (cy - cyc) * 1.2)
+        dist = math.hypot(cx - cxc, (cy - cyc) * 1.25)
         if abs(cx - HALL[0]) < 16 and abs(cy - HALL[1]) < 14:
             continue
-        lit = 0.35
+        if abs(cx - CLOCK[0]) < 6 and abs(cy - CLOCK[1]) < 8:
+            continue
         bd = max(3, d - 1)
-        if cx > 945:                                             # industry by the iron road
+        # how far out: the outskirts thin into gardens and building plots
+        rim = ndi.distance_transform_edt if False else None
+        outer = plan['edge_d'][int(cy), int(cx)] + 8 * nz[int(cy), int(cx)]
+        if not M['city_core'][int(cy), int(cx)] or (outer < 20 and rnd.random() < 0.45):
+            if rnd.random() < 0.5 and M['city_core'][int(cy), int(cx)] is not None and rnd.random() < 0.5:
+                hgt = rnd.randint(2, 3)
+                spr, ax, ay, meta = sp_building(min(w, 6), max(3, bd - 2), hgt, 'terra', 'white', 'gable',
+                                                rnd.randrange(999), windows='house')
+                P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5, depth=y0 + d)
+                P.add_shadow(x0 + min(w, 6) + 1, y0 + d - 2, 1.6, 1.8, 1)
+                continue
             if rnd.random() < 0.55:
-                hgt = rnd.randint(6, 9)
-                spr, ax, ay, meta = sp_building(w, bd, hgt, 'tar', rnd.choice(('brick', 'grey')), 'saw',
-                                                rnd.randrange(999), lit=0.2, windows='rows')
+                put_tree(P, rnd.choice(('oak', 'oak', 'cherry')), 3, cx, y0 + d - 1, rnd)
+                if w > 7:
+                    put_tree(P, 'shrub', 2, cx + 3, y0 + d - 2, rnd)
             else:
-                hgt = rnd.randint(5, 8)
+                plot = _new(w + 2, d + 2)
+                plot[1:-1, 1:-1] = ci('wood3')
+                plot[1:-1:2, 1:-1] = ci('wood2')
+                P.add(plot, 1, d, x0 - 0.5, y0 + d - 0.5, depth=y0, z=0)
+            continue
+        if (cx > 948 and rnd.random() < 0.14) or (772 <= cx <= 948 and dist > 50 and rnd.random() < 0.16):
+            if cx > 948:
+                yard = _new(w + 2, d + 2)
+                yard[1:-1, 1:-1] = ci('paper2')
+                for k in range(rnd.randint(2, 4)):
+                    xx_, yy_ = rnd.randint(1, w - 1), rnd.randint(1, max(1, d - 2))
+                    yard[yy_, xx_] = ci('wood4')
+                    yard[yy_ + 1, xx_] = ci('wood2')
+                P.add(yard, 1, d, x0 - 0.5, y0 + d - 0.5, depth=y0)
+            else:
+                for k in range(rnd.randint(1, 2)):
+                    put_tree(P, rnd.choice(('oak', 'cherry', 'oak', 'birch')), 3, x0 + 2 + k * 4, y0 + d - 2, rnd)
+            continue
+        if cx > 948:                                             # industry by the iron road
+            if rnd.random() < 0.6:
+                hgt = rnd.randint(4, 6)
+                spr, ax, ay, meta = sp_building(w, bd, hgt, 'tar', 'brick', 'saw', rnd.randrange(999),
+                                                lit=0.25, windows='rows')
+            else:
+                hgt = rnd.randint(4, 5)
                 spr, ax, ay, meta = sp_building(w, bd, hgt, 'dark', 'wood', 'gable', rnd.randrange(999),
                                                 lit=0.1)
-            if rnd.random() < 0.45:
-                # a tall brick stack beside the shed
+            if rnd.random() < 0.30:
                 sx, sy = x0 + w - 2, y0 + d - 1
                 stack_h = rnd.randint(14, 22)
                 stk = _new(5, stack_h + 3)
@@ -2145,26 +2222,29 @@ def build_city(M, P, plan):
                 stk[1, 1:4] = ci('ink1')
                 stk = outline_idx(stk)
                 P.add(stk, 2, stack_h + 2, sx, sy + 0.5, shadow=(1.2, stack_h * 0.08 + 0.6, 3.0, 0, 1))
-                smoke.append((sx, sy - stack_h * 1.0 - 1, 'stack'))
-        elif dist < 70 + 18 * nz[int(cy), int(cx)]:             # the centre: towers
-            hgt = int(np.clip(34 - dist * 0.32 + rnd.randint(-6, 8), 12, 40))
-            style = rnd.choice(('flat', 'flat', 'hip'))
-            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'grey', 'dark', 'green')),
-                                            rnd.choice(('stone', 'plaster', 'brick', 'white')), style,
-                                            rnd.randrange(999), lit=0.6,
+                smoke.append((sx, sy - stack_h - 1, 'stack'))
+        elif dist < 44 + 10 * nz[int(cy), int(cx)]:             # the centre: towers
+            hgt = int(np.clip(40 - dist * 0.5 + rnd.randint(-6, 6), 14, 42))
+            bd = max(4, bd - rnd.randint(0, 2))
+            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('grey', 'grey', 'slate', 'dark', 'green')),
+                                            rnd.choice(('stone', 'white', 'plaster')),
+                                            rnd.choice(('flat', 'flat', 'hip')), rnd.randrange(999), lit=0.6,
                                             windows='strip' if rnd.random() < 0.5 else 'rows')
-        elif cx < 765:                                           # old town by the river
-            hgt = rnd.randint(4, 7)
-            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('tile', 'terra', 'tile', 'slate')),
-                                            rnd.choice(('plaster', 'white', 'ochre')), 'gable',
+        elif cx < 772:                                           # the old town by the river
+            hgt = rnd.randint(2, 4)
+            spr, ax, ay, meta = sp_building(w, min(7, bd - rnd.randint(0, 2)), hgt,
+                                            rnd.choice(('terra', 'terra', 'terra', 'tile')),
+                                            rnd.choice(('plaster', 'white')), rnd.choice(('gable', 'gable', 'gable_y')),
                                             rnd.randrange(999), lit=0.5, windows='house',
-                                            chimney=2 if rnd.random() < 0.4 else 0)
+                                            chimney=2 if rnd.random() < 0.3 else 0)
         else:                                                    # terraces round the centre
-            hgt = rnd.randint(7, 13)
-            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'slate', 'dark', 'terra')),
-                                            rnd.choice(('brick', 'brick', 'plaster', 'ochre')),
-                                            rnd.choice(('gable', 'hip')), rnd.randrange(999), lit=0.45,
-                                            chimney=3 if rnd.random() < 0.35 else 0)
+            hgt = rnd.randint(4, 8) if dist < 80 else rnd.randint(3, 5)
+            bd = max(3, bd - rnd.choice((0, 0, 1, 2, 3)))
+            spr, ax, ay, meta = sp_building(w, bd, hgt, rnd.choice(('slate', 'slate', 'dark', 'terra', 'blue')),
+                                            rnd.choice(('plaster', 'plaster', 'brick', 'white')),
+                                            rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999),
+                                            lit=0.45, windows='rows',
+                                            chimney=3 if rnd.random() < 0.3 else 0)
         P.add(spr, ax, ay, x0 - 0.5, y0 + d - 0.5, depth=y0 + d,
               shadow=None)
         P.add_shadow(x0 + w + hgt * 0.22, y0 + d - 1 - hgt * 0.05, hgt * 0.24 + 0.5, d * 0.45 + 0.5, 1)
@@ -2276,8 +2356,8 @@ def build_village(M, G, P):
     pts.sort(key=lambda p: p[1])
     for (x, y) in pts:
         w, d, hgt = rnd.randint(6, 9), rnd.randint(4, 5), rnd.randint(3, 5)
-        spr, ax, ay, meta = sp_building(w, d, hgt, rnd.choice(('terra', 'terra', 'tile', 'thatch', 'slate')),
-                                        rnd.choice(('white', 'white', 'plaster', 'wood')),
+        spr, ax, ay, meta = sp_building(w, d, hgt, rnd.choice(('terra', 'terra', 'terra', 'thatch')),
+                                        rnd.choice(('white', 'white', 'plaster')),
                                         rnd.choice(('gable', 'gable', 'hip')), rnd.randrange(999), lit=0.5,
                                         windows='house', chimney=2 if rnd.random() < 0.5 else 0)
         P.add(spr, ax, ay, x - w / 2, y, depth=y)

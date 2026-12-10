@@ -154,7 +154,7 @@
      "shape": "katomado: pointed flame top, shoulders, straight jambs below spring"
     }
    ],
-   "girder_sag_px": 2.2
+   "girder_sag_px": 3.0
   },
   {
    "id": 4,
@@ -191,7 +191,7 @@
    ],
    "roof_gaps": "two boards gone from the roof, sky showing, moss round them",
    "floor_holes": "broken boards near the bed and the desk",
-   "tie_beam_sag_px": 3.4
+   "girder_sag_px": 1.6
   }
  ],
  "windows": {

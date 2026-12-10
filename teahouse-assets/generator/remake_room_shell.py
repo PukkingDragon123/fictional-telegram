@@ -419,6 +419,7 @@ def _back_wall(ri, rng, seed):
     P.fill(blk, 'wood', 1)
     P.fill(blk & (YY < ROOF_Y + 2), 'wood', 0)
     P.fill(blk & (YY == CEIL_Y - 1), 'wood', 0)
+    P.fill((XX >= x0) & (XX < x1) & (YY >= CEIL_Y) & (YY < WALL_TOP), 'ink', 0)   # the gap a sagging girder opens
     if ri < 3:
         clip = (XX >= x0) & (XX < x1) & (YY >= WALL_TOP) & (YY < RAIL[0])
         spans = RW.plank_wall(P, rng, x0, x1, WALL_TOP, RAIL[0], seed=seed)

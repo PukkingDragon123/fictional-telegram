@@ -248,14 +248,20 @@ def _ease(t):
     return t * t * (3 - 2 * t)
 
 
-def _legs_wave(t, amp=0.35, lift=0.3, speed=1.0, ripple=0.14):
+class _legs_wave:
     """A walking wave: each pair a little behind the one in front, left and
-    right half a step apart. Returns legs(li) -> (swing, lift)."""
-    def f(li):
+    right half a step apart. legs(li) -> (swing, lift); base shifts the lift
+    (negative pushes the legs out straight, as when it waves them on its back)."""
+
+    def __init__(self, t, amp=0.35, lift=0.3, speed=1.0, ripple=0.14, base=0.0):
+        self.t, self.amp, self.lift, self.speed, self.ripple, self.base = t, amp, lift, speed, ripple, base
+
+    def __call__(self, li):
         j, side = li // 2, li % 2
-        ph = TAU * (t * speed) - j * ripple * TAU + side * math.pi
-        return amp * math.sin(ph), lift * max(0.0, math.cos(ph))
-    return f
+        ph = TAU * (self.t * self.speed) - j * self.ripple * TAU + side * math.pi
+        if self.base:
+            return self.amp * math.sin(ph), self.base + self.lift * math.cos(ph * 1.3 + j)
+        return self.amp * math.sin(ph), self.lift * max(0.0, math.cos(ph))
 
 
 def _ant(t, a=0.12, b=0.1, bend=0.0, speed=1.0):
@@ -272,8 +278,8 @@ def anims(design):
     A['idle'] = [dict(pose=PM.Pose(ant=_ant(k / 12, 0.16, 0.14), legs=_legs_wave(k / 12, 0.08, 0.06),
                                    fan_extra=0.012 * math.sin(TAU * k / 12), head=0.04 * math.sin(TAU * k / 12 + 0.6)))
                  for k in range(12)]
-    A['walk'] = [dict(pose=PM.Pose(ant=_ant(k / 8, 0.1, 0.12, speed=1.0), legs=_legs_wave(k / 8, 0.42, 0.34),
-                                   lift=0.012 * abs(math.sin(TAU * k / 8)), sway=0.03 * math.sin(TAU * k / 8),
+    A['walk'] = [dict(pose=PM.Pose(ant=_ant(k / 8, 0.1, 0.12, speed=1.0), legs=_legs_wave(k / 8, 0.55, 0.4),
+                                   lift=0.05 + 0.02 * abs(math.sin(TAU * k / 4)), sway=0.035 * math.sin(TAU * k / 8),
                                    head=0.03 * math.sin(TAU * k / 4))) for k in range(8)]
     ru = []
     for k in range(10):
@@ -315,7 +321,7 @@ def anims(design):
     for k in range(12):
         t = k / 12
         ko.append(dict(pose=PM.Pose(flip=1.0, rock=0.07 * math.sin(TAU * t), ant=_ant(t * 2, 0.45, 0.3, bend=-0.2),
-                                    legs=_legs_wave(t * 3, 0.55, 0.55, ripple=0.21)), fx=('dizzy', k)))
+                                    legs=_legs_wave(t * 3, 0.5, 0.35, ripple=0.21, base=-0.75)), fx=('dizzy', k)))
     A['ko'] = ko
     vic = []
     lifts = [0.0, -0.0, 0.0, 0.22, 0.42, 0.5, 0.42, 0.22, 0.0, 0.0]

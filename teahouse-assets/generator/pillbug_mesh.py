@@ -52,7 +52,7 @@ def mesh_comp(design, comp, step=None, others=None):
         return None
     v, f, _, _ = marching_cubes(d.astype(np.float32), 0.0, spacing=(step, step, step))
     v = v + lo
-    f = f[:, ::-1].copy()                      # outward winding
+    f = f.copy()                               # skimage winds them outward for a negative-inside field
     return dict(v=v, f=f, T=T)
 
 

@@ -159,8 +159,8 @@ def frame(f):
                     c = 'gloss1' if k < top - 1 else 'gloss0'
                     if k == top:
                         c = 'purp0'
-                    if int(s * 95) % 4 == 0 and 0 < k < top:
-                        c = 'gloss2'                                   # a fin ray
+                    if int(s * 95) % 6 == 0 and 0 < k < top - 1:
+                        c = 'gloss0'                                   # a faint fin ray
                     a[yy, xx, :3] = _col(c, d)
                     a[yy, xx, 3] = 255
             # the lower fin on the tail's underside (just a sliver below the tube)
