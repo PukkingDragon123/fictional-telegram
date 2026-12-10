@@ -265,10 +265,24 @@ def project(P, zoom, ox, oy):
     X, Y, D = ox + zoom * x, oy - zoom * (y * CP - z * SP), z * CP + y * SP
     if lens is not None:
         cX, cY, cD = ox + zoom * c[0], oy - zoom * (c[1] * CP - c[2] * SP), c[2] * CP + c[1] * SP
-        k = dist / np.maximum(dist - (D - cD), 0.4 * dist)
+        k = dist / np.maximum(dist - (D - cD), 0.4 * dist) * (1 + LENS_AT['mag'])
         k = 1 + w * (k - 1)
         X, Y = cX + (X - cX) * k, cY + (Y - cY) * k
     return X, Y, D
+
+
+def view_at(P):
+    """The direction from world point(s) P toward the eye that sees them (VIEW, or through LENS)."""
+    P = np.asarray(P, float)
+    lens = LENS[0]
+    if lens is None:
+        return np.broadcast_to(VIEW, P.shape).copy()
+    c, dist, y0, y1, s, tilt = lens
+    w = s * smooth01((P[..., 1] - y0) / (y1 - y0))
+    el = PITCH - tilt * w
+    V = np.stack([np.zeros_like(el), np.sin(el), np.cos(el)], -1)
+    cam = np.asarray(c, float) + dist * V
+    return _norm(V * (1 - w[..., None]) + _norm(cam - P) * w[..., None])
 
 
 @numba.njit
@@ -530,7 +544,7 @@ def eye_c(side):
 
 # the head's bony landmarks (head units): brow shelf, cheekbone, socket
 BROW = dict(dx=-2.0, dy=4.0, dz=-2.0, amp=3.0, fwd=6.0, back=13.0, r2=17.0)
-BROW_PTS = [(8.0, 0.6, 0.74), (2.5, 3.0, 0.9), (-4.0, 3.6, 0.97), (-12.0, 3.0, 0.92), (-21.0, 1.6, 0.78)]
+BROW_PTS = [(8.0, 2.4, 0.74), (2.5, 5.4, 0.9), (-4.0, 6.0, 0.97), (-12.0, 5.0, 0.92), (-21.0, 3.0, 0.78)]
 BROW_R = [1.4, 2.7, 3.0, 2.5, 1.5]
 CHEEK = dict(dx=-9.0, dy=-7.0, dz=3.0, amp=4.2, wx=6.5, r2=20.0)
 
@@ -580,10 +594,10 @@ class Pose(dict):
 
 # where the head goes when the guardian turns to you: it bends its neck over and lowers its head
 # toward you, nose down, a little off-centre, tilted, and looks down at you
-FACE = dict(psi=-16.0, beta=30.0, roll=-7.0, top=(-6.0, 160.0, 40.0))
+FACE = dict(psi=-19.0, beta=29.0, roll=-8.0, top=(-6.0, 178.0, 40.0))
 
 
-FACE_NECK = dict(pts=[(-2, 36, 4), (-8, 76, 2), (-12, 116, -6)], back=18.0, up=12.0)
+FACE_NECK = dict(pts=[(2, 36, 2), (11, 78, 4), (14, 120, 2)], back=18.0, up=12.0)
 
 
 def face_amt(p):
@@ -695,6 +709,9 @@ def neck_curve(p, fr):
     D1 = _norm(-Fh + 0.25 * np.array([0, 1.0, 0]))
     w = smooth01((t - 0.35) / 0.65)[:, None]
     dors = _norm(D0 * (1 - w) + D1 * w)
+    if s > 0:                                   # facing: the nape continues the top of the skull
+        w2 = smooth01((t - 0.78) / 0.22)[:, None]
+        dors = _norm(dors * (1 - s * w2) + _norm(U - 0.3 * F) * s * w2)
     return C, R, dors
 
 
@@ -791,7 +808,7 @@ def build_soft(cl, p, fr, neck, zoom):
     # and curl at the tips; heavy and slow, they swing with the head and drift a little downstream
     for side in (1, -1):
         sd = side
-        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-2.0, -1.0, 8.0), 9, 11.5, 1.75),
+        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-1.0, -6.0, 4.5), 9, 11.0, 1.4),
                                               ('corner', (-6.0, -9.0, 27.0), (1, -3, 6), 4, 9.0, 1.35),
                                               ('chin', (42.0, -8.0, 4.4), (1.5, -4, 1.0), 3, 7.0, 1.1)):
             x, y, z = root
@@ -805,8 +822,8 @@ def build_soft(cl, p, fr, neck, zoom):
                 ph = T + sd * 1.1 + j * 0.55 + (kind == 'corner') * 2.0
                 swing = np.array([math.sin(ph) * 1.3, 0.0, math.cos(ph * 0.9) * 1.0]) * sw * (0.3 + f)
                 if kind == 'long':
-                    g = 0.16 + 0.2 * f                                     # sags more as it goes
-                    s_curve = out_ * 0.32 * math.cos(math.pi * f * 1.6) - F * 0.12
+                    g = 0.24 + 0.2 * f                                     # sags more as it goes
+                    s_curve = out_ * 0.26 * math.cos(math.pi * f * 1.6) - F * 0.1
                     curl = (-out_ * 0.55 + U * 0.25 + F * 0.3) * float(smooth01((f - 0.62) / 0.38))
                     d = _norm(d * (1 - g) + down * g + s_curve * 0.35 + curl * 0.5 + cur * 0.06 * p['drift'] + swing * 0.04)
                 else:
@@ -862,6 +879,7 @@ def bead_path(neck, p):
     for turn, (yc, sag) in enumerate(((128.0, 7.0), (106.0, 15.0))):
         i = int(np.argmin(np.abs(C[:, 1] - yc)))
         c, T, D = C[i], Tn[i], dors[i]
+        D = _norm(D - face_amt(p) * (D @ T) * T)
         B = np.cross(T, D)
         for a in np.linspace(0, 2 * math.pi, 240, endpoint=False):
             front = 0.5 - 0.5 * math.cos(a)           # 0 at the back, 1 at the belly side
@@ -1218,6 +1236,11 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     hi = hi - 2 * wr + 1 * wl
     lipband = head & (rel < 2.4)
     hi = hi - 2 * shadow - np.round(1.6 * ao).astype(int)
+    # rim light along the top of the skull where it turns away from you (the facing pose)
+    Vh = view_at(b.P)
+    ndv = (b.N * Vh).sum(-1)
+    hrim = (head | (part == P_BROW)) & (b.N[..., 1] > 0.35) & (ndv < 0.3) & (ndv > -0.2) & (face_amt(p) > 0.3)
+    hi = hi + 2 * hrim
     img.ramp(head & ~lipband, 'eelhide', hi)
     # an old scar from the left brow down across the snout
     for (x0, z0, x1, z1) in ((4.0, -17.0, 40.0, 3.0), (10.0, 14.0, 20.0, 19.5)):
@@ -1230,7 +1253,8 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
         img.ramp(head & (rel > 4) & (dd >= 0.55 + 0.25 * np.sin(tt * 9)) & (dd < 1.35) & (tt > 0.04) & (tt < 0.96)
                  & ((hz - z0 - tt * dz_) * dx_ - (hx - x0 - tt * dx_) * dz_ > 0), 'eelhide', np.clip(hi - 2, 0, 8))
     # algae film on the crown and the brows
-    hfilm = fbm(hx * 0.11, harc * 0.11, 14.0) + 0.5 * np.clip((rel - 14) / 10, 0, 1)
+    hfilm = (fbm(hx * 0.11, harc * 0.11, 14.0) + 0.5 * np.clip((rel - 14) / 10, 0, 1)
+             - 0.35 * smooth01((hx - 2) / 10))                       # the crown, not the brow and forehead
     hst = np.sin(harc * 1.3 + 0.8 * np.sin(hx * 0.5)) * 0.06
     halg = head & (hfilm + hst > 0.76) & (rel > 9)
     img.ramp(halg, 'algae', np.clip(quant(vh, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
@@ -1238,7 +1262,20 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     bone = head & (bump > 3.4)
     img.ramp(bone, 'eelhide', quant(vh, 9, 2, 8, 0.3 * face_st) - 2 * shadow)
     img.ramp(head & (bump > 2.4) & (bump <= 3.4), 'eelhide', hi + 1 - 2 * shadow)
-    img.ramp(lipband, 'eelbelly', quant(v, 7, 1, 5) - 1 * (rel < 0.9) - 2 * shadow - np.round(1.4 * ao).astype(int))
+    img.ramp(lipband & ~shadow, 'eelbelly', quant(v, 7, 1, 5) - 1 * (rel < 0.9) - np.round(1.4 * ao).astype(int))
+    img.ramp(lipband & shadow, 'eelhide', np.clip(hi + 1, 1, 6) - 2 * (rel < 0.9))      # a lip in shade stays a lip
+    # the brow shelves: old bone under worn hide, ridged with growth lines, ivory where the light
+    # catches the top, a crust of algae along the back
+    bro = part == P_BROW
+    if bro.any():
+        vbr = v + 0.05
+        ring = np.sin(b.u * 2.1 + 0.6 * np.sin(b.v * 2)) > 0.72
+        bri = quant(vbr, 9, 1, 7) - 1 * ring - 2 * shadow - np.round(1.4 * ao).astype(int) + 2 * hrim
+        img.ramp(bro, 'eelhide', bri)
+        img.ramp(bro & (vbr > 0.66) & ~shadow & ~ring, 'eelbelly', quant(vbr, 7, 2, 5))
+        img.ramp(bro & (vbr > 0.86) & ~shadow & ~ring & (np.abs(b.v) < 0.8), 'eelbelly', 6)
+        balg = bro & (b.N @ fr[2] > 0.55) & (fbm(b.u * 0.25, b.v * 1.3, 21.0) > 0.6)
+        img.ramp(balg, 'algae', np.clip(quant(vbr, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
     # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
     jw = jaw
     wj = H_W(hx) * 0.93
@@ -1266,7 +1303,9 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     # nostrils: tubes with a dark opening
     nose = part == P_NOSE
     img.ramp(nose, 'eelhide', quant(v, 9, 4, 8) - shadow)
-    img.ramp(nose & (b.u > 0.86) & (b.N @ VIEW > 0.55), 'eelhide', 1)
+    nv_ = (b.N * view_at(b.P)).sum(-1)
+    img.ramp(nose & (b.u > 0.8) & (nv_ > 0.45), 'eelhide', 0, keep=True)
+    img.ramp(nose & (b.u > 0.8) & (nv_ > 0.3) & (nv_ <= 0.45), 'eelhide', 2)
     # ------------------------------------------------ barbels, weeds
     bar = part == P_BARBEL
     bi_ = quant(v, 9, 2, 7) - shadow
@@ -1531,28 +1570,46 @@ def guardian_eyes(img, b, p, info, zoom):
     head = b.part == P_HEAD
     hx, hy, hz = to_local(fr, b.P)
     v = light_of(b)
+    s = face_amt(p)
     for side in (1, -1):
         ec, n, t1, t2 = eye_axes(side)
         Pw = to_world(fr, *[np.array([c]) for c in ec])[0]
         nw = _norm(n[0] * F + n[1] * U + n[2] * L)
-        face = float(nw @ VIEW)
+        vw = view_at(Pw)
+        face = float(nw @ vw)
         if face < 0.12:
             continue
         X, Y, D = project(Pw, zoom, info['ox'], info['oy'])
         Xi, Yi = int(X), int(Y)
         if not (0 <= Xi < b.W and 0 <= Yi < b.H):
             continue
-        if b.depth[Yi, Xi] > D + 4 * zoom:                                  # something passes in front
-            continue
+        if b.depth[Yi, Xi] > D + 4 * zoom and not (b.part[Yi, Xi] == P_BROW and b.depth[Yi, Xi] < D + 14 * zoom):
+            continue                                                         # something passes in front
         t1w = t1[0] * F + t1[1] * U + t1[2] * L
-        inner = 1 if t1w[0] > 0 else -1
-        if abs(t1w[0]) < 0.25:
+        X1, Y1, _ = project(Pw + 2.0 * t1w, zoom, info['ox'], info['oy'])
+        inner = 1 if X1 > X else -1
+        if abs(X1 - X) < 0.5 * zoom:
             inner = 1 if side * L[0] < 0 else -1
+        # local scale of the lens at the eye, and the eye's foreshortening
+        Xa, Ya, _ = project(Pw + np.array([1.0, 0, 0]), zoom, info['ox'], info['oy'])
+        lens_k = math.hypot(Xa - X, Ya - Y) / zoom
         k = max(0.45, face) ** 0.6
-        rx, ry = 6.6 * zoom * k, 4.6 * zoom
+        rx, ry = 6.6 * zoom * k * lens_k ** 0.8, 4.6 * zoom * lens_k ** 0.8
+        look = p['look']
+        if s > 0.02:
+            # the pupils turn toward the camera: the pupil sits where the eyeball faces the eye
+            # that sees it; its offset from the lid opening, in the stamp's units
+            r_eye = 5.0 * HS
+            cen = Pw - r_eye * nw
+            Xp, Yp, _ = project(cen + r_eye * vw, zoom, info['ox'], info['oy'])
+            lx = float(np.clip((Xp - X) * inner / (0.35 * rx), -1, 1))
+            ly = float(np.clip((Yp - Y) / (0.3 * ry), -0.6, 1))
+            look = (look[0] * (1 - s) + lx * s, look[1] * (1 - s) + ly * s)
         near = head & (np.abs(hz - ec[2]) < 8) & (np.abs(hx - ec[0]) < 10) & (np.abs(hy - ec[1]) < 9)
         hi_ = int(np.clip(round(float(np.median(v[near])) * 6) if near.any() else 3, 2, 6))
-        pixel_eye(img, X, Y, rx, ry, p['lid'], p['look'], inner, head | (b.part == P_JAW), p['glow'], hi_)
+        if b.shadow[Yi, Xi]:
+            hi_ = max(1, hi_ - 1)
+        pixel_eye(img, X, Y, rx, ry, p['lid'], look, inner, head | (b.part == P_JAW), p['glow'], hi_)
 
 
 # ================================================================ water
@@ -1700,7 +1757,7 @@ def draw_guardian(p, zoom=1.0, W=GW, H=GH, ox=GOX, oy=GOY, detail=1.0, water=Tru
         LENS[0] = None
 
 
-LENS_AT = dict(shift=np.zeros(3), dist=230.0, y0=60.0, y1=135.0, tilt=20.0)
+LENS_AT = dict(shift=np.zeros(3), dist=145.0, y0=70.0, y1=150.0, tilt=20.0, mag=0.2)
 
 
 def _draw_guardian(p, cl, info, zoom, W, H, ox, oy, detail, water, splash, seed, calm):
@@ -1776,26 +1833,30 @@ def g_idle(f, n=24):
 
 
 def g_turn(f, n=28):
+    """One continuous turn from the side view, through three-quarter, to facing you: the neck arches
+    over and the head comes down toward you, the eyes open from half-lidded and find you; a slow
+    blink part-way, a small settling nod at the end."""
     t = f / n
-    s = float(_ease((f - 3) / 17.0))
-    lid = 0.45 + 0.4 * float(_ease((f - 13) / 8.0))
-    look = (0.0, 0.0)
-    return Pose(t=t, tail=t, yaw=s, lid=lid, glow=0.5 + 0.35 * s, drift=1.0 + 0.8 * math.sin(math.pi * s),
-                sway=1.0 + 0.5 * math.sin(math.pi * s), look=look), {}
+    s = float(smooth01((f - 2) / 20.0))
+    lid = 0.45 + 0.17 * float(smooth01((f - 12) / 8.0))
+    lid = {8: 0.25, 9: 0.05, 10: 0.25}.get(f, lid)
+    nod = 3.0 * math.sin(math.pi * float(np.clip((f - 20) / 7.0, 0, 1)))
+    return Pose(t=t, tail=t, yaw=s, lid=lid, glow=0.5 + 0.3 * s, drift=1.0 + 0.8 * math.sin(math.pi * s),
+                sway=1.0 + 0.5 * math.sin(math.pi * s), pitch=nod), {}
 
 
 def g_face(f, n=20):
     t = f / n
-    lid = {12: 0.45, 13: 0.04, 14: 0.04, 15: 0.45}.get(f, 0.82)
+    lid = {12: 0.35, 13: 0.04, 14: 0.04, 15: 0.35}.get(f, 0.62)
     return Pose(t=t, tail=t, yaw=1.0, lid=lid, glow=0.65 + 0.3 * math.sin(2 * math.pi * t),
-                breath=1.0 if 5 <= f < 15 else 0.0), {}
+                breath=1.0 if 5 <= f < 15 else 0.0, pitch=0.8 if 5 <= f < 15 else 0.0), {}
 
 
 def g_speak(f, n=16):
     t = f / n
     jaw = 0.5 * (0.5 - 0.5 * math.cos(2 * math.pi * 2 * t)) * (1.0 if f < 8 else 0.75)
-    return Pose(t=t, tail=t, yaw=1.0, lid=0.78, jaw=jaw, glow=0.75 + 0.2 * math.sin(4 * math.pi * t),
-                sway=1.2), {}
+    return Pose(t=t, tail=t, yaw=1.0, lid=0.66, jaw=jaw, glow=0.75 + 0.2 * math.sin(4 * math.pi * t),
+                sway=1.2, pitch=-1.5 * jaw), {}
 
 
 RISE_H = 300.0
@@ -1929,15 +1990,16 @@ def save_anim(folder, name, anim, frames, fps, anchor, extra=None, water_y=None)
 
 # ---------------------------------------------------------------- the guardian's dialogue portrait
 PORTRAIT = 192
-P_ZOOM = 1.42
+P_ZOOM = 1.12
+P_AT = (100, 80)                 # where the head's origin sits in the portrait
 
 
 def portrait_frame(p):
     """The guardian facing you, head and shoulders, drawn natively at 192 px (finer scales)."""
     fr = head_frame(p)
     O = fr[0]
-    ox = PORTRAIT / 2 - P_ZOOM * O[0]
-    oy = 70 + P_ZOOM * (O[1] * CP - O[2] * SP)
+    ox = P_AT[0] - P_ZOOM * O[0]
+    oy = P_AT[1] + P_ZOOM * (O[1] * CP - O[2] * SP)
     a, b, info = draw_guardian(p, zoom=P_ZOOM, W=PORTRAIT, H=PORTRAIT, ox=ox, oy=oy, detail=1.45, water=False)
     return a
 

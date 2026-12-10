@@ -78,8 +78,8 @@ class Comp:
         self.disp = None                   # mesh-only displacement: f(P_local, comp) -> offset (+ out)
         self.mesh = True
 
-    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 6):
-        e = tuple(map(float, e)) + (0.0,) * (6 - len(e))
+    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 7):
+        e = tuple(map(float, e)) + (0.0,) * (7 - len(e))
         self.prims.append((kind, op, float(k), np.asarray(M, float), tuple(map(float, a)), tuple(map(float, b)),
                            tuple(map(float, r)), e))
         return self
@@ -97,11 +97,11 @@ class Comp:
         return self._add(TOR, op, k, affine(R, c), (0, 0, 0), (0, 0, 0), (R_major, r_minor, 0))
 
     def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, bulge=0.0, rim=0.16, tuck=0.0,
-              square=2.0, bulge_c=None, bulge_w=None, k=0.0, op=UNION):
+              square=2.0, bulge_c=None, bulge_w=None, stretch=1.0, k=0.0, op=UNION):
         bc = xoff if bulge_c is None else bulge_c
         bw = hw if bulge_w is None else bulge_w
         return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare),
-                         (bulge, rim, tuck, square, bc, bw))
+                         (bulge, rim, tuck, square, bc, bw, stretch))
 
     def bound(self):
         """Centre and radius of a sphere round every union primitive (node frame)."""
@@ -196,7 +196,7 @@ def compile_model(comps, node_world, only=None, local=False):
     T = dict(kinds=np.array(kinds, np.int64), ops=np.array(ops, np.int64), ks=np.array(ks, np.float64),
              Mi=np.array(Mi, np.float64).reshape(-1, 12), A=np.array(A, np.float64).reshape(-1, 3),
              B=np.array(B, np.float64).reshape(-1, 3), R=np.array(Rr, np.float64).reshape(-1, 3),
-             E=np.array(E, np.float64).reshape(-1, 6),
+             E=np.array(E, np.float64).reshape(-1, 7),
              cs=np.array(cs, np.int64), ce=np.array(ce, np.int64), cb=np.array(cb, np.float64).reshape(-1, 3),
              cr=np.array(cr, np.float64), cnode=np.array(cnode, np.int64), NM=NM)
     T['comps'] = names
@@ -262,15 +262,17 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
     if fl > 0:                                     # the rim flares out just above the cut
         fu = min(1.0, max(0.0, hcut / e[1]))
         W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu))
+    Rx = R0 * (e[6] if e[6] > 0 else 1.0)          # longer than round, walking
     if e[3] > 2.0:                                 # squarer (a loaf, not an egg): a superellipsoid
         pw = e[3]
-        rr = (abs(qx / R0) ** pw + abs(qy / R0) ** pw + abs(qz / W1) ** pw) ** (1.0 / pw)
+        rr = (abs(qx / Rx) ** pw + abs(qy / R0) ** pw + abs(qz / W1) ** pw) ** (1.0 / pw)
         d = (rr - 1.0) * min(R0, W1)
     else:
-        d = _ell(qx, qy, qz, R0, R0, W1)
-    if e[0] > 0:                                   # each band swells between its creases
-        ux = (qx - e[4]) / e[5]
-        d = d + e[0] * ux * ux
+        d = _ell(qx, qy, qz, Rx, R0, W1)
+    if e[0] > 0:                                   # each band swells between its creases: broad and
+        ux = (qx - e[4]) / e[5]                    # smooth on top, dropping into a narrow crease
+        u2 = ux * ux
+        d = d + e[0] * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
     # near the roll axis (the ball's poles) the plate narrows, so the plates
     # meet there like the spokes of a wheel rather than crossing in a star
     rho = math.sqrt(qx * qx + qy * qy) / R0

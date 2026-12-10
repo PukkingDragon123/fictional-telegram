@@ -127,11 +127,11 @@ for _r, _cols in RAMPS.items():
 
 
 def R(name):
-    return np.array(RAMPS[name], np.uint8)
+    return np.array(RAMPS[name] if name in RAMPS else pixel.RAMPS[name], np.uint8)
 
 
 def C(name, i):
-    r = RAMPS[name]
+    r = RAMPS[name] if name in RAMPS else pixel.RAMPS[name]
     return r[int(max(0, min(len(r) - 1, i)))]
 
 
@@ -943,80 +943,720 @@ def water_frames(F, seed=11):
     return frames
 
 
-# ---------------------------------------------------------------- plants
-def fern(size, seed, ramp='erleaf', spread=1.0, droop=1.0, n=None, dark=0):
-    """A fern: fronds arching up and out of a crown and bending over at the tip; each a dark rachis
-    with leaflets either side, swept toward the tip and shortening there; back fronds deeper in
-    shade, the leaflets' upper sides catching the light."""
+# ---------------------------------------------------------------- plants: leaves you can count
+# Every plant is built from its own leaves - tufts of pine needles, five-pointed maple leaves, pointed
+# ovals, willow slips, bamboo blades, fern pinnae, grass blades - laid dark to light, so the lit leaves
+# sit over the shaded ones and the outermost stick out past the silhouette. Light from the upper left;
+# each species keeps to its own ramp; the near ones get a selective outline.
+L2 = (-0.6, -0.8)                     # toward the light, on screen
+
+LEAF_ART = {                          # '#' leaf, 'v' stalk and midrib; tip up
+    'maple9': ['....#....',
+               '...###...',
+               '#..###..#',
+               '.###v###.',
+               '..##v##..',
+               '.###v###.',
+               '##..v..##',
+               '....v....',
+               '....v....'],
+    'maple7': ['...#...',
+               '#.###.#',
+               '.##v##.',
+               '..#v#..',
+               '##.v.##',
+               '...v...'],
+    'maple5': ['..#..',
+               '#.#.#',
+               '.###.',
+               '##v##',
+               '..v..'],
+    'willow': ['....#',
+               '...##',
+               '..##.',
+               '.##..',
+               '#v...',
+               'v....'],
+}
+_LEAF = {}
+
+
+def _scale2x(m):
+    h, w = m.shape
+    p = np.pad(m, 1)
+    A, B, C_, D = p[:-2, 1:-1], p[1:-1, 2:], p[1:-1, :-2], p[2:, 1:-1]          # up, right, left, down
+    o = np.zeros((h * 2, w * 2), bool)
+    o[0::2, 0::2] = np.where((C_ == A) & (C_ != D) & (A != B), A, m)
+    o[0::2, 1::2] = np.where((A == B) & (A != C_) & (B != D), B, m)
+    o[1::2, 0::2] = np.where((D == C_) & (D != B) & (C_ != A), C_, m)
+    o[1::2, 1::2] = np.where((B == D) & (B != A) & (D != C_), D, m)
+    return o
+
+
+def _turn(m, ang, sx=1.0, thr=0.45):
+    """Turn a small pixel mask by ang (and squash it across by sx, a leaf tilting edge-on) the way a pixel
+    artist would: smooth it up 8x (scale2x thrice), turn that, take each 8x8 block's majority."""
+    big = _scale2x(_scale2x(_scale2x(m)))
+    h, w = big.shape
+    n = int(max(h, w) * 1.5 / 8) + 2
+    S = n * 8
+    ys, xs = np.mgrid[0:S, 0:S] + 0.5
+    X, Y = xs - S / 2, ys - S / 2
+    ca, sa = math.cos(-ang), math.sin(-ang)
+    u = (X * ca - Y * sa) / max(sx, 1e-3) + w / 2
+    v = X * sa + Y * ca + h / 2
+    ix, iy = np.floor(u).astype(int), np.floor(v).astype(int)
+    ok = (ix >= 0) & (ix < w) & (iy >= 0) & (iy < h)
+    r = np.zeros((S, S), bool)
+    r[ok] = big[iy[ok], ix[ok]]
+    return r.reshape(n, 8, n, 8).mean((1, 3)) > thr
+
+
+def _oval_mask(L, W, ang):
+    """A pointed oval leaf on a short stalk, tip toward ang (0 = up)."""
+    Rr = L + 2
+    ys, xs = np.mgrid[-Rr:Rr + 1, -Rr:Rr + 1].astype(float)
+    ax, ay = math.sin(ang), -math.cos(ang)
+    al = xs * ax + ys * ay
+    ac = xs * -ay + ys * ax
+    t = np.clip(al / L, 0, 1)
+    half = W * np.sin(np.pi * np.clip(0.12 + t * 0.92, 0, 1)) ** 1.1
+    m = (al >= -0.4) & (al <= L + 0.25) & (np.abs(ac) <= half + 0.3)
+    v = m & (np.abs(ac) < 0.5) & (t < 0.3)
+    return m, v
+
+
+def leaf_cells(kind, ang=0.0, flip=False, sx=1.0):
+    """The pixels of one leaf about its middle: [(dx, dy, side)], side +1 on the half toward the light, -1
+    on the half away, 0 between, -2 along the stalk and midrib. ang turns it (0 = tip up), sx < 1 tilts
+    it toward edge-on. Kinds: the LEAF_ART shapes, or 'ovalN' (a pointed oval N px long)."""
+    q = int(round(ang / (math.pi / 16))) % 32
+    sxq = max(1, int(round(min(1.0, abs(sx)) * 6))) / 6
+    key = (kind, q, bool(flip), sxq)
+    if key in _LEAF:
+        return _LEAF[key]
+    a_ = q * math.pi / 16
+    if kind.startswith('oval'):
+        L = int(kind[4:])
+        M, V = _oval_mask(L, max(0.9, L * 0.26) * sxq, a_)
+        if flip:
+            M, V = M[:, ::-1], V[:, ::-1]
+    else:
+        art = LEAF_ART[kind]
+        m = np.array([[c != '.' for c in r] for r in art])
+        v = np.array([[c == 'v' for c in r] for r in art])
+        if flip:
+            m, v = m[:, ::-1], v[:, ::-1]
+        if q == 0 and sxq == 1:
+            M, V = m, v
+        else:
+            M = _turn(m, a_, sxq)
+            V = _turn(v, a_, sxq, thr=0.3) & M
+    ys, xs = np.nonzero(M)
+    cy, cx = ys.mean(), xs.mean()
+    rad = max(1.0, float(np.hypot(ys - cy, xs - cx).max()))
+    out = []
+    for y, x in zip(ys, xs):
+        d = ((x - cx) * L2[0] + (y - cy) * L2[1]) / rad
+        side = -2 if V[y, x] else (1 if d > 0.1 else (-1 if d < -0.22 else 0))
+        out.append((int(x - round(cx)), int(y - round(cy)), side, d))
+    _LEAF[key] = out
+    return out
+
+
+def _tone(rr, t):
+    return rr[int(min(len(rr) - 1, max(0, round(t))))]
+
+
+def draw_leaf(a, x, y, cells, tone, rr, wrap=False, back=False, edge=None, flat=False):
+    """Lay one leaf: its lit half a step up, its shaded half a step down, the midrib a step down (the
+    underside, `back`, flatter and a step darker). `edge` first lays the leaf's shadow a pixel down and
+    right in that tone, so it stands off the leaves beneath it."""
+    p = putw if wrap else put
+    if edge is not None:
+        for dx, dy, s, d in cells:
+            p(a, x + dx + 1, y + dy + 1, _tone(rr, edge))
+    for dx, dy, s, d in cells:
+        if back:
+            t = tone - (0 if s > 0 else 1)
+        elif flat:
+            t = tone + (1 if d > 0.5 else (-1 if (d < -0.45 or s == -2) else 0))
+        else:
+            t = tone + (s if s > -2 else -1)
+        p(a, x + dx, y + dy, _tone(rr, t))
+
+
+def leaf_mosaic(a, cx, cy, rx, ry, rr, rng, kind='maple9', base=3.0, gap=6.0, droop=0.3, wrap=False):
+    """A cluster of big leaves you can count: a heart of leaves in three bands of light (lit upper left, deep
+    red lower right); round it, whole leaves spaced a leaf apart and turned outward, so each shows all its
+    points against the sky, the ones at the upper left catching the sun; a few whole leaves lit on its
+    face; a few hanging dark beneath. Each leaf stands off what is behind it by a pixel of shadow."""
+    p = putw if wrap else put
+    k_in = 0.66
+
+    def lam_at(u, v):
+        return -0.56 * u - 0.66 * v + 0.5 * math.sqrt(max(0.0, 1 - u * u - v * v))
+    for Y in range(int(cy - ry * k_in) - 1, int(cy + ry * k_in) + 2):
+        for X in range(int(cx - rx * k_in) - 1, int(cx + rx * k_in) + 2):
+            u, v = (X + 0.5 - cx) / (rx * k_in), (Y + 0.5 - cy) / (ry * k_in)
+            ang = math.atan2(v, u)
+            if u * u + v * v <= (1 + 0.12 * math.sin(ang * 7 + cx)) ** 2:
+                lam = lam_at(u * 0.9, v * 0.9)
+                t = base + (1 if lam > 0.4 else (0 if lam > -0.1 else -1)) - (1.2 if v > 0.75 else 0)
+                p(a, X, Y, _tone(rr, t))
+    leaves = []
+    lw = len(LEAF_ART[kind][0]) if kind in LEAF_ART else max(3, int(kind[4:]) - 1)
+    per = math.pi * (rx + ry)
+    n = max(5, int(per / (lw * 1.12)))
+    for i in range(n):
+        th = 2 * math.pi * (i + rng.uniform(-0.15, 0.15)) / n
+        u, v = math.cos(th), math.sin(th)
+        lam = lam_at(u * 0.8, v * 0.8)
+        if v > 0.5:
+            if rng.random() < 0.5:
+                leaves.append((base - 1.5, cx + u * rx * 0.8, cy + v * ry * 0.95, math.pi + u * 0.5))
+            continue
+        t = base + 1.8 * lam + 0.4 + rng.uniform(-0.25, 0.25)
+        ang = max(-0.6, min(0.6, math.atan2(u * rx, -v * ry) * 0.6))
+        leaves.append((t, cx + u * rx * 0.86, cy + v * ry * 0.86, ang))
+    for _ in range(max(1, int(rx * ry / (lw * lw * 1.6)))):
+        u, v = rng.uniform(-0.55, 0.15), rng.uniform(-0.55, 0.2)
+        leaves.append((base + 1.5 + rng.uniform(-0.2, 0.3), cx + u * rx, cy + v * ry, rng.uniform(-0.5, 0.5)))
+    leaves.sort(key=lambda l: l[0])
+    for t, X, Y, ang in leaves:
+        draw_leaf(a, int(round(X)), int(round(Y)), leaf_cells(kind, ang, rng.random() < 0.5), t, rr, wrap,
+                  edge=t - 1.8, flat=True)
+
+
+def leaf_mass(a, cx, cy, rx, ry, rr, rng, kind='maple7', rim=None, base=3.0, gap=3.0, inner=0.5, core=1.0,
+              droop=0.3, wrap=False, shadow=True, edges=True):
+    """A mass of leaves the way a pixel artist paints one: the body in three clean bands of light (lit at the
+    upper left, dull at the lower right, a dark lip underneath); leaves all round the rim, turned outward
+    and standing out past it in the band they sit in; inside, a few whole leaves catching the light on the
+    lit side and a few deep ones in the shade - so it reads as leaves, not as noise. `inner` scales how
+    many leaves show inside; `core` < 1 softens the dark lip."""
+    p = putw if wrap else put
+    rim = rim or kind
+
+    def lam_at(u, v):
+        return -0.56 * u - 0.66 * v + 0.5 * math.sqrt(max(0.0, 1 - u * u - v * v))
+
+    def band(lam, v):
+        if v > 0.72:
+            return base - 1.0 - core
+        return base + (1 if lam > 0.38 else (0 if lam > -0.12 else -1))
+    h, w = a.shape[:2]
+    if shadow:                                   # the mass's shadow on whatever is behind it
+        for Y in range(int(cy - ry + 1), int(cy + ry + 3)):
+            for X in range(int(cx - rx + 1), int(cx + rx + 3)):
+                u, v = (X - cx - 1.5) / (rx * 0.9), (Y - cy - 2) / (ry * 0.9)
+                Xi = X % w if wrap else X
+                if u * u + v * v <= 1 and 0 <= Y < h and 0 <= Xi < w and a[Y, Xi, 3]:
+                    p(a, X, Y, _tone(rr, base - 2.6))
+    for Y in range(int(cy - ry), int(cy + ry) + 2):
+        for X in range(int(cx - rx), int(cx + rx) + 2):
+            u, v = (X + 0.5 - cx) / (rx * 0.9), (Y + 0.5 - cy) / (ry * 0.9)
+            if u * u + v * v <= 1:
+                p(a, X, Y, _tone(rr, band(lam_at(u, v), v)))
+    leaves = []
+    per = 2 * math.pi * math.sqrt((rx * rx + ry * ry) / 2)
+    nrim = max(5, int(per / gap))
+    for i in range(nrim):
+        th = 2 * math.pi * (i + rng.uniform(-0.3, 0.3)) / nrim
+        u, v = math.cos(th), math.sin(th)
+        lam = lam_at(u * 0.85, v * 0.85)
+        if v > 0.55:                                  # under the mass a few leaves hang in its shade
+            if rng.random() < 0.45:
+                leaves.append((base - 1.4, cx + u * rx * 0.9, cy + v * ry * 0.92, math.atan2(u * 0.5, 1.0) + math.pi))
+            continue
+        t = band(lam, v * 0.85) + (0.6 if lam > 0.45 else 0) + rng.uniform(-0.2, 0.2)
+        ang = math.atan2(u * rx, -v * ry)
+        leaves.append((t, cx + u * rx * 0.97, cy + v * ry * 0.97, ang))
+    sp = gap * 1.5
+    y = cy - ry * 0.85
+    row = 0
+    while y < cy + ry * 0.7:
+        x = cx - rx * 0.85 + (sp * 0.5 if row % 2 else 0)
+        while x < cx + rx * 0.85:
+            X, Y = x + rng.uniform(-1, 1), y + rng.uniform(-1, 1)
+            u, v = (X - cx) / rx, (Y - cy) / ry
+            if u * u + v * v < 0.62 and rng.random() < inner * 1.7:
+                lam = lam_at(u, v)
+                b = band(lam, v)
+                if lam > 0.3:
+                    leaves.append((b + 1.0, X, Y, rng.uniform(-0.6, 0.6)))     # catching the light
+                elif lam > -0.12:
+                    leaves.append((b + 0.01, X, Y, rng.uniform(-0.8, 0.8)))    # shown by their shaded halves
+                elif rng.random() < 0.7:
+                    leaves.append((b - 0.8, X, Y, rng.uniform(-0.8, 0.8)))     # deep in the shade
+            x += sp
+        y += sp * 0.8
+        row += 1
+    leaves.sort(key=lambda l: l[0])
+    for t, X, Y, ang in leaves:
+        k = rim if abs(X - cx) / rx + abs(Y - cy) / ry > 1.1 else kind
+        draw_leaf(a, int(round(X)), int(round(Y)), leaf_cells(k, ang + droop * math.sin(ang), rng.random() < 0.5),
+                  t, rr, wrap, edge=t - 1.6 if edges else None)
+
+
+# ------------------------------------------------ pines
+def needle_tuft(a, x, y, L, tone, rr, rng, wrap=False, fan=1.25, n=None):
+    """A tuft of pine needles springing from (x, y): a dark knot where they meet, the needles fanning up and
+    out, their tips a step lighter where they face the sun - each tuft a spiky fan, a row of them a comb of
+    points."""
+    p = putw if wrap else put
+    n = n or max(5, int(L * 1.7))
+    rc = L * 0.45
+    for Y in range(int(y - rc - 1), int(y) + 1):
+        for X in range(int(x - rc - 1), int(x + rc) + 2):
+            if (X - x) ** 2 + ((Y - y) * 1.25) ** 2 <= rc * rc:
+                p(a, X, Y, _tone(rr, tone - 1.0))
+    for i in range(n):
+        th = -math.pi / 2 + fan * (2 * (i + 0.5) / n - 1) + rng.uniform(-0.08, 0.08)
+        ln = L * rng.uniform(0.9, 1.15) * (1 - 0.12 * abs(math.cos(th)))
+        dx, dy = math.cos(th), math.sin(th)
+        face = dx * L2[0] + dy * L2[1]
+        steps = max(1, int(round(ln)))
+        for j in range(int(rc * 0.6), steps + 1):
+            f = j / steps
+            t = tone + 0.9 * face + (0.8 if (f > 0.66 and face > -0.1) else 0) - (0.6 if f < 0.5 else 0)
+            p(a, int(round(x + dx * j)), int(round(y + dy * j)), _tone(rr, t))
+    p(a, int(round(x)), int(round(y)), _tone(rr, tone - 1.6))
+
+
+def pine_pad(a, cx, cy, rx, ry, rr, rng, L=None, base=3.0, wrap=False):
+    """One cloud-pad of a pine, flat beneath and domed above: a dark shelf with needle tips hanging from it;
+    a back row of needle tufts along the top, lit; one or two rows in front, each a step darker - every tuft
+    a spiky fan drawn over its neighbour's shaded side, so the pad reads as clusters of needles with a comb
+    of lit points along its top and ends."""
+    p = putw if wrap else put
+    L = L or max(2.5, ry * 0.9)
+    for X in range(int(cx - rx * 0.92), int(cx + rx * 0.92) + 1):        # the shelf beneath
+        u = (X - cx) / rx
+        yb = cy + ry * 0.5 * math.sqrt(max(0.0, 1 - u * u))
+        for Y in range(int(round(cy - ry * 0.1)), int(round(yb)) + 1):
+            p(a, X, Y, _tone(rr, base - 2.2 - 0.4 * u))
+        if (X + int(cx)) % 2 == 0 and abs(u) < 0.85:
+            for k in range(1, rng.randint(2, 3)):
+                p(a, X, int(round(yb)) + k, _tone(rr, base - 2.5))
+    nrow = 2 if ry < 5.5 else 3
+    sp = L * 1.15
+    for k in range(nrow):                                   # back (top) row first, the front rows over it
+        fz = k / (nrow - 1)                                 # 0 top .. 1 front
+        yrow = cy - ry * 0.5 + fz * ry * 0.85
+        half = rx * (0.78 - 0.12 * fz)
+        m = max(1, int(round(2 * half / sp)))
+        for i in range(m + 1):
+            u = -1 + 2 * i / m if m else 0.0
+            X = cx + u * half + rng.uniform(-0.6, 0.6) + (sp * 0.5 if k % 2 else 0) * (1 if u < 0.9 else 0)
+            Y = yrow + ry * 0.35 * u * u + rng.uniform(-0.6, 0.6) + L * 0.45
+            t = base + 1.6 - 1.7 * fz - 0.5 * u + rng.uniform(-0.2, 0.2)
+            needle_tuft(a, X, Y, L * rng.uniform(0.9, 1.1) * (1 - 0.2 * abs(u)), t, rr, rng, wrap)
+
+
+def pine(w, h, base, path, pads, seed, limbs=(), r0=6.5, r1=2.0, L=None, ramp='erpine', outline_it=True):
+    """An old pine: a twisting plated trunk, limbs, twigs out under every pad, and the pads themselves -
+    clouds of needle tufts (big ones split into two or three lobes) - with the wood showing between them.
+    Coordinates in the sprite."""
+    a = blank(h, w)
+    rng = random.Random(seed)
+    rr = R(ramp)
+    lines = [trunk(a, [base] + path, r0, r1, seed)]
+    for i, lp in enumerate(limbs):
+        lines.append(trunk(a, lp, max(1.6, r1 * 1.1), 0.8, seed + 10 + i, plates=False))
+    allp = np.concatenate(lines)
+    lobes = []
+    for (cx, cy, rx, ry) in pads:
+        # a twig from the nearest wood out under the pad, forking beneath it
+        d = np.hypot(allp[:, 0] - cx, allp[:, 1] - (cy + ry * 0.3))
+        sx, sy = allp[int(d.argmin())]
+        ex, ey = cx + rng.uniform(-0.2, 0.2) * rx, cy + ry * 0.35
+        if math.hypot(ex - sx, ey - sy) > 2:
+            trunk(a, [(sx, sy), ((sx + ex) / 2, (sy + ey) / 2 + 1), (ex, ey)], max(1.0, r1 * 0.55), 0.6,
+                  seed + int(cx), plates=False)
+        for k in range(2 + int(rx > 12)):
+            fx = cx + rx * rng.uniform(-0.75, 0.75)
+            line(a, ex, ey, fx, cy + ry * rng.uniform(0.1, 0.4), C('erbark', 2))
+        n = 1 if rx < 11 else (2 if rx < 17 else 3)
+        if n == 1:
+            lobes.append((cx, cy, rx, ry))
+        else:
+            for k in range(n):
+                u = -1 + 2 * (k + 0.5) / n
+                lobes.append((cx + u * rx * (1 - 1 / n) * 1.05 + rng.uniform(-1, 1),
+                               cy + abs(u) * ry * 0.35 + rng.uniform(-1.2, 0.8),
+                               rx / n * 1.35, ry * rng.uniform(0.85, 1.05)))
+    for (cx, cy, rx, ry) in sorted(lobes, key=lambda l: (l[1], abs(l[0] - base[0]))):
+        pine_pad(a, cx, cy, rx, ry, rr, rng, L=L)
+    # the wood again where it runs between the pads
+
+    if outline_it:
+        a = outline(a)
+    return clean(a)
+
+
+# ------------------------------------------------ maples and broadleaves
+def crown_of(rng, cx, cy, rx, ry, n, size, tiers=3, gap_k=0.35):
+    """Clusters for a layered crown: tiers of leaf masses across an ellipse, with sky between the tiers."""
+    out = []
+    for i in range(n):
+        tier = i % tiers
+        v = -1 + 2 * (tier + 0.5) / tiers + rng.uniform(-0.12, 0.12)
+        span = math.sqrt(max(0.05, 1 - v * v))
+        u = rng.uniform(-1, 1) * span
+        r = size * rng.uniform(0.75, 1.15) * (0.75 + 0.35 * span)
+        out.append((cx + u * rx, cy + v * ry, r, r * rng.uniform(0.55, 0.7)))
+    return out
+
+
+def leafy_tree(w, h, base, path, clusters, seed, ramp='ermaple', kind='maple7', rim='maple9', base_t=3.0,
+               gap=3.0, r0=4.0, r1=1.5, bark='erbark', plates=False, outline_it=True, inner=0.5, limbs=(), mosaic=False):
+    """A tree of leaf masses on limbs: the trunk, a limb from it out to every cluster (so the wood shows
+    between them), then the clusters from the shaded lower right to the lit upper left."""
+    a = blank(h, w)
+    rng = random.Random(seed)
+    rr = R(ramp)
+    P = trunk(a, [base] + path, r0, r1, seed, ramp=bark, plates=plates)
+    for i, lp in enumerate(limbs):
+        trunk(a, lp, max(1.2, r1 * 1.2), 0.6, seed + 10 + i, ramp=bark, plates=False)
+    top = P[-1]
+    for i, (cx, cy, rx, ry) in enumerate(clusters):
+        k = int(np.clip(len(P) * rng.uniform(0.45, 0.95), 0, len(P) - 1))
+        sx, sy = P[k] if cy > top[1] + 4 else top
+        mx, my = (sx + cx) / 2, min(sy, cy) - abs(cx - sx) * 0.12
+        trunk(a, [(sx, sy), (mx, my), (cx, cy + ry * 0.4)], max(1.0, r1 * 0.9), 0.7, seed + 20 + i, ramp=bark,
+              plates=False)
+    order = sorted(clusters, key=lambda c: -(c[0] * 0.6 + c[1] * 0.8))
+    for i, (cx, cy, rx, ry) in enumerate(order):
+        lam = -((cx - base[0]) / max(1.0, w / 2)) * 0.25 - ((cy - (h * 0.3)) / max(1.0, h)) * 0.3
+        if mosaic:
+            leaf_mosaic(a, cx, cy, rx, ry, rr, rng, kind=rim, base=base_t + lam, gap=gap)
+        else:
+            leaf_mass(a, cx, cy, rx, ry, rr, rng, kind=kind, rim=rim, base=base_t + lam, gap=gap, inner=inner)
+    if outline_it:
+        a = outline(a)
+    return clean(a)
+
+
+def maple(w, h, base, path, crown, seed, limbs=(), ramp='ermaple', near=True):
+    """A Japanese maple: smooth grey-brown trunk and limbs, its crown in layered clusters of five-pointed
+    leaves - crimson deep inside, flame-orange and gold on the leaves the sun catches at the rim."""
+    a = leafy_tree(w, h, base, path, crown, seed, ramp=ramp, kind='maple7',
+                   rim='maple9' if near else 'maple7', base_t=2.6, gap=5.2 if near else 4.0, r0=4.0 if near else 2.6,
+                   r1=1.4, outline_it=False, inner=0.45, limbs=limbs, mosaic=True)
+    return clean(outline(a))
+
+
+# ------------------------------------------------ willow and bamboo
+def willow(w, h, base, top, seed, ramp='sage', limbs=7, reach=None):
+    """A weeping willow leaning over the water: a gnarled trunk, limbs arching up and out from its head, and
+    curtains of strands hanging from them, a little apart - each a slim stem set alternately with narrow
+    leaves slanting down and out - the back strands in shade, the front and left ones lit, the longest
+    trailing their tips toward the water at `reach`."""
+    a = blank(h, w)
+    rng = random.Random(seed)
+    rr = R(ramp)
+    bx, by = base
+    tx, ty = top
+    trunk(a, [(bx, by), (bx + (tx - bx) * 0.35 + 2, by + (ty - by) * 0.5), (tx, ty)], 4.2, 2.0, seed)
+    reach = reach or by
+    strands = []
+    for i in range(limbs):
+        side = -1 if i % 2 == 0 else 1
+        span = rng.uniform(16, 30) * (1 + 0.2 * (i // 2))
+        rise = rng.uniform(8, 16)
+        P = trunk(a, [(tx, ty), (tx + side * span * 0.3, ty - rise), (tx + side * span * 0.75, ty - rise * 0.7),
+                      (tx + side * span, ty - rise * 0.1 + rng.uniform(0, 4))], 1.5, 0.6, seed + i + 1, plates=False)
+        k = int(len(P) * 0.25)
+        while k < len(P):
+            x0, y0 = P[k]
+            depth = rng.random()
+            if rng.random() < 0.6:
+                ln = (reach - y0) * rng.uniform(0.55, 1.0)
+            else:
+                ln = rng.uniform(8, 18)
+            strands.append((depth, x0, y0 - 1, max(6.0, ln), side * rng.uniform(0.0, 0.08)))
+            if rng.random() < 0.5:
+                strands.append((depth * 0.6, x0 + rng.uniform(-2, 2), y0 - 2, rng.uniform(4, 7), 0.0))   # the crown
+            k += rng.randint(4, 7)
+    strands.sort()
+    for depth, x0, y0, ln, drift in strands:
+        tone = 1.8 + depth * 2.8
+        X = x0
+        ph = rng.uniform(0, 6)
+        for j in range(int(ln)):
+            t = j / ln
+            X += drift + 0.15 * math.sin(j * 0.2 + ph)
+            Y = y0 + j
+            lit = 0.9 if X < tx - 2 else 0.0
+            put(a, round(X), round(Y), _tone(rr, tone - 1.0 + lit * 0.4))
+            if j % 3 == 1 and t < 0.96:
+                sd = 1 if (j // 3) % 2 else -1
+                for q in (1, 2):
+                    put(a, round(X + sd * q * 0.7), round(Y + q * 0.7 - 0.2),
+                        _tone(rr, tone + lit + (0.7 if sd < 0 else -0.2) + (0.5 if q == 2 else 0)))
+    return clean(outline(a))
+
+
+def bamboo(w, h, xs, gy, seed, heights=(50, 80), leaf_ramp='leaf', culm_ramp='jade', thick=2, outline_it=True):
+    """A stand of bamboo: culms rising in a slight curve, lit down their left side, ringed at every node; from
+    the upper nodes, twigs carrying fans of long pointed blades that hang down and out - each blade one pixel
+    at its stalk and tip, two across its middle (a lit upper edge, a shaded lower one)."""
+    a = blank(h, w)
+    rng = random.Random(seed)
+    cr, lr = R(culm_ramp), R(leaf_ramp)
+    fans = []
+    for i, x in enumerate(xs):
+        H_ = rng.uniform(*heights)
+        lean = rng.uniform(-0.15, 0.15)
+        arch = rng.choice((-1, 1)) * rng.uniform(4, 12)
+        node = rng.uniform(7, 10)
+        n = int(H_)
+        for j in range(n):
+            t = j / n
+            X = x + lean * j + arch * t ** 2.2
+            Y = gy - j
+            wd = thick if t < 0.7 else 1
+            nd = (j % node) < 1
+            for k in range(wd):
+                c = (4 if k == 0 else 2) if not nd else (5 if k == 0 else 1)
+                put(a, round(X) + k, Y, cr[c])
+            if nd and t > 0.45 and rng.random() < 0.4:
+                for sd in ((-1, 1) if rng.random() < 0.4 else (rng.choice((-1, 1)),)):
+                    ln = rng.uniform(3, 7) * (1.2 - t * 0.5)
+                    ex, ey = X + sd * ln, Y - ln * 0.5
+                    line(a, X, Y, ex, ey, cr[2])
+                    fans.append((rng.random(), ex, ey, sd))
+        fans.append((rng.random(), x + lean * n + arch, gy - n, rng.choice((-1, 1))))
+    fans.sort()
+    for depth, fx, fy, sd in fans:
+        base_t = 1.5 + depth * 2.0
+        nb = rng.randint(2, 4)
+        for b in range(nb):
+            s_ = sd if b < nb - 1 else -sd
+            ang = math.radians(15 + 55 * b / max(1, nb - 1) + rng.uniform(-8, 8))
+            L = rng.uniform(7, 11)
+            dx, dy = s_ * math.cos(ang), math.sin(ang)
+            nx, ny = -dy * s_, dx * s_
+            if ny < 0:
+                nx, ny = -nx, -ny
+            for j in range(1, int(L) + 1):
+                f = j / L
+                X, Y = fx + dx * j, fy + dy * j + f * f * 1.2
+                lit = 0.7 if s_ < 0 else 0.0
+                put(a, round(X), round(Y), _tone(lr, base_t + lit + (0.6 if f > 0.3 else 0)))
+                if 0.25 < f < 0.6:
+                    put(a, round(X + nx), round(Y + ny), _tone(lr, base_t - 0.9))
+    if outline_it:
+        a = outline(a)
+    return clean(a)
+
+
+# ------------------------------------------------ ferns, grasses, reeds and shore plants
+def fern(size, seed, ramp='erleaf', spread=1.0, droop=1.0, n=None, dark=0, crozier=None):
+    """A fern: fronds arching up and out of a crown and bowing over at the tip. Each frond a dark rachis with
+    pinnae in pairs every other pixel - short leaflets swept toward the tip, a pixel apart so you can count
+    them - longest a third of the way out, shortening to the tip; the upper leaflets lit, the lower ones in
+    the frond's own shade; the back fronds darker; sometimes a fiddlehead still curled at the crown."""
     rng = random.Random(seed)
     w = int(size * 3.0) + 10
-    h = int(size * 1.3) + 8
+    h = int(size * 1.35) + 8
     a = blank(h, w)
     bx, by = w / 2, h - 3
     rr = R(ramp)
-    nr = len(rr)
-    n = n or rng.randint(5, 8)
+    n = n or (rng.randint(5, 8) if size >= 16 else rng.randint(4, 6))
     fronds = []
     for i in range(n):
-        ang = (-1 + 2 * (i + rng.uniform(0.25, 0.75)) / n) * 0.95 * spread
-        L = size * rng.uniform(0.8, 1.1) * (1 - 0.15 * abs(ang))
+        ang = (-1 + 2 * (i + rng.uniform(0.25, 0.75)) / n) * (1.05 if size >= 16 else 1.2) * spread
+        L = size * rng.uniform(0.85, 1.1) * (1 - 0.12 * abs(ang))
         fronds.append((rng.random(), ang, L))
     fronds.sort()
-    lmax = 1.0 + size / 11.0
+    lmax = 0.6 + size / 7.0
     for depth, ang, L in fronds:
-        tone = int(round(1.5 + depth * 3.0)) - dark
-        sgn_out = 1 if ang >= 0 else -1
-        th = ang
-        x, y = bx, by
-        pts = [(x, y, th)]
+        tone = 2.4 + depth * 2.2 - dark
+        sgn = 1 if ang >= 0 else -1
+        th, x, y = ang, bx, by
+        pts = []
         steps = int(L)
         for k in range(steps):
             t = k / steps
-            th += sgn_out * (1.5 * droop / steps) * max(0.0, t - 0.35) * 2.6
+            th += sgn * (1.7 * droop / steps) * max(0.0, t - 0.3) * 2.4
             x += math.sin(th)
             y -= math.cos(th)
             pts.append((x, y, th))
-        for k, (x, y, th) in enumerate(pts):
-            t = k / max(1, len(pts) - 1)
-            if t > 0.12 and k % 2 == 0:
-                pl = max(1, int(round(lmax * math.sin(math.pi * min(1.0, 0.15 + t * 0.95)) * (1.05 - 0.4 * t))))
-                tx, ty = math.sin(th), -math.cos(th)
-                for sd in (-1, 1):
-                    nx, ny = -ty * sd, tx * sd
-                    upper = ny < 0 or (abs(ny) < 0.3 and nx * sgn_out < 0)
-                    for j in range(1, pl + 1):
-                        px = x + nx * j + tx * j * 0.55
-                        py = y + ny * j + ty * j * 0.55
-                        c = tone + (1 if upper else -1) + (1 if (upper and j == pl) else 0)
-                        put(a, round(px), round(py), rr[min(nr - 1, max(0, c))])
-        for k, (x, y, th) in enumerate(pts[1:]):
-            put(a, round(x), round(y), rr[max(0, tone - 1)])
+        for k in range(2, len(pts), 2):
+            x, y, th = pts[k]
+            t = k / len(pts)
+            pl = max(1, int(round(lmax * math.sin(math.pi * min(1.0, 0.1 + t * 0.95)) * (1.1 - 0.5 * t))))
+            tx, ty = math.sin(th), -math.cos(th)
+            for side in (-1, 1):
+                nx, ny = -ty * side, tx * side
+                dx, dy = nx * 0.8 + tx * 0.6, ny * 0.8 + ty * 0.6
+                upper = dy < -0.1 or (abs(dy) <= 0.1 and dx * sgn < 0)
+                if not upper:
+                    dy += 0.25 * droop
+                ln = math.hypot(dx, dy)
+                dx, dy = dx / ln, dy / ln
+                for j in range(1, pl + 1):
+                    c = tone + (1.0 if upper else -0.2) + (0.8 if (upper and j == pl) else 0)
+                    put(a, round(x + dx * j), round(y + dy * j), _tone(rr, c))
+        for (x, y, th) in pts:
+            put(a, round(x), round(y), _tone(rr, tone - 1.2))
+    if crozier if crozier is not None else (size >= 10 and rng.random() < 0.6):
+        cx, cy = bx + rng.uniform(-3, 3), by - size * 0.4
+        line(a, bx, by, cx, cy + 2, _tone(rr, 2.5 - dark))
+        for (dx, dy, t) in ((0, 0, 3), (1, 0, 4), (1, 1, 3), (0, 1, 2), (-1, 1, 3), (-1, 0, 4), (-1, -1, 5),
+                            (0, -1, 5), (1, -1, 4)):
+            put(a, round(cx + dx), round(cy + dy), _tone(rr, t - dark))
+        put(a, round(cx), round(cy), _tone(rr, 2 - dark))
     a = outline(a)
     return clean(a)
 
 
 def tuft(hgt, seed, ramp='erleaf', n=None, lean=0.0, spread=1.0, tone=3):
-    """A grass tuft: curved blades from one base, lighter toward the tips that catch the sun."""
+    """A grass tuft: tapered blades from one base - two pixels wide low down (a lit edge and a shaded edge),
+    one at the tip - the middle ones upright, the outer ones arching over; the back blades darker, the
+    tips catching the sun."""
     rng = random.Random(seed)
-    w = int(hgt * 2.0) + 6
-    a = blank(hgt + 3, w)
+    w = int(hgt * 2.0) + 8
+    a = blank(hgt + 4, w)
     rr = R(ramp)
-    n = n or rng.randint(7, 13)
+    n = n or rng.randint(8, 14)
     bx = w / 2
-    blades = sorted([(rng.random(), rng.uniform(-0.95, 0.95) * spread + lean) for _ in range(n)])
+    blades = sorted([(rng.random(), rng.gauss(0, 0.45) * spread + lean) for _ in range(n)])
     for depth, ang in blades:
-        L = hgt * rng.uniform(0.5, 1.0) * (1 - 0.3 * abs(ang))
-        bend = (0.5 + rng.random()) * (1 if ang >= 0 else -1) * 0.04
-        t0 = tone - 1 + int(depth * 2.5)
-        x, y, th = bx + rng.uniform(-1.5, 1.5), hgt + 1.0, ang * 0.7
+        ang = max(-1.1, min(1.1, ang))
+        L = hgt * rng.uniform(0.6, 1.0) * (1 - 0.3 * abs(ang))
+        bend = (0.4 + rng.random()) * (1 if ang >= 0 else -1) * 0.035
+        t0 = tone - 1.0 + depth * 2.0
+        x, y, th = bx + ang * 2 + rng.uniform(-1, 1), hgt + 2.0, ang * 0.55
         for k in range(int(L)):
             t = k / L
-            c = rr[min(len(rr) - 1, max(0, t0 + (1 if t > 0.5 else 0) + (1 if t > 0.82 else 0)))]
-            put(a, round(x), round(y), c)
+            c = t0 + (0.8 if t > 0.4 else 0) + (0.8 if t > 0.78 else 0)
+            put(a, round(x), round(y), _tone(rr, c))
+            if t < 0.4:
+                put(a, round(x) + (1 if th <= 0.2 else -1), round(y), _tone(rr, c - 1.1))
             th += bend * (1 + 3 * t)
             x += math.sin(th)
             y -= math.cos(th)
     return a
+
+
+def reeds(hgt, seed, n=None, ramp='erleaf', heads=0.0, iris=0.0, dark=0):
+    """Reeds at the water's edge: tall tapered blades, nearly upright, a few snapped and hanging; feathery
+    seed heads on some stems; now and then an iris."""
+    rng = random.Random(seed)
+    w = int(hgt * 1.2) + 12
+    a = blank(hgt + 10, w)
+    rr = R(ramp)
+    n = n or rng.randint(6, 10)
+    bx = w / 2
+    for depth, i in sorted((rng.random(), i) for i in range(n)):
+        L = hgt * rng.uniform(0.55, 1.0)
+        th = rng.uniform(-0.28, 0.28)
+        bend = rng.uniform(-0.02, 0.02) + 0.012 * (1 if th > 0 else -1)
+        x, y = bx + rng.uniform(-4, 4), hgt + 8.0
+        t0 = 1.8 + depth * 2.4 - dark
+        snap = rng.random() < 0.18
+        stem = rng.random() < heads
+        for k in range(int(L)):
+            t = k / L
+            put(a, round(x), round(y), _tone(rr, t0 + (0.9 if t > 0.5 else 0)))
+            if t < 0.5 and not stem:
+                put(a, round(x) + 1, round(y), _tone(rr, t0 - 1))
+            th += bend * (1 + 2 * t)
+            x += math.sin(th)
+            y -= math.cos(th)
+            if snap and t > 0.65:
+                for q in range(int(L * 0.3)):
+                    put(a, round(x + q * 0.5 * (1 if th > 0 else -1)), round(y + q), _tone(rr, t0 - 0.4))
+                break
+        if stem and not snap:
+            sd = 1 if th >= 0 else -1
+            for q in range(5):                                       # a seed tassel, nodding
+                X_, Y_ = x + sd * q * 0.45, y + q * 0.8 - 1
+                put(a, round(X_), round(Y_), C('ersoil', (5 if q < 2 else 4) - dark))
+                if 1 < q < 4:
+                    put(a, round(X_) + sd, round(Y_), C('ersoil', 3 - dark))
+        elif rng.random() < iris and not snap:
+            for (dx, dy, cc) in ((0, -1, 3), (-1, 0, 2), (1, 0, 1), (0, 0, 2), (0, 1, 1), (-1, 1, 3), (1, -1, 3)):
+                put(a, round(x) + dx, round(y) + dy, C('erviolet', cc - dark))
+            put(a, round(x), round(y), C('eryellow', 2))
+    a = outline(a)
+    return clean(a)
+
+
+def butterbur(w, seed, ramp='erleaf', n=None, dark=0, hmax=None):
+    """Butterbur at the water's edge: big round leaves seen from a little above, wide and shallow, held up on
+    stalks at different heights; each lit across its upper left, shaded at its lower right, veins fanning
+    from the stalk's notch, the rim a little wavy; the back leaves lower and darker."""
+    rng = random.Random(seed)
+    hmax = hmax or int(w * 0.55)
+    a = blank(hmax + 6, w + 6)
+    rr = R(ramp)
+    n = n or rng.randint(3, 5)
+    items = []
+    for i in range(n):
+        r = rng.uniform(w * 0.16, w * 0.26)
+        cx = 3 + w * (i + 0.5) / n + rng.uniform(-2, 2)
+        cy = 3 + hmax - r * 0.75 - rng.uniform(0, hmax * 0.35)
+        items.append((rng.random(), cx, cy, r))
+    items.sort()
+    for depth, cx, cy, r in items:
+        base_t = 2.4 + 1.6 * depth - dark
+        sx = cx + rng.uniform(-1.5, 1.5)
+        for Y in range(int(cy), hmax + 5):                               # the stalk
+            put(a, round(sx + (Y - cy) * 0.06), Y, _tone(rr, base_t - 0.8))
+            if (Y - cy) < 3:
+                put(a, round(sx + (Y - cy) * 0.06) + 1, Y, _tone(rr, base_t - 1.4))
+        ry = r * 0.8
+        for Y in range(int(cy - ry - 2), int(cy + ry + 2)):
+            for X in range(int(cx - r - 2), int(cx + r + 2)):
+                u, v = (X + 0.5 - cx) / r, (Y + 0.5 - cy) / ry
+                ang = math.atan2(v, u)
+                rim = 1 + 0.06 * math.sin(ang * 9 + cx)
+                d2 = u * u + v * v
+                if d2 > rim * rim:
+                    continue
+                if v > 0.35 and abs(u) < 0.1 * (1 + v):                 # the notch at the stalk
+                    continue
+                lam = -(u * 0.6 + v * 0.8)
+                t = base_t + (1.0 if lam > 0.25 else (0.0 if lam > -0.4 else -1.0))
+                if d2 > (rim - 0.18) ** 2 and v > 0:
+                    t -= 0.9
+                elif d2 > (rim - 0.14) ** 2 and lam > 0.25:
+                    t += 0.7
+                vein = (abs(math.sin((ang + 0.2) * 3.5)) < 0.12) and 0.12 < d2 < 0.7
+                if vein:
+                    t -= 0.9
+                put(a, X, Y, _tone(rr, t))
+    a = outline(a)
+    return clean(a)
+
+
+def shrub(w, h, seed, ramp='erleaf', kind='oval4', bias=0.0, flowers_=None):
+    """A low bush: a mound of small leaf masses, each built from its leaves, with sky between some; an
+    azalea or two in flower."""
+    rng = random.Random(seed)
+    a = blank(h + 8, w + 8)
+    rr = R(ramp)
+    items = []
+    for _ in range(int(w * h / 70) + 2):
+        rx = rng.uniform(4, max(4.5, min(w, h) * 0.55))
+        cx = 4 + rng.uniform(rx, max(rx + 0.1, w - rx))
+        cy = 4 + h - rng.uniform(rx * 0.5, max(rx * 0.6, h * 0.8))
+        items.append((cx, cy, rx, rx * 0.72))
+    for cx, cy, rx, ry in sorted(items, key=lambda c: -(c[0] * 0.6 + c[1] * 0.8)):
+        leaf_mosaic(a, cx, cy, rx, ry, rr, rng, kind=kind, base=3.2 + bias)
+    if flowers_:
+        ys, xs = np.nonzero(a[..., 3])
+        for _ in range(max(1, len(xs) // 40)):
+            k = rng.randrange(len(xs))
+            x, y = xs[k], ys[k]
+            for (dx, dy, cc) in ((0, 0, 3), (1, 0, 2), (0, -1, 3), (-1, 0, 2), (0, 1, 1)):
+                put(a, x + dx, y + dy, C(flowers_, cc))
+    a = outline(a)
+    return clean(a)
 
 
 def flowers(a, mask_top, seed, kinds=('daisy', 'pink', 'bell', 'yellow'), n=20, wrap=True):
@@ -1585,78 +2225,6 @@ def pool_fx(frames, F, bank, falls, seed=53):
     return frames
 
 
-# ---------------------------------------------------------------- foliage
-def clumps(a, items, ramp, seed, texture='leaf', light_bias=0.0, wrap=False, z=None):
-    """Paint foliage clumps (cx, cy, rx, ry[, tone shift]) back to front: each clump lit at its upper
-    left and shaded at its lower right, so the crown reads as many small rounded masses; then leaves
-    (or needles, or maple stars) flecked over it in the clump's own light."""
-    rng = random.Random(seed)
-    rr = R(ramp)
-    nr = len(rr)
-    h, w = a.shape[:2]
-    p = putw if wrap else put
-    for it in sorted(items, key=lambda t: t[1]):
-        cx, cy, rx, ry = it[:4]
-        sh = it[4] if len(it) > 4 else 0
-        base = nr * 0.42 + sh + light_bias
-        y0, y1 = int(cy - ry - 1), int(cy + ry + 2)
-        x0, x1 = int(cx - rx - 1), int(cx + rx + 2)
-        for Y in range(max(0, y0), min(h, y1)):
-            for X in range(x0, x1):
-                u, v = (X + 0.5 - cx) / rx, (Y + 0.5 - cy) / ry
-                # a lumpy edge: the rim bites in and out
-                ang = math.atan2(v, u)
-                edge = 1.0 + 0.16 * math.sin(ang * 5 + cx) + 0.1 * math.sin(ang * 9 + cy)
-                rr2 = u * u + v * v
-                if rr2 > edge * edge:
-                    continue
-                d = -(u * 0.62 + v * 0.78)
-                t = base + (2.0 if d > 0.55 else (1.0 if d > 0.15 else (-1.2 if d < -0.5 else 0.0)))
-                if d < -0.8 or (v > 0.7 and rr2 > 0.6):
-                    t = base - 2.0
-                p(a, X, Y, rr[int(np.clip(round(t), 0, nr - 1))])
-        # leaves / needles / stars over the clump
-        nleaf = int(rx * ry * 0.35)
-        for _ in range(nleaf):
-            u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
-            if u * u + v * v > 0.8:
-                continue
-            X, Y = cx + u * rx, cy + v * ry
-            d = -(u * 0.62 + v * 0.78)
-            t = base + (1.6 if d > 0.3 else (0.6 if d > -0.2 else -0.8))
-            c1 = rr[int(np.clip(round(t + 0.6), 0, nr - 1))]
-            c0 = rr[int(np.clip(round(t - 1.2), 0, nr - 1))]
-            if texture == 'needle':
-                ln = rng.randint(2, 3)
-                sgn = rng.choice((-1, 1))
-                for k in range(ln):
-                    p(a, round(X + sgn * k * 0.7), round(Y - k), c1 if k else c0)
-            elif texture == 'maple':
-                for ddx, ddy, cc in ((0, 0, c1), (-1, 0, c1), (1, 0, c1), (0, -1, c1), (0, 1, c0), (-1, 1, c0),
-                                     (1, 1, c0)):
-                    if rng.random() < 0.85:
-                        p(a, round(X) + ddx, round(Y) + ddy, cc)
-            else:
-                p(a, round(X), round(Y), c1)
-                p(a, round(X) + 1, round(Y), c1 if rng.random() < 0.5 else c0)
-                p(a, round(X), round(Y) + 1, c0)
-
-
-def shrub(w, h, seed, ramp='erleaf', texture='leaf', bias=0.0):
-    """A low bush: a mound of foliage clumps with a selective outline."""
-    rng = random.Random(seed)
-    a = blank(h + 6, w + 6)
-    items = []
-    for _ in range(int(w * h / 40) + 3):
-        rx = rng.uniform(3, max(3.5, min(w, h) * 0.45))
-        cx = 3 + rng.uniform(rx, w - rx)
-        cy = 3 + h - rng.uniform(rx * 0.6, h * 0.9)
-        items.append((cx, cy, rx, rx * 0.8, rng.uniform(-0.8, 0.5)))
-    clumps(a, items, ramp, seed, texture=texture, light_bias=bias)
-    a = outline(a)
-    return clean(a)
-
-
 # ---------------------------------------------------------------- the near shore
 def near_shore(seed=61):
     """The shingle of the near bank (rocks plane): rounded river stones, small and close by the water,
@@ -1859,43 +2427,6 @@ def trunk(a, pts, r0, r1, seed, ramp='erbark', plates=True, roots=None):
                 a[Yi, Xi, :3] = rr[int(np.clip(round(tone), 0, nr - 1))]
                 a[Yi, Xi, 3] = 255
     return P
-
-
-def pine(w, h, base, path, pads, seed, limbs=(), r0=6.5, r1=2.0):
-    """An old Japanese black pine: a twisting plated trunk, limbs out to flat cloud-pads of needles
-    (lit on top, a dark shelf beneath, needle strokes along the upper rim). Coordinates in the
-    sprite."""
-    a = blank(h, w)
-    trunk(a, [base] + path, r0, r1, seed)
-    for i, lp in enumerate(limbs):
-        trunk(a, lp, max(1.6, r1 * 1.1), 0.8, seed + 10 + i, plates=False)
-    rng = random.Random(seed)
-    for (cx, cy, rx, ry) in sorted(pads, key=lambda p: p[1]):
-        # the pad: a shelf of sub-clumps, its underside in shadow
-        items = []
-        for k in range(int(rx / 3) + 2):
-            u = -1 + 2 * k / (int(rx / 3) + 1)
-            items.append((cx + u * rx * 0.8, cy + abs(u) * ry * 0.3 - rng.uniform(0, ry * 0.4),
-                          rx * rng.uniform(0.3, 0.45), ry * rng.uniform(0.7, 1.0), rng.uniform(-0.4, 0.4)))
-        # shadow shelf under the pad
-        for X in range(int(cx - rx * 0.9), int(cx + rx * 0.9)):
-            for k in range(2):
-                put(a, X, int(cy + ry * 0.65 + k), C('erpine', 0 if k else 1))
-        clumps(a, items, 'erpine', seed + int(cx), texture='needle', light_bias=0.3)
-    a = outline(a)
-    return clean(a)
-
-
-def maple(w, h, base, path, crown, seed, limbs=()):
-    """A red Japanese maple: smooth grey-brown trunk and limbs, its crown layered clumps of star leaves,
-    crimson in the shade, flame-orange where the sun catches them."""
-    a = blank(h, w)
-    trunk(a, [base] + path, 4.0, 1.5, seed, ramp='erbark', plates=False)
-    for i, lp in enumerate(limbs):
-        trunk(a, lp, 1.8, 0.6, seed + 10 + i, plates=False)
-    clumps(a, crown, 'ermaple', seed, texture='maple', light_bias=0.2)
-    a = outline(a)
-    return clean(a)
 
 
 # ---------------------------------------------------------------- the guardian's shrine, the rope, the beads
@@ -2263,6 +2794,71 @@ def mist_band(yc, thick, seed, alpha=0.7, levels=4, ramp_lo=2, ramp_hi=4, ragged
     return a
 
 
+def sugi(a, x, gy, hgt, rng, wrap=False, ramp='erpine', tone=2.6):
+    """A Japanese cedar seen across the gorge: a tall narrow spire of drooping tiers, each tier a fringe of
+    needle sprays hanging from the axis - lit down its left side, shaded down its right, its lower edge a
+    row of points - with a glimpse of red-brown trunk at the foot."""
+    p = putw if wrap else put
+    rr = R(ramp)
+    wid = hgt * rng.uniform(0.2, 0.27)
+    for Y in range(int(gy - hgt * 0.18), int(gy) + 1):
+        p(a, x, Y, C('erbark', 2))
+        p(a, x + 1, Y, C('erbark', 1))
+    ntier = max(3, int(hgt / 4.2))
+    for i in range(ntier):
+        f = (i + 1) / ntier
+        ty = gy - hgt + hgt * 0.86 * i / ntier
+        half = 1.2 + wid * f ** 0.85 * rng.uniform(0.85, 1.1)
+        depth = 2.6 + f * 1.4
+        for dx in range(-int(half), int(half) + 1):
+            u = dx / max(1.0, half)
+            top = ty + abs(dx) * 0.45
+            bot = top + depth + (1.2 if (dx + i) % 2 == 0 else 0)
+            for Y in range(int(round(top)), int(round(bot)) + 1):
+                fz = (Y - top) / max(1.0, bot - top)
+                t = tone + (0.9 if u < -0.15 else (-0.8 if u > 0.35 else 0)) + (0.6 if fz < 0.3 else 0) - (0.9 if fz > 0.8 else 0)
+                p(a, x + dx, Y, _tone(rr, t))
+    p(a, x, int(gy - hgt) - 1, _tone(rr, tone + 0.5))
+
+
+def far_tree(a, kind, x, gy, hgt, rng, wrap=False, tone=0.0):
+    """One tree of the far wall's forest, each species in its own leaves: 'sugi' (a cedar spire), 'broad' (a
+    round crown of small oval leaves), 'maple' (clusters of little five-pointed leaves, red), 'pine' (cloud
+    pads of needle tufts), 'bamboo' (slim culms and drooping blades)."""
+    if kind == 'sugi':
+        sugi(a, x, gy, hgt, rng, wrap, tone=2.6 + tone)
+        return
+    w, h = int(hgt * 1.6) + 12, int(hgt) + 10
+    bx, by = w // 2, h - 3
+    if kind == 'pine':
+        pads = []
+        for k in range(rng.randint(3, 4)):
+            u = k / 3.0
+            pads.append((bx + rng.uniform(-hgt * 0.3, hgt * 0.3) * (1 - u * 0.5), by - hgt * (0.4 + 0.55 * u),
+                         hgt * rng.uniform(0.2, 0.3) * (1 - u * 0.3), hgt * rng.uniform(0.07, 0.1)))
+        spr = pine(w, h, (bx, by), [(bx + rng.uniform(-3, 3), by - hgt * 0.5), (bx + rng.uniform(-6, 6), by - hgt * 0.95)],
+                   pads, rng.randrange(10 ** 6), r0=max(1.2, hgt * 0.06), r1=0.8, L=2.2, outline_it=False)
+    elif kind == 'bamboo':
+        xs = [bx + rng.uniform(-hgt * 0.2, hgt * 0.2) for _ in range(rng.randint(3, 6))]
+        spr = bamboo(w, h, xs, by, rng.randrange(10 ** 6), heights=(hgt * 0.7, hgt), thick=1, outline_it=False)
+    else:
+        n = rng.randint(3, 5)
+        clus = []
+        for k in range(n):
+            u, v = rng.uniform(-1, 1), rng.uniform(-1, 0.6)
+            r = hgt * rng.uniform(0.2, 0.28)
+            clus.append((bx + u * hgt * 0.3, by - hgt * 0.62 + v * hgt * 0.22, r, r * rng.uniform(0.6, 0.75)))
+        path = [(bx + rng.uniform(-2, 2), by - hgt * 0.4), (bx + rng.uniform(-3, 3), by - hgt * 0.62)]
+        if kind == 'maple':
+            spr = leafy_tree(w, h, (bx, by), path, clus, rng.randrange(10 ** 6), ramp='ermaple', kind='maple5',
+                             rim='maple5', base_t=2.6 + tone, gap=3.6, r0=1.6, r1=0.8, outline_it=False, mosaic=True)
+        else:
+            ramp = rng.choice(('erleaf', 'erleaf', 'jade'))
+            spr = leafy_tree(w, h, (bx, by), path, clus, rng.randrange(10 ** 6), ramp=ramp, kind='oval3', rim='oval4',
+                             base_t=3.0 + tone, gap=2.6, r0=1.8, r1=0.8, outline_it=False, inner=0.5)
+    paste(a, spr, x - bx, gy - by, wrap=wrap)
+
+
 def mid_plane(seed=95):
     """The gorge's far wall (rate .32): wooded slopes in soft blue-green, a few pines standing out of
     them, and walls of jointed rock in clear planes with moss on their ledges, a thread of water down
@@ -2272,25 +2868,21 @@ def mid_plane(seed=95):
     a = blank(H, TW + 2 * pad)
     t = 2 * np.pi * (np.arange(TW + 2 * pad) - pad) / TW
     slope = 126 + 16 * np.sin(2 * t + 0.4) + 9 * np.sin(5 * t + 1.7) + 5 * np.sin(11 * t)
-    items = []
-    for x in range(0, TW + 2 * pad, 4):
-        for k in range(4):
-            y = slope[x] + k * 14 + rng.uniform(-3, 5)
-            items.append((x + rng.uniform(-2, 2), y, rng.uniform(5, 9), rng.uniform(4, 6.5), rng.uniform(-1.6, -0.2)))
-    clumps(a, items, 'erleaf', seed, texture='leaf', light_bias=-0.5)
-    for i in range(12):
-        x = rng.uniform(pad, TW + pad)
-        y = slope[int(x)] + rng.uniform(0, 12)
-        hgt = rng.uniform(22, 36)
-        sw, sh = 44, int(hgt) + 10
-        pads = []
-        for k in range(rng.randint(3, 4)):
-            u = k / 3.0
-            pads.append((22 + rng.uniform(-9, 9) * (1 - u * 0.5), sh - 6 - hgt * (0.4 + 0.58 * u),
-                         rng.uniform(6, 9) * (1 - u * 0.35), rng.uniform(2.5, 3.5)))
-        pp = pine(sw, sh, (22, sh - 2), [(22 + rng.uniform(-3, 3), sh - 2 - hgt * 0.5), (22 + rng.uniform(-6, 6), sh - 2 - hgt)],
-                  pads, seed + 100 + i, r0=2.2, r1=0.8)
-        paste(a, pp, x - 22, y - sh + 6, wrap=False)
+    # the forest in stands - cedar spires, round broadleaves, a few red maples, pines, a bamboo grove - three
+    # rows deep down the slope, each tree drawn on its own
+    kinds = ['sugi', 'broad', 'sugi', 'pine', 'broad', 'maple', 'bamboo', 'broad', 'sugi', 'broad']
+    for row in range(3):
+        x = rng.uniform(0, 8)
+        trees = []
+        while x < TW + 2 * pad:
+            zone = tnoise(np.array([x - pad]), np.array([row * 40.0]), 140, 50, seed + row)[0]
+            kind = kinds[int(zone * 9.99) % len(kinds)] if rng.random() < 0.8 else rng.choice(kinds)
+            hgt = rng.uniform(22, 34) * (1.25 if kind == 'sugi' else 1.0) * (1 + 0.12 * row)
+            gy = slope[int(x)] + 14 + row * 18 + rng.uniform(-3, 4)
+            trees.append((gy, x, kind, hgt))
+            x += rng.uniform(9, 16) * (0.75 if kind in ('sugi', 'bamboo') else 1.0)
+        for gy, x, kind, hgt in sorted(trees):
+            far_tree(a, kind, x, gy, hgt, rng, tone=-0.3 * (2 - row))
     L = []
     x = pad + rng.uniform(0, 40)
     walls = []
@@ -2323,8 +2915,9 @@ def mid_plane(seed=95):
     paste(a, wall, 0, 0, wrap=False)
     for i, (x, top, wd) in enumerate(walls):
         if rng.random() < 0.6:
-            sh = shrub(int(wd * 0.5), rng.randint(7, 11), seed + 300 + i, bias=-0.6)
-            paste(a, sh, x - sh.shape[1] / 2, top - sh.shape[0] + 7, wrap=False)
+            sh = shrub(int(wd * 0.5), rng.randint(7, 11), seed + 300 + i, bias=-0.6,
+                       ramp=rng.choice(('erleaf', 'jade')), kind='oval3')
+            paste(a, sh, x - sh.shape[1] / 2, top - sh.shape[0] + 9, wrap=False)
     x0, y0 = walls[3][0], walls[3][1] + 6
     for y in range(int(y0), 204):
         xx = int(x0) + int(1.5 * math.sin(y * 0.09))
@@ -2594,6 +3187,8 @@ PINE_NEAR = dict(x0=1060, y0=70, w=210, h=276, base=(1240, 344), r0=9.0, r1=3.0,
                         [(1150, 170), (1134, 134)], [(1166, 182), (1172, 142)]])
 MAPLE_CLIFF = dict(x0=630, y0=0, w=170, h=96, base=(742, 76), path=[(736, 58), (722, 42), (702, 32)],
                    limbs=[[(724, 46), (700, 52), (676, 64)], [(712, 36), (748, 26)]])
+MAPLE_CROWN = [(706, 17, 17, 7.5), (735, 23, 14, 6.5), (682, 24, 13, 6), (762, 31, 10, 5.5), (668, 40, 13, 6),
+               (700, 38, 16, 7), (738, 39, 13, 6), (675, 59, 13, 6), (655, 66, 10, 5), (694, 53, 9, 5)]
 ROPE = ((405, 200), (446, 238), 7)                    # the sacred rope's ends on the two rocks, and its sag
 BEADS = [(547, 113, 26, 0), (560, 104, 18, 1), (521, 115, 14, 2)]
 SHRINE_AT = (900, 334)
@@ -2608,16 +3203,7 @@ def _sprite_at(spec, kind):
                    limbs=[[rel(p) for p in lp] for lp in spec['limbs']], r0=spec.get('r0', 6.5),
                    r1=spec.get('r1', 2.0))
     else:
-        rng = random.Random(7)
-        crown = []
-        for _ in range(34):
-            u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
-            if u * u + v * v > 1:
-                continue
-            crown.append((706 - o[0] + u * 44, 34 - o[1] + v * 20 + abs(u) * 6, rng.uniform(5, 9), rng.uniform(4, 6),
-                          rng.uniform(-1.0, 0.6)))
-        for k in range(8):                                       # the limb drooping over the falls
-            crown.append((680 - o[0] - k * 2, 58 - o[1] + k * 1.5, rng.uniform(4, 7), rng.uniform(3, 5), -0.4))
+        crown = [(c[0] - o[0], c[1] - o[1], c[2], c[3]) for c in MAPLE_CROWN]
         spr = maple(spec['w'], spec['h'], rel(spec['base']), [rel(p) for p in spec['path']], crown, 11,
                     limbs=[[rel(p) for p in lp] for lp in spec['limbs']])
     return spr, o

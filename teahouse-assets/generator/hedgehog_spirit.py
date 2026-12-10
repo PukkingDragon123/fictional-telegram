@@ -366,7 +366,7 @@ WOOD = ramp('wood')
 def quill(P, bx, by, ang, L, w0, cols, s, lit_side=True):
     """One tapered quill from pixel (bx, by) at angle `ang`, L px long, w0 px wide at the root.
     cols = (root, band, tip, band_light). Returns its tip pixels."""
-    root, band, tip, band_hi = cols
+    root, band, tip, band_hi = cols[:4]
     tips = []
     if s < 1.5:                                     # 1x: a clean pixel stroke, 2 px at the root
         dx, dy = clean_dir(math.cos(ang), math.sin(ang))
@@ -377,6 +377,8 @@ def quill(P, bx, by, ang, L, w0, cols, s, lit_side=True):
         for i, (X, Y) in enumerate(pts):
             t = i / max(1, n - 1)
             c = root if t < 0.22 else (band if t < 0.62 else tip)
+            if len(cols) > 4 and i == n - 1:
+                c = cols[4]                                 # the very tip
             P.pxi(X, Y, c, keep=True)
             if t < 0.45 and w0 >= 2:
                 P.pxi(X + ox, Y + oy, root if t < 0.22 else band, keep=True)
@@ -417,12 +419,15 @@ def quill_cols(th, rho, cl, warm_k=1.0, dark=False):
     lit = 0.5 + 0.5 * math.cos(math.radians(th + 40)) + 0.2 * cl - 0.22 * (1 - rho)
     crown = abs(th) < 55 and rho < 0.62
     warm = max(0.0, min(1.0, (abs(th) - 120) / 30)) * warm_k
-    if rho > 0.82:                                       # the rim: ember tips
+    if rho > 0.82:                                       # the rim: tips glowing in locks, like embers
+        hot = cl > 0.05
         if warm > 0.5:
-            return QUILL[2], QUILL[0], LAMP[2] if not dark else FIRE[2], FIRE[1]
+            return QUILL[2], QUILL[0], FIRE[1], QUILL[1], LAMP[2] if not dark else FIRE[2]
         if dark:
-            return QUILL[2], QUILL[0], FIRE[1], QUILL[1]
-        return QUILL[3], QUILL[1], FIRE[2] if lit > 0.5 else FIRE[1], QUILL[2]
+            return QUILL[2], QUILL[0], QUILL[1], QUILL[1], FIRE[1] if hot else QUILL[2]
+        if lit > 0.55:
+            return QUILL[3], QUILL[1], ASH[4] if lit > 0.75 else ASH[3], QUILL[2], FIRE[2] if hot else ASH[5]
+        return QUILL[2], QUILL[0], FIRE[0] if hot else QUILL[3], QUILL[1], FIRE[2] if hot else QUILL[4]
     if warm > 0.5:
         return QUILL[2], QUILL[0], FIRE[1] if not dark else QUILL[3], QUILL[1]
     if crown and not dark:
@@ -447,10 +452,10 @@ def pose(**kw):
     p = dict(dx=0, dy=0, breath=0, head_dx=0, head_dy=0, flush=0.0,
              eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.0,
              ear_l=0.0, ear_r=0.0, ear_drop=0.0, cheeks=0, puff=0,
-             bow=0.0, glow=0.0, flame=0.0, rim=0.0, t=0.0, sparks=0.0, stars=0.0, smoke=-1.0, warm=0.0,
+             bow=0.0, glow=0.0, flame=0.0, rim=0.0, t=0.0, sparks=0.19, stars=0.0, smoke=-1.0, warm=0.0,
              sniff=0, burst=-1.0, embers=0.25, motes=1.0, stick=None, crumbs=-1.0,
              huff=-1.0, sweat=-1.0, sparkle=-1.0, curl=False, tongue=0.0, swell=0,
-             arm_l='rest', arm_r='rest', foot_l=0.0, foot_r=0.0, steam=-1.0, bug=None,
+             arm_l='rest', arm_r='rest', foot_l=0.0, foot_r=0.0, tremble=0, steam=-1.0, bug=None,
              jet=0.0, jet_t=0.0, jet_to=(24.0, -5.0), jet_w=1.0, burnt_puff=-1.0)
     p.update(kw)
     return p
@@ -461,7 +466,7 @@ class Hog:
     """Her static layers, painted once in local units (anchor = sitting point, s px per unit),
     and frame(q) to put a pose together. Front view, face centred."""
 
-    HDY = 17.0                 # her head sits this low: only it peeks out of the coals (local units)
+    HDY = 10.0                 # her head sits this low in the coal heap (local units)
 
     def __init__(self, w=W, h=H, anchor=ANCHOR, s=SCALE, quill_px=None, env=None):
         self.w, self.h, self.anchor, self.s = w, h, anchor, s
@@ -470,7 +475,7 @@ class Hog:
                                dict(L=6.6 * s, w0=1.3 * s, row=2.3 * s, gap=1.45 * s))
         self.env = env                    # top row the flames may reach, per column (the arch)
         self._ears, self._halos = {}, {}
-        g = self.g = dict(Q=(0.0, -15.0), halo=(0.0, -22.0, 28.0, 29.0), face_c=(0.0, -34.0),
+        g = self.g = dict(Q=(0.0, -22.0), halo=(0.0, -29.0, 28.0, 29.0), face_c=(0.0, -34.0),
                           eye=9.5, eye_y=-35.5, nose=(0.0, -30.6), mouth_y=-27.6,
                           ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(2.0, -54.0), chest=(0.0, -13.0, 15.5, 12.0))
         self._build()
@@ -484,7 +489,9 @@ class Hog:
 
     # ---------------------------------------------------------- static layers
     def _build(self):
+        self._cracks = {}
         self.halo(0)
+        self.L_body = self._body()
         self.L_face = {k: self._face(k) for k in (0, 1, 2)}
         self.lumps = self._coal_rim()
         self.L_bow, self.bow_info = self._bow()
@@ -500,7 +507,7 @@ class Hog:
         P = self.P()
         hx, hy, rx, ry = self.g['halo']
         grow = 2.6 * puff
-        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 2.4) & (P.Y < -1.0)
+        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 2.4) & (P.Y < -8.0)
         qx, qy = self.g['Q']
         th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
         lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
@@ -546,6 +553,52 @@ class Hog:
             k += 1
         self._halos[puff] = (P, tips, m)
         return self._halos[puff]
+
+    def cracks(self, puff):
+        """The coat's lava cracks for this halo, laid where the coat shows round her head and bow."""
+        if puff not in self._cracks:
+            P, tips, m = self.halo(puff)
+            hy = int(round(self.HDY * self.s))
+            cover = np.zeros_like(m)
+            for L in [self.L_face[0], self.L_bow] + [self.ear(sd, 0.0) for sd in (-1, 1)]:
+                cm = L.a[..., 3] > 0
+                cover[hy:] |= cm[:self.h - hy]
+            vis = m & ~cover
+            QX, QY = P.ox + self.s * self.g['Q'][0], P.oy + self.s * self.g['Q'][1]
+            self._cracks[puff] = self._crack_paths(vis, QX, QY, seed=19 + puff, n=14, r=(14.0, 36.0),
+                                                   ang=(0.0, 2.3))
+        return self._cracks[puff]
+
+    def _crack_paths(self, m, QX, QY, seed=19, n=13, r=(16.0, 31.0), ang=(0.3, 2.25)):
+        """Hairline cracks across the charcoal coat, where the fire inside shows through: short
+        jagged lines running across the spines, each with its own phase for a slow pulse."""
+        rng = random.Random(seed)
+        inner = ndi.binary_erosion(m)
+        h, w = m.shape
+        out = []
+        tries = 0
+        while len(out) < n and tries < n * 30:
+            tries += 1
+            a = (1 if len(out) % 2 else -1) * rng.uniform(*ang)
+            rr = rng.uniform(*r)
+            x, y = QX + rr * math.sin(a), QY - rr * math.cos(a)
+            if not (0 <= int(x) < w and 0 <= int(y) < h and inner[int(y), int(x)]):
+                continue
+            tx, ty = math.cos(a), math.sin(a)                  # across the spines
+            rx_, ry_ = math.sin(a), -math.cos(a)               # along them
+            cells = []
+            for k in range(rng.randint(4, 8)):
+                j = rng.choice((-0.9, 0.0, 0.0, 0.9))
+                dx, dy = tx + j * rx_, ty + j * ry_
+                d = max(abs(dx), abs(dy))
+                x, y = x + round(dx / d), y + round(dy / d)
+                X, Y = int(x), int(y)
+                if 0 <= X < w and 0 <= Y < h and inner[Y, X]:
+                    cells.append((X, Y))
+            cells = _pixel_perfect(cells)
+            if len(cells) >= 4:
+                out.append((cells, rng.random()))
+        return out
 
     @staticmethod
     def _edge_r(m, QX, QY, a):
@@ -609,8 +662,9 @@ class Hog:
         paint_tones(P, m, z, FUR)
         # the snout: bare, ashen skin round the nose (the coals' grey), fading into the fur
         zs = np.full(P.X.shape, -1)
-        zs = feather(zs, P.ell(0.0, -30.6, 5.6, 5.6), 4, st, 0.45)
-        zs = feather(zs, P.ell(0.8, -27.8, 4.6, 2.4), 3, st, 0.3)
+        zs = feather(zs, P.ell(0.0, -30.4, 5.2, 5.0), 3, st, 0.45)
+        zs = feather(zs, P.ell(-1.6, -33.0, 2.8, 1.8, 0.3), 4, st, 0.3)
+        zs = feather(zs, P.ell(-3.2, -29.6, 1.4, 2.2, 0.3), 4, st, 0.25)
         zs[(zs >= 3) & P.ell(4.0, -28.2, 1.8, 2.6)] = 2
         for lv in (2, 3, 4):
             P.put(m & (zs == lv), SKIN[lv])
@@ -691,8 +745,9 @@ class Hog:
         """The crest of the coal heap round her at local x (local y; up is negative): low under her
         chin where her paws rest, heaped up against her cheeks, falling away to the bed at the sides."""
         ax = abs(x)
-        return (-1.0 - 8.6 * math.exp(-((ax - 23.0) / 8.5) ** 2) - 2.4 * math.exp(-((ax - 36.0) / 7.0) ** 2)
-                + 0.08 * max(0.0, ax - 42.0))
+        lumpy = 0.7 * math.sin(x * 0.9 + 0.4) + 0.5 * math.sin(x * 1.9 + 2.1)
+        return (lumpy * min(1.0, ax / 12.0) - 1.0 - 15.5 * math.exp(-((ax - 21.0) / 9.5) ** 2) - 3.0 * math.exp(-((ax - 37.0) / 7.0) ** 2)
+                - 2.0 * math.exp(-(ax / 7.0) ** 2) + 0.08 * max(0.0, ax - 42.0))
 
     def _coal_rim(self):
         """The coal bed heaped round her: a crest of lumps mounded against her cheeks (low under her
@@ -717,14 +772,15 @@ class Hog:
                 add(cx, self.mound_top(cx) + ry * 0.7 + rng.uniform(-0.5, 0.5), rx, ry,
                     rng.uniform(0.25, 0.8) + 0.25 * math.exp(-(cx / 16.0) ** 2))
             x += rx * 1.5 + rng.uniform(0.2, 1.2)
-        x = -48.0
-        while x < 46:                                              # the second row
-            rx, ry = rng.uniform(4.0, 6.2), rng.uniform(2.6, 3.4)
-            cx = x + rx
-            top = self.mound_top(cx)
-            if top < -3.0 and abs(cx) < 48:
-                add(cx, min(1.0, top + 3.4 + ry * 0.7 + rng.uniform(-0.4, 0.6)), rx, ry, rng.uniform(0.4, 0.95))
-            x += rx * 1.6 + rng.uniform(0.0, 1.5)
+        for k in (1, 2, 3):                                        # rows down the slope of the heap
+            x = -48.0 + 2.1 * k
+            while x < 46:
+                rx, ry = rng.uniform(3.8, 6.0), rng.uniform(2.6, 3.4)
+                cx = x + rx
+                y = self.mound_top(cx) + ry * 0.7 + 3.4 * k + rng.uniform(-0.4, 0.6)
+                if y < 0.6 and abs(cx) < 48:
+                    add(cx, y, rx, ry, rng.uniform(0.4, 0.95))
+                x += rx * 1.6 + rng.uniform(0.0, 1.5)
         x = -50.0
         while x < 48:                                              # the front row
             rx, ry = rng.uniform(3.8, 6.0), rng.uniform(2.2, 3.0)
@@ -788,9 +844,9 @@ class Hog:
 
     # her right front paw (mirrored for the left): local (x, y) of its centre and its shape
     PAW = {
-        'rest': ((8.0, -3.0), 'rest'), 'fist': ((8.0, -2.4), 'grip'), 'lift': ((8.6, -6.4), 'rest'),
-        'tap': ((8.0, -5.6), 'rest'), 'pat': ((7.4, -4.8), 'rest'), 'hold': ((3.6, -6.4), 'hold'),
-        'together': ((5.4, -2.6), 'grip'), 'knead': ((8.2, -4.8), 'spread'), 'up': ((12.0, -9.0), 'palm'),
+        'rest': ((9.6, -6.0), 'rest'), 'fist': ((9.6, -5.6), 'grip'), 'lift': ((10.2, -10.2), 'rest'),
+        'tap': ((9.6, -8.6), 'rest'), 'pat': ((9.2, -8.0), 'rest'), 'hold': ((3.6, -12.0), 'hold'),
+        'together': ((6.0, -5.8), 'grip'), 'knead': ((9.6, -6.8), 'spread'), 'up': ((14.6, -15.0), 'palm'),
     }
     PAW_ALIAS = {'side': 'rest', 'wave': 'up', 'reach': 'rest', 'hip': 'fist', 'mouth': 'pat', 'cheek': 'up',
                  'cross': 'together', 'wring': 'together', 'cheer': 'lift', 'grip': 'fist'}
@@ -801,31 +857,34 @@ class Hog:
         'rest': ['..#####..',
                  '.#######.',
                  '#########',
+                 '#########',
                  '##n###n##',
-                 'eeneeenee',
+                 '.en#E#ne.',
                  '.k..k..k.'],
         'grip': ['..#####..',
                  '.#######.',
+                 '#########',
                  '##n###n##',
-                 'eeneeenee',
+                 '.en#E#ne.',
                  '.K..K..K.'],
-        'spread': ['...###...',
+        'spread': ['..#####..',
                    '.#######.',
                    '#########',
                    '#n##n##n#',
-                   'e.eeeee.e',
-                   'k..k.k..k'],
+                   'e.#E.E#.e',
+                   'k.k...k.k'],
         'hold': ['.####.',
                  '######',
                  '#n##n#',
-                 'enneen'],
+                 '#n##n#',
+                 '.e..E.'],
         'palm': ['.k..k..k.',
-                 '.q..q..q.',
+                 '.q.#q#.q.',
                  '#########',
-                 '##ppppp##',
-                 '##ppppp##',
-                 '.##ppp##.',
-                 '..#####..'],
+                 '###ppp###',
+                 '###ppp###',
+                 '.#######.',
+                 '..#eEe#..'],
     }
 
     def paw_spec(self, a):
@@ -845,15 +904,26 @@ class Hog:
         Y = self.anchor[1] + self.s * y + oy
         return X, Y, x, y, kind
 
-    def wrists(self, F, q, ox, oy, cmap=None):
+    @staticmethod
+    def paw_cols(fl):
+        """Her paws' charcoal (outline, shade, base, lit, highlight) - dull red, then red-hot when
+        she flushes."""
+        if fl > 0.55:
+            return [CHAR[0]] + REDFUR[2:6]
+        if fl > 0.2:
+            return [CHAR[0]] + WARMFUR[2:6]
+        return [CHAR[0], FUR[2], FUR[3], FUR[4], FUR[5]]
+
+    def wrists(self, F, q, ox, oy):
         """A furry wrist from each lifted paw down into the coals (drawn before the heap, so the
         coals cover where it goes in)."""
         P = self.P()
+        pc = self.paw_cols(q['flush'])
         for side in (-1, 1):
             X, Y, x, y, kind = self._paw_place(q, side, ox, oy)
-            if y > -4.6:
-                continue
             art = self.PAW_ART[kind]
+            if y + len(art) / 2.0 > self.mound_top(x) - 3.0:
+                continue                                               # resting on the coals
             yb = Y + len(art) / 2.0 - 1                                # the paw's lower edge
             for Yp in range(int(yb), self.h - 1):
                 k = (Yp - yb) / max(1.0, self.h - yb)
@@ -863,56 +933,57 @@ class Hog:
                     e = (Xp + 0.5 - cx) / half
                     if abs(e) > 1:
                         continue
-                    c = FUR[4] if e < -0.35 else (FUR[3] if e < 0.45 else FUR[2])
+                    c = pc[3] if e < -0.35 else (pc[2] if e < 0.45 else pc[1])
                     if abs(e) > 0.8:
-                        c = FUR[2] if e < 0 else FUR[1]
+                        c = pc[1] if e < 0 else pc[0]
                     P.pxi(Xp, Yp, c)
-        if cmap:
-            recolor(P.a, P.a[..., 3] > 0, cmap)
         F.over(P)
 
-    def paws(self, F, q, ox, oy, cmap=None):
+    def paws(self, F, q, ox, oy):
         """Her two little front paws on the front coals, claws hooked over them, lit by the fire
         from below. They knead and tap, grip and tense, hold a snack, and come up beside her cheeks."""
+        pc = self.paw_cols(q['flush'])
         for side in (-1, 1):
             X, Y, x, y, kind = self._paw_place(q, side, ox, oy)
-            art = self.PAW_ART[kind]
+            art = [r if side > 0 else r[::-1] for r in self.PAW_ART[kind]]
             h, w = len(art), len(art[0])
             X0, Y0 = int(round(X - w / 2.0)), int(round(Y - h / 2.0))
+            m = np.array([[ch != '.' for ch in r] for r in art])
+            # a dark line round it, wherever it lies over her or the coals (not under the claws)
+            ring = ndi.binary_dilation(np.pad(m, 1)) & ~np.pad(m, 1)
+            claws = np.pad(np.array([[ch in 'kKq' for ch in r] for r in art]), 1)
+            for i, j in zip(*np.nonzero(ring)):
+                Yp, Xp = Y0 + i - 1, X0 + j - 1
+                below_claw = i >= 1 and claws[i - 1, j]
+                if 0 <= Yp < self.h and 0 <= Xp < self.w and F.a[Yp, Xp, 3] and not below_claw:
+                    F.pxi(Xp, Yp, pc[0], keep=True)
             for i in range(h):
                 for j in range(w):
-                    ch = art[i][j if side > 0 else w - 1 - j]
+                    ch = art[i][j]
                     if ch == '.':
                         continue
                     u = (j + 0.5) / w * 2 - 1                          # -1 left .. 1 right (screen)
                     v = (i + 0.5) / h * 2 - 1
                     if ch == '#':
                         lit = -(0.65 * u + 0.75 * v)
-                        fi = 5 if lit > 0.75 else (4 if lit > 0.0 else (3 if lit > -0.7 else 2))
-                        jj = j if side > 0 else w - 1 - j
-                        edge = i == 0 or j == 0 or j == w - 1 or art[i - 1][jj] == '.' or \
-                            (j > 0 and art[i][jj - side] == '.') or (j < w - 1 and art[i][jj + side] == '.')
-                        inside = 0 <= Y0 + i < self.h and 0 <= X0 + j < self.w
-                        if edge and inside and F.a[Y0 + i, X0 + j, 3] > 0 and fi < 5:
-                            fi = max(1, fi - 2)                         # a dark edge against the coals
-                        c = FUR[fi]
+                        c = pc[4] if lit > 0.75 else (pc[3] if lit > 0.0 else (pc[2] if lit > -0.75 else pc[1]))
                     elif ch == 'n':
-                        c = FUR[1]
-                    elif ch == 'e':
-                        c = LAMP[2] if abs(u) < 0.35 else LAMP[1]
+                        c = pc[0]
+                    elif ch == 'e':                                    # firelight from below on the toes
+                        c = LAMP[1]
+                    elif ch == 'E':
+                        c = LAMP[2]
                     elif ch == 'k':
                         c = ASH[6]
                     elif ch == 'K':
-                        c = ASH[4]
-                    elif ch == 'p':
-                        c = CHAR[1] if v > 0.1 else CHAR[2]
+                        c = ASH[5]
+                    elif ch == 'p':                                    # the charcoal pad
+                        c = CHAR[2] if v > 0.0 else STONE[0]
                     elif ch == 'q':
-                        c = STONE[1]
+                        c = CHAR[2]
                     else:
                         continue
-                    if cmap and ch in '#nq':
-                        c = cmap.get(tuple(int(vv) for vv in c), c)
-                    F.pxi(X0 + j, Y0 + i, c, keep=ch in 'ekKnqp')
+                    F.pxi(X0 + j, Y0 + i, c, keep=True)
 
     def ear(self, side, ang, drop=0.0):
         key = (side, round(ang, 3), round(drop, 2))
@@ -1074,6 +1145,57 @@ class Hog:
             ys = np.nonzero(m[:, X])[0]
             if len(ys):
                 self.ridge[X] = int(ys[0])
+
+    def _body(self):
+        """A hint of her round body sunk in the coals: the charcoal quill-coat of her shoulders either
+        side of her face, short spines along the top with ember tips, lit from the coals below."""
+        P = self.P()
+        cx, cy, rx, ry = 0.0, -5.0, 36.0, 17.0
+        m = superell(P, cx, cy, rx, ry, 2.0, 2.0) & (P.Y < 2.5)
+        u, v = P.ell_uv(cx, cy, rx, ry)
+        lit = -(0.55 * u + 0.8 * v)
+        st = fur_strokes(P, u / (np.hypot(u, v) + 1e-6), v / (np.hypot(u, v) + 1e-6), 2.2, seed=13)
+        z = np.full(P.X.shape, 1)
+        z = feather(z, m & (lit > 0.12), 2, st, 0.5)
+        z = feather(z, m & (lit > 0.5), 3, st, 0.5)
+        paint_tones(P, m, z, QUILL)
+        # her chest under her chin: soft ash-grey fur, in the shadow of her face
+        ch = m & P.ell(0.0, -6.0, 15.0, 9.0)
+        zc = np.full(P.X.shape, 2)
+        zc = feather(zc, P.ell(-5.0, -9.0, 6.0, 3.0), 3, st, 0.5)
+        zc = feather(zc, P.ell(9.0, -4.0, 5.0, 5.0), 1, st, 0.5)
+        paint_tones(P, ch, zc, FUR)
+        # lit from below: the coat just above the coals takes their glow
+        top = np.array([[self.mound_top(x) for x in P.X[0]]])
+        d = top - P.Y
+        glow = m & (d < 2.6)
+        P.put(glow & (d >= 1.3), FIRE[0])
+        P.put(glow & (d < 1.3), FIRE[1])
+        # short spines along the top of the shoulders, pointing up and out, their tips embers
+        rng = random.Random(23)
+        ed = edge_up(m) & (np.abs(P.X) > 19)
+        ys, xs = np.nonzero(ed)
+        for X, Y in sorted(zip(xs, ys)):
+            if X % 2:
+                continue
+            x, y = P.X[Y, X], P.Y[Y, X]
+            a = math.atan2(y - 8.0, x) + rng.uniform(-0.25, 0.25)
+            warm = self.mound_top(x) - y < 7.0
+            cols = (QUILL[2], QUILL[0], (FIRE[2] if rng.random() < 0.5 else FIRE[1]) if warm else
+                    (ASH[3] if x < 0 else ASH[2]), QUILL[1])
+            quill(P, X + 0.5 - math.cos(a), Y + 0.5 - math.sin(a), a, rng.uniform(3.0, 4.6), 1, cols, self.s)
+        QX, QY = self.anchor[0], self.anchor[1] - 2
+        self._cracks['body'] = self._crack_paths(m, QX, QY, seed=29, n=4, r=(28.0, 36.0), ang=(1.2, 1.45))
+        return P
+
+    def body(self, q):
+        """The shoulders for this pose: cracks pulsing, molten amber when she is hot."""
+        out = Painter.__new__(Painter)
+        out.a, out.keep = self.L_body.a.copy(), self.L_body.keep
+        lava_cracks(out.a, self._cracks['body'], q['t'])
+        if q['flush'] > 0.05:
+            amber(out.a, q['flush'])
+        return out
 
     # ---------------------------------------------------------- the face rig
     def eyes(self, pen, q):
@@ -1415,6 +1537,7 @@ class Hog:
         L, tips, m = self.halo(q['puff'])
         out = Painter.__new__(Painter)
         out.a, out.keep = L.a.copy(), L.keep
+        lava_cracks(out.a, self.cracks(q['puff']), q['t'])
         if q['flush'] > 0.05:
             amber(out.a, q['flush'])
         rng = random.Random(77 + q['puff'])
@@ -1434,7 +1557,7 @@ class Hog:
             out.a[Y, X, :3] = c
         b = int(q['breath'])
         if b:
-            out = lift_rows(out, self.anchor[1] + int(round(-22 * self.s)), b)
+            out = lift_rows(out, self.anchor[1] + int(round(-29 * self.s)), b)
         return out
 
     # ---------------------------------------------------------- the frame
@@ -1445,15 +1568,17 @@ class Hog:
         s = self.s
         bx, by = int(q['dx']), int(q['dy'])
         hx, hy = bx + int(q['head_dx']), by + int(q['head_dy']) + int(round(self.HDY * s))
+        fl = q['flush']
+        cmap = flush_cmap(fl) if fl > 0.2 else None
         if q['flame'] > 0:
             F.over(self.flames(q), bx, by)
+        F.over(self.body(q), bx, by)
         F.over(self.ember_halo(q), bx, by)
         if q['flame'] > 0.25:
             F.over(self.flames(dict(q, flame=q['flame'] * 0.9), front=True), bx, by)
         for side, a in ((-1, q['ear_l']), (1, q['ear_r'])):
             F.over(self.ear(side, a, q['ear_drop']), hx, hy)
         pb = Pen(F, self.anchor, s, bx, by)
-        fl = q['flush']
         cheeks = max(q['cheeks'], 2 if fl > 0.6 else (1 if fl > 0.2 else 0))   # in a huff: cheeks puff up
         q = dict(q, cheeks=cheeks)
         F.over(self.L_face[cheeks], hx, hy)
@@ -1464,27 +1589,27 @@ class Hog:
         self.nose_mouth(pen, q)
         self.bow_tails(pen, q)
         F.over(self.L_bow, hx, hy)
+        if cmap:
+            self._flush_head(F, q, hx, hy, cmap)
+        self.wrists(F, q, bx, by)
         self.stick(pb, q)
         F.over(self.coal_rim(q['t']))
         self.paws(F, q, bx, by)
         if q['sweat'] >= 0:
             self.sweat(pen, q)
         if q['bug']:
-            self.bug(Pen(F, self.anchor, s), q['bug'])
-        if fl > 0.2:
-            self._flush_head(F, q, hx, hy)
+            b = q['bug']
+            self.bug(Pen(F, self.anchor, s), dict(b, y=self.mound_top(b['x']) + 0.6))
         if q['jet'] > 0:
             F.over(self.jet(q, hx, hy))
         a = finish(F.a, F.keep)
         self.post(a, q, bx, by, hx, hy)
         return a
 
-    def _flush_head(self, F, q, hx, hy):
-        """Her face and ears flush: fur tones swapped one for one into a warm ramp, then a red-hot
-        one (so the clusters and every feature stay where they were); the snout's skin follows a
+    def _flush_head(self, F, q, hx, hy, cmap):
+        """Her face and ears flush: fur tones swapped one for one into a dull red, then a red-hot
+        ramp (so the clusters and every feature stay where they were); the snout's skin follows a
         step lighter."""
-        fl = q['flush']
-        to = WARMFUR if fl < 0.55 else REDFUR
         head = np.zeros((self.h, self.w), bool)
         layers = [self.L_face[q['cheeks']]] + [self.ear(side, a, q['ear_drop'])
                                                for side, a in ((-1, q['ear_l']), (1, q['ear_r']))]
@@ -1494,13 +1619,7 @@ class Hog:
             sh[max(0, hy):self.h + min(0, hy), max(0, hx):self.w + min(0, hx)] = \
                 m[max(0, -hy):self.h - max(0, hy), max(0, -hx):self.w - max(0, hx)]
             head |= sh
-        cmap = {tuple(int(v) for v in FUR[i]): to[i] for i in range(6)}
-        cmap.update({tuple(int(v) for v in SKIN[i]): to[min(5, i + 1)] for i in range(1, 5)})
-        rgb = F.a[..., :3]
-        key = (rgb[..., 0].astype(np.int32) << 16) | (rgb[..., 1].astype(np.int32) << 8) | rgb[..., 2]
-        for src_c, dst_c in cmap.items():
-            m = head & (key == ((src_c[0] << 16) | (src_c[1] << 8) | src_c[2])) & (F.a[..., 3] > 0)
-            F.a[m, :3] = dst_c
+        recolor(F.a, head & (F.a[..., 3] > 0), cmap)
 
     def sweat(self, pen, q):
         k = q['sweat']
@@ -1625,8 +1744,8 @@ class Hog:
 
         # ember motes drifting round her
         rng = random.Random(5)
-        nm = int(round(6 * q['motes']))
-        for i in range(8):
+        nm = int(round(8 * q['motes']))
+        for i in range(10):
             x0 = rng.uniform(-36, 36)
             ph, wob = rng.random(), rng.uniform(0, 6.28)
             if i >= nm:
@@ -1652,7 +1771,7 @@ class Hog:
                     continue
                 age = (t * sp + ph) % 1.0
                 x = x0 + 3.0 * math.sin(2 * math.pi * age * 2 + wob) + x0 * 0.25 * age
-                y = -60 + abs(x0) * 0.6 - age * 34
+                y = -67 + abs(x0) * 0.6 - age * 34
                 X, Y = A[0] + s * x + bx, A[1] + s * y + by
                 c = FIRE[5] if age < 0.3 else (FIRE[4] if age < 0.6 else (FIRE[3] if age < 0.85 else FIRE[2]))
                 star(X, Y, i % 4 == 0 and ((int(t * 16) + i) % 2 == 0), c, FIRE[3])
@@ -1666,7 +1785,7 @@ class Hog:
                 ang = rng.uniform(-math.pi * 0.85, -math.pi * 0.15)
                 dist = (10 + 22 * age) * rng.uniform(0.7, 1.2)
                 x = math.cos(ang) * dist * 1.2
-                y = -50 + math.sin(ang) * dist + 14 * age * age
+                y = -57 + math.sin(ang) * dist + 14 * age * age
                 X, Y = A[0] + s * x + bx, A[1] + s * y + by
                 c = FIRE[5] if age < 0.4 else (FIRE[4] if age < 0.75 else LAMP[3])
                 star(X, Y, age < 0.55 and i % 2 == 0, c, FIRE[4] if age < 0.4 else FIRE[3])
@@ -1760,7 +1879,8 @@ class Hog:
         s = self.s
         F = Frame(self.w, self.h)
         b = int(q['breath'])
-        duck = int(round(17 * s)) - b
+        duck = int(round(24 * s)) - b
+        F.over(self.body(q), 0, duck)
         F.over(self.ember_halo(dict(q, glow=0.0, breath=0)), 0, duck)
         hy = int(round(self.HDY * s)) + duck + 2
         pen = Pen(F, self.anchor, s, 0, hy)
@@ -1773,15 +1893,46 @@ class Hog:
 
 
 def amber(a, k):
-    """Quills heating to glowing amber: every quill pixel is re-cut by its brightness into the amber
-    ramp (dark bands to deep amber, tips to near-white gold); the brightest tips turn first."""
+    """Quills heating to molten amber: every coat pixel is re-cut by its brightness into the lamp
+    ramp (charcoal bands to deep amber, ember tips to near-white gold); the brightest turn first."""
     op = a[..., 3] > 0
     lum = (0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]) / 255.0
-    r = np.clip((lum - 0.1) / 0.85, 0, 1)
+    r = np.clip((lum - 0.04) / 0.6, 0, 1)
     turn = op & (r > 1.0 - k * 1.35)
-    idx = np.clip(np.round(1 + r * 5.2), 1, 6).astype(int)
+    idx = np.clip(np.round(2 + r * 4.2), 1, 6).astype(int)
     for i in range(1, 7):
         a[turn & (idx == i), :3] = AMBER[i]
+
+
+def lava_cracks(a, cracks, t):
+    """The cracks in the coat pulse slowly: dim red, orange, a hot orange with a gold heart; drawn
+    only where the coat is dark (they run across the charcoal, not over the lit tips)."""
+    lum = (0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]) / 255.0
+    for cells, ph in cracks:
+        e = 0.5 + 0.5 * math.sin(2 * math.pi * (t + ph))
+        c = FIRE[1] if e < 0.3 else (FIRE[2] if e < 0.7 else FIRE[3])
+        mid = len(cells) // 2
+        for i, (X, Y) in enumerate(cells):
+            if a[Y, X, 3] and lum[Y, X] < 0.3:
+                end = i == 0 or i == len(cells) - 1
+                a[Y, X, :3] = (LAMP[3] if (e >= 0.7 and abs(i - mid) <= 1) else
+                               (FIRE[1] if end and e >= 0.3 else (FIRE[0] if end else c)))
+
+
+def flush_cmap(fl):
+    """Fur and bare skin -> the heated tones (dull red below 0.55, then red-hot)."""
+    to = WARMFUR if fl < 0.55 else REDFUR
+    cmap = {tuple(int(v) for v in FUR[i]): to[i] for i in range(6)}
+    cmap.update({tuple(int(v) for v in SKIN[i]): to[min(5, i + 1)] for i in range(1, 5)})
+    return cmap
+
+
+def recolor(a, mask, cmap):
+    rgb = a[..., :3]
+    key = (rgb[..., 0].astype(np.int32) << 16) | (rgb[..., 1].astype(np.int32) << 8) | rgb[..., 2]
+    for src_c, dst_c in cmap.items():
+        m = mask & (key == ((src_c[0] << 16) | (src_c[1] << 8) | src_c[2]))
+        a[m, :3] = dst_c
 
 
 def lift_rows(L, ycut, b):
@@ -1826,12 +1977,13 @@ def _talk(f, n=12):
 
 
 def _happy(f, n=12):
-    dy = [0, -1, -2, -2, -1, 0, 0, -1, -2, -2, -1, 0][f]
-    up = [0.2, 0.6, 1.0, 1.0, 0.6, 0.2, 0.2, 0.6, 1.0, 1.0, 0.6, 0.2][f]
+    """Delighted: she bobs, squints, grins and kneads the coals with her paws, one then the other."""
+    dy = [0, -1, -1, -1, 0, 0, 0, -1, -1, -1, 0, 0][f]
+    kl = (f // 3) % 2 == 0
     return pose(eyes='squint', mouth='grin', dy=dy, bow=1.2 * _cyc(f, n, 2),
                 ear_l=-0.15, ear_r=-0.15, burst=(f - 1) / 8 if 1 <= f <= 9 else -1.0, embers=0.6,
-                glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n, arm_l=('rest', 'cheer', up), arm_r=('rest', 'cheer', up),
-                foot_l=1.0 if dy <= -2 else 0.0, foot_r=1.0 if dy <= -2 else 0.0)
+                glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n, arm_l='knead' if kl else 'rest',
+                arm_r='rest' if kl else 'knead', foot_l=float(dy), foot_r=float(dy))
 
 
 def _ignite(f, n=16):
@@ -1920,7 +2072,7 @@ def _proud(f, n=12):
                 ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3, arm_l='hip', arm_r='hip')
 
 
-STICK_TOP = (0.0, -9.4)
+STICK_TOP = (0.0, -16.4)
 
 
 def _stick_at(ln, ang=0.1, glow=0.0, bob=0.0):
@@ -1962,7 +2114,7 @@ def _eat(f, n=24):
     return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes,
                 crumbs=(f - 8) / 5 if 8 <= f <= 17 else -1.0, flame=flame, glow=0.6 if 18 <= f <= 21 else 0.0,
                 burst=(f - 18) / 6 if f >= 18 else -1.0, tongue={20: -2.0, 21: 2.0}.get(f, 0.0),
-                sparks=0.5 if 19 <= f <= 21 else 0.0, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
+                sparks=0.5 if 19 <= f <= 21 else 0.19, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
                 swell=1 if f in (18, 19) else 0, **q)
 
 
@@ -1980,19 +2132,20 @@ def _angry(f, n=24):
     the coals, head shakes, paws drumming on the coals, quills bristling, steam out of her ears and
     flames flicking up on her back."""
     ph = f % 8
+    trem = 0
     if f < 8:                                             # two little hops, cheeks puffed
         dy, hdx, mouth = [0, -2, -3, -1, 0, -2, -3, -1][ph], 0, 'pout'
-        al, ar = 'fist', 'fist'
-    elif f < 16:                                          # shakes her head and shouts
+    elif f < 16:                                          # shakes her head and shouts, paws gripping tight
         dy, hdx, mouth = 0, [1, -1, 1, -1, 1, -1, 0, 0][ph], 'shout'
-        al, ar = ('tap', 'rest', 0.0) if ph % 2 else 'rest', 'rest' if ph % 2 else ('tap', 'rest', 0.0)
-    else:                                                 # one more hop, drumming her paws
+        trem = 1 if ph % 2 else 0
+    else:                                                 # one more hop, then trembling with rage
         dy, hdx, mouth = [0, -2, -3, -1, 0, 0, 0, 0][ph], 0, 'shout' if ph < 4 else 'pout'
-        al, ar = ('tap' if ph % 2 else 'fist'), ('fist' if ph % 2 else 'tap')
+        trem = 1 if (ph >= 4 and ph % 2) else 0
     return pose(eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
                 flush=1.0, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, dy=dy, head_dx=hdx,
-                arm_l=al, arm_r=ar, steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
-                flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25, bow=1.0 * _cyc(f, 8))
+                arm_l='fist', arm_r='fist', tremble=trem, foot_l=float(dy), foot_r=float(dy),
+                steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
+                flame=0.66 + 0.14 * _cyc(f, 8), glow=0.6, embers=1.0, t=f / 8, sparks=0.5, bow=1.0 * _cyc(f, 8))
 
 
 def _spit(f, n=36):
@@ -2017,17 +2170,21 @@ def _spit(f, n=36):
     if f <= 9:
         return pose(look=(0.9, 0.8), lid=0.2 if f < 7 else 0.3, brow='fierce' if f >= 7 else None, mouth='smile'
                     if f < 7 else 'pout', eyes='fierce' if f >= 7 else 'open', flush=0.5 if f >= 7 else 0.0, **q)
-    if f <= 13:
+    if f <= 13:                                           # breathes in, paws coming up
+        k = (f - 9) / 4
         return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', cheeks=1, swell=1, puff=1, head_dy=-1,
-                    mouth='pout', glow=0.3 * (f - 9), flush=0.6 + 0.1 * (f - 9), **q)
-    if f <= 19:
+                    mouth='pout', glow=0.3 * (f - 9), flush=0.6 + 0.1 * (f - 9), flame=0.2 * (f - 9),
+                    arm_l=('rest', 'up', k), arm_r=('rest', 'up', k), **q)
+    if f <= 19:                                           # the jet, paws up
         ext = [0.35, 0.75, 1.0, 1.0, 1.0, 0.7][f - 14]
         return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', flush=1.0, mouth='spit', jet=ext,
-                    jet_t=f / 6, jet_to=(tx, ty - 2.0),
-                    jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, **q)
+                    jet_t=f / 6, jet_to=(tx, ty - 2.0), flame=0.75 + 0.1 * _cyc(f, 6),
+                    jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, arm_l='up', arm_r='up', **q)
     if f <= 24:
+        k = (f - 19) / 5
         return pose(look=(0.9, 0.6), lid=0.3, mouth='smug', burnt_puff=(f - 20) / 5, huff=(f - 20) / 4,
-                    flush=_clip(1 - (f - 19) / 5),
+                    flush=_clip(1 - (f - 19) / 5), flame=_clip(0.6 - 0.15 * (f - 19)),
+                    arm_l=('up', 'rest', k), arm_r=('up', 'rest', k),
                     embers=0.5, t=f / 12, bow=q['bow'], bug=bug)
     pat = 1.0 if f % 2 else 0.6
     return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile',
@@ -2130,6 +2287,19 @@ def heat_frame(state, f):
         m = cg > th
         out[m, :3] = c
         out[m, 3] = al
+    if state == 'calm':                           # a faint heat shimmer rising over her even at rest
+        rng = random.Random(5)
+        for i in range(4):
+            x0 = rng.uniform(70, 104)
+            ph = rng.random()
+            a = (t * 2 + ph) % 1.0
+            y = 58 - a * 28
+            for j in range(rng.randint(5, 8)):
+                X = int(x0 + j)
+                Y = int(round(y + 1.0 * math.sin(j * 0.8 + 2 * math.pi * (t * 2 + ph))))
+                if 0 <= X < HEAT_W and 0 <= Y < HEAT_H and inside[Y, X] and (j + i) % 3:
+                    out[Y, X, :3] = LAMP[5]
+                    out[Y, X, 3] = int(24 * (1 - abs(a - 0.5) * 1.4))
     if state != 'calm' and k > 0.45:              # heat shimmer: wavy bands drifting up over the fire
         rng = random.Random(4)
         for i in range(7):
@@ -2304,7 +2474,7 @@ def contact_sheet(path, all_frames):
     cw, ch = 96, 108
     cv = pixel.Canvas(cols * cw, ((len(names) + cols - 1) // cols) * ch, fill=BG)
     for i, name in enumerate(names):
-        fr = all_frames[name][keys.get(name, 0)][12:108, 8:104]
+        fr = all_frames[name][keys.get(name, 0)][15:111, 8:104]
         x, y = (i % cols) * cw, (i // cols) * ch
         cv.blit(_canvas(fr), x, y)
         pixel.text(cv, x + cw // 2 - pixel.text_width(name.upper().replace('_', ' ')) // 2, y + 99,

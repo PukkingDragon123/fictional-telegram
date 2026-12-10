@@ -60,41 +60,43 @@ class Design:
     name = 'base'
     title = 'Pill bug'
     blurb = ''
-    R0, W0 = 0.7, 0.52          # roll radius, half width (before the skirt flares)
-    walk_front, walk_back = 50.0, -104.0
-    drop = 0.35                 # the belly line, below the roll axis
-    square = 2.6                # how square the arch of each band is (2: an egg, more: a loaf)
+    R0, W0 = 0.7, 0.5           # roll radius, half width (before the skirt flares)
+    drop = 0.24                 # the belly line, below the roll axis
+    stretch = 1.12              # walking, the loaf is this much longer than it is round
+    square = 2.15               # how square the loaf is (2: a ball, more: a loaf with upright sides)
     clearance = 0.004
     head_pitch = 0.0
-    bulge = 0.03                # each band swells between its creases
+    bulge = 0.036               # how deep the soft creases between the bands are
+    bulge_ball = 0.3            # ... and how much of that is left in the ball
     rim_w = 0.14
-    head_tuck = -2.3
-    head_at = (0.5, -0.06)      # the head's pivot, forward of and below the roll axis (walking)
-    ant_spread, ant_raise, ant_bend = 0.85, -0.35, 0.35
+    head_tuck = 0.0
+    head_at = (0.49, -0.09)     # the head's pivot, forward of and below the roll axis (walking)
+    scoop = dict(c=(0.74, -0.24), r=(0.22, 0.47, 0.37), rnd=0.15, k=0.04)  # the cave under the hood's brim
+    ant_spread, ant_raise, ant_bend = 0.55, -0.3, 0.3
     ant_len0 = 0.07
     ant_len1 = 0.08
     ant_r = 0.032
-    eye_r = 0.07                # the eyes: big glossy ovals tucked under the visor
-    eye_at = (0.115, -0.16, 0.19)
-    visor = dict(c=(0.05, 0.03), r=(0.075, 0.2, 0.31), tilt=0.5)
+    eye_r = 0.1                 # the eyes: big glossy ovals tucked under the visor's corners
+    eye_at = (0.14, 0.0, 0.205)
+    visor = dict(c=(0.14, 0.15), r=(0.065, 0.145, 0.31), tilt=0.2, rnd=0.07)
     plate_round = 0.03
-    pole_taper = 1.0
-    ball_taper = 0.02
     lip_h = 0.0                # how proud the back lip stands (0: none, the plates just bulge)
     lip_w = 0.075
-    flare = 0.13               # the skirt: each band's ends flare out into a rounded lobe at the ground
+    flare = 0.1                # the skirt: each band's ends flare out into a rounded lobe at the ground
     curl = 0.0
     MATS = {}
 
     def __init__(self):
-        self.body = Body(self.R0, self.W0, walk_front=self.walk_front, walk_back=self.walk_back)
+        self.body = Body(self.R0, self.W0, self.drop)
         b = self.body
         self.cuts = belly_cuts(b, self.drop)
         b.cuts = self.cuts
         from pillbug_model import walk_plates
         T1 = walk_plates(b)[0]
-        self.head_pivot = (np.linalg.inv(T1) @ np.array((self.head_at[0], self.head_at[1], 0.0, 1.0)))[:3]
-        self.ant_base = np.array((0.07, -0.12, 0.27))
+        self.T1w = T1
+        self.head_pivot = (np.linalg.inv(T1) @ np.array((self.head_at[0] * self.stretch, self.head_at[1], 0.0,
+                                                          1.0)))[:3]
+        self.ant_base = np.array((0.08, -0.08, 0.31))
         self.mat_names = list(self.MATS)
 
     # ------------------------------------------------------------ geometry
@@ -126,33 +128,42 @@ class Design:
         c = Comp(f'{nm}_shell', nm, self.shell_mat(j), step=0.007)
         rnd = self.plate_round
         cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
-        tp = self.pole_taper + (self.ball_taper - self.pole_taper) * cu
-        sq = self.square + (2.0 - self.square) * cu
-        c.plate(np.eye(4), R, W, hw, yc, rnd, taper=tp, tilt=tilt, flare=self.flare * (1 - 0.7 * cu),
-                bulge=self.bulge * (0.6 if j == 0 else 1.0), rim=self.rim_w, tuck=0.1 * cu, square=sq)
+        sq = self.sq()
+        sx = self.sx()
+        bul = self.bulge * (1 + (self.bulge_ball - 1) * cu)
+        c.plate(np.eye(4), R, W, b.hw[j] * sx, yc, rnd, xoff=b.xoff[j] * sx, tilt=tilt,
+                flare=self.flare * (1 - 0.7 * cu), bulge=bul, rim=self.rim_w, tuck=0.1 * cu, square=sq,
+                bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx)
+        if j == 0:                                   # the cave under the hood's brim, where the face sits
+            sc = self.scoop                          # (given level, walking: into T1's frame)
+            Ti = np.linalg.inv(self.T1w)
+            cb = (Ti @ np.array((sc['c'][0] * sx, sc['c'][1], 0.0, 1.0)))[:3]
+            c.box(cb, sc['r'], R=Ti[:3, :3], rnd=sc['rnd'], k=sc['k'], op=SUB)
         lw = self.lip_w
         if self.lip_h > 0:
-            c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=-hw + lw / 2, tilt=tilt,
-                    k=0.03, square=sq)
+            c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=b.xc[j] - hw + lw / 2,
+                    tilt=tilt, k=0.03, square=sq)
         out = [c]
         if nm == 't4':                              # a recessed hub that closes the ball's sides
             hub = Comp('hub', nm, self.shell_mat(j), step=0.009)
             hub.ell((0, 0, 0), (0.3, 0.3, W * 0.965))
+            hub.box((0, yc - 0.5, 0), (0.6, 0.5, W * 1.2), op=SUB)
             out.append(hub)
-        if nm.startswith('t') or nm in ('p1', 'p2'):
+        if j > 0 and (nm.startswith('t') or nm in ('p1', 'p2')):
             s = Comp(f'{nm}_belly', nm, 'belly', step=0.008)
             Rb = rot_z(tilt)                          # level with the belly line
             nrm = Rb @ np.array((0, 1.0, 0))
             ctr = Rb @ np.array((0.0, yc, 0)) + nrm * 0.035
             wz = W * (0.66 if nm.startswith('t') else 0.58)
-            s.box(ctr, (hw * 0.97, 0.06, wz), R=Rb, rnd=0.05)
+            s.box(ctr + np.array((b.xc[j] * sx, 0, 0)), (hw * 0.9 * sx, 0.05, wz * 0.9), R=Rb, rnd=0.04)
             out.append(s)
         return out
 
     def hip_local(self, j, s):
         yc, tilt = self.cuts[j]
         n = np.array((-math.sin(tilt), math.cos(tilt), 0))
-        return n * (yc + 0.03) + np.array((0, 0, s * 0.4 * self.body.W[j]))
+        x = self.body.xc[j] * self.stretch - (0.12 if j == 0 else 0.0)
+        return n * (yc + 0.075) + np.array((x, 0, s * (0.3 if j == 0 else 0.4) * self.body.W[j]))
 
     def visor_frame(self):
         v = self.visor
@@ -165,15 +176,19 @@ class Design:
         brim's corners, round cheek lobes and tiny mouthparts."""
         v = self.visor
         vis = Comp('visor', 'head', self.visor_mat(), step=0.005)
-        vis.ell((v['c'][0], v['c'][1], 0.0), v['r'], R=rot_z(v['tilt']))
+        Rv = rot_z(v['tilt'])
+        c0 = np.array((v['c'][0], v['c'][1], 0.0))
+        vis.box(c0, v['r'], R=Rv, rnd=v['rnd'])
+        # curved in plan like the hood above it: the corners swept back, the middle a little proud
+        vis.ell(c0 + Rv @ np.array((-0.2, 0, 0)), (0.2 + v['r'][0], v['r'][1] * 1.6, v['r'][2] * 1.12), R=Rv,
+                k=0.03, op=INTER)
         f = Comp('face', 'head', 'head', step=0.005)
-        f.ell((-0.03, -0.12, 0), (0.15, 0.15, 0.27))                     # the face, recessed under the brim
-        f.ell((0.07, -0.235, 0), (0.07, 0.05, 0.2), k=0.05)             # the lip under the eyes
+        f.ell((0.0, 0.05, 0), (0.18, 0.16, 0.3))                          # the face, recessed under the brim
         for s in (-1, 1):
-            f.ell((0.06, -0.2, 0.27 * s), (0.075, 0.07, 0.07), k=0.04)  # cheek lobes
+            f.ell((0.09, -0.09, 0.12 * s), (0.06, 0.045, 0.06), k=0.04)  # cheek lobes, between the eyes
         m = Comp('mouth', 'head', 'mouth', step=0.003)
         for s in (-1, 1):
-            m.ell((0.135, -0.255, 0.035 * s), (0.026, 0.02, 0.026))
+            m.ell((0.135, -0.11, 0.03 * s), (0.022, 0.017, 0.022))
         e = Comp('eyes', 'head', 'eye', step=0.004)
         for s in (-1, 1):
             e.ell(self.eye_pos(s), (self.eye_r * 0.86, self.eye_r * 1.08, self.eye_r * 0.9), R=rot_y(-0.35 * s))
@@ -222,19 +237,44 @@ class Design:
         return []
 
     # ------------------------------------------------------------ helpers for the armour
+    def bulge_at(self, j):
+        """The crown of band j's swell: towards its back edge, so each band rolls over onto the
+        next like a shingle and its front dips under the band before it."""
+        b = self.body
+        return b.xc[j] - (0.3 * b.w[j] / 2 if 0 < j < len(b.names) - 1 else 0.0)
+
+    def bulge_width(self, j):
+        b = self.body
+        return max(0.075, b.w[j] / 2 * (1.3 if 0 < j < len(b.names) - 1 else 1.0))
+
+    def sx(self):
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        return 1.0 + (self.stretch - 1.0) * (1 - cu)
+
+    def sq(self):
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        return self.square + (2.0 - self.square) * cu
+
     def surf(self, j, x, ang, lift=0.0):
-        """A point on plate j's outside (plate frame) and its normal: x along
-        the body, ang round the arch from the top (+ to its left), lift outward.
-        Beyond +-pi/2 the point follows the tucked skirt down the flank."""
+        """A point on band j's outside (plate frame) and its normal: x along
+        the body from the band's middle, ang round the arch from the top (+ to
+        its left), lift outward. Beyond +-pi/2 it runs on down the flank."""
         b = self.body
         R, W = b.R[j], b.W[j]
-        rr = math.sqrt(max(0.0, 1 - (x / R) ** 2))
-        y = R * rr * math.cos(ang)
-        W1 = W
-        p = np.array((x, y, W1 * rr * math.sin(ang)))
-        n = _n((x / R ** 2, p[1] / R ** 2, p[2] / W1 ** 2))
-        hw = b.w[j] / 2
-        sink = self.bulge * (0.5 if j == 0 else 1.0) * (x / hw) ** 2      # the plate's bulge
+        sx = self.sx()
+        Rx = R * sx
+        X = b.xc[j] * sx + x
+        p_ = self.sq()
+        ca, sa = math.cos(ang), math.sin(ang)
+        den = abs(ca / R) ** p_ + abs(sa / W) ** p_
+        t = (max(0.0, 1 - abs(X / Rx) ** p_) / den) ** (1 / p_)
+        p = np.array((X, t * ca, t * sa))
+        g = np.array((np.sign(p[0]) * abs(p[0] / Rx) ** (p_ - 1) / Rx, np.sign(p[1]) * abs(p[1] / R) ** (p_ - 1) / R,
+                      np.sign(p[2]) * abs(p[2] / W) ** (p_ - 1) / W))
+        n = _n(g)
+        cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        u2 = ((X - self.bulge_at(j) * sx) / (self.bulge_width(j) * sx)) ** 2
+        sink = self.bulge * (1 + (self.bulge_ball - 1) * cu) * min(0.35 * u2 + 0.65 * u2 * u2, 3.0)
         return p + n * (lift - sink), n
 
     def on_shell(self, j, x, ang, margin=0.06):
@@ -257,7 +297,7 @@ class Design:
         b = self.body
         hw = b.w[j] / 2
         yc, tilt = self.cuts[j]
-        u = L[..., 0] / hw
+        u = (L[..., 0] - b.xc[j] * self.stretch) / (hw * self.stretch)
         ang = np.arctan2(L[..., 2] / b.W[j], L[..., 1] / b.R[j])
         h = -math.sin(tilt) * L[..., 0] + math.cos(tilt) * L[..., 1] - yc
         rho = np.hypot(L[..., 0], L[..., 1])

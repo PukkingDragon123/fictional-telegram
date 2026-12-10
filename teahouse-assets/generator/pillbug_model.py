@@ -3,15 +3,14 @@ fields (pillbug_sdf.py), one rigid node per plate so it can really roll up.
 
 The body plan
 -------------
-Every body plate (seven tergites T1..T7, two pleon rings, the telson) is a
-slab of the same spheroid shell, wide W across, R round the roll axis. In
-the ball pose all the plates share that spheroid's centre, fanned round the
-lateral axis z, so they close into a ball. In the walking pose each joint
-opens about a hinge on the back (the dorsal membrane): the shell stays shut
-on top and the slabs, which overlap more and more below the surface, never
-open a gap underneath. The head (with its bead eyes and antennae) hangs from
-under the front of T1 and tucks into the ball; seven pairs of short legs hang
-from the belly plates (sternites) and fold away.
+Walking, the toy is a fat loaf: one squared-off spheroid (R long and high
+about the roll axis z, W wide) standing on its belly line, sliced across into
+ten upright bands - the hood (T1) in front, T2..T7, two pleon rings and the
+telson behind. To roll up every band turns about the roll axis, the hood and
+the head under it swinging down and under, the tail coming round to meet it;
+each band reaches on under its neighbours so the ball never opens a gap.
+The face (a visor plate, big eyes under its brim, cheeks, antennae) hangs
+from the hood; seven pairs of stubby legs hang from the belly plates.
 
     pose = Pose(curl=0.0, ...)            # 0 walking .. 1 rolled into a ball
     nodes = body_nodes(design, pose)      # {node name: 4x4 node -> world}
@@ -25,19 +24,20 @@ from pillbug_sdf import Comp, affine, rot_x, rot_y, rot_z, inv_rigid, UNION, SUB
 
 TAU = 2 * math.pi
 
-# name, width along the back (x R0), radius factor, width factor, walking gap to the next plate
+# name, radius factor, width factor; the creases between the bands, walking, as x / R0 from the front
 PARTS = [
-    ('t1', 0.95, 1.000, 1.000, 1.25),     # the hood over the face
-    ('t2', 0.74, 0.996, 1.000, 1.00),
-    ('t3', 0.74, 0.992, 0.996, 1.00),
-    ('t4', 0.74, 0.988, 0.990, 1.00),
-    ('t5', 0.74, 0.984, 0.980, 1.00),
-    ('t6', 0.72, 0.978, 0.962, 0.95),
-    ('t7', 0.68, 0.970, 0.935, 0.38),
-    ('p1', 0.50, 0.960, 0.890, 0.22),
-    ('p2', 0.46, 0.950, 0.840, 0.55),
-    ('tel', 0.62, 0.940, 0.760, 0.0),
+    ('t1', 1.000, 1.000),        # the hood over the face
+    ('t2', 0.988, 0.998),
+    ('t3', 0.976, 0.992),
+    ('t4', 0.964, 0.982),
+    ('t5', 0.952, 0.966),
+    ('t6', 0.94, 0.944),
+    ('t7', 0.928, 0.916),
+    ('p1', 0.916, 0.884),
+    ('p2', 0.904, 0.848),
+    ('tel', 0.892, 0.81),
 ]
+CREASES = (0.37, 0.08, -0.21, -0.47, -0.66, -0.78, -0.86, -0.91, -0.95)
 ROOT = 3                                     # T4 stays put; the rest swing round the centre
 LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
 
@@ -45,41 +45,51 @@ LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
 class Body:
     """The plate layout for one design.
 
-    Every plate turns about the same axis (z through the centre), so the
-    walking toy is a ball partly opened: a fat dome whose bands run from the
-    hood at walk_front (degrees from the top, + forward) round to the telson
-    at walk_back, spaced by each plate's walking gap. In the ball the plates
-    close the full circle."""
+    Walking, the toy is one fat loaf (a squared-off spheroid R long, R high and
+    W wide about a roll axis z set `drop` above the ground) sliced across into
+    upright bands at the creases: the hood in front, the telson behind. Each
+    band's slab reaches on under its neighbours (its margins), so when every
+    band turns about the roll axis to close the ball (head and tail swinging
+    under, the middle staying) no gap opens."""
 
-    def __init__(self, R0=0.7, W0=0.52, parts=PARTS, walk_front=50.0, walk_back=-104.0):
-        self.R0, self.W0 = R0, W0
-        self.names = [p[0] for p in parts]
-        self.w = np.array([p[1] for p in parts]) * R0
-        self.R = np.array([p[2] for p in parts]) * R0
-        self.W = np.array([p[3] for p in parts]) * W0
-        gaps = np.array([p[4] for p in parts[:-1]])
+    def __init__(self, R0=0.7, W0=0.52, drop=0.35, parts=PARTS, creases=CREASES, fan_d=2.6):
+        self.R0, self.W0, self.drop = R0, W0, drop
         n = len(parts)
-        half = self.w / (2 * self.R)                           # half angle each plate spans
-        th = np.zeros(n)
-        for j in range(ROOT - 1, -1, -1):
-            th[j] = th[j + 1] + half[j + 1] + half[j]
-        for j in range(ROOT + 1, n):
-            th[j] = th[j - 1] - half[j - 1] - half[j]
-        # the ball must close: squeeze or spread so the head end meets the tail end
-        span = th[0] + half[0] - (th[-1] - half[-1])
-        self.ball_scale = TAU / span
-        self.half = half * self.ball_scale
-        # walking: from walk_front back to walk_back, spaced by the gaps
-        a0, a1 = math.radians(walk_front), math.radians(walk_back)
-        cum = np.concatenate([[0.0], np.cumsum(gaps)])
-        self.phi = a0 + (a1 - a0) * cum / cum[-1]
-        # the ball, turned so the root plate stays where it walks
-        th = th * self.ball_scale
-        self.theta = th - th[ROOT] + self.phi[ROOT]
+        self.names = [p[0] for p in parts]
+        self.R = np.array([p[1] for p in parts]) * R0
+        self.W = np.array([p[2] for p in parts]) * W0
+        cr = np.array(creases) * R0
+        hi = np.concatenate([[R0], cr])                  # visible x span on top, front edge
+        lo = np.concatenate([cr, [-R0]])
+        self.xc = (hi + lo) / 2                          # the band's middle, along the body
+        self.w = hi - lo                                 # its visible width
+        self.xc[0] = lo[0] + 0.45 * self.w[0]            # the caps swell a little back from the very front
+        self.xc[-1] = hi[-1] - 0.45 * self.w[-1]
+        # angles on the ball: where each band's visible arc lies walking (on the sphere of radius R0)
+        cap = math.pi / 2 + math.asin(min(0.95, drop / R0))
+        sa = np.arcsin(np.clip(np.concatenate([[1.0], cr / R0, [-1.0]]), -1, 1))
+        sa[0], sa[-1] = cap, -cap
+        # the ball: the joints share out what the walking arcs leave of the circle, so the hood's
+        # lower edge comes round to meet the telson's
+        dl = (TAU - 2 * cap) / (n - 1)
+        self.alpha = dl * (ROOT - np.arange(n))           # each band's turn into the ball
+        # the margins under each neighbour: wide enough to cover the joint as it opens
+        opening = np.abs(np.diff(self.alpha))             # per joint, front to back
+        mf = np.concatenate([[0.0], opening * R0 * 0.62 + 0.02])   # reaching forward under the band in front
+        mb = np.concatenate([opening * R0 * 0.62 + 0.02, [0.0]])   # reaching back under the band behind
+        x1 = np.where(np.arange(n) == 0, R0 * 1.2, hi + mf)
+        x0 = np.where(np.arange(n) == n - 1, -R0 * 1.2, lo - mb)
+        self.xoff = (x0 + x1) / 2
+        self.hw = (x1 - x0) / 2
+        self.cap = cap
+        # walking, each band leans a little (about the roll axis) so the creases fan out from a point
+        # fan_d below the axis, the way the bands of a dome run, not like the slats of a radiator
+        self.beta = np.clip(self.xc, -R0 * 0.75, R0 * 0.75) / fan_d
+        self.beta -= self.beta[ROOT]
 
     def ball_frame(self, j):
-        """Plate j's own frame (origin at the ball centre, y out through its middle) in the ball."""
-        return affine(rot_z(-self.theta[j]))
+        """Plate j's own frame in the ball (origin at the centre)."""
+        return affine(rot_z(-self.alpha[j]))
 
 
 def _rot_about(p, ang):
@@ -111,8 +121,8 @@ def smooth(x):
 
 
 def plate_angles(body, curl, fan_extra=0.0):
-    """Each plate's angle from the top (+ forward) for a curl: the head end
-    tucks first, then the tail."""
+    """Each band's turn about the roll axis (+ forward and down) for a curl:
+    the head end tucks first, then the tail. fan_extra arches the back."""
     n = len(body.names)
     out = np.zeros(n)
     for j in range(n):
@@ -122,13 +132,13 @@ def plate_angles(body, curl, fan_extra=0.0):
             cj = smooth(curl * 1.1 - 0.1 * (j - ROOT - 1) / (n - ROOT - 1))
         else:
             cj = smooth(curl)
-        walk = body.phi[j] + fan_extra * (j - ROOT) * (1 - smooth(curl))
-        out[j] = walk + (body.theta[j] - walk) * cj
+        walk = body.beta[j] + fan_extra * (j - ROOT)
+        out[j] = walk + (body.alpha[j] - walk) * cj
     return out
 
 
 def plate_chain(body, curl, fan_extra=0.0):
-    """Plate transforms (plate frame -> body frame), all about the centre."""
+    """Plate transforms (plate frame -> body frame), all about the roll axis."""
     return [affine(rot_z(-a)) for a in plate_angles(body, curl, fan_extra)]
 
 
@@ -137,37 +147,28 @@ def walk_plates(body, fan_extra=0.0):
 
 
 def belly_cuts(body, depth=0.0):
-    """Per plate (yc, tilt): a cut that lies level at the belly line (depth
-    below the centre) in the walking pose, in the plate's own frame."""
-    P = walk_plates(body)
+    """Per plate (yc, tilt): the belly line, level in the walking pose, depth
+    below the roll axis, in the plate's own frame."""
     out = []
-    for j, M in enumerate(P):
+    for M in walk_plates(body):
         n = M[:3, :3].T @ np.array((0, 1.0, 0))          # world up, in the plate's frame
-        tilt = math.atan2(-n[0], n[1])
-        yc = max(-depth - M[1, 3], -0.93 * body.R[j])
-        out.append((min(yc, 0.03), tilt))
+        out.append((-depth, math.atan2(-n[0], n[1])))
     return out
 
 
 def _shell_points(body, j, k=9):
-    """A few points on plate j's outside (plate frame), for finding the ground."""
+    """Points on plate j's outside (plate frame) above its belly cut, for finding the ground."""
+    R, W = body.R[j], body.W[j]
+    x0, x1 = body.xoff[j] - body.hw[j], body.xoff[j] + body.hw[j]
+    yc = body.cuts[j][0] if getattr(body, 'cuts', None) is not None else -R
     out = []
-    if getattr(body, 'cuts', None) is not None:       # the skirt's bottom edge
-        yc, tl = body.cuts[j]
-        n = np.array((-math.sin(tl), math.cos(tl), 0))
-        tg = np.array((n[1], -n[0], 0))
-        for u in np.linspace(-1, 1, 5):
-            for s in (-1, 1):
-                p = n * yc + tg * u * body.w[j] * 0.45
-                out.append((p[0], p[1], s * body.W[j] * 0.9))
-    hw = body.w[j] / 2
-    for u in np.linspace(-1, 1, 5):
-        for v in np.linspace(-1, 1, k):
-            a = v * math.pi / 2
-            x = u * hw * 0.9
-            rr = math.sqrt(max(0.0, 1 - (x / body.R[j]) ** 2))
-            out.append((x, body.R[j] * rr * math.cos(a), body.W[j] * rr * math.sin(a)))
-    return np.array(out)
+    for x in np.linspace(max(-R, x0), min(R, x1), 7):
+        rr = math.sqrt(max(0.0, 1 - (x / R) ** 2))
+        for a in np.linspace(-math.pi, math.pi, 2 * k + 1):
+            p = (x, R * rr * math.cos(a), W * rr * math.sin(a))
+            if p[1] >= yc:
+                out.append(p)
+    return np.array(out) if out else np.zeros((1, 3))
 
 
 def body_nodes(design, pose):
@@ -196,12 +197,12 @@ def body_nodes(design, pose):
     for s, side in ((1, 'l'), (-1, 'r')):
         raise_, spread = (ant[0], ant[1]) if s > 0 else (ant[2], ant[3])
         base = design.ant_base * np.array((1, 1, s))
-        yaw_ = s * (design.ant_spread + spread) * (1 - fold) + s * 0.3 * fold
+        yaw_ = -s * (design.ant_spread + spread) * (1 - fold) - s * 0.3 * fold     # outward
         pitch_ = design.ant_raise + raise_ - 2.0 * fold
         Rb = rot_y(yaw_) @ rot_z(pitch_)
         nodes[f'ant_{side}'] = H @ affine(Rb, base)
         bend = design.ant_bend + ant[4] + 0.6 * fold
-        nodes[f'antf_{side}'] = nodes[f'ant_{side}'] @ affine(rot_y(s * 0.35 * (1 - fold)) @ rot_z(-bend),
+        nodes[f'antf_{side}'] = nodes[f'ant_{side}'] @ affine(rot_y(-s * 0.35 * (1 - fold)) @ rot_z(-bend),
                                                               (design.ant_len0, 0, 0))
     # legs
     for j, nm in enumerate(LEGGED):
