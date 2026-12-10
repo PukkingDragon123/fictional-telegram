@@ -1,0 +1,14 @@
+{
+ "name": "wispgrass_m_mirror",
+ "species": "Wisp-grass",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 28,
+ "h": 21,
+ "sheet_cols": 8,
+ "anchor": [
+  13,
+  19
+ ]
+}

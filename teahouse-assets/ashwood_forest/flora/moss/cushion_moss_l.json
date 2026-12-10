@@ -1,0 +1,14 @@
+{
+ "name": "cushion_moss_l",
+ "species": "Cushion moss",
+ "kind": "moss",
+ "frames": 1,
+ "fps": 0,
+ "w": 36,
+ "h": 14,
+ "sheet_cols": 1,
+ "anchor": [
+  18,
+  12
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "hushblade_l",
+ "species": "Hushblade",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 38,
+ "h": 28,
+ "sheet_cols": 8,
+ "anchor": [
+  18,
+  26
+ ]
+}

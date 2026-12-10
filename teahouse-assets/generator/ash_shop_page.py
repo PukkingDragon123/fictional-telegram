@@ -178,6 +178,7 @@ canvas#view {
 footer { margin-top: 12px; color: var(--ink-dim); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <main>
   <header>
     <h1>Ashwood Lumber Hut</h1>

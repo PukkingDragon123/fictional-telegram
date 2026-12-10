@@ -1,0 +1,14 @@
+{
+ "name": "ghostlace_fern",
+ "species": "Ghost-lace Fern",
+ "kind": "ferns",
+ "frames": 8,
+ "fps": 6,
+ "w": 74,
+ "h": 36,
+ "sheet_cols": 8,
+ "anchor": [
+  37,
+  34
+ ]
+}

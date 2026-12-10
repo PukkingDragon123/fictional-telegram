@@ -1,0 +1,14 @@
+{
+ "name": "staranemone_0",
+ "species": "Star-anemone",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 37,
+ "h": 23,
+ "sheet_cols": 8,
+ "anchor": [
+  17,
+  21
+ ]
+}

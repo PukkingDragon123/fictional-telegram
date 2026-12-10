@@ -402,8 +402,6 @@ def recipe_board():
                 c = 'gold0'
             px(cv, bx + x, by + y, c)
         # the plate's inner edge
-        for k in range(13):
-            ex, ey = (k, 0) if True else (0, 0)
         for (y, x) in zip(*np.nonzero(plate)):
             nb = [(x + dx, y + dy) for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1))]
             if any(0 <= a < 13 and 0 <= b < 13 and not plate[b, a] for a, b in nb):
@@ -693,7 +691,7 @@ def wall_shelf():
                 if shape[max(0, i - 1)] == '#' and shape[min(len(shape) - 1, i + 1)] == '#':
                     px(cv, mx + i, y - 1, 'leaf3')
         px(cv, mx + 1, sag(mx) + 2, 'leaf1')
-    K.cobweb(cv, W - 21, 9 + sag(W - 21), 8, 'stone3', 'stone2', 'tr') if hasattr(K, 'cobweb') else None
+    K.cobweb(cv, W - 21, 9 + sag(W - 21), 8, 'stone3', 'stone2', 'tr')
     return K.finish(K.margin(cv))
 
 
@@ -708,8 +706,6 @@ def _bottle(rng):
             return 2.6 + (6 - 2.6) * math.sin(t / 0.12 * math.pi / 2)
         return 6.0 - (0.6 if t > 0.95 else 0)
     S = lathe(cv, 6, 10, 22, prof, AMB, amb=0.25, refl=0.16, spec=0.08, spec_col='gold4', cuts=[0.3, 0.46, 0.6, 0.72])
-    for y in range(13, 16):                                     # the liquid line: darker below
-        pass
     for (y, x) in zip(*np.nonzero(S.m)):
         if y > 14:
             sh(cv, x, y, -1)

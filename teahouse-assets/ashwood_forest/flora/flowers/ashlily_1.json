@@ -1,0 +1,14 @@
+{
+ "name": "ashlily_1",
+ "species": "Ash-lily",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 17,
+ "h": 43,
+ "sheet_cols": 8,
+ "anchor": [
+  11,
+  41
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "wraithpipe_0",
+ "species": "Wraith-pipe",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 25,
+ "h": 24,
+ "sheet_cols": 8,
+ "anchor": [
+  13,
+  22
+ ]
+}

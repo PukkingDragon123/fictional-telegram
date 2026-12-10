@@ -282,7 +282,7 @@ class Buffers:
         return out
 
 
-def render(cloud, W, H, zoom, ox, oy, ss=2, thin=(), shadows=True, shadow_bias=1.6):
+def render(cloud, W, H, zoom, ox, oy, ss=2, thin=(), shadows=True, shadow_bias=2.4):
     """Splat the cloud at ss samples per pixel, keep the nearest, and come down to pixels: a pixel
     is covered when at least half its samples are (any sample for thin parts: barbels, cords)."""
     C = cloud.merged()
@@ -324,8 +324,11 @@ def shadow_map(C, buf, zoom, bias):
     va, vb, vd = V @ Lx * s - a0, -(V @ Ly) * s - b0, V @ Lz
     ai = np.clip(va.astype(int), 0, Wl - 1)
     bi = np.clip(vb.astype(int), 0, Hl - 1)
+    nl = np.clip(buf.N[buf.m] @ LIGHT, 0, 1)
     out = np.zeros((buf.H, buf.W), bool)
-    out[buf.m] = zb[bi, ai] > vd + bias
+    out[buf.m] = zb[bi, ai] > vd + bias + 3.0 * (1 - nl)
+    out = ndi.binary_opening(out, np.ones((2, 2), bool)) | (out & ndi.binary_erosion(out, iterations=1))
+    out = ndi.binary_closing(out, np.ones((2, 2), bool)) & buf.m
     return out
 
 
@@ -525,20 +528,23 @@ def head_frame(p):
     F = np.array([math.sin(psi) * math.cos(beta), -math.sin(beta), math.cos(psi) * math.cos(beta)])
     U = _norm(np.array([0, 1.0, 0]) - F[1] * F)
     L = np.cross(U, F)
-    neck_top = np.array([-12.0 + 6 * smooth01(p['yaw']), 186.0, 16.0])
-    O = neck_top + 16 * F + 2 * U
+    neck_top = np.array([-14.0 + 8 * smooth01(p['yaw']), 176.0, 14.0])
+    O = neck_top + 20 * F + 8 * U
     return O, F, U, L
+
+
+HS = 1.32                       # head units -> scene pixels
 
 
 def to_world(fr, x, y, z):
     O, F, U, L = fr
-    return O + x[..., None] * F + y[..., None] * U + z[..., None] * L
+    return O + HS * (x[..., None] * F + y[..., None] * U + z[..., None] * L)
 
 
 def to_local(fr, P):
     O, F, U, L = fr
     d = P - O
-    return d @ F, d @ U, d @ L
+    return d @ F / HS, d @ U / HS, d @ L / HS
 
 
 def build_head(cl, fr, p, zoom, dens=1.6):
@@ -591,12 +597,12 @@ def build_head(cl, fr, p, zoom, dens=1.6):
 def neck_curve(p, fr):
     O, F, U, L = fr
     Fh = _norm(F * [1, 0, 1])
-    q2 = O - 15 * F - 8 * U
-    q1 = q2 - np.array([0, 28.0, 0]) - 6 * Fh
-    pts = [(8, -64, -16), (3, -26, -6), (0, 0, 0), (-4, 34, 6), (-14, 76, 12), (-21, 110, 14), q1, q2]
+    q2 = O - 20 * F - 9 * U
+    q1 = q2 - np.array([0, 30.0, 0]) - 12 * Fh
+    pts = [(8, -64, -16), (3, -26, -6), (0, 0, 0), (-5, 34, 6), (-15, 72, 10), (-20, 104, 12), q1, q2]
     C = catmull([np.asarray(q, float) for q in pts], 14)
     t = np.linspace(0, 1, len(C))
-    R = np.interp(t, np.linspace(0, 1, 8), [24, 27, 29, 28, 27, 26, 24.5, 23])
+    R = np.interp(t, np.linspace(0, 1, 8), [27, 28.5, 29, 27.5, 26, 24.5, 23, 22])
     D0 = _norm([0.55, 0.0, -0.85])
     D1 = _norm(-Fh + 0.25 * np.array([0, 1.0, 0]))
     w = smooth01((t - 0.35) / 0.65)[:, None]
@@ -663,21 +669,22 @@ def build_soft(cl, p, fr, neck, zoom):
     wave = lambda s, t, P: ((np.sin(T + 1.3 + s * 6.0) * 2.2 * sw * t ** 1.6)[..., None] * L[None, None, :]
                             + (5.0 * t ** 2)[..., None] * down[None, None, :])
     sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(7, teeth=6, depth=0.34, notch=0.5), a_tag=1.0)
-    # -- the mane: three tattered lobes behind each cheek, fanning back and out
+    # -- the mane: three broad tattered lobes behind each cheek, fanning back and out, trailing
     for side in (1, -1):
-        for k, (y0, y1, oy, lnk) in enumerate(((13, 2, 0.5, 34), (5, -8, 0.0, 42), (-3, -19, -0.48, 38))):
-            ys = np.linspace(y0, y1, 6)
-            xs = np.linspace(-6 - 2 * k, -12 - 2 * k, 6)
-            zs = side * (H_W(xs) - 2.5 + 0.5 * k)
+        for k, (x0, y0, x1, y1, oy, lnk) in enumerate(((-3, 15, -9, 1, 0.5, 30), (-7, 6, -14, -11, 0.0, 38),
+                                                         (-10, -4, -16, -20, -0.5, 32))):
+            n = 8
+            xs, ys = np.linspace(x0, x1, n), np.linspace(y0, y1, n)
+            zs = side * (H_W(xs) - 3.0)
             base = to_world(fr, xs, ys, zs)
-            o = _norm(-0.78 * F + oy * U + side * 0.62 * L)
-            out = np.repeat(o[None, :], 6, 0) + np.linspace(-0.12, 0.12, 6)[:, None] * U
+            f = np.linspace(1, -1, n)[:, None]
+            out = _norm(-0.8 * F + (oy + 0.3 * f) * U + side * 0.6 * L)
             ph = T + side * 0.9 + k * 1.7
-            wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 4.0) * 3.0 * sw * t ** 1.4)[..., None] * L[None, None, :] * side
-                                               + (7.0 * t ** 2)[..., None] * down[None, None, :]
-                                               + (3.5 * t ** 2 * p['drift'])[..., None] * cur[None, None, :]))(ph)
-            sheet(cl, base, out, np.full(6, lnk), P_MANE, zoom, wave=wave,
-                  edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=4, depth=0.3, notch=0.45), a_tag=k)
+            wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 3.0 - t * 2.0) * 2.6 * sw * t ** 1.3)[..., None] * L[None, None, :] * side
+                                               + (6.0 * t ** 2)[..., None] * down[None, None, :]
+                                               + (3.0 * t ** 2 * p['drift'])[..., None] * cur[None, None, :]))(ph)
+            sheet(cl, base, out, np.full(n, lnk) * (1 - 0.18 * np.abs(f[:, 0]) ** 2), P_MANE, zoom, wave=wave,
+                  edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=3, depth=0.2, notch=0.35), a_tag=k)
     # -- barbels: the long pair from the upper lip, the shorter pair from the mouth corners, a chin pair
     for side in (1, -1):
         sd = side

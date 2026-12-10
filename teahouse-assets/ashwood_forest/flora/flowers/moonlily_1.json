@@ -1,0 +1,14 @@
+{
+ "name": "moonlily_1",
+ "species": "Moon-lily",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 29,
+ "h": 47,
+ "sheet_cols": 8,
+ "anchor": [
+  16,
+  44
+ ]
+}

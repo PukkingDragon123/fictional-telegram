@@ -1,0 +1,14 @@
+{
+ "name": "wispclover_0",
+ "species": "Wisp-clover",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 29,
+ "h": 22,
+ "sheet_cols": 8,
+ "anchor": [
+  12,
+  20
+ ]
+}

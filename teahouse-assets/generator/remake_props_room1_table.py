@@ -228,9 +228,6 @@ def cutting_board():
     for y in range(8, 14):
         px(cv, 84, y, 'wood2' if y < 12 else 'wood1')
     px(cv, 76, 10, 'wood2'); px(cv, 77, 10, 'wood2')             # a darker grip patch, worn
-    for x in range(42, 84):
-        if cv.get(x, 15)[3] and x > 66:
-            pass
     return K.finish(K.margin(cv))
 
 

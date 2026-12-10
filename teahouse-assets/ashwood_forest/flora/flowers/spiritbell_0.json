@@ -1,0 +1,14 @@
+{
+ "name": "spiritbell_0",
+ "species": "Spirit-bell",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 53,
+ "h": 34,
+ "sheet_cols": 8,
+ "anchor": [
+  19,
+  32
+ ]
+}

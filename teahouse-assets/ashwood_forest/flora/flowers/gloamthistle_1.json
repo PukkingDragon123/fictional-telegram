@@ -1,0 +1,14 @@
+{
+ "name": "gloamthistle_1",
+ "species": "Gloam-thistle",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 27,
+ "h": 45,
+ "sheet_cols": 8,
+ "anchor": [
+  13,
+  43
+ ]
+}

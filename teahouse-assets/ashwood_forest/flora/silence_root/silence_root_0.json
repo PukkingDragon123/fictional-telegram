@@ -1,0 +1,14 @@
+{
+ "name": "silence_root_0",
+ "species": "Silence Root",
+ "kind": "silence_root",
+ "frames": 8,
+ "fps": 6,
+ "w": 49,
+ "h": 36,
+ "sheet_cols": 8,
+ "anchor": [
+  26,
+  34
+ ]
+}

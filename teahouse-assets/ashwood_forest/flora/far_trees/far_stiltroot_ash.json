@@ -1,0 +1,14 @@
+{
+ "name": "far_stiltroot_ash",
+ "species": "Stiltroot Ash (far)",
+ "kind": "far_trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 88,
+ "h": 144,
+ "sheet_cols": 16,
+ "anchor": [
+  43,
+  142
+ ]
+}

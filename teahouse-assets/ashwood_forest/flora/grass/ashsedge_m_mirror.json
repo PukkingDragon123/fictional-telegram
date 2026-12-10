@@ -1,0 +1,14 @@
+{
+ "name": "ashsedge_m_mirror",
+ "species": "Ashsedge",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 29,
+ "h": 26,
+ "sheet_cols": 8,
+ "anchor": [
+  14,
+  24
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "stump_hollow",
+ "species": "Hollow Ashwood Stump",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 74,
+ "h": 69,
+ "sheet_cols": 1,
+ "anchor": [
+  37,
+  67
+ ]
+}

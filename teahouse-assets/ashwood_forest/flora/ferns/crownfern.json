@@ -1,0 +1,14 @@
+{
+ "name": "crownfern",
+ "species": "Crown-fern",
+ "kind": "ferns",
+ "frames": 8,
+ "fps": 6,
+ "w": 75,
+ "h": 47,
+ "sheet_cols": 8,
+ "anchor": [
+  35,
+  45
+ ]
+}

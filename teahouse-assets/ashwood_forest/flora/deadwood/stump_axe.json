@@ -1,0 +1,14 @@
+{
+ "name": "stump_axe",
+ "species": "Axe-felled Ashwood Stump",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 85,
+ "h": 53,
+ "sheet_cols": 1,
+ "anchor": [
+  43,
+  48
+ ]
+}

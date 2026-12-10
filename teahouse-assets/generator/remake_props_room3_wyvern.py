@@ -1082,6 +1082,35 @@ def fur(a, cv):
     _step(rgb, bd & (XX % 3 == 1) & ((YY + XX) % 5 == 0), 1)
     # tidy: lone fur pixels take their neighbours' tone, so everything reads in clusters
     _despeckle(cv, body)
+    # 4. short hair on the face and head: sparse 4-connected strokes with the lie of the hair,
+    # a lighter stroke in the light and a darker one in the shade, so the coat reads as fur
+    idx = tones()
+    rng2 = random.Random(29)
+    for (m, (dx, dy)) in ((facefur & ((LY > 21) | a['jaw']), (0.2, 1.0)), (facefur & ~((LY > 21) | a['jaw']), face)):
+        n = math.hypot(dx, dy)
+        dx, dy = dx / n, dy / n
+        for gy in range(0, H, 4):
+            for gx in range((gy // 4) % 2 * 3, W, 6):
+                x, y = gx + rng2.randint(0, 3), gy + rng2.randint(0, 2)
+                if not (0 <= x < W and 0 <= y < H) or not m[y, x] or idx[y, x] < 0:
+                    continue
+                t0 = idx[y, x]
+                d = 1 if t0 <= 3 else -1
+                if t0 == 5:
+                    d = -1
+                L = rng2.randint(3, 4)
+                px, py = float(x), float(y)
+                last = (x, y)
+                for k in range(L):
+                    xi, yi = int(round(px)), int(round(py))
+                    if not (0 <= xi < W and 0 <= yi < H) or not m[yi, xi] or idx[yi, xi] != t0:
+                        break
+                    if xi != last[0] and yi != last[1] and m[last[1], xi] and idx[last[1], xi] == t0:
+                        rgb[last[1], xi] = furc[t0 + d]                    # keep the stroke 4-connected
+                    rgb[yi, xi] = furc[t0 + d]
+                    last = (xi, yi)
+                    px += dx
+                    py += dy
 
 
 def _despeckle(cv, region):

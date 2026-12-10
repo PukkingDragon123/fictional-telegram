@@ -1,0 +1,14 @@
+{
+ "name": "curlgrass_m_mirror",
+ "species": "Curlgrass",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 29,
+ "h": 19,
+ "sheet_cols": 8,
+ "anchor": [
+  14,
+  17
+ ]
+}

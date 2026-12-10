@@ -1,0 +1,14 @@
+{
+ "name": "wispgrass_s",
+ "species": "Wisp-grass",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 18,
+ "h": 14,
+ "sheet_cols": 8,
+ "anchor": [
+  8,
+  12
+ ]
+}

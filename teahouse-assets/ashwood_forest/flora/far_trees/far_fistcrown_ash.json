@@ -1,0 +1,14 @@
+{
+ "name": "far_fistcrown_ash",
+ "species": "Fistcrown Ash (far)",
+ "kind": "far_trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 89,
+ "h": 110,
+ "sheet_cols": 16,
+ "anchor": [
+  41,
+  108
+ ]
+}

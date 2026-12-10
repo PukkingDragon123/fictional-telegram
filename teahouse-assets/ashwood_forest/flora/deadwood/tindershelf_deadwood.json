@@ -1,0 +1,14 @@
+{
+ "name": "tindershelf_deadwood",
+ "species": "Tinder-shelf",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 73,
+ "h": 19,
+ "sheet_cols": 1,
+ "anchor": [
+  36,
+  17
+ ]
+}
