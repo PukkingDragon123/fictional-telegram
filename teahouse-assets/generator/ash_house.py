@@ -59,8 +59,8 @@ def RA(name):
 
 # ---------------------------------------------------------------- projection (as menu_teahouse)
 A_, B_ = 0.5, 0.25          # one unit of depth (z, away from you) = half a pixel left, a quarter up
-W, H = 330, 352             # working canvas (cropped on export)
-SX0, SY0 = 98, 338          # screen position of the world origin (front-left corner of the house at the ground)
+W, H = 384, 352             # working canvas (cropped on export)
+SX0, SY0 = 112, 338          # screen position of the world origin (front-left corner of the house at the ground)
 
 
 def P(x, y, z):
@@ -121,33 +121,76 @@ def _prof(d):
     return 0.42 * d + 0.0092 * d * d
 
 
+TREE_SPECIES = 'Wrung Ash (Fraxinus torta spiritus)'
+# The tree: three strands of wood wrung round each other like a twisted cloth. At the foot they
+# unravel and arch down into the ground as stilt roots; at the crown they part into three limbs.
+# Where the tribe cut into the heart of the front strand, the wound still glows violet.
+TW_PITCH = 30.0              # height for one radian of twist
+RS0 = 12.0                   # a strand's radius
+C0 = 7.0                     # how far each strand sits off the axis where they are wrung tight
+YB, KB = 50.0, 33.0          # below YB the strands splay out into stilt roots (KB: how far at the ground)
+YT, KT = 176.0, 15.0         # above YT they part toward the limbs
+TRUNK_TOP = 206.0
+ROPE_Y = 101.0               # the sacred rope round the trunk
+SCAR = (146.0, 192.0, 3.6)   # the violet heartwood scar on strand 0: from y, to y, half width (px)
+
+
+@njit(cache=True)
+def tw(y):
+    """The twist: angle of strand 0 round the axis at height y."""
+    return (y - 168.0) / TW_PITCH - 2.03
+
+
 @njit(cache=True)
 def trunk_axis(y):
     """Centre of the trunk at height y: it leans a little toward the house as it climbs."""
-    return TX - 5.0 * math.sin(min(max(y, 0.0), 300.0) / 140.0) , TZ + 2.0 * math.sin(y / 70.0)
+    return TX - 4.0 * math.sin(min(max(y, 0.0), 260.0) / 120.0), TZ
 
 
 @njit(cache=True)
-def trunk_r(y, th):
-    """Trunk radius at height y, angle th round it (0 = +x, pi/2 = +z, -pi/2 = toward you):
-    buttress roots flaring at the foot, a long gentle taper, a few bulges where limbs went."""
-    r = 21.0 + 13.0 * math.exp(-y / 13.0)
-    if y > 140.0:
-        r -= 5.0 * min(1.0, (y - 140.0) / 110.0)
-    # buttresses: lobes that swell toward the ground
-    lob = 0.0
-    for k in range(5):
-        a = -2.6 + k * 1.25 + 0.3 * math.sin(k * 2.1)
-        d = math.atan2(math.sin(th - a), math.cos(th - a))
-        lob += (7.0 + 2.0 * math.sin(k * 3.7)) * math.exp(-(d / 0.32) ** 2)
-    r += lob * math.exp(-max(y, 0.0) / 16.0)
-    # the trunk is not a perfect cylinder: slow lumps and a ridge or two along it
-    r += 0.9 * math.sin(th * 3.0 + y * 0.03) + 0.6 * math.sin(th * 5.0 - y * 0.05 + 1.0)
-    r += 1.4 * math.exp(-((y - 168.0) / 14.0) ** 2) * math.exp(-((math.atan2(math.sin(th + 2.3), math.cos(th + 2.3))) / 0.6) ** 2)
+def strand_c(y):
+    c = C0
+    if y < YB:
+        c += KB * (1.0 - y / YB) ** 2
+    if y > YT:
+        c += KT * ((y - YT) / (TRUNK_TOP - YT)) ** 2
+    return c
+
+
+@njit(cache=True)
+def strand_r(y, k):
+    r = RS0 + 0.8 * math.sin(y / 23.0 + k * 2.0) + 0.5 * math.sin(y / 9.0 + k)
+    if y < YB:
+        r -= 2.6 * (1.0 - y / YB)
+    if y < 5.0:
+        r += 3.5 * (1.0 - y / 5.0) ** 2          # each root foot flares into the soil
+    if y > YT:
+        r -= 2.5 * (y - YT) / (TRUNK_TOP - YT)
     return r
 
 
-TRUNK_TOP = 252.0
+@njit(cache=True)
+def strand_field(x, y, z):
+    """(signed distance to the nearest strand, its index, distance to the second nearest)."""
+    cx, cz = trunk_axis(y)
+    c = strand_c(y)
+    t = tw(y)
+    best, second, bk = 1e9, 1e9, -1
+    for k in range(3):
+        a = t + k * 2.0943951
+        sx, sz = cx + c * math.cos(a), cz + c * math.sin(a)
+        d = math.sqrt((x - sx) ** 2 + (z - sz) ** 2) - strand_r(y, k)
+        if d < best:
+            second = best
+            best, bk = d, k
+        elif d < second:
+            second = d
+    # the sacred rope binds the strands: a round band over the bundle
+    if abs(y - ROPE_Y) < 2.6:
+        dd = math.sqrt((x - cx) ** 2 + (z - cz) ** 2) - (c + RS0 + 0.2)
+        if dd < best:
+            best, bk = dd, 3
+    return best, bk, second
 
 
 # ---------------------------------------------------------------- roof + trunk + chimney: the march
@@ -205,13 +248,9 @@ def _in_trunk(x, y, z):
         return False
     cx, cz = trunk_axis(y)
     dx, dz = x - cx, z - cz
-    if abs(dx) > 50.0 or abs(dz) > 50.0:
+    if abs(dx) > 62.0 or abs(dz) > 62.0:
         return False
-    d = math.sqrt(dx * dx + dz * dz)
-    if d < 14.0:
-        return True
-    th = math.atan2(dz, dx)
-    return d < trunk_r(y, th)
+    return strand_field(x, y, z)[0] < 0.0
 
 
 @njit(cache=True)
@@ -955,31 +994,36 @@ def shade_roof(f, p):
 
 # ---------------------------------------------------------------- the trunk's bark
 @njit(cache=True)
-def _trunk_field(x, y, z):
-    cx, cz = trunk_axis(y)
-    dx, dz = x - cx, z - cz
-    d = math.sqrt(dx * dx + dz * dz)
-    return d - trunk_r(y, math.atan2(dz, dx))
-
-
-@njit(cache=True)
 def trunk_geom(pts):
-    """Per point: the unit normal, the angle round the trunk, the axis centre."""
+    """Per point: unit normal (3), strand index, angle round that strand, strand radius,
+    gap to the next strand (how deep in a crease), the strand's material angle (twist removed)."""
     n = pts.shape[0]
-    out = np.zeros((n, 5))
+    out = np.zeros((n, 9))
     e = 0.4
     for i in range(n):
         x, y, z = pts[i, 0], pts[i, 1], pts[i, 2]
-        gx = _trunk_field(x + e, y, z) - _trunk_field(x - e, y, z)
-        gy = _trunk_field(x, y + e, z) - _trunk_field(x, y - e, z)
-        gz = _trunk_field(x, y, z + e) - _trunk_field(x, y, z - e)
+        gx = strand_field(x + e, y, z)[0] - strand_field(x - e, y, z)[0]
+        gy = strand_field(x, y + e, z)[0] - strand_field(x, y - e, z)[0]
+        gz = strand_field(x, y, z + e)[0] - strand_field(x, y, z - e)[0]
         L = math.sqrt(gx * gx + gy * gy + gz * gz) + 1e-9
+        d, k, d2 = strand_field(x, y, z)
         cx, cz = trunk_axis(y)
+        c = strand_c(y)
+        t = tw(y)
+        kk = k if k < 3 else 0
+        a = t + kk * 2.0943951
+        sx, sz = cx + c * math.cos(a), cz + c * math.sin(a)
+        al = math.atan2(z - sz, x - sx)
         out[i, 0] = gx / L
         out[i, 1] = gy / L
         out[i, 2] = gz / L
-        out[i, 3] = math.atan2(z - cz, x - cx)
-        out[i, 4] = trunk_r(y, out[i, 3])
+        out[i, 3] = k
+        out[i, 4] = al
+        out[i, 5] = strand_r(y, kk)
+        out[i, 6] = d2 - d
+        m = al - a                                   # 0 = the strand's outer face
+        out[i, 7] = math.atan2(math.sin(m), math.cos(m))
+        out[i, 8] = math.atan2(z - cz, x - cx)
     return out
 
 
@@ -998,58 +1042,98 @@ def bark_net(u, v, seed=0.0, lam=6.5, slope=0.23, w=0.27):
     return fis, crest
 
 
+FORM_LIGHT = np.array([-0.95, 0.32, -0.12])
+FORM_LIGHT = FORM_LIGHT / np.linalg.norm(FORM_LIGHT)      # the light that models round forms: more from the left
+
+
+def bark_tones(val, fis, crest):
+    """Ash ramp names for bark: four or five clear bands of value, the fibre crests a step up in the
+    light, the fissures charcoal (a dark ash in full light)."""
+    idx = np.clip(np.floor(1.6 + val * 5.6), 1, 7).astype(int)
+    idx = idx + np.where((crest > 0.6) & (val > 0.55), 1, 0)
+    out = np.array([f'ash{i}' for i in idx.ravel()], object).reshape(idx.shape)
+    fz = np.where(val > 0.7, 'ash2', np.where(val > 0.4, 'char2', np.where(val > 0.2, 'char1', 'char0')))
+    return np.where(fis, fz, out)
+
+
+def flank(names, solid, F):
+    """Relief round dark grooves F: the pixel left of a groove a step darker, the one right of it lit."""
+    left_of = solid & np.roll(F, -1, 1) & ~F
+    right_of = solid & np.roll(F, 1, 1) & ~F & ~left_of
+    for y_, x_ in zip(*np.nonzero(left_of)):
+        names[y_, x_] = AP_name_step(names[y_, x_], -1)
+    for y_, x_ in zip(*np.nonzero(right_of)):
+        if names[y_, x_].startswith('ash') and names[y_, x_][3:].isdigit() and int(names[y_, x_][3:]) >= 4:
+            names[y_, x_] = AP_name_step(names[y_, x_], 1)
+
+
 def shade_trunk(f, p, shadow_mask=None):
-    """Names for every trunk pixel the march found."""
+    """Names for every trunk pixel the march found, plus the scar's pixels (for its glow)."""
     h, w = f.shape
     names = np.full((h, w), '', object)
     m = f == F_TRUNK
     ys, xs = np.nonzero(m)
     pts = np.ascontiguousarray(p[ys, xs])
     g = trunk_geom(pts)
-    nrm, th, rad = g[:, :3], g[:, 3], g[:, 4]
+    nrm, k, al, rs, gap, mat = g[:, :3], g[:, 3].astype(int), g[:, 4], g[:, 5], g[:, 6], g[:, 7]
     Y = pts[:, 1]
     lam = nrm @ SUN
-    # bark coordinates
-    u = th * 21.0
+    lamf = nrm @ FORM_LIGHT
+    # bark coordinates on each strand, twist removed, so the fibres run along the wrung strands
+    u = mat * rs + k * 40.0
     v = Y
-    fis, crest = bark_net(u, v, 2.0)
-    # light: a broad lit flank, a soft terminator, the far side in shade; darker toward the foot
-    val = 0.16 + 0.84 * np.clip(lam * 1.15 + 0.12, 0, 1)
-    val -= 0.22 * np.clip(1 - Y / 26.0, 0, 1)
+    fis, crest = bark_net(u, v, 2.0, lam=5.2, slope=0.075, w=0.34)
+    val = np.clip(0.47 + 0.62 * lamf, 0, 1)
+    val -= 0.25 * np.clip(1 - Y / 22.0, 0, 1)                        # the feet, damp and dark
     if shadow_mask is not None:
-        val = np.where(shadow_mask[ys, xs], val * 0.55, val)
-    base = np.clip(np.round(1.6 + val * 5.4), 1, 7).astype(int)          # ash1..ash7 on the ridges
-    idx = base + np.where((crest > 0.55) & (val > 0.45), 1, 0)
-    out = np.array([f'ash{i}' for i in np.clip(idx, 0, 8)], object)
-    fz = np.where(val > 0.62, 'char2', np.where(val > 0.32, 'char1', 'char0'))
-    out[fis] = fz[fis]
+        val = np.where(shadow_mask[ys, xs], val - 0.28, val)
+    crease = gap < 1.6                                              # where two strands press together
+    val = np.where(crease, val - 0.3, val)
+    out = bark_tones(val, fis, crest)
+    out[crease & (gap < 0.7)] = 'char0'
+    out[crease & (gap >= 0.7)] = np.where(val[crease & (gap >= 0.7)] > 0.3, 'char2', 'char1')
+    # the rope band
+    rope = k == 3
+    q = np.mod(np.floor(g[rope, 8] * 22.0 + Y[rope] * 1.0), 4)
+    rv = val[rope]
+    rr = np.where(q == 0, 'paper1', np.where(rv > 0.6, 'paper3', 'paper2'))
+    rr = np.where((q == 0) & (rv > 0.7), 'paper2', rr)
+    rr = np.where(rv < 0.3, np.where(q == 0, 'paper0', 'paper1'), rr)
+    out[rope] = rr
+    # the scar: on strand 0, where the tribe cut into the heart. Torn bark lips, the heartwood still
+    # violet, its grain running up the strand, the core glowing
+    y0s, y1s, hw = SCAR
+    tt = np.clip((Y - y0s) / (y1s - y0s), 0, 1)
+    half = hw * np.sin(np.pi * tt) ** 0.7 * (1 + 0.15 * np.sin(Y / 5.0))
+    au = np.abs(mat) * rs
+    on0 = (k == 0) & (Y > y0s) & (Y < y1s)
+    scar = on0 & (au < half)
+    lip = on0 & (au >= half) & (au < half + 1.3)
+    cu = au / np.maximum(half, 0.5)
+    grain = np.mod(np.floor(mat * rs * 1.4 + 0.15 * Y), 3) == 0
+    sv = np.where(cu < 0.28, 3, np.where(cu < 0.62, 2, 1))
+    sv = np.where(grain & (cu > 0.3), sv - 1, sv)
+    sv = np.where(cu > 0.85, 0, sv)
+    out[scar] = np.array([f'spirit{i}' for i in np.clip(sv[scar], 0, 5)], object)
+    out[lip & (mat < 0)] = 'ash7'                                   # the torn lip, lit on the left
+    out[lip & (mat >= 0)] = 'char0'
     names[ys, xs] = out
-    # a fissure's left flank (a ridge side facing away from the light) a step darker
+    core = np.zeros((h, w), bool)
+    core[ys[scar & (cu < 0.3)], xs[scar & (cu < 0.3)]] = True
+    near = np.zeros((h, w), bool)
+    near[ys[on0 & (au < half + 7) & ~scar & ~lip], xs[on0 & (au < half + 7) & ~scar & ~lip]] = True
+    # the fibres stand proud: the ridge left of a fissure turns into shade, the one right of it is lit
     F = np.zeros((h, w), bool)
     F[ys[fis], xs[fis]] = True
-    left_of = m & ~F & np.roll(F, -1, 1)
-    below = m & ~F & np.roll(F, 1, 0) & ~np.roll(F, -1, 1)
-    vals = np.zeros((h, w))
-    vals[ys, xs] = val
-    for mm, dn in ((left_of, 1), (below, 1)):
-        yy, xx = np.nonzero(mm)
-        for y_, x_ in zip(yy, xx):
-            names[y_, x_] = AP_name_step(names[y_, x_], -dn)
-    # lichen on the lit, open bark; moss low down and round the damp side
-    lich = (WG.noise2(u / 4.0, v / 5.5, 11.0) > 0.79) & ~fis & (lam > 0.1) & (Y > 70)
-    for y_, x_ in zip(ys[lich], xs[lich]):
-        names[y_, x_] = 'silroot3' if vals[y_, x_] < 0.7 else 'silroot4'
-    damp = (WG.noise2(u / 5.0, v / 4.0, 21.0) + np.clip(1 - Y / 30.0, 0, 1) * 0.55 +
-            np.clip(-lam, 0, 1) * 0.25) > 0.86
-    damp &= Y < 80
-    sel = damp
-    for y_, x_, vv in zip(ys[sel], xs[sel], vals[ys[sel], xs[sel]]):
-        names[y_, x_] = 'sage3' if vv > 0.55 else ('sage2' if vv > 0.3 else 'sage1')
-    # where the spirit lingers: a few fissures still violet, round the split limb
-    viol = fis & (np.hypot((th + 2.0) * 21.0 / 9.0, (Y - 174.0) / 22.0) < 1.0)
-    for y_, x_ in zip(ys[viol], xs[viol]):
-        names[y_, x_] = 'spirit1' if vals[y_, x_] < 0.6 else 'spirit2'
-    return names
+    flank(names, m & ~F, F)
+    # the glow of the scar warms the bark round it violet (ash -> the lilac greys of the same value)
+    for y_, x_ in zip(*np.nonzero(near)):
+        nm = names[y_, x_]
+        if nm.startswith('ash') and not nm.startswith('ashsoil') and not nm.startswith('ashleaf'):
+            i = int(nm[3:])
+            if (x_ + y_) % 2 == 0 or i <= 4:
+                names[y_, x_] = f'ashleaf{min(6, max(0, i - 1))}'
+    return names, core
 
 
 def AP_name_step(name, n):
@@ -1134,7 +1218,7 @@ def stair_tread(k):
 STAIR_FOOT = STAIR_X0 - STAIR_N * STAIR_RUN - 4.0
 
 
-def tube(scene, A, B, ra, rb, part, shade, tex_seed=0.0, cap=True):
+def tube(scene, A, B, ra, rb, part, shade, tex_seed=0.0, cap=True, u0=0.0):
     """A round log or pole from world point A to B, radius ra -> rb, drawn with depth. shade(lam, s, u, r)
     -> ramp names per pixel (lam: light on the surface, s: -1..1 across, u: along, px)."""
     a = np.array(P(*A))
@@ -1173,7 +1257,7 @@ def tube(scene, A, B, ra, rb, part, shade, tex_seed=0.0, cap=True):
     n3 = wn + nz[..., None] * eye
     n3 /= np.maximum(np.linalg.norm(n3, axis=-1, keepdims=True), 1e-6)
     lam = n3 @ SUN
-    u = t * L
+    u = u0 + t * L
     names = shade(lam, s, u, r)
     z = za + (zb - za) * t - nz * r * 0.8
     ys, xs = np.nonzero(inside)
@@ -1215,3 +1299,364 @@ def rope_shade(lam, s, u, r):
     idx = np.where(lam < 0.1, idx - 1, idx)
     idx = np.where(s < -0.5, np.minimum(idx, 1), idx)
     return np.array([f'paper{i}' for i in np.clip(idx, 0, 4).ravel()], object).reshape(idx.shape)
+
+
+def fibre_bark(seed=0.0, lift=0, twist=0.0, lam=4.2):
+    """Shading for a barked ash log or limb: the form light across it, long fibres along it (slanted by
+    `twist` for the wrung limbs), each fissure with a dark and a lit flank."""
+    def f(lam3, s, u, r):
+        lamf = lam3
+        val = np.clip(0.47 + 0.62 * lamf, 0, 1) + 0.08 * lift
+        across = np.arcsin(np.clip(s, -1, 1)) * np.maximum(r, 1.0) * 1.2 + twist * u
+        fis, crest = bark_net(across, u, seed, lam=lam, slope=0.08, w=0.33)
+        fis &= r > 2.2
+        names = bark_tones(val, fis, crest)
+        solid = np.ones(names.shape, bool)
+        flank(names, solid & ~fis, fis)
+        return names
+    return f
+
+
+def peeled_pole(lift=0, ramp='ash'):
+    """Shading for a peeled, smooth ash pole (braces, rails): three or four bands across it."""
+    def f(lam, s, u, r):
+        val = np.clip(0.47 + 0.62 * lam, 0, 1) + 0.08 * lift
+        idx = np.where(val > 0.8, 7, np.where(val > 0.55, 6, np.where(val > 0.32, 5, 3)))
+        knot = (np.mod(u + 3.0 * s, 17.0) < 1.0) & (np.abs(s) < 0.5)
+        idx = np.where(knot, idx - 2, idx)
+        n = len(RAMPS[ramp])
+        return np.array([f'{ramp}{i}' for i in np.clip(idx, 0, n - 1).ravel()], object).reshape(idx.shape)
+    return f
+
+
+def spline(pts, n=24):
+    """Catmull-Rom through world points -> a list of n+1 points."""
+    P_ = [np.array(p, float) for p in pts]
+    P_ = [P_[0] * 2 - P_[1]] + P_ + [P_[-1] * 2 - P_[-2]]
+    out = []
+    segs = len(P_) - 3
+    for i in range(n + 1):
+        t = i / n * segs
+        k = min(int(t), segs - 1)
+        u = t - k
+        p0, p1, p2, p3 = P_[k], P_[k + 1], P_[k + 2], P_[k + 3]
+        q = 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+        out.append(q)
+    return out
+
+
+def limb(scene, pts, r0, r1, part, seed, n=None, twist=0.25, rpow=1.0):
+    """A limb along a spline through world points, tapering r0 -> r1."""
+    n = n or max(6, int(sum(np.linalg.norm(np.subtract(pts[i + 1], pts[i])) for i in range(len(pts) - 1)) / 3))
+    sp = spline(pts, n)
+    shade = fibre_bark(seed, twist=twist)
+    u0 = 0.0
+    for i in range(n):
+        ta, tb = i / n, (i + 1) / n
+        ra = r1 + (r0 - r1) * (1 - ta) ** rpow
+        rb = r1 + (r0 - r1) * (1 - tb) ** rpow
+        tube(scene, tuple(sp[i]), tuple(sp[i + 1]), ra, rb, part, shade, cap=True, u0=u0)
+        a, b = np.array(P(*sp[i])), np.array(P(*sp[i + 1]))
+        u0 += float(np.hypot(*(b - a)))
+    return sp
+
+
+# ---------------------------------------------------------------- sunlight: shade traced toward the sun
+@njit(cache=True)
+def _solid_all(x, y, z):
+    if _inside(x, y, z) != 0:
+        return True
+    if BX0 <= x <= BX1 and BZ0 <= z <= BZ1 and PLAT <= y <= WALL_TOP + 10.0:
+        return True
+    if VX0 <= x <= VX1 and VZ0 <= z <= 0.0 and PLAT - DECK_T - BEAM_H <= y <= PLAT:
+        return True
+    return False
+
+
+@njit(cache=True)
+def _shadowed(pts, lx, ly, lz, tmax):
+    n = pts.shape[0]
+    out = np.zeros(n, np.bool_)
+    for i in range(n):
+        x, y, z = pts[i, 0], pts[i, 1], pts[i, 2]
+        t = 1.2
+        while t < tmax:
+            if _solid_all(x + lx * t, y + ly * t, z + lz * t):
+                out[i] = True
+                break
+            t += 0.5
+    return out
+
+
+def shadowed(pts, sun=None, tmax=170.0):
+    sun = SUN if sun is None else sun
+    pts = np.ascontiguousarray(np.asarray(pts, float).reshape(-1, 3))
+    return _shadowed(pts, sun[0], sun[1], sun[2], tmax)
+
+
+def shade_plane_pixels(scene, part, plane_pt_fn):
+    """Step every pixel of `part` that the sun can't reach one tone down."""
+    ys, xs = np.nonzero(scene.part == part)
+    if not len(ys):
+        return
+    pts = plane_pt_fn(xs + 0.5, ys + 0.5, scene.z[ys, xs])
+    sh = shadowed(pts)
+    for y, x in zip(ys[sh], xs[sh]):
+        c = tuple(int(v) for v in scene.rgb[y, x])
+        scene.rgb[y, x] = step(c, -1)
+
+
+def world_from_screen(sx, sy, z):
+    """The world point at screen (sx, sy) and depth z."""
+    x = sx - SX0 + A_ * z
+    y = SY0 - sy - B_ * z
+    return np.stack([x, y, z], -1)
+
+
+# ---------------------------------------------------------------- parts (for depth outlines and passes)
+PT_ROOF, PT_TRUNK, PT_FWALL, PT_SWALL, PT_DECK, PT_STILT, PT_STAIR, PT_RAIL, PT_COUNTER, PT_LIMB = range(1, 11)
+PT_GOODS, PT_GROUND, PT_LEAF, PT_ANIM, PT_ROOT = range(11, 16)
+
+
+def deck_side(rng):
+    """The veranda's left end (faces the stair): board ends over the rim beam, 2 z per column."""
+    w = -VZ0 // 2
+    hgt = DECK_T + BEAM_H
+    cv = Canvas(w, hgt)
+    for x in range(w):
+        cv.px(x, 0, 'ash7')
+        cv.px(x, 1, 'ash5' if x % 2 else 'ash6')
+        cv.px(x, 2, 'ash4')
+    char_timber(cv, 0, w, DECK_T, hgt, 'h', seed=31.0, lift=1)
+    return cv
+
+
+def tread_tex(k, w):
+    """One stair tread's top: two worn boards, lit, the front edge pale with wear."""
+    rows = int(round((STAIR_Z[1] - STAIR_Z[0]) / 4))
+    cv = Canvas(w, rows)
+    for row in range(rows):
+        t = 6 if row == rows - 1 else (5 if row % 2 else 4)
+        cv.hline(0, w - 1, row, tone('ash', t))
+    cv.px(0, rows - 1, 'ash7')
+    if k % 3 == 1:
+        cv.px(w // 2, 1, 'ash3')
+    return cv
+
+
+def build_frame(sc, rng):
+    """Stilts, braces, the stair, the railing: the wooden bones of the house, as tubes and slabs."""
+    stilt_top = PLAT - DECK_T - BEAM_H + 1
+    for i, (x, z) in enumerate(STILTS):
+        tube(sc, (x, -1.5, z), (x, stilt_top, z), STILT_R + 0.4, STILT_R, PT_STILT, fibre_bark(7.0 + i, lam=3.6))
+    # cross braces between the front stilts, lashed where they cross
+    fz = STILTS[0][1] + 0.5
+    for (xa, xb) in ((STILTS[0][0], STILTS[1][0]), (STILTS[1][0], STILTS[2][0])):
+        ya, yb = 6.0, stilt_top - 3.0
+        tube(sc, (xa + 2, ya, fz - 1.5), (xb - 2, yb, fz - 1.5), 1.6, 1.4, PT_STILT, peeled_pole(0))
+        tube(sc, (xa + 2, yb, fz - 2.5), (xb - 2, ya, fz - 2.5), 1.6, 1.4, PT_STILT, peeled_pole(-1))
+        mx, my = (xa + xb) / 2, (ya + yb) / 2
+        tube(sc, (mx - 1.5, my + 1.2, fz - 4.5), (mx + 1.5, my - 1.2, fz - 4.5), 1.4, 1.4, PT_STILT, rope_shade)
+        tube(sc, (mx - 1.5, my - 1.2, fz - 4.6), (mx + 1.5, my + 1.2, fz - 4.6), 1.4, 1.4, PT_STILT, rope_shade)
+    # a tie beam between the front stilts, rope-lashed to each
+    ty = 26.0
+    tube(sc, (STILTS[0][0], ty, fz - 3.5), (STILTS[3][0], ty, fz - 3.5), 1.7, 1.7, PT_STILT, peeled_pole(-1))
+    for (x, z) in STILTS[:4]:
+        tube(sc, (x - 2.5, ty + 2.4, fz - 4.8), (x + 2.5, ty - 2.4, fz - 4.8), 1.3, 1.3, PT_STILT, rope_shade)
+    # the stair: two barked stringers, open treads between them
+    zf, zb = STAIR_Z
+    top = (STAIR_X0 + 1.0, PLAT - DECK_T - 1.0)
+    foot = (STAIR_FOOT, -0.5)
+    tube(sc, (top[0], top[1], zb + 1.5), (foot[0] + 1.0, foot[1], zb + 1.5), 2.0, 2.3, PT_STAIR, fibre_bark(3.0))
+    for k in range(1, STAIR_N + 1):
+        x0, x1, y = stair_tread(k)
+        w = int(round(x1 - x0)) + 1
+        plane(sc, tread_tex(k, w), (x0, y, zb), (1, 0, 0), (0, 0, -4), PT_STAIR)
+        fr = Canvas(w, 2)
+        fr.hline(0, w - 1, 0, 'ash5')
+        fr.hline(0, w - 1, 1, 'ash3')
+        fr.px(0, 0, 'ash6')
+        plane(sc, fr, (x0, y, zf), (1, 0, 0), (0, -1, 0), PT_STAIR)
+        sd = Canvas(int((zb - zf) / 2), 2)
+        sd.hline(0, sd.w - 1, 0, 'ash6')
+        sd.hline(0, sd.w - 1, 1, 'ash4')
+        plane(sc, sd, (x0, y, zb), (0, 0, -2), (0, -1, 0), PT_STAIR)
+    tube(sc, (top[0], top[1], zf - 1.0), (foot[0] + 1.0, foot[1], zf - 1.0), 2.2, 2.5, PT_STAIR, fibre_bark(4.0))
+    # the handrail: a bent branch on posts, lashed with rope
+    hp = [(STAIR_FOOT + 4.0, zf - 3.0), (STAIR_X0 - 30.0, zf - 3.0), (STAIR_X0 - 2.0, zf - 3.0)]
+    tops = []
+    for (x, z) in hp:
+        k = (STAIR_X0 - x) / STAIR_RUN
+        base_y = max(0.0, PLAT - (k + 1) * STAIR_RISE) if x < STAIR_X0 - 1 else PLAT - 2
+        ht = base_y + 16.0
+        tube(sc, (x, base_y - 3.0, z), (x, ht + 1.0, z), 1.7, 1.5, PT_STAIR, fibre_bark(9.0 + x, lam=3.0))
+        tops.append((x, ht, z - 0.5))
+    rail = [tops[0], ((tops[0][0] + tops[1][0]) / 2, (tops[0][1] + tops[1][1]) / 2 + 1.0, tops[0][2]), tops[1],
+            ((tops[1][0] + tops[2][0]) / 2, (tops[1][1] + tops[2][1]) / 2 + 1.5, tops[0][2]), tops[2]]
+    sp = spline(rail, 16)
+    for i in range(16):
+        tube(sc, tuple(sp[i]), tuple(sp[i + 1]), 1.3, 1.3, PT_STAIR, peeled_pole(0))
+    for (x, y, z) in tops:
+        tube(sc, (x - 1.5, y + 1.0, z - 1.5), (x + 1.5, y - 1.0, z - 1.5), 1.2, 1.2, PT_STAIR, rope_shade)
+    # the veranda railing: posts and a rail of peeled poles, left of the shop and by the trunk
+    ry = PLAT + 13.0
+    for (xa, xb) in ((VX0 + 1.0, SHOP[0] - 6.0), (SHOP[1] + 8.0, VX1 - 1.0)):
+        posts = [xa, xb] if xb - xa < 40 else [xa, (xa + xb) / 2, xb]
+        for x in posts:
+            tube(sc, (x, PLAT - 1.0, VZ0 + 1.5), (x, ry + 2.0, VZ0 + 1.5), 1.6, 1.5, PT_RAIL, fibre_bark(11.0 + x, lam=3.0))
+        tube(sc, (xa - 1.0, ry, VZ0 + 1.0), (xb + 1.0, ry + 0.5, VZ0 + 1.0), 1.3, 1.3, PT_RAIL, peeled_pole(0))
+        tube(sc, (xa, PLAT + 6.0, VZ0 + 1.0), (xb, PLAT + 6.0, VZ0 + 1.0), 1.0, 1.0, PT_RAIL, peeled_pole(-1))
+        for x in posts:
+            tube(sc, (x - 1.4, ry + 1.2, VZ0 - 0.5), (x + 1.4, ry - 1.2, VZ0 - 0.5), 1.1, 1.1, PT_RAIL, rope_shade)
+    # the right-hand railing, receding along the side of the veranda
+    xr = VX1 - 1.0
+    for z in (VZ0 + 1.5, -6.0, VZ1R - 2.0):
+        tube(sc, (xr, PLAT - 1.0, z), (xr, ry + 2.0, z), 1.6, 1.5, PT_RAIL, fibre_bark(13.0 + z, lam=3.0))
+    tube(sc, (xr, ry, VZ0 + 1.0), (xr, ry, VZ1R - 1.0), 1.3, 1.3, PT_RAIL, peeled_pole(0))
+
+
+def counter_textures(rng):
+    """The shop counter: a thick ash slab on an open shelf box. Returns (top, front, left end)."""
+    w = SHOP[1] - SHOP[0] + 4
+    d = -COUNTER_Z + 2
+    top = Canvas(w, int(math.ceil(d / 4)) + 1)
+    for row in range(top.h):
+        top.hline(0, w - 1, row, 'ash6' if row == top.h - 1 else ('ash5' if row % 2 else 'ash6'))
+    WG.grain_pass(top, 0, 0, w, top.h, 'h', seed=41.0, board=2, contrast=0.5, ramps=('ash',))
+    for (x0, x1) in ((8, 15), (34, 40), (52, 57)):              # tea rings and wear on the slab
+        for x in range(x0, x1):
+            if (x * 5) % 3:
+                top.px(x, top.h - 2, 'ash4' if x % 4 else 'ashsoil4')
+    hgt = COUNTER_Y - PLAT
+    fr = Canvas(w, hgt)
+    fr.hline(0, w - 1, 0, 'ash7')                                  # the slab's front edge
+    fr.hline(0, w - 1, 1, 'ash5')
+    fr.hline(0, w - 1, 2, 'ash3')
+    WG.grain_pass(fr, 0, 1, w, 3, 'h', seed=42.0, board=2, contrast=0.6, ramps=('ash',))
+    # the open shelf inside: dark, a shelf board across the middle
+    fr.rect(2, 3, w - 4, hgt - 5, 'ashsoil1')
+    for x in range(2, w - 2):
+        fr.px(x, 3, 'char1')
+        fr.px(x, 4, 'ashsoil0')
+    sy = 3 + (hgt - 5) // 2
+    fr.hline(2, w - 3, sy, 'ash5')
+    fr.hline(2, w - 3, sy + 1, 'ash3')
+    fr.hline(2, w - 3, sy + 2, 'char1')
+    char_timber(fr, 0, 3, 3, hgt, 'v', seed=43.0)
+    char_timber(fr, w // 2 - 1, w // 2 + 2, 3, hgt, 'v', seed=44.0)
+    char_timber(fr, w - 3, w, 3, hgt, 'v', seed=45.0)
+    char_timber(fr, 0, w, hgt - 2, hgt, 'h', seed=46.0)
+    # carved spirit marks on the posts of the counter
+    for x in (1, w // 2):
+        fr.px(x, 6, 'spirit2')
+        fr.px(x, 7, 'spirit3')
+    end = Canvas(int(math.ceil(d / 2)), hgt)
+    end.rect(0, 0, end.w, hgt, 'ash6')
+    end.hline(0, end.w - 1, 0, 'ash7')
+    end.hline(0, end.w - 1, 1, 'ash6')
+    end.hline(0, end.w - 1, 2, 'ash5')
+    WG.grain_pass(end, 0, 3, end.w, hgt, 'v', seed=47.0, board=2, contrast=0.6, ramps=('ash',))
+    char_timber(end, 0, end.w, hgt - 2, hgt, 'h', seed=48.0, lift=1)
+    return top, fr, end
+
+
+# hand-placed limbs of the wrung ash: each strand of the trunk parts into one (world points)
+def strand_top(k, y=TRUNK_TOP):
+    cx, cz = trunk_axis(y)
+    a = tw(y) + k * 2.0943951
+    c = strand_c(y)
+    return (cx + c * math.cos(a), y, cz + c * math.sin(a))
+
+
+def limb_paths():
+    s0, s1, s2 = strand_top(0, TRUNK_TOP - 8), strand_top(1, TRUNK_TOP - 8), strand_top(2, TRUNK_TOP - 8)
+    L = [s2, (s2[0] - 5, 212, s2[2] - 1), (118, 226, 12), (88, 235, 10), (56, 233, 10), (28, 224, 12), (8, 210, 14)]
+    R = [s0, (s0[0] + 4, 214, s0[2] - 2), (192, 230, 2), (212, 242, 0), (234, 248, -2)]
+    U = [s1, (s1[0] + 1, 218, s1[2] + 3), (158, 240, 50), (151, 262, 56), (147, 280, 60)]
+    return {'L': (L, 9.5, 2.2), 'R': (R, 9.5, 2.4), 'U': (U, 9.5, 3.0)}
+
+
+# smaller branches and twigs, by hand: (points, r0, r1)
+BRANCHES = [
+    ([(88, 235, 10), (74, 248, 13), (60, 258, 16), (48, 264, 18)], 3.4, 1.0),
+    ([(56, 233, 10), (50, 226, 9), (46, 217, 8)], 2.2, 0.8),
+    ([(28, 224, 12), (20, 232, 13), (10, 238, 14)], 2.0, 0.8),
+    ([(118, 226, 12), (112, 240, 10), (110, 252, 9)], 2.6, 0.9),
+    ([(151, 262, 56), (138, 270, 60), (122, 276, 63)], 3.0, 1.0),
+    ([(147, 280, 60), (141, 291, 62)], 2.0, 0.8),
+    ([(147, 280, 60), (156, 290, 58)], 1.8, 0.8),
+    ([(212, 242, 0), (216, 256, -1), (219, 266, -2)], 2.6, 0.9),
+    ([(234, 248, -2), (242, 244, -3), (248, 236, -4)], 1.6, 0.7),
+    ([(192, 230, 2), (198, 222, 0), (202, 214, -1)], 1.8, 0.8),
+]
+
+
+def build_tree_limbs(sc):
+    paths = limb_paths()
+    for i, (key, (pts, r0, r1)) in enumerate(paths.items()):
+        limb(sc, pts, r0, r1, PT_LIMB, seed=50.0 + i * 7, twist=0.35, rpow=0.8)
+    for i, (pts, r0, r1) in enumerate(BRANCHES):
+        limb(sc, pts, r0, r1, PT_LIMB, seed=70.0 + i * 3, twist=0.2)
+
+
+# ---------------------------------------------------------------- the march, cached
+_MARCH = {}
+
+
+def march_cached():
+    if 'm' not in _MARCH:
+        path = os.environ.get('ASH_HOUSE_MARCH')
+        if path and os.path.exists(path):
+            d = np.load(path)
+            _MARCH['m'] = (d['s'], d['f'], d['p'])
+        else:
+            _MARCH['m'] = march()
+            if path:
+                np.savez_compressed(path, s=_MARCH['m'][0], f=_MARCH['m'][1], p=_MARCH['m'][2])
+    return _MARCH['m']
+
+
+def build_static(seed=11):
+    rng = random.Random(seed)
+    sc = Scene()
+    s, f, p = march_cached()
+    # what the roof keeps from the sun on the trunk
+    tm = f == F_TRUNK
+    ys, xs = np.nonzero(tm)
+    tsh = np.zeros(f.shape, bool)
+    tsh[ys, xs] = shadowed(p[ys, xs] + np.array([0.0, 0.0, 0.0]))
+    rn = shade_roof(f, p)
+    tn, core = shade_trunk(f, p, tsh)
+    names = np.where(tn != '', tn, rn)
+    for nm in set(names[names != ''].tolist()):
+        mm = names == nm
+        ys, xs = np.nonzero(mm)
+        part = np.where(f[ys, xs] == F_TRUNK, PT_TRUNK, PT_ROOF)
+        for pt in (PT_TRUNK, PT_ROOF):
+            sel = part == pt
+            sc.put(ys[sel], xs[sel], np.array(PAL[nm], np.uint8), p[ys[sel], xs[sel], 2], pt)
+    # walls
+    plane(sc, side_wall(rng), (BX0, WALL_TOP, BZ1), (0, 0, -2), (0, -1, 0), PT_SWALL)
+    plane(sc, front_wall(rng), (BX0, WALL_TOP, 0), (1, 0, 0), (0, -1, 0), PT_FWALL)
+    # the veranda
+    dt = deck_top(rng)
+    for row in range(dt.h):                       # behind the front only to the right of the house
+        z = VZ1R - (row + 1) * 4
+        if z >= 0:
+            for x in range(dt.w):
+                if VX0 + x < BX1 - 2:
+                    dt.px(x, row, None)
+    plane(sc, dt, (VX0, PLAT, VZ1R), (1, 0, 0), (0, 0, -4), PT_DECK)
+    plane(sc, deck_front(rng), (VX0, PLAT, VZ0), (1, 0, 0), (0, -1, 0), PT_DECK)
+    plane(sc, deck_side(rng), (VX0, PLAT, 0), (0, 0, -2), (0, -1, 0), PT_DECK)
+    # the counter
+    ctop, cfr, cend = counter_textures(rng)
+    plane(sc, ctop, (SHOP[0] - 2, COUNTER_Y, 0.0), (1, 0, 0), (0, 0, -4), PT_COUNTER)
+    plane(sc, cfr, (SHOP[0] - 2, COUNTER_Y, COUNTER_Z - 1), (1, 0, 0), (0, -1, 0), PT_COUNTER)
+    plane(sc, cend, (SHOP[0] - 2, COUNTER_Y, 0.0), (0, 0, -2), (0, -1, 0), PT_COUNTER)
+    build_frame(sc, rng)
+    build_tree_limbs(sc)
+    # shade: the eaves on the walls, the roof on the deck
+    for pt in (PT_FWALL, PT_SWALL, PT_DECK, PT_COUNTER):
+        shade_plane_pixels(sc, pt, lambda X, Y, Z: world_from_screen(X, Y, Z))
+    return sc, core

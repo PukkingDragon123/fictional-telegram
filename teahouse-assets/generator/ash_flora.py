@@ -280,6 +280,10 @@ class Limb:
         self.bare = False
         self.leafy = 0.0
         self.flex = None
+        self.twist = 0.0         # spiral grain: across-shift per px along (the wrung bark)
+
+    def at_f(self, f):
+        return self.at_u(self.u[-1] * f)
 
     def tangent(self, k):
         k0, k1 = max(0, k - 2), min(len(self.pts) - 1, k + 2)
@@ -347,14 +351,15 @@ def grow(T, pid, k, ang, length, r0, rng, st, level=1, zoff=None, leafy=1.0, bar
 class AshTree:
     """A tree: limbs (tubes), pinned decorations and leaf sprays; frame(f) paints it on frame f."""
 
-    def __init__(self, name, w, h, base, seed, amp=2.4, far=False, leaf=(4, 1.25), p_bare=0.25, violet=0.05):
-        self.name, self.w, self.h = name, w, h
-        self.base = base
+    def __init__(self, name, w, h, base, seed, amp=2.4, far=False, leaf=(4, 1.25), p_bare=0.25, violet=0.05, k=1.0):
+        self.k = k
+        self.name, self.w, self.h = name, int(math.ceil(w * k)) + 4, int(math.ceil(h * k)) + 4
+        self.base = (base[0] * k, base[1] * k)
+        self.species = name
         self.rng = random.Random(seed)
         self.seed = seed
         self.limbs = []
-        self.sprays = []
-        self.hangers = []
+        self.leaves = []
         self.amp = amp
         self.far = far
         self.leaf = leaf
@@ -369,8 +374,12 @@ class AshTree:
         return len(self.limbs) - 1
 
     def hand(self, ctrl3, parent=-1, z=0.0, ground=-1, level=0, end=None, violet=False, dim=0, leafy=0.0,
-             gnarl=0.0, bare=False):
-        """a limb placed by hand: control points (x, y, r)"""
+             gnarl=0.0, bare=False, twist=0.0):
+        """a limb placed by hand: control points (x, y, r) in design pixels (scaled by the tree's k)"""
+        k_ = self.k
+        ctrl3 = [(c[0] * k_, c[1] * k_, max(0.6, c[2] * k_)) for c in ctrl3]
+        if ground >= 0:
+            ground = int(round(ground * k_))
         pts, r = path_r(ctrl3)
         if gnarl:
             u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
@@ -381,7 +390,7 @@ class AshTree:
             P = self.limbs[parent].pts
             k = int(np.argmin(np.hypot(*(P - pts[0]).T)))
         L = Limb(pts, r, z, parent, k, level, ground)
-        L.end, L.violet, L.dim, L.leafy, L.bare = end, violet, dim, leafy, bare
+        L.end, L.violet, L.dim, L.leafy, L.bare, L.twist = end, violet, dim, leafy, bare, twist
         return self.add(L)
 
     def twigs(self, lid, rng, st, every=(10, 18), start=0.15, stop=0.95, lenf=(0.35, 0.6), rf=(0.4, 0.6),
@@ -390,6 +399,10 @@ class AshTree:
         L = self.limbs[lid]
         side = side0 or rng.choice((-1, 1))
         total = L.u[-1]
+        every = (every[0] * self.k, every[1] * self.k)
+        if self.k != 1.0:
+            st = dict(st, seg=(st['seg'][0] * max(self.k, 0.6), st['seg'][1] * max(self.k, 0.6)),
+                      spacing=(st['spacing'][0] * self.k, st['spacing'][1] * self.k))
         pos = start * total + rng.uniform(0, every[0] * 0.5)
         while pos < stop * total:
             i = L.at_u(pos)
@@ -449,7 +462,7 @@ class AshTree:
                 fn(self.D)
             a = self.D.a
         else:
-            self.D.apply(a, B, offs)
+            self.D.apply(a, B, offs, f)
         draw_leaves(a, B, self, offs, f)
         if self.far:
             a = far_swap(a)
@@ -484,15 +497,18 @@ def shade_bark(B, T):
     # meet and part (the ash's diamond net); broken here and there
     big = R >= 2.6
     AC = np.arcsin(np.clip(S, -1, 1)) * R
+    twist = np.array([L.twist for L in T.limbs])[ids]
+    AC = AC - twist * U                                         # a wrung trunk: the grain spirals round it
     sp = np.where(R > 9, 4.6, np.where(R > 5, 4.0, 3.4))
     lam = 7.0 + 3.0 * hsh(ids, 1.7)
     q = AC / sp
     best = np.full(S.shape, 9.0)
     sgn = np.zeros(S.shape)
+    bi = np.zeros(S.shape)
     for di in (-1, 0, 1, 2):
         i = np.floor(q) + di
         phi = (np.mod(i, 2)) * math.pi + hsh(i, ids, 0.3) * 0.9
-        amp = 0.44 * sp
+        amp = 0.44 * sp * np.where(twist != 0, 0.22, 1.0)
         arg = U / lam + phi
         xi = i * sp + amp * np.sin(arg)
         slope = amp / lam * np.cos(arg)
@@ -503,7 +519,18 @@ def shade_bark(B, T):
         better = np.abs(d) < np.abs(best)
         best = np.where(better, d, best)
         sgn = np.where(better, np.sign(d), sgn)
+        bi = np.where(better, i, bi)
     dscr = best * nz
+    # each bark plate between two furrows is a slightly different grey: painted patches, not noise
+    plate = np.where(sgn > 0, bi, bi - 1)
+    pv = hsh(plate, np.floor(U / (lam * 2.2) + 0.5 * np.mod(plate, 2)), ids + 0.25)
+    lit2 = lit + np.where(big, (pv - 0.5) * 0.26, 0.0)
+    # wrung bark: each spiral rib rounded like a twisted rope, lit on its upper side
+    rib = np.where(twist != 0, np.cos(2 * math.pi * (AC / (sp * 2.0))), 0.0)
+    lit2 = lit2 + 0.2 * rib * (twist != 0)
+    band = np.digitize(lit2, [-0.18, 0.12, 0.36, 0.6, 0.84])
+    idx = np.array([2, 3, 4, 5, 6, 7])[band] - dim
+    idx = np.where(thin, np.where(lit > 0.3, 5, 4) - dim, idx)
     lightward = -np.sign(nl)                                   # which way along s the light comes from
     furrow = big & (np.abs(dscr) < 0.5) & (np.abs(S) < 0.93)
     wall = big & ~furrow & (np.abs(dscr) < 1.45) & (sgn == -lightward) & (lit > 0.0)
@@ -552,6 +579,12 @@ class Deco:
         self.lim = np.full(B.ID.shape, -1, np.int32)
         self.k = np.zeros(B.ID.shape, np.int32)
         self.over = np.zeros(B.ID.shape, bool)
+        self.glow = np.full(B.ID.shape, -1.0)
+
+    def glowpx(self, x, y, level, limb, k=None, over=False):
+        """a pixel of the old violet that breathes: level 0 (faint rim) .. 1 (the hot core)"""
+        if self.px(x, y, glow_col(level, 0.0), limb, k, over):
+            self.glow[int(y), int(x)] = level
 
     def px(self, x, y, col, limb, k=None, over=False):
         x, y = int(x), int(y)
@@ -568,12 +601,17 @@ class Deco:
         self.over[y, x] = over
         return True
 
-    def apply(self, a, B, offs):
+    def apply(self, a, B, offs, f=None):
         ys, xs = np.nonzero(self.lim >= 0)
         if not len(ys):
             return
         lim, kk, ov = self.lim[ys, xs], self.k[ys, xs], self.over[ys, xs]
-        col = self.a[ys, xs]
+        col = self.a[ys, xs].copy()
+        gl = self.glow[ys, xs]
+        if f is not None and (gl >= 0).any():
+            pulse = 0.5 + 0.5 * math.sin(2 * math.pi * f / F_TREE)
+            for i in np.nonzero(gl >= 0)[0]:
+                col[i, :3] = glow_col(gl[i], pulse)
         d = np.array([offs[l][k] for l, k in zip(lim, kk)]).reshape(-1, 2)
         X, Y = xs + d[:, 0], ys + d[:, 1]
         ok = (X >= 0) & (X < B.w) & (Y >= 0) & (Y < B.h)
@@ -605,13 +643,22 @@ def ends(a, B, T, offs):
                 a[y, x, 3] = 255
                 B.Z[y, x] = zf
                 B.ID[y, x] = lid
+        if L.end in ('cut', 'broken'):                          # square the tube off: no round cap
+            R_ = int(r) + 3
+            for y in range(int(p[1]) - R_, int(p[1]) + R_ + 1):
+                for x in range(int(p[0]) - R_, int(p[0]) + R_ + 1):
+                    if 0 <= x < B.w and 0 <= y < B.h and B.ID[y, x] == lid:
+                        if (np.array([x + 0.5, y + 0.5]) - p) @ tg > 0.2:
+                            a[y, x] = 0
+                            B.ID[y, x] = -1
+                            B.Z[y, x] = -1e9
         if L.end == 'bud':
             for j in (1, 2):
                 q = p + tg * (j + 0.3)
                 put(q[0], q[1], 'char1' if j == 1 else 'char2')
         elif L.end == 'cut':
-            A, Bw = max(1.2, r * 0.42), r + 0.3                 # the face, seen a little from the side
-            c = p + tg * (A * 0.6)
+            A, Bw = max(1.5, r * 0.78), r + 0.2                 # the face, turned a little toward us
+            c = p + tg * 0.3
             for y in range(int(c[1] - Bw - 2), int(c[1] + Bw + 3)):
                 for x in range(int(c[0] - Bw - 2), int(c[0] + Bw + 3)):
                     d = np.array([x + 0.5, y + 0.5]) - c
@@ -631,23 +678,27 @@ def ends(a, B, T, offs):
                         col = 'ash6' if ring < 0.3 else ('ash8' if toward > 0.2 * Bw else 'ash7')
                     put(x, y, col)
         elif L.end == 'broken':
+            # a torn end: a few long splinters, pale on the lit side, round a violet broken heart
             rng = random.Random(lid * 7 + T.seed)
-            n = int(r * 2) + 1
+            n = max(3, int(r * 0.6))
             for j in range(n):
-                ac = -r + (j + 0.5) * 2 * r / n
-                sp = rng.uniform(0.5, 1.0) * r * (1.6 if abs(ac) < r * 0.5 else 1.0)
-                if rng.random() < 0.3:
-                    sp *= 0.3
-                core = abs(ac) < r * 0.42 and L.violet
-                side = ac * ln
-                for s_ in np.arange(-0.5, sp, 0.5):
-                    q = p + tg * s_ + nrm * ac * (1 - 0.25 * s_ / max(sp, 1))
-                    tip = s_ > sp - 1.2
-                    if core:
-                        col = 'spirit4' if (s_ < 1.2 and side > -0.5) else ('spirit2' if tip else 'spirit3')
-                    else:
-                        col = ('ash8' if tip else 'ash7') if side > 0 else ('ash5' if tip else 'ash4')
-                    put(q[0], q[1], col)
+                ac0 = -r * 0.85 + (j + rng.uniform(0.2, 0.8)) * 1.7 * r / n
+                ln_ = rng.uniform(0.9, 2.3) * r * (0.6 if abs(ac0) > r * 0.7 else 1.0)
+                wd = rng.uniform(1.4, 2.4)
+                lean = rng.uniform(-0.25, 0.25)
+                for al in np.arange(-0.5, ln_, 0.5):
+                    t = al / ln_
+                    half = wd * (1 - t) * 0.5 + 0.3
+                    for ac in np.arange(-half, half + 0.01, 0.5):
+                        q = p + tg * al + nrm * (ac0 + ac + lean * al)
+                        lit = (ac0 + ac) * ln > 0 or ac < 0
+                        col = ('ash8' if t > 0.6 else 'ash7') if lit else ('ash4' if t > 0.5 else 'ash5')
+                        put(q[0], q[1], col)
+            if L.violet:
+                for al in np.arange(-1.0, 1.6, 0.5):
+                    for ac in np.arange(-r * 0.45, r * 0.45, 0.5):
+                        q = p + tg * al + nrm * ac
+                        put(q[0], q[1], 'spirit4' if abs(ac) < r * 0.2 and al > 0 else 'spirit3')
 
 
 # ---------------------------------------------------------------- decorations (painted at rest)
@@ -800,7 +851,7 @@ def crack(D, lid, k, s, length=16, wmax=1.6):
         D.px(x, y, col, lid, k)
 
 
-LICHEN = {'sage': ('sage3', 'sage4', 'sage5', 'sage6'), 'pale': ('silroot2', 'silroot3', 'silroot4', 'silroot5'),
+LICHEN = {'sage': ('sage2', 'sage4', 'sage5', 'sage6'), 'pale': ('ash3', 'silroot3', 'silroot4', 'silroot5'),
           'gold': ('lamp1', 'lamp2', 'lamp3', 'lamp4')}
 
 
@@ -810,18 +861,24 @@ def lichen(D, lid, k, s, size=3.0, kind='sage', rng=None):
     L = D.T.limbs[lid]
     lt, ln = _toward(L, k)
     dk, md, lt_, hi = LICHEN[kind]
-    lobes = [(rng.uniform(-size, size) * 0.6, rng.uniform(-size, size) * 0.5, rng.uniform(1.0, 1.9))
-             for _ in range(max(2, int(size * 1.4)))]
+    lobes = [(rng.uniform(-size, size) * 0.55, rng.uniform(-size, size) * 0.45, rng.uniform(1.3, 2.2))
+             for _ in range(max(3, int(size * 1.3)))]
+    done = {}
     for x, y, al, ac in _local(L, k, s, size + 3, size + 3):
         best = None
         for (ca, cb, rr) in lobes:
             d = math.hypot(al - ca, ac - cb)
             if d <= rr:
                 tw = ((al - ca) * lt + (ac - cb) * ln) / rr
-                col = hi if tw > 0.45 else (lt_ if tw > -0.2 else (md if tw > -0.65 else dk))
+                col = hi if tw > 0.5 else (lt_ if tw > -0.15 else md)
                 best = col
-        if best:
-            D.px(x, y, best, lid, k)
+        if best and D.px(x, y, best, lid, k):
+            done[(x, y)] = best
+    for (x, y) in list(done):
+        for ex, ey in ((1, 0), (0, 1)):
+            q = (x + ex, y + ey)
+            if q not in done:
+                D.px(q[0], q[1], dk, lid, k)
 
 
 def moss_top(D, lid, u0, u1, rng, height=(1, 3)):
@@ -834,7 +891,7 @@ def moss_top(D, lid, u0, u1, rng, height=(1, 3)):
         return
     x = xs[0]
     while x <= xs[-1]:
-        w = rng.randint(3, 6)
+        w = rng.randint(4, 9)
         hb = rng.randint(*height)
         for dx in range(w):
             X = x + dx
@@ -857,133 +914,285 @@ def moss_top(D, lid, u0, u1, rng, height=(1, 3)):
                 else:
                     col = 'sage3'
                 D.px(X, Y, col, lid, k, over=True)
-        x += w + rng.choice((0, 0, 1, 3, 6))
+        x += w + rng.choice((0, 0, 0, 2, 5, 9))
 
 
-# ---------------------------------------------------------------- leaves
-_LEAFLET = {}
+def glow_col(level, pulse):
+    """the violet heartwood's breathing glow: rim (0) to core (1), brighter as the pulse rises"""
+    i = int(round(np.clip(level * 4.0 + 0.2 + pulse * 1.1 * (0.4 + level), 0, 5)))
+    return C(f'spirit{i}')
 
 
-def leaflet(ang, L, W):
-    """A small pointed leaflet from its stalk at (0, 0) toward `ang`: cells (dx, dy, side), side +1
-    on the half facing the light, -1 on the other."""
-    q = round(ang / (math.pi / 12)) * (math.pi / 12)
-    key = (q, L, W)
-    if key in _LEAFLET:
-        return _LEAFLET[key]
-    ca, sa = math.cos(q), math.sin(q)
-    px_, py_ = -sa, ca
-    ls = 1 if (px_ * L2D[0] + py_ * L2D[1]) > 0 else -1
+def glow_scar(D, lid, k, s, length=30, wmax=4.0):
+    """the Heartscar: a long split down the trunk where the old violet still glows, breathing slowly,
+    its light spilling a little onto the bark round it"""
+    L = D.T.limbs[lid]
+    lt, ln = _toward(L, k)
+    for x, y, al, ac in _local(L, k, s, length * 0.6, wmax + 5):
+        if not (-length / 2 <= al <= length / 2):
+            continue
+        t = (al + length / 2) / length
+        w = wmax * math.sin(math.pi * t) ** 0.8 + 0.4 + 0.6 * math.sin(t * 17 + lid) * (t > 0.15) * (t < 0.85)
+        e = abs(ac) / max(w, 0.5)
+        tw = ac * ln
+        if e <= 1.0:
+            D.glowpx(x, y, float(np.clip(1.0 - e * 0.85 - abs(t - 0.5) * 0.5, 0.1, 1.0)), lid, k)
+        elif abs(ac) <= w + 1.0:
+            D.px(x, y, 'char0' if tw > 0 else 'ash8', lid, k)                    # the torn lips
+        elif abs(ac) <= w + 3.0 and 0.08 < t < 0.92:
+            D.glowpx(x, y, 0.0, lid, k)                                          # its light on the bark
+
+
+# ---------------------------------------------------------------- leaves: hand-drawn stamps
+# Tone letters are steps from the leaf's own base tone in its ramp: O -2 (the dark parting edge),
+# D -1 (shaded half), M 0, L +1 (lit half, toward the upper left), H +2 (a catch of light), S stalk.
+TONE = {'O': -2, 'D': -1, 'M': 0, 'L': 1, 'H': 2, 'S': -1}
+# (art, base x, base y): the base is the cell that touches the stalk
+LEAFLET_ART = {
+    ('E', 's'): (['.LL.',
+                  'MMML',
+                  '.DD.'], 0, 1),
+    ('E', 'l'): (['.LLH..',
+                  'MMMMML',
+                  '.DDDD.'], 0, 1),
+    ('NE', 's'): (['.LH',
+                   'LMD',
+                   'MD.'], 0, 2),
+    ('NE', 'l'): (['..LH',
+                   '.LML',
+                   'LMD.',
+                   'MD..'], 0, 3),
+    ('SE', 's'): (['ML.',
+                   'DML',
+                   '.DM'], 0, 0),
+    ('SE', 'l'): (['ML..',
+                   'DMLL',
+                   '.DMM',
+                   '..DM'], 0, 0),
+    ('S', 's'): (['.M.',
+                  'LMD',
+                  'LMD',
+                  '.D.'], 1, 0),
+    ('S', 'l'): (['.M.',
+                  'LMD',
+                  'LMD',
+                  'LMD',
+                  '.MD',
+                  '.D.'], 1, 0),
+    ('N', 's'): (['.L.',
+                  'LMD',
+                  'LMD',
+                  '.M.'], 1, 3),
+    ('N', 'l'): (['.H.',
+                  'LLD',
+                  'LMD',
+                  'LMD',
+                  'LMD',
+                  '.M.'], 1, 5),
+}
+# a bell ash leaf: round, hanging from its stalk like a bell
+BELL_ART = [(['..S..',
+              '.LLM.',
+              'LHLMD',
+              'LLMMD',
+              '.MMD.',
+              '..D..'], 2, 0),
+            (['.S.',
+              'LLM',
+              'LMD',
+              '.D.'], 1, 0)]
+# the lantern ash's dead seed pods: papery lanterns, some with the last violet glowing inside
+LANTERN_ART = [['..s..',
+                '.oMo.',
+                'oMLHo',
+                'oLGLD',
+                'oLGLD',
+                'oMLMD',
+                '.oDo.',
+                '..t..'],
+               ['.s.',
+                'oHo',
+                'MGD',
+                'MGD',
+                '.D.'],
+               ['..s..',
+                '.oLo.',
+                'oLHLD',
+                'oMGMD',
+                '.oMD.',
+                '..t..']]
+LANTERN_COL = {'s': 'ash3', 'o': 'silroot1', 'M': 'silroot3', 'L': 'silroot4', 'H': 'silroot5', 'D': 'silroot2',
+               't': 'silroot2'}
+DIRS = [('E', 0.0), ('SE', math.pi / 4), ('S', math.pi / 2), ('SW', 3 * math.pi / 4), ('W', math.pi),
+        ('NW', -3 * math.pi / 4), ('N', -math.pi / 2), ('NE', -math.pi / 4)]
+
+
+def art_cells(art, bx=0, by=0, mirror=False, legend=None):
+    """ASCII art -> [(dx, dy, value)] relative to its base cell; value is a tone step (int) or, with
+    a legend, a colour name"""
+    w = max(len(r) for r in art)
+    out = []
+    for y, row in enumerate(art):
+        for x, ch in enumerate(row):
+            if ch in '. ':
+                continue
+            xx = (w - 1 - x) if mirror else x
+            bxx = (w - 1 - bx) if mirror else bx
+            out.append((xx - bxx, y - by, legend[ch] if legend else TONE[ch]))
+    return out
+
+
+def leaflet_cells(ang, size):
+    """the hand-drawn leaflet nearest in direction to `ang` (W, NW, SW are mirrors of E, NE, SE)"""
+    name = min(DIRS, key=lambda d: abs(adiff(ang, d[1])))[0]
+    mir = name in ('W', 'NW', 'SW')
+    key = {'W': 'E', 'NW': 'NE', 'SW': 'SE'}.get(name, name)
+    art, bx, by = LEAFLET_ART[(key, size)]
+    return art_cells(art, bx, by, mir), name
+
+
+def _dirvec(name):
+    a = dict(DIRS)[name]
+    return int(round(math.cos(a))), int(round(math.sin(a)))
+
+
+class Leaf:
+    """one hand-made leaf thing hung on a branch point: cells (dx, dy, value, bend weight, group)"""
+
+    def __init__(self, limb, k, z, ramp='ashleaf', tone=3):
+        self.limb, self.k, self.z, self.ramp, self.tone = limb, k, z, ramp, tone
+        self.cells = []
+        self.flip_cells = None
+        self.flutter = None          # (cycles per loop, phase): flashes its pale underside
+        self.swing = None            # (amp px, cycles per loop, phase): hanging things swing
+        self.glow = None             # phase of a glowing pod
+
+
+def compound(rng, ang, pairs, size, droop, flip=False):
+    """an ash leaf: a drooping stalk with `pairs` pairs of hand-drawn leaflets and one at its tip"""
+    pts = []
+    a, x, y = ang, 0.0, 0.0
+    n = 2 * pairs + 1
+    for j in range(n + 1):
+        pts.append((x, y, a))
+        a += adiff(math.pi / 2, a) * droop
+        x += math.cos(a) * 1.2
+        y += math.sin(a) * 1.2
     cells = []
-    R = int(L) + 2
-    for y in range(-R, R + 1):
-        for x in range(-R, R + 1):
-            a = x * ca + y * sa
-            b = x * px_ + y * py_
-            if a < 0.35 or a > L + 0.3:
-                continue
-            t = (a - 0.35) / (L - 0.05)
-            half = W * math.sin(math.pi * min(1.0, 0.1 + 0.95 * t)) ** 0.85
-            if abs(b) > half + 0.22:
-                continue
-            side = 1 if b * ls > 0.12 else (-1 if b * ls < -0.12 else (1 if (ca * L2D[0] + sa * L2D[1]) > 0 else -1))
-            cells.append((x, y, side))
-    _LEAFLET[key] = cells
+    seen = set()
+    for j in range(1, n + 1):
+        q = (int(math.floor(pts[j][0] + 0.5)), int(math.floor(pts[j][1] + 0.5)))
+        if q not in seen:
+            seen.add(q)
+            cells.append((q[0], q[1], -1, 0.0, -1))
+    lfs = []
+    for p in range(pairs):
+        j = min(n, 2 * p + 2)
+        for sd in (-1, 1):
+            lfs.append((pts[j][0], pts[j][1], pts[j][2] + sd * rng.uniform(0.8, 1.1) + (0.5 * sd if flip else 0),
+                        's' if (p == 0 and pairs > 1) or size == 's' else 'l'))
+    lfs.append((pts[-1][0], pts[-1][1], pts[-1][2], size))
+    lfs.sort(key=lambda l_: -(l_[1] + math.sin(l_[2]) * 2))         # lower leaflets first: upper ones overlap
+    for g, (px_, py_, la, sz) in enumerate(lfs):
+        cl, name = leaflet_cells(la, sz)
+        dx, dy = _dirvec(name)
+        ox, oy = int(math.floor(px_ + 0.5)) + dx, int(math.floor(py_ + 0.5)) + dy
+        for (cx, cy, v) in cl:
+            cells.append((ox + cx, oy + cy, v + (1 if flip else 0), 0.0, g))
     return cells
 
 
-class Spray:
-    """one compound ash leaf: a drooping stalk with pairs of leaflets and one at the tip"""
-
-    def __init__(self, limb, k, ang, n, ll, droop, z, rng, ramp='ashleaf'):
-        self.limb, self.k, self.ang, self.n, self.ll, self.droop, self.z = limb, k, ang, n, ll, droop, z
-        self.ramp = ramp
-        self.tone = 3
-        self.flutter = None
-        self.rng_seed = rng.random()
-        self.cells = {}
-
-    def build(self, W, flip=False):
-        """cells (dx, dy, tone offset, edge?) relative to the attach point"""
-        key = flip
-        if key in self.cells:
-            return self.cells[key]
-        rng = random.Random(self.rng_seed)
-        out = []
-        a = self.ang
-        x, y = 0.0, 0.0
-        n_r = 2 * self.n + 1
-        pts = []
-        for j in range(n_r + 1):
-            pts.append((x, y, a))
-            a += adiff(math.pi / 2, a) * self.droop
-            x += math.cos(a) * 1.15
-            y += math.sin(a) * 1.15
-        for j in range(1, n_r + 1):                          # the stalk
-            out.append((int(math.floor(pts[j][0] + 0.5)), int(math.floor(pts[j][1] + 0.5)), -1, 'stalk'))
-        lfs = []
-        for p in range(self.n):
-            j = min(n_r, 2 * p + 2)
-            px_, py_, pa = pts[j]
-            for sd in (-1, 1):
-                la = pa + sd * rng.uniform(0.85, 1.15) + (0.35 if flip else 0.0) * sd
-                lfs.append((px_, py_, la, self.ll - (1 if p == 0 and self.ll > 3 else 0)))
-        px_, py_, pa = pts[-1]
-        lfs.append((px_, py_, pa + rng.uniform(-0.2, 0.2), self.ll))
-        # back to front: leaflets lower on the screen are drawn first so the upper ones overlap them
-        lfs.sort(key=lambda l_: -(l_[1] + math.sin(l_[2]) * l_[3] * 0.5))
-        for (px_, py_, la, ll) in lfs:
-            ox, oy = int(math.floor(px_ + 0.5)), int(math.floor(py_ + 0.5))
-            cl = leaflet(la, ll, W)
-            for (dx, dy, sd) in cl:
-                out.append((ox + dx, oy + dy, (1 if flip else sd), 'leaf'))
-            out.append((ox, oy, None, 'sep'))                    # marks the end of one leaflet
-        self.cells[key] = out
-        return out
+def strand(rng, length, size='s'):
+    """a veil ash strand: a hanging thread hung with small leaflets turned left and right"""
+    cells = []
+    x = 0.0
+    side = rng.choice((-1, 1))
+    g = 0
+    for j in range(1, length + 1):
+        t = j / length
+        x += rng.choice((0, 0, 0, 0.5, -0.5)) * 0.4
+        cells.append((int(round(x)), j, -1, t, -1))
+        if j % 3 == 1 and j > 1:
+            ang = math.pi / 2 - side * (0.9 if j < length - 3 else 0.5)
+            cl, name = leaflet_cells(ang, 's' if (j % 9 != 4 or size == 's') else 'l')
+            dx, dy = _dirvec(name)
+            for (cx, cy, v) in cl:
+                cells.append((int(round(x)) + dx + cx, j + dy + cy, v - (1 if t > 0.75 else 0), t, g))
+            g += 1
+            side = -side
+    cl, name = leaflet_cells(math.pi / 2, 's')
+    for (cx, cy, v) in cl:
+        cells.append((int(round(x)) + cx, length + 1 + cy, v, 1.0, g))
+    return cells
 
 
-def place_leaves(T, rng, density=1.0, n=(2, 3), droop=(0.12, 0.3), back=0.35):
-    """sprays in opposite pairs along the leafy twigs, a few hanging dry leaves"""
-    ll, W = T.leaf
+def hang_cells(art, legend, thread, bx=2):
+    """something hanging on a thread `thread` px long: the thread bends, the thing swings"""
+    cells = [(0, j, 'ash3', j / (thread + 4), -1) for j in range(1, thread + 1)]
+    for (cx, cy, v) in art_cells(art, bx, 0, False, legend):
+        cells.append((cx, thread + cy, v, 1.0, 0))
+    return cells
+
+
+def leafy_points(T, lid, start=0.35, every=(3.5, 6.0)):
+    L = T.limbs[lid]
+    pos = L.u[-1] * start
+    out = []
+    while pos <= L.u[-1]:
+        out.append(L.at_u(pos))
+        pos += T.rng.uniform(*every)
+    return out
+
+
+def place_leaves(T, rng, density=0.8, pairs=(1, 3), size='l', droop=(0.14, 0.3), tip=0.8):
+    """ash leaves in opposite pairs along the leafy twigs (sparser toward the twig's base), one at the tip"""
     for lid, L in enumerate(T.limbs):
         if L.leafy <= 0 or L.bare:
             continue
-        total = L.u[-1]
-        pos = total * rng.uniform(0.25, 0.45)
-        while pos <= total + 0.5:
-            k = L.at_u(min(pos, total))
+        ks = leafy_points(T, lid)
+        for i, k in enumerate(ks):
             tg = L.tangent(k)
             la = math.atan2(tg[1], tg[0])
+            frac = L.u[k] / max(L.u[-1], 1)
             for sd in (-1, 1):
-                if rng.random() > 0.82 * density * L.leafy:
+                if rng.random() > density * L.leafy * (0.45 + 0.6 * frac):
                     continue
-                ang = la + sd * rng.uniform(0.7, 1.25)
-                zz = L.z[k] + (rng.uniform(1, 4) if rng.random() > back else -rng.uniform(1, 4))
-                sp = Spray(lid, k, ang, rng.choice(range(n[0], n[1] + 1)), ll + rng.choice((0, 0, 1, -1)),
-                           rng.uniform(*droop), zz, rng)
-                if rng.random() < T.p_violet:
-                    sp.ramp = 'spirit'
-                if rng.random() < 0.14:
-                    sp.flutter = (rng.choice((2, 3, 4)), rng.uniform(0, 6.3))
-                T.sprays.append(sp)
-            pos += rng.uniform(3.2, 5.5)
-        if pos >= total and rng.random() < 0.5:                     # one at the very tip
+                add_compound(T, rng, lid, k, la + sd * rng.uniform(0.7, 1.2), pairs, size, droop)
+        if rng.random() < tip:
             k = len(L.pts) - 1
             tg = L.tangent(k)
-            sp = Spray(lid, k, math.atan2(tg[1], tg[0]), rng.choice(range(n[0], n[1] + 1)), ll, rng.uniform(*droop),
-                       L.z[k] + 1, rng)
-            T.sprays.append(sp)
+            add_compound(T, rng, lid, k, math.atan2(tg[1], tg[0]) + rng.uniform(-0.3, 0.3), pairs, size, droop)
+
+
+def add_compound(T, rng, lid, k, ang, pairs, size, droop):
+    L = T.limbs[lid]
+    z = L.z[k] + (rng.uniform(1, 4) if rng.random() > 0.3 else -rng.uniform(1, 4))
+    lf = Leaf(lid, k, z, 'spirit' if rng.random() < T.p_violet else 'ashleaf')
+    npairs = rng.randint(*pairs)
+    sd = rng.random()
+    dr = rng.uniform(*droop)
+    lf.cells = compound(random.Random(sd), ang, npairs, size, dr)
+    if rng.random() < 0.16:
+        lf.flutter = (rng.choice((2, 3, 4)), rng.uniform(0, 6.3))
+        lf.flip_cells = compound(random.Random(sd), ang, npairs, size, dr, flip=True)
+    T.leaves.append(lf)
+    return lf
 
 
 def hang_dry(T, rng, n):
-    """dry leaves hanging on threads from the bare twigs"""
-    cands = [(lid, L) for lid, L in enumerate(T.limbs) if L.r[-1] < 1.2 and L.level >= 2]
+    """dry leaves hanging by a thread from the twigs, swinging"""
+    cands = [(lid, L) for lid, L in enumerate(T.limbs) if L.r[-1] < 1.2 and L.level >= 1]
     for _ in range(n):
         if not cands:
             return
         lid, L = rng.choice(cands)
         k = rng.randrange(len(L.pts) // 2, len(L.pts))
-        T.hangers.append((lid, k, rng.randint(2, 5), rng.randrange(3), rng.uniform(0, 6.3), L.z[k] + 2))
+        lf = Leaf(lid, k, L.z[k] + 2, 'ashsoil', 4)
+        art = rng.choice(DRY)
+        lf.cells = hang_cells(art, {'a': 'ashsoil5', 'b': 'ashsoil4', 'A': 'ashsoil3', 'B': 'ashsoil2'},
+                              rng.randint(2, 5), 1)
+        lf.swing = (1.3, 2, rng.uniform(0, 6.3))
+        T.leaves.append(lf)
 
 
 DRY = [['.a.',
@@ -1003,96 +1212,84 @@ DRY = [['.a.',
         '.B']]
 
 
-def _crown_tone(T):
-    """each spray's base tone from where it sits in the crown: brighter to the upper left and in
-    front, a shade darker at the back and underneath; neighbours vary as whole leaves"""
-    if not T.sprays:
+def crown_tones(T):
+    """each leaf's base tone from where it sits in the crown: lighter to the upper left and in front,
+    darker behind and underneath; some neighbours a step apart, as whole leaves, never per pixel"""
+    lv = [l_ for l_ in T.leaves if isinstance(l_.tone, int) and l_.ramp in ('ashleaf', 'spirit')]
+    if not lv:
         return
-    P = np.array([T.limbs[s.limb].pts[s.k] for s in T.sprays])
+    P = np.array([T.limbs[l_.limb].pts[l_.k] for l_ in lv])
     c = (P.min(0) + P.max(0)) / 2
     half = np.maximum((P.max(0) - P.min(0)) / 2, 1)
-    zs = np.array([s.z for s in T.sprays])
+    zs = np.array([l_.z for l_ in lv])
     zr = max(np.abs(zs).max(), 1)
     rng = random.Random(T.seed + 99)
-    for s, p, z in zip(T.sprays, P, zs):
+    for l_, p, z in zip(lv, P, zs):
         g = (p - c) / half
-        li = 0.5 - 0.32 * g[0] - 0.42 * g[1] + 0.25 * z / zr
-        tone = 2 + int(np.clip(li, 0, 1) * 2.6 + 0.5)
-        if rng.random() < 0.22:
+        li = 0.55 - 0.3 * g[0] - 0.4 * g[1] + 0.25 * z / zr
+        tone = 3 + int(np.clip(li, 0, 1) * 1.6 + 0.5)
+        if rng.random() < 0.2:
             tone += rng.choice((-1, 1))
-        if s.ramp == 'spirit':
-            tone = 2 + (li > 0.5)
-        s.tone = int(np.clip(tone, 2, 5))
-
-
-def _leaves(self):
-    _crown_tone(self)
-
-
-AshTree._leaves = _leaves
+        if l_.ramp == 'spirit':
+            tone = 2 + int(li > 0.45)
+        l_.tone = int(np.clip(tone, 2, 4 if l_.ramp == 'ashleaf' else 3))
 
 
 def draw_leaves(a, B, T, offs, f):
-    ll, W = T.leaf
     t = 2 * math.pi * (f or 0) / F_TREE
-    order = sorted(range(len(T.sprays)), key=lambda i: T.sprays[i].z)
-    for i in order:
-        s = T.sprays[i]
-        ox, oy = T.limbs[s.limb].pts[s.k] + offs[s.limb][s.k]
-        flip = False
-        fx = 0
-        if s.flutter and f is not None:
-            v = math.sin(t * s.flutter[0] + s.flutter[1])
-            flip = v > 0.55
-            fx = 1 if v > 0.2 else 0
-        cells = s.build(W, flip)
-        ramp = pixel.RAMPS[s.ramp]
+    for lf in sorted(T.leaves, key=lambda l_: l_.z):
+        ox, oy = T.limbs[lf.limb].pts[lf.k] + offs[lf.limb][lf.k]
+        cells = lf.cells
+        shift = 0
+        if lf.flutter and f is not None:
+            v = math.sin(t * lf.flutter[0] + lf.flutter[1])
+            if v > 0.5 and lf.flip_cells:
+                cells = lf.flip_cells
+            shift = 1 if v > 0.15 else 0
+        sw = 0.0
+        if lf.swing and f is not None:
+            sw = lf.swing[0] * math.sin(t * lf.swing[1] + lf.swing[2])
+        glow = None
+        if lf.glow is not None:
+            glow = 0.5 + 0.5 * math.sin(t + lf.glow) if f is not None else 0.5
+        ramp = pixel.RAMPS[lf.ramp]
         hi = len(ramp) - 1
-        own = []
-        for (dx, dy, sd, kind) in cells:
-            if kind == 'sep':
-                # a dark edge on the lower right where this leaflet lies over something already drawn
-                mine = set(own)
-                for (X, Y) in own:
-                    for (ex, ey) in ((1, 0), (0, 1), (1, 1)):
-                        q = (X + ex, Y + ey)
-                        if q in mine or not (0 <= q[0] < B.w and 0 <= q[1] < B.h):
-                            continue
-                        if a[q[1], q[0], 3] and B.Z[q[1], q[0]] < s.z:
-                            a[q[1], q[0], :3] = ramp[max(0, s.tone - 2)]
-                            B.Z[q[1], q[0]] = s.z - 0.01
-                own = []
+        groups = {}
+        for (dx, dy, v, w, g) in cells:
+            X = int(ox + dx + round(sw * w) + (shift if g >= 0 else 0))
+            Y = int(oy + dy)
+            if not (0 <= X < B.w and 0 <= Y < B.h) or lf.z < B.Z[Y, X]:
                 continue
-            X, Y = int(ox + dx + (fx if kind == 'leaf' else 0)), int(oy + dy)
-            if not (0 <= X < B.w and 0 <= Y < B.h) or s.z < B.Z[Y, X]:
-                continue
-            if kind == 'stalk':
-                col = ramp[max(0, s.tone - 1)]
+            if isinstance(v, str):
+                col = C(v) if v != 'G' else C(f'spirit{int(round(2 + 2.6 * glow))}')
             else:
-                col = ramp[min(hi, max(0, s.tone + (1 if sd > 0 else -1) + (1 if flip else 0)))]
-                own.append((X, Y))
+                col = ramp[min(hi, max(0, lf.tone + v))]
             a[Y, X, :3] = col
             a[Y, X, 3] = 255
-            B.Z[Y, X] = s.z
+            B.Z[Y, X] = lf.z
             B.ID[Y, X] = -2
-    for (lid, k, ln, kind, ph, z) in T.hangers:
-        ox, oy = T.limbs[lid].pts[k] + offs[lid][k]
-        sw = int(round(1.2 * math.sin(2 * t + ph))) if f is not None else 0
-        art = DRY[kind]
-        for j in range(1, ln + 1):
-            X, Y = int(ox + round(sw * j / ln)), int(oy + j)
-            if 0 <= X < B.w and 0 <= Y < B.h and z > B.Z[Y, X]:
-                a[Y, X] = (*C('ash3'), 255)
-        lx, ly = int(ox + sw) - 1, int(oy + ln + 1)
-        for yy, row in enumerate(art):
-            for xx, ch in enumerate(row):
-                if ch == '.':
-                    continue
-                col = {'a': 'ashsoil5', 'b': 'ashsoil4', 'A': 'ashsoil3', 'B': 'ashsoil2'}[ch]
-                X, Y = lx + xx, ly + yy
-                if 0 <= X < B.w and 0 <= Y < B.h and z > B.Z[Y, X]:
-                    a[Y, X] = (*C(col), 255)
-                    B.Z[Y, X] = z
+            groups.setdefault(g, []).append((X, Y))
+        # where a leaflet lies over something already drawn, a dark edge on its lower right parts them
+        for g, own in groups.items():
+            if g < 0:
+                continue
+            mine = set(own)
+            for (X, Y) in own:
+                for (ex, ey) in ((1, 0), (0, 1)):
+                    q = (X + ex, Y + ey)
+                    if q in mine or not (0 <= q[0] < B.w and 0 <= q[1] < B.h):
+                        continue
+                    if a[q[1], q[0], 3] and B.Z[q[1], q[0]] < lf.z:
+                        a[q[1], q[0], :3] = ramp[max(0, lf.tone - 2)]
+                        B.Z[q[1], q[0]] = lf.z - 0.01
+
+
+def _leaves_hook(self):
+    crown_tones(self)
+
+
+AshTree._leaves = _leaves_hook
+AshTree.leaves = None
 
 
 def far_swap(a):
@@ -1111,6 +1308,8 @@ def far_swap(a):
         lut[C(f'sage{i}')] = C(('mist1', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3', 'mist3')[i])
     for i in range(7):
         lut[C(f'ashsoil{i}')] = C(('mist0', 'mist0', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3')[i])
+    for i in range(6):
+        lut[C(f'silroot{i}')] = C(('mist1', 'mist2', 'mist3', 'mist4', 'mist5', 'mist5')[i])
     key = (a[..., 0].astype(np.int32) << 16) | (a[..., 1].astype(np.int32) << 8) | a[..., 2]
     for src, dst in lut.items():
         k = (src[0] << 16) | (src[1] << 8) | src[2]
@@ -1126,76 +1325,219 @@ def _style(**kw):
     return st
 
 
-def hero_ash():
-    """The giant: a flared, buttressed trunk with a hollow, a sawn limb with a violet heart, a limb
-    snapped off in splinters, three great limbs twisting up and out, a sparse ashen crown."""
-    T = AshTree('ash_hero', 360, 384, (178, 377), seed=11, amp=2.6, leaf=(4, 1.3), p_bare=0.22, violet=0.05)
+TWIG = _style(p_child=0.5, spacing=(13, 22), max_level=3, child_len=(0.4, 0.65), spread=(0.55, 0.9), kink=0.16,
+              trop=0.1, seg=(5, 9))
+
+
+def heartscar_ash():
+    """Heartscar Ash, the giant. A flared trunk on finger roots, three great limbs twisting up and out, a
+    sparse ashen crown. Down its trunk runs the Heartscar: a split where the violet heartwood still glows,
+    breathing. The tribe has sawn off one limb (a stub with a violet heart), another snapped in splinters;
+    a hollow, an axe notch, peeling strips, lichen and moss."""
+    T = AshTree('heartscar_ash', 360, 384, (178, 377), seed=11, amp=2.6, p_bare=0.3, violet=0.04)
+    T.species = 'Heartscar Ash'
     rng = T.rng
     G = 377
-    st = _style()
-    trunk = T.hand([(178, 384, 33), (177, 372, 27), (174, 352, 22.5), (172, 326, 20.5), (176, 298, 19.5),
-                    (184, 270, 18.5), (186, 242, 17.5), (182, 214, 17), (178, 196, 16)], z=0, ground=G, gnarl=0.05)
-    # buttress roots, sinking into the soil
-    for ctrl, z in (([(166, 360, 13), (146, 370, 10), (124, 376, 7), (104, 381, 4.5), (90, 384, 3)], 2),
-                    ([(190, 358, 13), (210, 368, 10), (234, 375, 6.5), (254, 380, 4), (266, 384, 2.5)], 2),
-                    ([(174, 366, 9), (166, 376, 6.5), (158, 384, 4.5)], 9),
-                    ([(184, 364, 9), (198, 374, 6.5), (212, 382, 4)], -6),
-                    ([(160, 352, 8), (140, 358, 6), (122, 366, 4), (108, 374, 3), (98, 382, 2)], -8)):
-        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.04)
-    # the great limbs
-    L1 = T.hand([(172, 210, 12.5), (150, 190, 10.5), (126, 178, 9), (102, 162, 7.6), (80, 142, 6.2), (62, 118, 4.8),
-                 (48, 94, 3.6), (40, 72, 2.6), (36, 54, 1.8)], trunk, z=4, gnarl=0.05)
-    L2 = T.hand([(180, 198, 13), (174, 164, 11.5), (178, 128, 10), (171, 92, 8.4), (165, 56, 6.8), (169, 22, 5.2),
-                 (175, -14, 4)], trunk, z=-2, gnarl=0.05)
-    L3 = T.hand([(186, 206, 12.5), (208, 182, 10.5), (232, 168, 9), (258, 150, 7.5), (281, 126, 6), (298, 100, 4.6),
-                 (309, 74, 3.4), (316, 52, 2.4), (318, 36, 1.6)], trunk, z=5, gnarl=0.05)
-    L4 = T.hand([(188, 262, 10), (202, 257, 9), (213, 253, 8.6)], trunk, z=8, end='cut', violet=True)
-    L5 = T.hand([(168, 238, 9.5), (150, 228, 8.2), (130, 222, 7.2), (114, 220, 6.6)], trunk, z=6, end='broken',
-                violet=True)
-    L6 = T.hand([(176, 124, 7.5), (196, 104, 6.4), (220, 88, 5.2), (242, 66, 4.1), (256, 44, 3.0), (262, 26, 2.0)],
-                L2, z=2, gnarl=0.04)
-    L7 = T.hand([(172, 92, 6.4), (150, 72, 5.2), (136, 50, 4.2), (128, 28, 3.2), (126, 10, 2.2)], L2, z=-6, dim=1)
-    L8 = T.hand([(240, 163, 5.8), (262, 170, 4.6), (286, 170, 3.6), (306, 162, 2.6), (318, 150, 1.6)], L3, z=6,
-                bare=True)
-    L9 = T.hand([(110, 168, 5.6), (102, 140, 4.6), (98, 112, 3.6), (97, 86, 2.6), (99, 66, 1.8)], L1, z=-3)
-    L10 = T.hand([(136, 176, 4.8), (118, 182, 3.8), (98, 182, 3.0), (80, 176, 2.2), (68, 168, 1.6)], L1, z=8)
-    L11 = T.hand([(271, 136, 4.2), (288, 138, 3.2), (304, 128, 2.4), (314, 116, 1.6)], L3, z=-4, dim=1)
-    for lid, ev, lf in ((L1, (13, 20), 1.0), (L2, (12, 18), 1.0), (L3, (13, 20), 1.0), (L6, (10, 15), 1.0),
-                        (L7, (10, 15), 1.0), (L8, (9, 13), 0.0), (L9, (9, 14), 1.0), (L10, (9, 13), 1.0),
-                        (L11, (9, 13), 1.0), (L5, (8, 12), 0.0)):
-        T.twigs(lid, rng, st, every=ev, start=0.3 if lid != L5 else 0.4, leafy=lf)
-    T.limbs[L8].bare = True
-    place_leaves(T, rng, density=0.95)
-    hang_dry(T, rng, 9)
+    trunk = T.hand([(178, 386, 27), (177, 372, 24), (175, 352, 21.5), (172, 326, 20), (176, 298, 19),
+                    (184, 270, 18), (186, 242, 17.5), (182, 214, 16.5), (178, 196, 15.5)], z=0, ground=G, gnarl=0.05)
+    # finger roots: out over the soil, then down into it
+    for ctrl, z in (([(164, 356, 12), (148, 362, 10), (134, 366, 8.5), (122, 372, 6.5), (112, 380, 4.5)], 3),
+                    ([(192, 354, 12), (208, 360, 10), (224, 364, 8), (238, 371, 5.5), (246, 380, 3.5)], 3),
+                    ([(170, 366, 9), (162, 374, 7.5), (156, 382, 5)], 12),
+                    ([(186, 366, 8), (198, 374, 6.5), (206, 382, 4)], -4),
+                    ([(160, 344, 8), (140, 348, 6.5), (124, 356, 5), (110, 366, 3.6), (100, 378, 2.6)], -9),
+                    ([(196, 344, 7), (216, 350, 5.5), (232, 358, 4), (244, 368, 3), (252, 380, 2.2)], -10)):
+        T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.06)
+    L1 = T.hand([(172, 212, 12), (150, 192, 10.5), (126, 180, 9), (102, 164, 7.6), (80, 144, 6.2), (62, 120, 4.8),
+                 (48, 96, 3.6), (40, 74, 2.6), (36, 56, 1.8)], trunk, z=4, gnarl=0.06)
+    L2 = T.hand([(180, 198, 12.5), (174, 164, 11), (178, 128, 9.6), (171, 92, 8.2), (165, 56, 6.6), (169, 22, 5.2),
+                 (175, -14, 4)], trunk, z=-2, gnarl=0.06)
+    L3 = T.hand([(186, 206, 12), (208, 184, 10.5), (232, 170, 9), (258, 152, 7.5), (281, 128, 6), (298, 102, 4.6),
+                 (309, 76, 3.4), (316, 54, 2.4), (318, 38, 1.6)], trunk, z=5, gnarl=0.06)
+    T.hand([(190, 262, 11.5), (197, 259, 9.4), (201, 258, 8.6)], trunk, z=9, end='cut', violet=True)
+    T.hand([(167, 238, 9.5), (153, 232, 8.0), (142, 229, 7.2)], trunk, z=6, end='broken', violet=True)
+    L6 = T.hand([(176, 124, 7), (196, 104, 6), (220, 88, 5), (242, 66, 4), (256, 44, 3), (262, 26, 2)], L2, z=2,
+                gnarl=0.05)
+    L7 = T.hand([(172, 92, 6), (150, 72, 5), (136, 50, 4), (128, 28, 3), (126, 10, 2)], L2, z=-6, dim=1)
+    L8 = T.hand([(240, 166, 5.4), (262, 173, 4.4), (286, 173, 3.4), (306, 165, 2.4), (318, 153, 1.5)], L3, z=6,
+                bare=True, end='bud')
+    L9 = T.hand([(110, 170, 5.2), (102, 142, 4.4), (98, 114, 3.4), (97, 88, 2.4), (99, 68, 1.6)], L1, z=-3)
+    L10 = T.hand([(136, 178, 4.6), (118, 184, 3.6), (98, 184, 2.8), (80, 178, 2.0), (68, 170, 1.4)], L1, z=8,
+                 leafy=1.0)
+    L11 = T.hand([(271, 138, 4.0), (288, 140, 3.0), (304, 130, 2.2), (314, 118, 1.4)], L3, z=-4, dim=1, leafy=1.0)
+    for lid, ev in ((L1, (16, 24)), (L2, (15, 22)), (L3, (16, 24)), (L6, (12, 18)), (L7, (12, 18)),
+                    (L8, (11, 16)), (L9, (11, 16)), (L10, (11, 16)), (L11, (10, 14))):
+        T.twigs(lid, rng, TWIG, every=ev, start=0.32, leafy=1.0, p=0.8)
+    for lid in (L1, L2, L3, L6, L7, L9):
+        T.limbs[lid].leafy = 0.6
+    place_leaves(T, rng, density=0.55, pairs=(1, 3))
+    hang_dry(T, rng, 8)
     T.finalize()
     drng = random.Random(5)
+    tr = T.limbs[trunk]
 
     def deco(D):
-        hollow(D, trunk, T.limbs[trunk].at_u(46), -0.18, A=11, Bw=6.5)
-        scar(D, trunk, T.limbs[trunk].at_u(98), 0.28, A=6.5, Bw=5.5, violet=False)
-        knot(D, trunk, T.limbs[trunk].at_u(128), -0.45, 3.2, 2.2)
-        knot(D, trunk, T.limbs[trunk].at_u(150), 0.4, 2.6, 1.8)
+        glow_scar(D, trunk, tr.at_u(112), 0.05, 54, 4.2)
+        hollow(D, trunk, tr.at_u(42), -0.3, A=10, Bw=6)
+        scar(D, trunk, tr.at_u(72), 0.45, A=7.5, Bw=6.5, violet=False)
+        knot(D, trunk, tr.at_u(160), -0.45, 3.2, 2.2)
+        knot(D, trunk, tr.at_u(96), 0.6, 2.6, 1.8)
         knot(D, L1, T.limbs[L1].at_u(40), 0.1, 2.2, 1.6)
-        knot(D, L3, T.limbs[L3].at_u(60), -0.2, 2.2, 1.6)
-        notch(D, trunk, T.limbs[trunk].at_u(22), -0.52, 6, 5)
-        crack(D, trunk, T.limbs[trunk].at_u(150), 0.05, 22, 1.5)
-        crack(D, L2, T.limbs[L2].at_u(30), 0.1, 16, 1.2)
-        for (uu, ss, ln, vi) in ((70, -0.62, 18, False), (118, -0.7, 12, True), (176, -0.55, 14, False),
-                                 (30, 0.55, 10, False)):
-            peel(D, trunk, T.limbs[trunk].at_u(uu), ss, ln, 2.6, vi)
-        peel(D, L1, T.limbs[L1].at_u(22), -0.4, 10, 2.0)
-        for _ in range(30):
-            lid = drng.choice([trunk] * 5 + [L1, L2, L3, L6, L9])
+        knot(D, L3, T.limbs[L3].at_u(64), -0.2, 2.2, 1.6)
+        notch(D, trunk, tr.at_u(20), 0.45, 6, 5)
+        crack(D, L2, T.limbs[L2].at_u(34), 0.1, 14, 1.0)
+        for (uu, ss, ln, vi) in ((64, -0.66, 18, False), (150, -0.62, 14, True), (182, -0.5, 12, False)):
+            peel(D, trunk, tr.at_u(uu), ss, ln, 2.6, vi)
+        peel(D, L1, T.limbs[L1].at_u(24), -0.4, 10, 2.0)
+        done = 0
+        while done < 11:
+            lid = drng.choice([trunk] * 4 + [L1, L2, L3, L6])
             L = T.limbs[lid]
             k = drng.randrange(len(L.pts) // 6, len(L.pts) * 4 // 5)
-            if L.r[k] < 3:
+            if L.r[k] < 3.5:
                 continue
-            kind = drng.choices(['sage', 'pale', 'gold'], (6, 3, 1))[0]
-            lichen(D, lid, k, drng.uniform(-0.8, 0.8), drng.uniform(1.6, 3.6), kind, drng)
-        moss_top(D, L1, 10, 80, drng)
-        moss_top(D, L3, 10, 70, drng)
-        moss_top(D, L5, 4, 40, drng)
-        for lid in range(1, 6):
-            moss_top(D, lid, 0, 30, drng, (1, 2))
+            lichen(D, lid, k, drng.uniform(-0.7, 0.8), drng.uniform(2.2, 3.8), drng.choice(('sage', 'sage', 'pale')),
+                   drng)
+            done += 1
+        moss_top(D, L1, 8, 84, drng, (2, 4))
+        moss_top(D, L3, 8, 74, drng, (2, 3))
+        for lid in (1, 2, 5):
+            moss_top(D, lid, 2, 26, drng, (1, 3))
     T.decos.append(deco)
     return T
+
+
+# ---------------------------------------------------------------- shape helpers for the species
+def curl(x, y, ang, length, turn, r0, r1, n=12, ease=2.0):
+    """control points (x, y, r) of a limb that bends harder and harder toward its tip (turn: total
+    radians, + clockwise on screen): the wrungbark's curling limbs, a fern's crozier"""
+    pts = [(x, y, r0)]
+    seg = length / n
+    w = np.array([(i / n) ** ease for i in range(1, n + 1)])
+    w = w / w.sum() * turn
+    for i in range(1, n + 1):
+        ang += w[i - 1]
+        x, y = x + math.cos(ang) * seg, y + math.sin(ang) * seg
+        pts.append((x, y, r0 + (r1 - r0) * (i / n) ** 0.8))
+    return pts
+
+
+def fist(T, lid, rng, whips=(6, 9), wlen=(18, 44), leafy=0.8, cut=0.25):
+    """a pollard fist: the knotted knuckles where the tribe has cut the shoots again and again, and a
+    sheaf of straight new whips springing up out of it"""
+    L = T.limbs[lid]
+    k = len(L.pts) - 1
+    p = L.pts[k]
+    r = L.r[k]
+    tg = L.tangent(k)
+    knobs = []
+    for j in range(rng.randint(3, 5)):
+        a = math.atan2(tg[1], tg[0]) + rng.uniform(-1.6, 1.6)
+        d = r * rng.uniform(0.3, 0.8)
+        c = p + np.array([math.cos(a), math.sin(a)]) * d
+        rr = r * rng.uniform(0.55, 0.85)
+        e = c + np.array([math.cos(a), math.sin(a)]) * rr * 0.6
+        kl = Limb(np.array([c, e]), [rr, rr * 0.9], L.z[k] + rng.uniform(-2, 3), lid, k, L.level + 1)
+        knobs.append(T.add(kl))
+    out = []
+    for j in range(rng.randint(*whips)):
+        a = -math.pi / 2 + rng.uniform(-0.75, 0.75)
+        kb = rng.choice(knobs)
+        KL = T.limbs[kb]
+        ln = rng.uniform(*wlen) * T.k
+        x0, y0 = KL.pts[-1] + np.array([math.cos(a), math.sin(a)]) * KL.r[-1] * 0.5
+        bend = rng.uniform(-0.25, 0.25)
+        ctrl = [(x0, y0), (x0 + math.cos(a) * ln * 0.5, y0 + math.sin(a) * ln * 0.5)]
+        a2 = a + bend
+        ctrl.append((ctrl[1][0] + math.cos(a2) * ln * 0.5, ctrl[1][1] + math.sin(a2) * ln * 0.5))
+        pts = path(ctrl)
+        n = len(pts)
+        rr = np.linspace(max(1.1, 1.4 * T.k), 0.55, n)
+        W = Limb(pts, rr, KL.z[-1] + rng.uniform(-3, 3), kb, len(KL.pts) - 1, L.level + 2)
+        if rng.random() < cut:
+            W.end = 'cut'
+            W.pts = W.pts[:max(3, n // 3)]
+            W.r = np.linspace(rr[0], rr[0] * 0.9, len(W.pts))
+            W.z = W.z[:len(W.pts)]
+            W.u = W.u[:len(W.pts)]
+        else:
+            W.leafy = leafy
+            W.end = 'bud' if rng.random() < 0.4 else None
+        out.append(T.add(W))
+    return knobs, out
+
+
+def lanterns(T, rng, lids, every=(6, 11), thread=(3, 13), glow=0.45, small=False):
+    """the lantern ash's seed pods hanging on threads under its limbs; some still hold a violet glow"""
+    for lid in lids:
+        L = T.limbs[lid]
+        pos = L.u[-1] * rng.uniform(0.2, 0.35)
+        while pos < L.u[-1] * 0.97:
+            k = L.at_u(pos)
+            for _ in range(rng.choice((1, 1, 2))):
+                art = LANTERN_ART[1] if small else rng.choice(LANTERN_ART)
+                g = rng.random() < glow
+                leg = dict(LANTERN_COL, G='G' if g else 'silroot3')
+                lf = Leaf(lid, k, L.z[k] + rng.uniform(1, 3), 'silroot', 3)
+                th = int(rng.randint(*thread) * max(T.k, 0.5))
+                lf.cells = hang_cells(art, leg, th, bx=len(art[0]) // 2)
+                lf.swing = (0.9 + th * 0.12, rng.choice((1, 2)), rng.uniform(0, 6.3))
+                lf.glow = rng.uniform(0, 6.3) if g else None
+                lf.tone = None
+                T.leaves.append(lf)
+            pos += rng.uniform(*every) * max(T.k, 0.6)
+
+
+def bells(T, rng, lids, every=(3.5, 6.5), start=0.3, small=False):
+    """the bell ash's round leaves, hanging from short stalks under its drooping twigs"""
+    for lid in lids:
+        L = T.limbs[lid]
+        pos = L.u[-1] * start
+        while pos <= L.u[-1]:
+            k = L.at_u(pos)
+            art, bx, by = BELL_ART[1] if (small or rng.random() < 0.35) else BELL_ART[0]
+            lf = Leaf(lid, k, L.z[k] + rng.uniform(-2, 3), 'spirit' if rng.random() < T.p_violet else 'ashleaf')
+            stalk = rng.randint(0, 2)
+            lf.cells = [(0, j, -1, 0.3, -1) for j in range(1, stalk + 1)]
+            lf.cells += [(cx + rng.choice((0, 0, 1, -1)) * 0, cy + stalk + 1, v, 1.0, 0)
+                         for (cx, cy, v) in art_cells(art, bx, by, rng.random() < 0.5)]
+            lf.swing = (0.8, rng.choice((2, 3)), rng.uniform(0, 6.3)) if rng.random() < 0.4 else None
+            T.leaves.append(lf)
+            pos += rng.uniform(*every) * max(T.k, 0.7)
+
+
+def strands(T, rng, lids, ground, every=(2.5, 4.5), reach=(0.45, 0.95), start=0.35):
+    """the veil ash's curtains: long strands of small leaves hanging from its arching limbs"""
+    g = ground * T.k
+    for lid in lids:
+        L = T.limbs[lid]
+        pos = L.u[-1] * start
+        while pos <= L.u[-1]:
+            k = L.at_u(pos)
+            y = L.pts[k][1]
+            ln = int(max(4, (g - 8 * T.k - y) * rng.uniform(*reach)))
+            lf = Leaf(lid, k, L.z[k] + rng.uniform(-3, 3), 'spirit' if rng.random() < T.p_violet * 0.6 else 'ashleaf')
+            lf.cells = strand(rng, ln, 's' if T.k < 0.8 else 'l')
+            lf.swing = (1.0 + ln * 0.035, 1, rng.uniform(-0.6, 0.6))
+            T.leaves.append(lf)
+            pos += rng.uniform(*every) * max(T.k, 0.7)
+
+
+def inner_hollow(D, lid, side, f0, f1):
+    """the inside of a split hollow trunk, seen through the split: dark old wood with a pale torn lip"""
+    L = D.T.limbs[lid]
+    B = D.B
+    u0, u1 = L.u[-1] * f0, L.u[-1] * f1
+    m = (B.ID == lid) & (B.U >= u0) & (B.U <= u1)
+    ys, xs = np.nonzero(m)
+    for y, x in zip(ys, xs):
+        sv = B.S[y, x] * side
+        t = (B.U[y, x] - u0) / max(u1 - u0, 1)
+        edge = 0.62 - 0.25 * math.sin(math.pi * t)
+        if sv > edge + 0.16:
+            col = 'char0' if sv > edge + 0.45 else ('char1' if (int(B.U[y, x]) // 3) % 2 else 'char2')
+        elif sv > edge:
+            col = 'ash7'
+        else:
+            continue
+        D.px(x, y, col, lid)
