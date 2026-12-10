@@ -19,7 +19,7 @@ def uri(path):
 BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 
-def page(scene_dir, out_html, start=300.0):
+def page(scene_dir, out_html, start=300.0, title='The Ashwood Forest'):
     sc = json.load(open(os.path.join(scene_dir, 'scene.json')))
     layers = []
     for k in sc['draw_order']:
@@ -35,8 +35,8 @@ def page(scene_dir, out_html, start=300.0):
     shader = open(os.path.join(os.path.dirname(WP.ROOT), 'main_menu_wide', 'wide_shader.glsl')).read()
     html = WP.PAGE
     for a, b in (
-            ('<title>Summer Teahouse Menu</title>', '<title>The Ashwood Forest</title>'),
-            ('aria-label="Main menu"', 'aria-label="The Ashwood Forest"'),
+            ('<title>Summer Teahouse Menu</title>', f'<title>{title}</title>'),
+            ('aria-label="Main menu"', f'aria-label="{title}"'),
             ('<p>The view drifts on its own. Drag the scenery to look around; click a board on the signpost.</p>',
              '<p>The forest drifts past on its own. Drag to look around.</p>'),
             ('#ui { cursor: none;', '#ui { cursor: grab;'),

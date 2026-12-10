@@ -2749,15 +2749,59 @@ def build_planes(verbose=True):
         leaves=dict(frames=leaves_plane()),
         shafts=dict(frames=shafts(), screen=True),
     )
+    planes.update(creature_planes())
     for k, p in planes.items():
-        p['rate'] = RATE[k]
+        p['rate'] = RATE.get(k, RATE['river'])
         p['drift'] = DRIFT.get(k, 0.0)
     log('planes')
     return planes, F
 
 
-ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'rocks', 'spray', 'life', 'mist_low',
-         'front', 'leaves', 'shafts']
+# ---------------------------------------------------------------- the river's creatures (eel_river_creatures.py)
+CREATURES = os.path.join(os.path.dirname(ROOT), 'creatures')
+MOSSBACK_AT = (566, 273)            # the old turtle's waterline, at the near edge of the pool
+FISH_LEAP = (1000, 285)             # where the plum-seed fish breaks the surface (it lands ~96 px upstream)
+
+
+def _anim(who, anim):
+    d = os.path.join(CREATURES, who)
+    m = json.load(open(os.path.join(d, f'{who}_{anim}.json')))
+    sh = np.array(Image.open(os.path.join(d, m['sheet'] if 'sheet' in m else f'{who}_{anim}_sheet.png')).convert('RGBA'))
+    w, h, c = m['w'], m['h'], m['sheet_cols']
+    return [sh[(i // c) * h:(i // c + 1) * h, (i % c) * w:(i % c + 1) * w].copy() for i in range(m['frames'])], m
+
+
+def creature_planes():
+    """Sprite-sized planes on the river's floor (parallax 0.6), each looping on its own clock: `step` page
+    ticks per frame, every loop a divisor of the page's 5760-tick cycle.
+      guardian  calm in the pool, then turns to you, holds your eye, turns back (8 fps, 18 s)
+      mossback  the old turtle bobbing at the pool's near edge (8 fps)
+      fish      the plum-seed fish leaps the rapids upstream every 6 s"""
+    idle, m = _anim('eel_guardian', 'idle')
+    turn, _ = _anim('eel_guardian', 'turn_to_you')
+    face, _ = _anim('eel_guardian', 'facing_idle')
+    seq = idle * 2 + turn + face * 2 + turn[::-1]
+    ax, ay = m['anchor']
+    gx, gy = EEL_POOL[0] + EEL_POOL[2] // 2 - ax, EEL_POOL[1] - ay
+    moss, mm = _anim('old_mossback', 'idle')
+    mx, my = MOSSBACK_AT[0] - mm['anchor'][0], MOSSBACK_AT[1] - mm['water_y']
+    jump, jm = _anim('plum_seed_fish', 'jump')
+    T = 96                                          # 6 s at 16 fps
+    leap = [jump[min(len(jump) - 1, k * jm['fps'] // FPS)] for k in range(len(jump) * FPS // jm['fps'])]
+    blank_f = np.zeros_like(jump[0])
+    fish = leap + [blank_f] * (T - len(leap))
+    fx = FISH_LEAP[0] - jm['path'][2][0]
+    fy = FISH_LEAP[1] - jm['water_y']
+    for n, fr, st in (('guardian', seq, 2), ('mossback', moss, 2), ('fish', fish, 1)):
+        assert 5760 % (len(fr) * st) == 0, (n, len(fr), st)
+    return dict(
+        guardian=dict(frames=seq, sprite=(gx, gy), step=2),
+        mossback=dict(frames=moss, sprite=(mx, my), step=2),
+        fish=dict(frames=fish, sprite=(fx, fy), step=1))
+
+
+ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'rocks', 'fish', 'spray', 'guardian',
+         'mossback', 'life', 'mist_low', 'front', 'leaves', 'shafts']
 LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
             light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
 
@@ -2767,8 +2811,24 @@ def compose(planes, order, f, cam, t=None):
     t = f / FPS if t is None else t
     out = np.zeros((H, W, 3), np.float32)
     skym = np.zeros((H, W), bool)
+    tick = int(math.floor(t * FPS))
     for name in order:
         p = planes[name]
+        if p.get('sprite'):
+            a = p['frames'][(tick // p['step']) % len(p['frames'])]
+            ox = int(math.floor(cam * p['rate'])) % TW
+            sx0, sy = p['sprite']
+            h, w = a.shape[:2]
+            for sx in ((sx0 - ox) % TW, (sx0 - ox) % TW - TW):
+                x0, x1 = max(0, sx), min(W, sx + w)
+                y0, y1 = max(0, sy), min(H, sy + h)
+                if x0 >= x1 or y0 >= y1:
+                    continue
+                v = a[y0 - sy:y1 - sy, x0 - sx:x1 - sx]
+                al = v[..., 3:4].astype(np.float32) / 255.0
+                out[y0:y1, x0:x1] = out[y0:y1, x0:x1] * (1 - al) + v[..., :3] * al
+                skym[y0:y1, x0:x1] &= ~(al[..., 0] > 0.5)
+            continue
         a = p['frames'][f % len(p['frames'])]
         if p.get('screen'):
             view = a
@@ -2814,7 +2874,9 @@ def export(planes, out_dir, order=ORDER):
         p = planes[name]
         fr = p['frames']
         x0, y0, x1, y1 = _crop(fr)
-        if not p.get('screen'):
+        if p.get('sprite'):
+            x0, y0, x1, y1 = 0, 0, fr[0].shape[1], fr[0].shape[0]
+        elif not p.get('screen'):
             x0, x1 = 0, fr[0].shape[1]
         w, h = x1 - x0, y1 - y0
         cols = max(1, min(len(fr), 4096 // w))
@@ -2829,6 +2891,8 @@ def export(planes, out_dir, order=ORDER):
         meta = dict(name=name, sheet=f'{name}_sheet.png', frames=len(fr), fps=FPS, w=w, h=h, sheet_cols=cols,
                     x=x0, y=y0, parallax=0.0 if p.get('screen') else p['rate'], drift=p.get('drift', 0.0),
                     tile_w=0 if p.get('screen') else TW)
+        if p.get('sprite'):
+            meta.update(x=int(p['sprite'][0]), y=int(p['sprite'][1]), fps=FPS // p['step'], step=p['step'])
         json.dump(meta, open(os.path.join(d, f'{name}.json'), 'w'), indent=1)
         recs[name] = meta
         print(f'{name:9s} {len(fr):3d}f {w}x{h} {os.path.getsize(os.path.join(d, name + "_sheet.png")) / 2 ** 20:.2f} MiB')
@@ -2842,7 +2906,8 @@ def export(planes, out_dir, order=ORDER):
         eel_pool=list(EEL_POOL),
         water_line_y=EEL_POOL[1],
         fish_jump=list(FISH_JUMP),
-        creatures_draw_after='rocks',
+        creatures_draw_after='rocks (fish), spray (guardian, mossback)',
+        creatures=['guardian', 'mossback', 'fish'],
         river=dict(flows='right to left', far_bank_y=[round(float(far_y(x)), 1) for x in xs],
                    near_bank_y=[round(float(near_y(x)), 1) for x in xs], sample_x=xs,
                    falls=dict(x=FALLS_X, lip_y=FALLS_TOP, shelf_y=FALLS_LEDGE, plunge_y=POOL_BACK),
@@ -2851,9 +2916,10 @@ def export(planes, out_dir, order=ORDER):
                "from x to x + w with its surface at y, nothing standing in it; the guardian rises there, in "
                "front of the waterfall. water_line_y is that surface. fish_jump is [x, y] in the same plane: a "
                "gap in the right-hand rapids, white water round it, room to leap (the river runs right to "
-               "left, so a leap downstream goes toward smaller x). Draw creatures after 'rocks' (before "
-               "'spray', so the foam and mist stay in front of them), at screen x = x - floor(cam * 0.6) "
-               "mod tile_w."),
+               "left, so a leap downstream goes toward smaller x). The creature layers (guardian, mossback, fish) "
+               "are sprite-sized tiling layers on that plane; a layer's `step` is page ticks per frame "
+               "(frame = floor(tick / step) mod frames). The fish leaps before 'spray'; the guardian and the "
+               "turtle draw after it so the falls' mist stays behind them."),
         how=("Each layer's screen x = x - floor(cam * parallax + t * drift) mod tile_w (also drawn one tile_w to the "
              "right); a layer with tile_w 0 is fixed to the screen. Frame = floor(t * fps) mod frames. Then the light "
              "pass (main_menu_wide/wide_shader.glsl with `look`) with the open-sky mask."))
@@ -2899,7 +2965,7 @@ def page(scene_dir, out_html, start=560.0):
         m = json.load(open(os.path.join(scene_dir, 'layers', k, k + '.json')))
         layers.append(dict(name=k, src=APG.uri(os.path.join(scene_dir, 'layers', k, m['sheet'])), x=m['x'], y=m['y'],
                            w=m['w'], h=m['h'], cols=m['sheet_cols'], frames=m['frames'], rate=m['parallax'],
-                           drift=m.get('drift', 0.0), tile=bool(m['tile_w'])))
+                           drift=m.get('drift', 0.0), step=m.get('step', 1), tile=bool(m['tile_w'])))
     one = dict(src=APG.BLANK, x=0, y=0, w=1, h=1, cols=1, frames=1)
     data = dict(fps=sc['fps'], frames=sc['frames'], tile_w=sc['tile_w'], speed=sc['scroll_px_per_s'], horizon=999,
                 sun=sc['sun'], start=start, look=dict(sc['look'], glint=[255, 255, 255]), layers=layers,
@@ -2913,6 +2979,7 @@ def page(scene_dir, out_html, start=560.0):
             ('<p>The view drifts on its own. Drag the scenery to look around; click a board on the signpost.</p>',
              '<p>The Eel River runs past on its own. Drag to look up and down the gorge.</p>'),
             ('#ui { cursor: none;', '#ui { cursor: grab;'),
+            ('const i = f % l.frames', 'const i = Math.floor(f / (l.step || 1)) % l.frames'),
             ('function scene(f, cam) {', 'function scene(f, cam) { const T = f / D.fps;'),
             ('Math.floor(cam * l.rate) % TW', 'Math.floor(cam * l.rate + T * (l.drift || 0)) % TW')):
         assert a in html, a
