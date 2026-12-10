@@ -960,3 +960,195 @@ def inner_lines(img, b, thr=3.5, skip=()):
         img.rgb[f] = col[f]
         done |= f
     return done
+
+
+# ---------------------------------------------------------------- the guardian's skin
+SC_U, SC_V = 7.2, 6.2          # dorsal scale size (px along the body, px around it)
+
+
+def body_scales(u, arc, seed):
+    """Overlapping dorsal scales in surface coordinates: cell key, where on the free edge, and an
+    age roll per scale."""
+    row = np.floor(u / SC_U)
+    a = u / SC_U - row
+    c = arc / SC_V + 0.5 * (row % 2)
+    col = np.floor(c)
+    fc = c - col
+    edge = 0.16 + 0.62 * (2 * fc - 1) ** 2
+    d = a - edge
+    key = (row.astype(np.int64) * 4096 + col.astype(np.int64)) * 8 + seed
+    h = hash2(row, col, seed * 3.1)
+    return key, d, h, fc
+
+
+def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
+    fr = info['fr']
+    H, W = b.H, b.W
+    img = Img(H, W)
+    part = b.part
+    v = light_of(b)
+    sp = spec_of(b, 26)
+    ao = occlusion(b)
+    shadow = b.shadow
+    hx, hy, hz = to_local(fr, b.P)
+    # ------------------------------------------------ the body: neck, coil, tail
+    body = np.isin(part, BODY)
+    arc = b.v * b.a
+    av = np.abs(b.v)
+    seed = np.where(part == P_NECK, 1, np.where(part == P_COIL, 2, 3))
+    belly_w = 0.95 + 0.12 * np.sin(b.u * 0.45) + 0.06 * np.sin(b.u * 1.7)
+    belly = body & (av > math.pi - belly_w) & (part != P_TAIL)
+    hide = body & ~belly
+    key, d, h, fc = body_scales(b.u * detail, arc * detail, seed)
+    vb = v - 0.05 * (av > 1.2) + 0.08 * np.clip(-b.N[..., 1] - 0.15, 0, 1)          # water bounce underneath
+    vcell = cell_mean(key, vb, hide)
+    idx = quant(vcell + 0.06 * (h - 0.5), 9, 1, 7)
+    rim = (d > -0.13) & (d < 0.07)
+    under = (d >= -0.36) & (d <= -0.13)
+    lip = (d >= 0.07) & (d < 0.3)
+    missing = h < 0.1
+    dull = (h >= 0.1) & (h < 0.3)
+    bright = h > 0.9
+    ti = idx - 2 * rim - 1 * under + 1 * (lip & ~dull & ~missing) + 1 * (bright & lip)
+    ti = np.where(missing & ~rim, idx - 1, ti)
+    ti = ti - 2 * shadow - np.round(1.6 * ao).astype(int)
+    img.ramp(hide, 'eelhide', ti)
+    # old scars across the scales
+    for k, (u0, a0, ang, ln) in enumerate(((60, 30, 0.5, 22), (100, -25, -0.4, 18), (40, -40, 0.3, 14),
+                                           (150, 10, 0.7, 16), (30, 20, -0.6, 12))):
+        cu, su_ = math.cos(ang), math.sin(ang)
+        along = (b.u - u0) * cu + (arc - a0) * su_
+        across = -(b.u - u0) * su_ + (arc - a0) * cu
+        sc = hide & (np.abs(along) < ln) & (np.abs(across) < 0.6) & (part == (P_NECK if k < 4 else P_COIL))
+        img.ramp(sc, 'eelbelly', np.clip(idx - 1, 1, 4) - 2 * shadow)
+        img.ramp(hide & (across >= 0.6) & (across < 1.5) & (np.abs(along) < ln - 1) &
+                 (part == (P_NECK if k < 4 else P_COIL)), 'eelhide', np.clip(idx - 2, 0, 8) - shadow)
+    # algae film on the back
+    film = fbm(b.u * 0.05, arc * 0.075, 4.0) + 0.45 * np.clip(1 - av / 1.6, 0, 1) - 0.3 * (part == P_TAIL)
+    st = np.sin(arc * 1.9 + 0.7 * np.sin(b.u * 0.3)) * 0.06
+    alg = hide & (film + st > 0.72)
+    ai = np.clip(quant(vcell, 7, 1, 5) - 1 * rim - 2 * shadow - np.round(1.4 * ao).astype(int), 0, 6)
+    img.ramp(alg, 'algae', ai)
+    # belly plates: broad, ivory, stained, dark seams
+    pu = b.u * detail / 5.4
+    pa = pu - np.floor(pu)
+    pkey = np.floor(pu).astype(np.int64) * 16 + seed
+    pv = cell_mean(pkey, v, belly)
+    bi = quant(pv, 7, 1, 5) - 2 * (pa < 0.16) + 1 * ((pa >= 0.16) & (pa < 0.36))
+    bi = bi - 1 * (fbm(b.u * 0.09, arc * 0.2, 9.0) > 0.66) - 2 * shadow - np.round(1.6 * ao).astype(int)
+    img.ramp(belly, 'eelbelly', bi)
+    seam = belly & (av < math.pi - belly_w + 0.13)
+    img.ramp(seam, 'eelhide', np.clip(quant(v, 9, 1, 6) - 2, 0, 8) - shadow)
+    # wet highlights broken along the scale lips
+    wet = body & (sp > 0.55) & ~shadow & (lip | belly) & ~missing
+    img.ramp(wet & hide, 'eelhide', np.where(sp > 0.8, 8, 7))
+    img.ramp(wet & belly & (pa > 0.2), 'eelbelly', 6)
+    # ------------------------------------------------ the head
+    head, jaw = part == P_HEAD, part == P_JAW
+    ym = H_MOUTH(hx)
+    rel = hy - ym
+    bump = np.where(head, head_bumps(hx, hy, hz, True), 0)
+    face_st = np.sin(hz * 1.7 + 0.9 * np.sin(hx * 0.35)) * (0.6 + 0.4 * np.sin(hx * 1.1 + hz * 0.5))
+    vh = v + 0.05 * np.clip(bump, 0, 3) - 0.05
+    hi = quant(vh, 9, 1, 7, 0.32 * face_st)
+    # small scales over the crown and down the back of the skull
+    crown = head & (rel > 7.5) & (hx < 17) & (np.abs(hz) < H_W(hx) * 0.8)
+    r_ = np.floor(-hx / 4.0)
+    aa = -hx / 4.0 - r_
+    cc = hz / 3.6 + 0.5 * (r_ % 2)
+    fcc = cc - np.floor(cc)
+    ed = aa - (0.2 + 0.6 * (2 * fcc - 1) ** 2)
+    hkey = (r_.astype(np.int64) * 512 + np.floor(cc).astype(np.int64)) * 8 + 5
+    vc = cell_mean(hkey, vh, crown)
+    hi = np.where(crown, quant(vc, 9, 1, 7) - 2 * ((ed > -0.12) & (ed < 0.08)) + 1 * ((ed >= 0.08) & (ed < 0.3)), hi)
+    # wrinkles across the snout and round the eye; heavy folds along the jowls
+    wr = np.zeros_like(hx, dtype=bool)
+    wl = np.zeros_like(wr)
+    for xk in (19.5, 22.5, 25.8, 29.0):
+        w = xk + 0.018 * hz ** 2 + 0.4 * np.sin(hz * 0.8 + xk)
+        wr |= head & (rel > 6) & (np.abs(hx - w) < 0.38) & (np.abs(hz) < 11.5 - (xk - 19) * 0.3)
+        wl |= head & (rel > 6) & (hx - w >= 0.38) & (hx - w < 0.95) & (np.abs(hz) < 11.5 - (xk - 19) * 0.3)
+    hi = hi - 2 * wr + 1 * wl
+    lipband = head & (rel < 2.4)
+    hi = hi - 2 * shadow - np.round(1.6 * ao).astype(int)
+    img.ramp(head & ~lipband, 'eelhide', hi)
+    # bony brow knobs and the brow ridge: old ivory bone showing through
+    bone = head & (bump > 2.6)
+    img.ramp(bone, 'eelbelly', quant(vh, 7, 1, 5, 0.3 * face_st) - 1 - 2 * shadow)
+    img.ramp(head & (bump > 2.0) & (bump <= 2.6), 'eelhide', hi + 1)
+    img.ramp(lipband, 'eelbelly', quant(v, 7, 1, 5) - 1 * (rel < 0.9) - 2 * shadow - np.round(1.4 * ao).astype(int))
+    # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
+    jw = jaw
+    wj = H_W(hx) * 0.93
+    under_j = jw & ((rel < -4.5 - 0.25 * np.clip(14 - hx, 0, 30)) | (np.abs(hz) < wj * 0.42))
+    ji = quant(v, 9, 1, 7, 0.3 * face_st) - 2 * shadow - np.round(1.6 * ao).astype(int)
+    for yk in (-3.4, -6.4):
+        fold = jw & (np.abs(rel - yk - 0.04 * (hx - 5) ** 2 / 10) < 0.45) & (hx > -12) & (hx < 22)
+        ji = ji - 2 * fold
+    img.ramp(jw & ~under_j, 'eelhide', ji)
+    tp = -hx / 3.6
+    ta = tp - np.floor(tp)
+    tkey = np.floor(tp).astype(np.int64) * 4 + 7
+    tv = cell_mean(tkey, v, under_j)
+    img.ramp(under_j, 'eelbelly', quant(tv, 7, 1, 5) - 2 * (ta < 0.18) + 1 * ((ta > 0.18) & (ta < 0.4))
+             - 2 * shadow - np.round(1.6 * ao).astype(int))
+    img.ramp(jw & (rel > -1.2), 'eelbelly', quant(v, 7, 1, 5) - 1 - 2 * shadow)          # the lower lip
+    # wet glints on the snout and brow
+    hw = (head | jw) & (sp > 0.62) & ~shadow & (face_st > -0.2)
+    img.ramp(hw & ~lipband & ~bone, 'eelhide', np.where(sp > 0.85, 8, 7))
+    # inside the mouth
+    maw = part == P_MAW
+    img.ramp(maw, 'maw', np.clip(1 + np.round((hx + 6) / 16).astype(int) + (b.a > 0.5), 0, 4) - shadow)
+    # nostrils: tubes with a dark opening
+    nose = part == P_NOSE
+    img.ramp(nose, 'eelhide', quant(v, 9, 2, 7) - shadow)
+    img.ramp(nose & (b.u > 0.78), 'eelhide', 0)
+    # ------------------------------------------------ barbels, weeds
+    bar = part == P_BARBEL
+    bi_ = quant(v, 9, 2, 7) - shadow
+    img.ramp(bar, 'eelhide', bi_)
+    img.ramp(bar & (b.u > 0.8), 'eelbelly', quant(v, 7, 2, 5) - shadow)
+    alg_s = part == P_ALGAE
+    agi = quant(v, 7, 1, 5) + (b.u > 0.6) - shadow
+    img.ramp(alg_s & (b.b >= 0.3), 'algae', agi)
+    img.ramp(alg_s & (b.b < 0.3), 'kelp', agi)
+    kelp = part == P_KELP
+    ki = quant(v, 6, 1, 4) - 1 * (np.abs(b.u - 0.5) < 0.14) + 1 * (np.abs(b.u - 0.5) > 0.38) - shadow
+    img.ramp(kelp, 'kelp', ki)
+    # ------------------------------------------------ fins: translucent membrane, dark rays, violet edges
+    fin = np.isin(part, (P_CREST, P_MANE, P_TAILFIN))
+    nr = np.where(part == P_MANE, 7.0, np.where(part == P_TAILFIN, 11.0, np.where(b.a > 1.5, 20.0, np.where(b.a > 0.5, 9.0, 34.0))))
+    rp = b.u * nr
+    ray = np.abs(rp - np.round(rp)) < 0.09 + 0.05 * (1 - b.v)
+    vf = 0.3 + 0.6 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1) - 0.12 * b.v
+    fi = quant(vf, 7, 1, 5, 0.25 * np.sin(rp * 6.283 + b.v * 3))
+    fi = fi - 2 * ray - 2 * shadow - np.round(1.2 * ao).astype(int)
+    tip = b.v > 0.68 + 0.1 * np.sin(rp * 3.1)
+    img.ramp(fin & ~tip, 'eelfin', fi)
+    img.ramp(fin & tip, 'finedge', np.clip(fi - 1 + 1 * (b.v > 0.9), 0, 4))
+    # ------------------------------------------------ beads, cord, tassel
+    bead = part == P_BEAD
+    kind = np.floor(b.b / 100 + 1e-3)
+    lat, lon = b.u, b.v
+    bsp = spec_of(b, 40)
+    bv = v - 0.1 * (np.abs(lat) > 1.1)
+    wood = bead & (kind == 0)
+    grain = np.sin(lat * 8.0 + 0.9 * np.sin(lon * 2 + b.b)) > 0.55
+    wi = quant(bv, 7, 1, 5) - 1 * grain + 1 * (np.abs(lat) < 0.35) - 2 * shadow - np.round(1.5 * ao).astype(int)
+    img.ramp(wood, 'beadwood', wi)
+    jade = bead & ((kind == 1) | (kind == 3))
+    mott = fbm(lon * 1.3 + b.b, lat * 1.6, 2.0) > 0.58
+    ji2 = quant(bv, 7, 1, 5) + 1 * mott + 1 * (b.N[..., 1] < -0.4) - 2 * shadow - np.round(1.5 * ao).astype(int)
+    img.ramp(jade, 'jade', ji2)
+    bas = bead & (kind == 2)
+    img.ramp(bas, 'basalt', quant(bv, 6, 1, 4) - 2 * shadow - np.round(1.5 * ao).astype(int))
+    guru = bead & (kind == 3)
+    img.ramp(guru & (np.abs(lat) < 0.22) & (np.abs(lat) > 0.08), 'gold', quant(v, 6, 1, 4) - shadow)
+    img.ramp(bead & (bsp > 0.5) & ~shadow, 'cloud' if False else 'foam', np.where(bsp > 0.8, 4, 3), keep=False)
+    cord = part == P_CORD
+    img.ramp(cord, 'cord', quant(v, 5, 1, 3) - shadow)
+    tas = part == P_TASSEL
+    img.ramp(tas, 'tassel', quant(v, 6, 1, 4) + (b.u > 0.85) - shadow)
+    knot = part == P_KNOT
+    img.ramp(knot, 'gold', quant(v, 6, 1, 4) - shadow)
+    return img

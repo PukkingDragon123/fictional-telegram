@@ -801,6 +801,21 @@ def lantern(seed, torn, f, n=F8, style=None, patch=False):
         for (ex, ey) in ((4, -7), (6, -6), (7, -4)):
             K.line(a, tx0, ty0, tx0 + ex, ty0 + ey, 'wood2')
             put(a, tx0 + ex, ty0 + ey, 'paper3'); put(a, tx0 + ex - 1, ty0 + ey, 'paper2')
+    elif style == 'rain':                                 # a teru teru bozu hung up to ask for sun
+        bx_, by_ = tx0 + 3, ty0 + 6
+        K.line(a, tx0, ty0, bx_, by_ - 3, 'paper2')
+        for (dx, dy, c) in ((-1, -2, 'white'), (0, -2, 'white'), (1, -2, 'cloud2'), (-2, -1, 'white'), (-1, -1, 'white'),
+                            (0, -1, 'white'), (1, -1, 'white'), (2, -1, 'cloud2'), (-2, 0, 'white'), (-1, 0, 'ink'),
+                            (0, 0, 'white'), (1, 0, 'ink'), (2, 0, 'cloud2'), (-1, 1, 'cloud2'), (0, 1, 'scarlet2'),
+                            (1, 1, 'cloud2'), (0, 2, 'scarlet2'), (-2, 2, 'white'), (2, 2, 'cloud1'), (-2, 3, 'white'),
+                            (-1, 3, 'white'), (0, 3, 'cloud2'), (1, 3, 'cloud2'), (2, 3, 'cloud1'), (-3, 4, 'cloud2'),
+                            (-1, 4, 'white'), (1, 4, 'cloud1'), (3, 4, 'cloud1')):
+            put(a, bx_ + dx, by_ + dy, c)
+    elif style == 'eclipse':                              # a little brass sun hung on the cord
+        for (dx, dy, c) in ((0, -1, 'gold3'), (-1, 0, 'gold3'), (0, 0, 'gold4'), (1, 0, 'gold2'), (0, 1, 'gold2'),
+                            (-2, 0, 'gold1'), (2, 0, 'gold1'), (0, -2, 'gold1'), (0, 2, 'gold1'), (-1, -1, 'gold2'),
+                            (1, 1, 'gold1')):
+            put(a, tx0 + 2 + dx, ty0 - 3 + dy, c)
     # tassel: cord, gold bead, a knot, then the silk skirt of strands, swinging behind
     t_a, t_b, t_c = S['tassel']
     tx = cx + sw * 1.2

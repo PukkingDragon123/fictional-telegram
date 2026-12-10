@@ -2,7 +2,7 @@
 
 She is an African pygmy hedgehog on all fours on the furnace's coal bed, round like a ball and
 facing you like the reference photo: a white face with a pinkish-grey snout, black bead eyes with
-a catchlight, a wet dark nose with a shine, big round pink-grey ears, rosy cheeks, salt-and-pepper
+a catchlight, a wet dark nose with a shine, big round pink-grey ears, salt-and-pepper
 quills (cream with dark bands, white spikes on the crown) rising behind and over her, two little
 front paws peeking out under her chin above a fringe of soft white fur. On her head sits a big red
 plush bow with red straps down to her ears and a clear elastic under her chin - old and burnt
@@ -75,6 +75,11 @@ HOG_RAMPS = {
     'hogskin':  [(76, 48, 58), (116, 76, 84), (158, 108, 110), (196, 146, 140), (226, 188, 176)],
     # the old bow: faded dusky red
     'oldbow':   [(48, 20, 26), (80, 30, 36), (114, 42, 44), (148, 60, 56), (178, 86, 74), (204, 122, 102)],
+    # heated: her face fur flushing warm, then red-hot; her quills turning to glowing amber
+    'hogwarm':  [(86, 46, 44), (142, 86, 70), (198, 130, 98), (234, 170, 124), (246, 204, 160), (252, 230, 200)],
+    'hogred':   [(84, 22, 30), (136, 34, 38), (186, 52, 46), (216, 80, 60), (236, 120, 88), (248, 166, 132)],
+    'hogamber': [(70, 30, 22), (122, 56, 26), (178, 92, 30), (222, 138, 40), (246, 184, 70), (255, 226, 138),
+                 (255, 246, 206)],
 }
 for _r, _cols in HOG_RAMPS.items():
     pixel.RAMPS[_r] = _cols
@@ -92,6 +97,7 @@ def C(name):
 
 
 FUR, QUILL, SKIN, BOW = ramp('hogfur'), ramp('hogquill'), ramp('hogskin'), ramp('oldbow')
+WARMFUR, REDFUR, AMBER = ramp('hogwarm'), ramp('hogred'), ramp('hogamber')
 FIRE, LAMP, CHAR, ASH = ramp('fire'), ramp('lamp'), ramp('char'), ramp('ash')
 SINGE = [C('wood0'), C('wood1'), C('wood2')]          # burnt ribbon: brown-black to brown
 GLINT = C('mist6')                                     # eye catchlights, the wet nose
@@ -1149,34 +1155,6 @@ class Hog:
             tx = q['tongue']
             pen.ell(tx, my + 1.6, 1.3, 1.05, PINK[2])
             pen.ell(tx - 0.3, my + 1.3, 0.6, 0.45, PINK[3])
-        self.cheeks_blush(pen, q)
-
-    def cheeks_blush(self, pen, q):
-        """Rosy cheeks, always there but gentle; flushing bright red (and across her nose) when she
-        makes fire."""
-        b, fl = q['blush'], q['flush']
-        SC = ramp('scarlet')
-        for sgn in (-1, 1):
-            bx, by = sgn * 12.6, -29.2
-            if fl > 0.15:
-                k = 0.7 + 0.5 * fl
-                pen.ell(bx, by, 3.6 * k, 2.0 * k, SC[4])
-                pen.ell(bx + 0.2, by + 0.2, 2.4 * k, 1.2 * k, SC[3] if fl > 0.55 else PINK[2])
-                if fl > 0.7:
-                    pen.ell(bx + 0.3, by + 0.3, 1.1 * k, 0.6 * k, SC[2])
-            elif b > 0:
-                k = 0.75 + 0.35 * b
-                pen.ell(bx, by, 3.0 * k, 1.6 * k, PINK[3])
-                if b > 0.3:
-                    pen.ell(bx + 0.2, by + 0.2, 1.6 * k, 0.8 * k, PINK[2])
-            if self.big and max(b, fl) > 0.3:
-                for k2 in (-1, 0, 1):
-                    pen.line([(bx + k2 * 1.4 - 0.4, by + 0.8), (bx + k2 * 1.4 + 0.4, by - 0.8)],
-                             PINK[1] if fl < 0.55 else SC[1], 1.0)
-        if fl > 0.6:                                         # the flush spreads over her nose
-            for x in np.arange(-5.5, 5.6, 1.0 / self.s):
-                if abs(x) > 3.0:
-                    pen.px(x, -32.6 + 0.08 * x * x, SC[4])
 
     def bow_tails(self, pen, q):
         """Two frayed, singed tails hanging from under the knot over the crown, swaying."""
@@ -1319,6 +1297,8 @@ class Hog:
         L, tips, m = self.halo(q['puff'])
         out = Painter.__new__(Painter)
         out.a, out.keep = L.a.copy(), L.keep
+        if q['flush'] > 0.05:
+            amber(out.a, q['flush'])
         rng = random.Random(77 + q['puff'])
         for (X, Y, deg, rho) in tips:
             ph = rng.random()
@@ -1355,8 +1335,11 @@ class Hog:
         for side, a in ((-1, q['ear_l']), (1, q['ear_r'])):
             F.over(self.ear(side, a, q['ear_drop']), hx, hy)
         pb = Pen(F, self.anchor, s, bx, by)
-        F.over(self.L_face[q['cheeks']], hx, hy)
-        F.over(self.L_strap[q['cheeks']], hx, hy)
+        fl = q['flush']
+        cheeks = max(q['cheeks'], 2 if fl > 0.6 else (1 if fl > 0.2 else 0))   # in a huff: cheeks puff up
+        q = dict(q, cheeks=cheeks)
+        F.over(self.L_face[cheeks], hx, hy)
+        F.over(self.L_strap[cheeks], hx, hy)
         pen = Pen(F, self.anchor, s, hx, hy)
         self.eyes(pen, q)
         self.brows(pen, q)
@@ -1370,11 +1353,36 @@ class Hog:
             self.sweat(pen, q)
         if q['bug']:
             self.bug(Pen(F, self.anchor, s), q['bug'])
+        if fl > 0.2:
+            self._flush_head(F, q, hx, hy)
         if q['jet'] > 0:
             F.over(self.jet(q, hx, hy))
         a = finish(F.a, F.keep)
         self.post(a, q, bx, by, hx, hy)
         return a
+
+    def _flush_head(self, F, q, hx, hy):
+        """Her face and ears flush: fur tones swapped one for one into a warm ramp, then a red-hot
+        one (so the clusters and every feature stay where they were); the snout's skin follows a
+        step lighter."""
+        fl = q['flush']
+        to = WARMFUR if fl < 0.55 else REDFUR
+        head = np.zeros((self.h, self.w), bool)
+        layers = [self.L_face[q['cheeks']]] + [self.ear(side, a, q['ear_drop'])
+                                               for side, a in ((-1, q['ear_l']), (1, q['ear_r']))]
+        for L in layers:
+            m = L.a[..., 3] > 0
+            sh = np.zeros_like(m)
+            sh[max(0, hy):self.h + min(0, hy), max(0, hx):self.w + min(0, hx)] = \
+                m[max(0, -hy):self.h - max(0, hy), max(0, -hx):self.w - max(0, hx)]
+            head |= sh
+        cmap = {tuple(int(v) for v in FUR[i]): to[i] for i in range(6)}
+        cmap.update({tuple(int(v) for v in SKIN[i]): to[min(5, i + 1)] for i in range(1, 5)})
+        rgb = F.a[..., :3]
+        key = (rgb[..., 0].astype(np.int32) << 16) | (rgb[..., 1].astype(np.int32) << 8) | rgb[..., 2]
+        for src_c, dst_c in cmap.items():
+            m = head & (key == ((src_c[0] << 16) | (src_c[1] << 8) | src_c[2])) & (F.a[..., 3] > 0)
+            F.a[m, :3] = dst_c
 
     def sweat(self, pen, q):
         k = q['sweat']
@@ -1646,6 +1654,18 @@ class Hog:
         return a
 
 
+def amber(a, k):
+    """Quills heating to glowing amber: every quill pixel is re-cut by its brightness into the amber
+    ramp (dark bands to deep amber, tips to near-white gold); the brightest tips turn first."""
+    op = a[..., 3] > 0
+    lum = (0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]) / 255.0
+    r = np.clip((lum - 0.1) / 0.85, 0, 1)
+    turn = op & (r > 1.0 - k * 1.35)
+    idx = np.clip(np.round(1 + r * 5.2), 1, 6).astype(int)
+    for i in range(1, 7):
+        a[turn & (idx == i), :3] = AMBER[i]
+
+
 def lift_rows(L, ycut, b):
     """Raise everything above row ycut by b pixels (the in-breath), repeating the seam row."""
     out = Painter.__new__(Painter)
@@ -1852,7 +1872,7 @@ def _angry(f, n=24):
         dy, hdx, mouth = [0, -2, -3, -1, 0, 0, 0, 0][ph], 0, 'shout' if ph < 4 else 'pout'
         al, ar = ('tap' if ph % 2 else 'fist'), ('fist' if ph % 2 else 'tap')
     return pose(eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
-                flush=0.9, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, dy=dy, head_dx=hdx,
+                flush=1.0, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, dy=dy, head_dx=hdx,
                 arm_l=al, arm_r=ar, steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
                 flame=0.28 + 0.12 * _cyc(f, 8), glow=0.5, embers=1.0, t=f / 8, sparks=0.25, bow=1.0 * _cyc(f, 8))
 
