@@ -1,0 +1,14 @@
+{
+ "name": "heartscar_ash",
+ "species": "Heartscar Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 348,
+ "h": 395,
+ "sheet_cols": 11,
+ "anchor": [
+  184,
+  393
+ ]
+}

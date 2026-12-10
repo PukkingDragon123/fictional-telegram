@@ -954,3 +954,151 @@ def build_tree_limbs(sc):
         limb(sc, pts, r0, r1, PT_LIMB, seed=50.0 + i * 7, twist=0.35, rpow=0.8)
     for i, (pts, r0, r1) in enumerate(BRANCHES):
         limb(sc, pts, r0, r1, PT_LIMB, seed=70.0 + i * 3, twist=0.2)
+
+
+# ---------------------------------------------------------------- the misty forest behind the clearing
+GROUND_Y = 238               # where the clearing's far edge meets the forest
+
+
+def backdrop():
+    """The sky through the mist, two rows of ash trunks fading into it, the far undergrowth."""
+    cv = Canvas(W, H)
+    for y in range(H):
+        for x in range(W):
+            t = y / GROUND_Y
+            v = 5.2 - 1.6 * t + 0.0
+            g = math.hypot((x - 470) / 1.4, y - 64)
+            v += 0.9 * max(0.0, 1 - g / 90.0)
+            v += (BAYER4[y % 4][x % 4] - 0.5) * 0.6
+            cv.px(x, y, tone('mist', int(round(v))))
+    # the far row: pale, thin, twisting trunks (hand placed: x, width, lean)
+    far = [(18, 7, 0.02), (64, 9, -0.03), (112, 6, 0.04), (150, 8, 0.0), (236, 7, -0.02), (300, 6, 0.03),
+           (338, 9, -0.01), (420, 7, 0.02), (520, 8, -0.04), (552, 6, 0.01), (612, 9, 0.03)]
+    for (x0, wd, lean) in far:
+        trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 2, ['mist3', 'mist4', 'mist4'], seed=x0)
+    for (x0, wd, lean) in ((40, 12, 0.03), (190, 10, -0.02), (268, 11, 0.02), (392, 13, -0.03), (604, 12, 0.02)):
+        trunk2d(cv, x0, wd, lean, 0, GROUND_Y + 4, ['mist2', 'mist3', 'mist3'], seed=x0 + 1, grooves=True)
+    # far undergrowth along the clearing's edge: ferns and tufts in the mist's colours
+    for x in range(-6, W, 14):
+        nm = ('fern' if (x // 14) % 3 == 0 else 'tuft_b' if (x // 14) % 3 == 1 else 'fern_small')
+        stamp(cv, nm, x + int(hsh(x, 3) * 6), GROUND_Y + 3, ramp='mist', shift=0)
+    # a bank of mist lying on the far floor
+    for y in range(GROUND_Y - 14, GROUND_Y + 6):
+        for x in range(W):
+            t = 1 - abs(y - (GROUND_Y - 4)) / 10.0
+            if t > 0 and BAYER4[y % 4][x % 4] < t * 0.7:
+                cv.px(x, y, 'mist4')
+    return cv
+
+
+def trunk2d(cv, x0, wd, lean, y0, y1, ramp3, seed=0, grooves=False):
+    """A far trunk: a slightly bending column lit on its left, the wrung grooves as slanting strokes."""
+    for y in range(y0, y1):
+        cx = x0 + lean * (y1 - y) + 1.5 * math.sin(y / 37.0 + seed)
+        hw = wd / 2 * (1 + 0.25 * max(0, (y - (y1 - 14)) / 14.0))
+        for x in range(int(cx - hw), int(cx + hw) + 1):
+            u = (x + 0.5 - cx) / hw
+            c = ramp3[0] if u > 0.35 else (ramp3[2] if u < -0.45 else ramp3[1])
+            if grooves and ((x * 2 + y) // 3) % 5 == 0 and abs(u) < 0.8:
+                c = ramp3[0]
+            cv.px(x, y, c)
+    # a bare limb or two up in the mist
+    for k in range(2):
+        yb = y0 + 30 + int(hsh(seed, k) * 80)
+        cx = x0 + lean * (y1 - yb)
+        d = -1 if k == 0 else 1
+        for i in range(int(14 + hsh(seed, k, 2) * 16)):
+            cv.px(int(cx + d * i), int(yb - i * 0.6 - 0.02 * i * i), ramp3[0])
+
+
+def ground():
+    """The clearing: ash-grey soil, paler and hazier far off, the trodden path from the steps, moss
+    and leaf litter where they drift, a few stones."""
+    cv = Canvas(W, H)
+    for y in range(GROUND_Y, H):
+        t = (y - GROUND_Y) / (H - GROUND_Y)
+        for x in range(W):
+            v = 4.6 - 1.4 * t + 0.35 * math.sin(x / 47.0 + y / 23.0) + 0.25 * math.sin(x / 13.0 - y / 9.0)
+            v += (BAYER4[y % 4][x % 4] - 0.5) * 0.5
+            cv.px(x, y, tone('ashsoil', int(round(v))))
+    # soil texture: short strokes of clods and twigs, lit on top
+    for y in range(GROUND_Y + 3, H, 3):
+        for x in range(int(hsh(y, 1) * 9), W, 9):
+            xx = x + int(hsh(x, y) * 6)
+            if hsh(xx, y, 5) < 0.5:
+                cv.px(xx, y, name_step(LOOKUP_NAME[tuple(int(c) for c in cv.a[y, xx, :3])], 1))
+                cv.px(xx + 1, y + 1, name_step(LOOKUP_NAME[tuple(int(c) for c in cv.a[y, min(W - 1, xx + 1), :3])], -1))
+    # the trodden path: from the foot of the steps down out of the picture, a branch to the fire
+    sx, sy = P((STEPS[1][0] + STEPS[1][1]) / 2, 0, STEPS[1][4])
+    path = [(sx, sy - 2), (sx + 6, sy + 14), (sx - 4, sy + 34), (sx - 18, 362)]
+    fire = [(sx + 4, sy + 10), (sx + 60, sy + 16), (sx + 130, sy + 18), (KETTLE[0], KETTLE[1] + 2)]
+    for pts, wd in ((path, 15.0), (fire, 8.0)):
+        sp = K.spline([(p[0], p[1], 0) for p in pts], 40)
+        for i in range(40):
+            (x0, y0, _), (x1, y1, _) = sp[i], sp[i + 1]
+            for s in np.linspace(0, 1, 6):
+                cx, cy = x0 + (x1 - x0) * s, y0 + (y1 - y0) * s
+                hw = wd * (0.7 + 0.3 * (cy - GROUND_Y) / (H - GROUND_Y))
+                for x in range(int(cx - hw), int(cx + hw) + 1):
+                    for y in (int(cy), int(cy) + 1):
+                        if 0 <= x < W and GROUND_Y <= y < H:
+                            u = abs(x + 0.5 - cx) / hw
+                            if u < 0.78 or (u < 1.0 and BAYER4[y % 4][x % 4] > (u - 0.78) / 0.22):
+                                cv.px(x, y, 'ashsoil5' if u < 0.5 and (x + y) % 7 else 'ashsoil4')
+    for (x, y) in PATH_STONES:
+        stone_sprite(cv, x, y, 7, 3)
+    return cv
+
+
+PATH_STONES = [(268, 322), (281, 338), (262, 350), (330, 330), (380, 334), (440, 337), (120, 344), (590, 300)]
+
+
+def stone_sprite(cv, x, y, w, h, ramp=None):
+    s = Canvas(w + 1, h + 1)
+    CT._rock(s, random.Random(x * 31 + y), 0, 0, w, h, ramp or CT.STONE)
+    cv.blit(outlined(s), x - 1, y - 1)
+
+
+KETTLE = (522, 316)          # where the syrup kettle's fire burns (screen, ground)
+SAP_TREES = [(468, 262, 9.0), (586, 272, 8.0)]   # screen x of the trunk's foot, ground y, radius
+
+
+def sap_tree(sc, x, y, r, seed):
+    """A smaller wrung ash in the mid ground, three strands twisting up out of the picture; a spile
+    driven into it with a wooden bucket hanging under it."""
+    K.set_origin(0, 0)
+    for k in range(3):
+        pts = []
+        for i in range(30):
+            yy = i * 11.0
+            a = yy / 26.0 + k * 2.094 + seed
+            c = r * 0.55 + 7.0 * max(0.0, 1 - yy / 26.0) ** 2
+            pts.append((x + c * math.cos(a), -(y + 2) + yy, c * math.sin(a)))
+        sp = K.spline(pts, 60)
+        shade = fibre_bark(seed * 10 + k, lam=3.6)
+        u0 = 0.0
+        for i in range(60):
+            rr = r * 0.62 * (1.25 - 0.25 * i / 60)
+            if sp[i][1] < -(y + 2) + 1.0:
+                rr *= 0.85
+            tube(sc, tuple(sp[i]), tuple(sp[i + 1]), rr, rr, 20 + k, shade, u0=u0)
+            u0 += 5.5
+    K.set_origin(SX0, SY0)
+
+
+def sap_trees_layer():
+    sc = Scene(W, H)
+    for i, (x, y, r) in enumerate(SAP_TREES):
+        sap_tree(sc, x, y, r, seed=1.3 + i * 2.1)
+    K.depth_lines(sc, dz=2.0)
+    cv = K.to_canvas(sc)
+    cv.a = AP.selout(cv.a)
+    # leaf sprays still clinging to the strands, a moss cushion at the foot
+    import ash_props as PR
+    for (x, y, r) in SAP_TREES:
+        stamp(cv, 'moss_a', int(x - r - 4), y + 1, ramp='sage', shift=0)
+        stamp(cv, 'tuft_c', int(x + r - 2), y + 2, ramp='sage', shift=0)
+    return cv
+
+
+TAPS = [(474, 222), (580, 232)]          # where the spiles go in (screen)

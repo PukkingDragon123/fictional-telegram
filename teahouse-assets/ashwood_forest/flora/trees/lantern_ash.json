@@ -1,0 +1,14 @@
+{
+ "name": "lantern_ash",
+ "species": "Lantern Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 204,
+ "h": 228,
+ "sheet_cols": 16,
+ "anchor": [
+  97,
+  226
+ ]
+}

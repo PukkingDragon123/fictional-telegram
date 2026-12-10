@@ -1,0 +1,14 @@
+{
+ "name": "curlgrass_l",
+ "species": "Curlgrass",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 35,
+ "h": 21,
+ "sheet_cols": 8,
+ "anchor": [
+  18,
+  17
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "stiltroot_ash",
+ "species": "Stiltroot Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 137,
+ "h": 250,
+ "sheet_cols": 16,
+ "anchor": [
+  66,
+  248
+ ]
+}

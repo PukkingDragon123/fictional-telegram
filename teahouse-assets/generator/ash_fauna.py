@@ -164,9 +164,11 @@ def leg(a, joints, lit, dark, paw=None, toe=0, w=2, thigh=0):
 
 
 # ================================================================ export
-def record(group, creature, anim, frames, fps, anchor, facing, path=None, note=None, extra=None):
+def record(group, creature, anim, frames, fps, anchor, facing, path=None, note=None, extra=None, loop=True):
+    extra = dict(extra or {})
+    extra['loop'] = loop
     RECORDS.append(dict(group=group, creature=creature, anim=anim, frames=[np.asarray(f, np.uint8) for f in frames],
-                        fps=fps, anchor=list(anchor), facing=facing, path=path, note=note, extra=extra or {}))
+                        fps=fps, anchor=list(anchor), facing=facing, path=path, note=note, extra=extra))
 
 
 def _sheet(frames):
@@ -1106,8 +1108,8 @@ def crow_test():
 # belly and throat, a white tail flag, and antlers like bare ashen branches whose tips still glow faintly
 # violet with what is left of the spirits, a few silver ash leaves caught in them. Side on, facing right.
 # One rig drawn at two scales: 'far' (~28 px tall) and 'mid' (~56 px tall).
-DEER_DAPPLES = [(-0.55, -0.15), (-0.3, -0.25), (-0.05, -0.3), (0.2, -0.28), (0.45, -0.2), (-0.65, 0.15), (-0.4, 0.08),
-                (-0.15, 0.02), (0.1, 0.0), (0.35, 0.05), (-0.25, 0.35), (0.0, 0.3), (0.25, 0.32), (-0.5, 0.42)]
+DEER_DAPPLES = [(-0.62, -0.42), (-0.38, -0.5), (-0.12, -0.55), (0.14, -0.52), (0.4, -0.45),
+                (-0.5, -0.05), (-0.25, -0.12), (0.0, -0.15), (0.26, -0.12), (-0.38, 0.3), (-0.12, 0.25), (0.14, 0.27)]
 # antler branches in head units (x forward, y up) from the burr: (parent index, angle deg, length)
 DEER_ANTLER = [(-1, 100, 5.0), (0, 125, 4.0), (1, 95, 3.5), (0, 60, 3.0), (1, 160, 2.5), (2, 70, 2.0), (2, 130, 2.0),
                (3, 40, 2.0)]
@@ -1128,11 +1130,11 @@ def _seg_mask(W, H, p0, p1, r0, r1):
 
 def _deer_leg(a, hip, knee, ank, hoof, s, near, lift_hoof=False):
     W, H = a.shape[1], a.shape[0]
-    th = max(0.75, 1.5 * s)
-    cols = ('ash4', 'ash3', 'ash2', 'char1') if near else ('ash3', 'ash2', 'ash1', 'char0')
-    m1 = _seg_mask(W, H, hip, knee, th * 1.6, th * 0.9)
-    m2 = _seg_mask(W, H, knee, ank, th * 0.85, th * 0.7)
-    m3 = _seg_mask(W, H, ank, hoof, th * 0.7, th * 0.7)
+    th = max(0.62, 1.0 * s)
+    cols = ('ash4', 'ash4', 'ash3', 'char1') if near else ('ash2', 'ash2', 'ash1', 'char0')
+    m1 = _seg_mask(W, H, hip, knee, th * 1.35, th * 0.9)
+    m2 = _seg_mask(W, H, knee, ank, th * 0.8, th * 0.55)
+    m3 = _seg_mask(W, H, ank, hoof, th * 0.65, th * 0.7)
     for m, c in ((m1, cols[0]), (m2, cols[1]), (m3, cols[1])):
         a[m, :3] = rgb(c)
         a[m, 3] = 255
@@ -1155,41 +1157,42 @@ def deer(p, s=1.0):
     a = new(W, H)
     gx, gy = W / 2 - 5 * s, H - 2                           # under the middle of the body
     S = lambda x, y: (gx + (x + q['dx']) * s, gy + (y + q['dy']) * s)
-    bc = S(0, -27)
+    bc = S(0, -29)
     # legs: far pair first. joints relative to the hip/shoulder, hoof offsets per pose
     legs = q['legs']                                        # (near fore, far fore, near hind, far hind)
 
     def fore(near, hoof_dx, lift, tuck):
-        sh = S(9 + (0 if near else 1.5), -24)
+        sh = S(9 + (0 if near else 1.5), -26)
         hf = S(9 + hoof_dx + (0 if near else 1.5), -lift)
         kn = ((sh[0] + hf[0]) / 2 + tuck * 3 * s, sh[1] + (hf[1] - sh[1]) * 0.5)
         an = (hf[0] + tuck * 1.5 * s, hf[1] - 4 * s + tuck * 2 * s)
         _deer_leg(a, sh, kn, an, hf, s, near)
 
     def hind(near, hoof_dx, lift, tuck):
-        hp = S(-11 + (0 if near else 1.5), -25)
+        hp = S(-10 + (0 if near else 1.5), -28)
         hf = S(-11 + hoof_dx + (0 if near else 1.5), -lift)
-        kn = (hp[0] + 2.5 * s, hp[1] + 6 * s)               # the stifle forward
+        kn = (hp[0] + 2.0 * s, hp[1] + 7 * s)               # the stifle forward
         hk = (hf[0] - 3 * s - tuck * 1.5 * s, gy + (q['dy'] - 9 - lift * 0.6) * s)   # the hock back
         _deer_leg(a, hp, kn, hk, hf, s, near)
     (nf, ff, nh, fh) = legs
     fore(False, *ff)
     hind(False, *fh)
     # body masses
-    for (cx, cy, rx, ry) in ((0, -27, 14, 7.5), (9, -27.5, 6.5, 7.5), (-10, -28.5, 7.5, 8.0)):
+    for (cx, cy, rx, ry) in ((0, -29.5, 13.5, 5.6), (8.5, -30, 6.0, 6.4), (-9.5, -31, 6.8, 6.8)):
         c = S(cx, cy)
         m, sh, th = _ell(W, H, c[0], c[1], rx * s, ry * s)
-        _paint(a, m, 'ash', _bands(sh, th, [-0.35, 0.05, 0.42], [2, 3, 4, 5], scallop=0.0))
-    # pale belly
-    bm, bsh, _ = _ell(W, H, bc[0], bc[1] + 4.5 * s, 11 * s, 3.2 * s)
-    body_m = a[..., 3] > 0
-    a[bm & body_m & (np.mgrid[0:H, 0:W][0] + 0.5 > bc[1] + 4.2 * s), :3] = PAL['silroot3']
+        idx = _bands(sh, th, [-0.4, 0.0, 0.45], [2, 3, 4, 5], scallop=0.0)
+        yy_ = np.mgrid[0:H, 0:W][0] + 0.5
+        idx = np.where((yy_ > c[1] + ry * s * 0.62) & (idx <= 3), 9, idx)     # the pale underside
+        cols_ = np.array(pixel.RAMPS['ash'] + [PAL['silroot2']], np.uint8)
+        a[m, :3] = cols_[idx[m]]
+        a[m, 3] = 255
     # dapples: pale spots in rows along the flank
     for (u, v) in (DEER_DAPPLES if s > 0.7 else DEER_DAPPLES[::2]):
         x, y = int(round(bc[0] + u * 13 * s)), int(round(bc[1] + v * 7 * s))
         if 0 <= y < H and 0 <= x + 1 < W and a[y, x, 3]:
             a[y, x, :3] = PAL['silroot4'] if v < 0 else PAL['silroot3']
-            if s > 0.7 and a[y, x + 1, 3] and (u * 10) % 2 < 1:
+            if s > 0.7 and v < -0.3 and a[y, x + 1, 3]:
                 a[y, x + 1, :3] = PAL['silroot3']
     # tail: a short flag, white beneath, raised in alarm
     tb = S(-17.5, -31)
@@ -1209,15 +1212,17 @@ def deer(p, s=1.0):
     sh0 = S(10, -30)
     nl = 15
     ne = (sh0[0] + math.cos(na) * nl * s, sh0[1] - math.sin(na) * nl * s)
-    mn = _seg_mask(W, H, sh0, ne, 5.2 * s, 2.6 * s)
+    mn = _seg_mask(W, H, sh0, ne, 4.2 * s, 2.2 * s)
     a[mn, :3] = PAL['ash4']
     a[mn, 3] = 255
-    throat = mn & ~_seg_mask(W, H, (sh0[0] - 1.2 * s, sh0[1] - 1.2 * s), (ne[0] - 1.0 * s, ne[1] - 1.0 * s), 4.6 * s,
-                             2.2 * s)
-    lit = mn & ~_seg_mask(W, H, (sh0[0] + 1.0 * s, sh0[1] + 1.0 * s), (ne[0] + 0.8 * s, ne[1] + 0.8 * s), 4.8 * s,
-                          2.4 * s)
-    a[throat, :3] = PAL['silroot3']
+    lit = mn & ~_seg_mask(W, H, (sh0[0] + 1.0 * s, sh0[1] + 1.0 * s), (ne[0] + 0.8 * s, ne[1] + 0.8 * s), 4.0 * s,
+                          2.1 * s)
+    shd = mn & ~_seg_mask(W, H, (sh0[0] - 1.0 * s, sh0[1] - 1.0 * s), (ne[0] - 0.8 * s, ne[1] - 0.8 * s), 4.0 * s,
+                          2.1 * s)
     a[lit, :3] = PAL['ash5']
+    a[shd, :3] = PAL['ash3']
+    tp = _seg_mask(W, H, (ne[0] - 0.4 * s, ne[1] + 1.4 * s), (ne[0] + 0.6 * s, ne[1] + 2.2 * s), 1.2 * s, 1.0 * s) & mn
+    a[tp, :3] = PAL['silroot4']                              # the pale throat patch
     ha = math.radians(q['head'])                            # head direction (0 = forward/right, -90 = down)
     hd = (math.cos(ha), -math.sin(ha))
     skull = (ne[0] + hd[0] * 1.5 * s, ne[1] + hd[1] * 1.5 * s)
@@ -1241,16 +1246,17 @@ def deer(p, s=1.0):
         px(a, ex, ey - 1, 'ash3')
         px(a, ex - 1, ey + 1, 'silroot4')                   # a pale eye ring
     # ears: leaf shapes back from the poll; an ear flick turns one
-    for k, (eang, eln) in enumerate(((q['ear'], 5.5), (q['ear'] + 18, 5.0))):
-        e0 = (skull[0] - hd[0] * 0.8 * s + nrm[0] * 2.0 * s, skull[1] - hd[1] * 0.8 * s + nrm[1] * 2.0 * s)
+    for k, (eang, eln) in enumerate(((q['ear'] + 22, 4.6), (q['ear'], 5.0))):
+        e0 = (skull[0] - hd[0] * 1.0 * s + nrm[0] * 1.6 * s, skull[1] - hd[1] * 1.0 * s + nrm[1] * 1.6 * s)
         ea = math.radians(eang) + ha
         e1 = (e0[0] + math.cos(ea) * eln * s, e0[1] - math.sin(ea) * eln * s)
-        me = _seg_mask(W, H, e0, e1, 1.4 * s + 0.2, 0.5 * s + 0.2)
-        a[me, :3] = PAL['ash3' if k else 'ash4']
+        emid = ((e0[0] * 0.4 + e1[0] * 0.6), (e0[1] * 0.4 + e1[1] * 0.6))
+        me = _seg_mask(W, H, e0, emid, 0.6 * s + 0.2, 1.5 * s + 0.2) | _seg_mask(W, H, emid, e1, 1.5 * s + 0.2, 0.3)
+        a[me, :3] = PAL['ash2' if k == 0 else 'ash4']
         a[me, 3] = 255
-        if s > 0.7 and k == 0:
-            mi = _seg_mask(W, H, e0, ((e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2), 0.7 * s, 0.4 * s)
-            a[mi, :3] = PAL['ash2']
+        if s > 0.7 and k == 1:
+            mi = _seg_mask(W, H, e0, emid, 0.3, 0.7 * s)
+            a[mi, :3] = PAL['ash3']
     a = outline(a)
     # antlers after the outline: bare ash branches, their tips glowing violet, two leaves caught
     burr = (skull[0] - hd[0] * 0.2 * s + nrm[0] * 2.4 * s, skull[1] - hd[1] * 0.2 * s + nrm[1] * 2.4 * s)
@@ -1294,7 +1300,309 @@ DEER_POSE = dict(dx=0, dy=0, neck=60, head=-30, ear=150, tail=False, glow=0.0, l
                  legs=((0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)))
 
 
+def deer_all():
+    """walk, graze, look (raise the head from grazing and watch), ear flick, bound away - at both scales."""
+    sp = dict(species='Ashwood deer')
+    for name, s in (('deer', 1.0), ('deer_far', 0.5)):
+        W, H = int(round(76 * s)) + 2, int(round(64 * s)) + 2
+        anchor = (int(round(W / 2 - 5 * s)), H - 2)
+
+        def rec(anim, poses, fps, loop=True, note=None):
+            record('deer', name, anim, [deer(p, s) for p in poses], fps, anchor, 'right', extra=sp, loop=loop,
+                   note=note)
+        # walk: lateral sequence (hind, fore on the same side, then the other side); the head nods
+        N = 12
+        ps = []
+        for f in range(N):
+            legs = []
+            for off in (0.25, 0.75, 0.0, 0.5):                    # near fore, far fore, near hind, far hind
+                ph = (f / N + off) % 1.0
+                if ph < 0.62:
+                    dx, lift, tuck = 3.5 - 7 * ph / 0.62, 0, 0
+                else:
+                    u = (ph - 0.62) / 0.38
+                    dx, lift, tuck = -3.5 + 7 * u, 3.2 * math.sin(math.pi * u), math.sin(math.pi * u)
+                legs.append((dx, lift, tuck))
+            ps.append(dict(legs=tuple(legs), neck=60 + 3 * math.sin(4 * math.pi * f / N), dy=-0.4 * abs(math.sin(2 * math.pi * f / N)),
+                           glow=f / N))
+        rec('walk', ps, 8, note='move it about 14 px (mid) / 7 px (far) per loop')
+        # graze: head down, nibbling; an ear turns, the tail flicks
+        N = 16
+        ps = [dict(neck=-38 + (2 if f % 4 in (1, 2) else 0), head=-95 + (5 if f % 4 in (1, 2) else 0),
+                   ear=150 + (25 if f in (9, 10) else 0), tail=f in (12,), glow=f / N, leaf_sway=(f // 4) % 2,
+                   legs=((1, 0, 0), (2, 0, 0), (0, 0, 0), (-1, 0, 0))) for f in range(N)]
+        rec('graze', ps, 8)
+        # look: the head comes up from grazing, ears up, and it watches (ends alert)
+        necks = [-38, -25, -5, 20, 45, 62, 68, 70, 70, 70, 70, 70]
+        heads = [-95, -80, -60, -40, -25, -15, -12, -12, -10, -10, -12, -12]
+        ps = [dict(neck=n, head=h, ear=150 - 30 * min(1, i / 5), glow=i / 12, legs=((1, 0, 0), (2, 0, 0), (0, 0, 0), (-1, 0, 0)))
+              for i, (n, h) in enumerate(zip(necks, heads))]
+        rec('look', ps, 8, loop=False, note='one-shot: from graze to alert; continue with ear_flick')
+        # ear flick: standing alert, an ear twitches round and back
+        N = 10
+        ps = [dict(neck=70, head=-12, ear=120 + (35 if f in (3, 4) else (15 if f == 5 else 0)), glow=f / N,
+                   legs=((1, 0, 0), (2, 0, 0), (0, 0, 0), (-1, 0, 0))) for f in range(N)]
+        rec('ear_flick', ps, 8)
+        # bound away: gather, push, fly, land on the forelegs, swing the hind legs through; tail flag up
+        keys = [(0, ((-3, 0, 0), (-2, 0, 0), (6, 0, 0), (5, 0, 0))),
+                (-2, ((2, 6, 1), (1, 5, 1), (-2, 0, 0), (-3, 0, 0))),
+                (-7, ((6, 6, 0.5), (5, 7, 0.5), (-6, 5, 0), (-7, 4, 0))),
+                (-9, ((7, 8, 0), (6, 9, 0), (-7, 8, 0.5), (-8, 7, 0.5))),
+                (-4, ((4, 0, 0), (5, 1, 0), (-4, 7, 1), (-5, 6, 1))),
+                (-1, ((0, 0, 0), (1, 0, 0), (2, 5, 1), (1, 4, 1))),
+                (0, ((-3, 0, 0), (-2, 1, 0.5), (5, 1, 0), (4, 0, 0)))]
+        ps = [dict(dy=dy, legs=lg, neck=48, head=-5, ear=165, tail=True, glow=i / 7) for i, (dy, lg) in enumerate(keys)]
+        rec('bound', ps, 12, note='move it about 22 px (mid) / 11 px (far) per loop')
+
+
 def deer_test():
     frames = [deer({}, 1.0), deer(dict(neck=-40, head=-95, ear=170), 1.0)]
     record('deer', 'deer', 'test', frames, 8, (0, 0), 'right')
     record('deer', 'deer_far', 'test', [deer({}, 0.5), deer(dict(neck=-40, head=-95, ear=170), 0.5)], 8, (0, 0), 'right')
+
+
+
+# ================================================================ BUGS AND SMALL SPIRITS
+def _loop_path(n, box, cx, cy, terms):
+    """A closed flight path: a sum of sines with whole-number frequencies over n frames, so the last frame
+    meets the first. terms: (ax, fx, px, ay, fy, py)."""
+    pts = []
+    for f in range(n):
+        t = 2 * math.pi * f / n
+        x = cx + sum(ax * math.sin(fx * t + px_) for ax, fx, px_, _, _, _ in terms)
+        y = cy + sum(ay * math.sin(fy * t + py_) for _, _, _, ay, fy, py_ in terms)
+        pts.append((int(round(x)), int(round(y))))
+    return pts
+
+
+def _flier(group, name, species, flap, flap_fps, n, box, terms, note, flip_with_dx=False, anchor=None, extra=None):
+    """Record the flap cycle in place (with a looping path in its JSON) and the same flight baked into a box."""
+    fw, fh = flap[0].shape[1], flap[0].shape[0]
+    path = _loop_path(n, box, box[0] / 2, box[1] / 2, terms)
+    ex = dict(species=species, path_frames=n, path_box=list(box),
+              path_note='frame i of the flight uses flap frame i % flap_frames, drawn with its centre at path[i]')
+    ex.update(extra or {})
+    record(group, name, 'flap', flap, flap_fps, anchor or (fw // 2, fh // 2), 'up', path=path, extra=ex,
+           note=note)
+    frames = []
+    for i, (x, y) in enumerate(path):
+        a = new(*box)
+        fr = flap[i % len(flap)]
+        if flip_with_dx:
+            dx = path[(i + 1) % n][0] - path[i - 1][0]
+            if dx < 0:
+                fr = flip(fr)
+        x0, y0 = x - fw // 2, y - fh // 2
+        sub = a[max(0, y0):y0 + fh, max(0, x0):x0 + fw]
+        src_ = fr[max(0, -y0):max(0, -y0) + sub.shape[0], max(0, -x0):max(0, -x0) + sub.shape[1]]
+        m = src_[..., 3] > 0
+        sub[m] = src_[m]
+        frames.append(a)
+    record(group, name, 'fly', frames, flap_fps, (box[0] // 2, box[1] // 2), 'up',
+           extra=dict(species=species, note='the flap cycle baked into a box; the last frame meets the first'))
+
+
+# --- the lantern moth: ash-grey wings, a violet eye-spot on each forewing, a warm glowing abdomen
+MOTH = dict(a='ash4', k='ash2', b='ash7', h='ash5', l='ash4', m='ash3', v='spirit1', V='spirit3', W='spirit5',
+            L='lamp4', M='lamp2')
+MOTH_FLAP = [G("""
+.a.......a.
+..a.....a..
+.hhhhkhhhh.
+hhvvhbhvvhh
+hvVWvbvWVvh
+mhvvhbhvvhm
+.mmllLllmm.
+..mm.M.mm..
+"""), G("""
+..a.....a..
+...a...a...
+..hhhkhhh..
+.hvvhbhvvh.
+.vVWvbvWVv.
+.mvvhbhvvm.
+..mllLllm..
+...m.M.m...
+"""), G("""
+...a...a...
+....a.a....
+....hkh....
+....hbh....
+....vbv....
+....mbm....
+.....L.....
+.....M.....
+"""), G("""
+..a.....a..
+...a...a...
+..hhhkhhh..
+.hvvhbhvvh.
+.vVWvbvWVv.
+.mvvhbhvvm.
+..mllLllm..
+...m.M.m...
+""")]
+
+
+def lantern_moth():
+    frames = []
+    for i, g in enumerate(MOTH_FLAP):
+        a = new(13, 10)
+        pal = dict(MOTH)
+        if i in (1, 2):
+            pal['L'] = 'lamp5'                                 # the lantern pulses
+        stamp(a, g, pal, 1, 1)
+        frames.append(outline(a))
+    _flier('bugs', 'lantern_moth', 'lantern moth', frames, 14, 48, (64, 48),
+           [(18, 1, 0.0, 9, 2, 0.5), (5, 3, 1.0, 4, 5, 2.0), (2, 7, 0.3, 2, 6, 1.1)],
+           note='seen from above; the abdomen glows like a little lantern')
+
+
+# --- the glimmer beetle: an iridescent shell patterned with gold studs and sheen bands; tripod gait
+BEETLE = dict(a='char2', h='mistberry1', H='mistberry4', p='mistberry1', P='spirit3', e='mistberry0', E='teal2',
+              G='gold3', g='gold4', k='char0', l='char1')
+BEETLE_BODY = G("""
+...hHh...
+..pPpPp..
+..ppkpp..
+.eEgkgEe.
+.eEekeEe.
+.eGekeGe.
+.eEekeEe.
+..eEkEe..
+...eke...
+""")
+BEETLE_LEGS = [R((2, 1, 'l'), (1, 0, 'l'), (2, 7, 'l'), (3, 8, 'l'), (4, 0, 'l'), (5, 0, 'l'), (4, 8, 'l'),
+                 (5, 9, 'l'), (7, 1, 'l'), (8, 0, 'l'), (7, 7, 'l'), (8, 8, 'l')),
+               R((2, 1, 'l'), (3, 0, 'l'), (2, 7, 'l'), (1, 8, 'l'), (4, 0, 'l'), (3, 0, 'l'), (4, 8, 'l'),
+                 (5, 8, 'l'), (7, 1, 'l'), (6, 0, 'l'), (7, 7, 'l'), (8, 8, 'l'))]
+SHEEN = ['teal2', 'teal3', 'mistberry3', 'spirit3', 'mistberry3', 'teal3']
+
+
+def glimmer_beetle():
+    """Walking up (top view): tripod gait in two steps with the in-betweens, antennae feeling ahead, the
+    iridescent bands shifting colour as it moves."""
+    frames = []
+    legs_a = [(-1, 2, 'fwd'), (1, 4, 'back'), (-1, 7, 'fwd'), (1, 2, 'back'), (-1, 4, 'back'), (1, 7, 'back')]
+    for f in range(6):
+        a = new(13, 15)
+        ox, oy = 2, 3
+        pal = dict(BEETLE)
+        pal['E'] = SHEEN[f]
+        pal['P'] = SHEEN[(f + 2) % 6]
+        # legs: tripod L1 R2 L3 against R1 L2 R3, each reaching forward then sweeping back
+        step = [0, 1, 2, 3, 2, 1][f]
+        for side in (-1, 1):
+            for k, row in enumerate((2, 4, 7)):
+                tri = (k % 2 == 0) == (side < 0)               # which tripod this leg belongs to
+                ph = step if tri else 3 - step
+                dy = [-1, 0, 0, 1][ph]
+                x0 = ox + (1 if side < 0 else 7)
+                x1 = x0 + side
+                x2 = x1 + side
+                px(a, x1, oy + row + dy, 'char1')
+                px(a, x2, oy + row + dy + (1 if k == 2 else (-1 if k == 0 else 0)), 'char1')
+        stamp(a, BEETLE_BODY, pal, ox, oy)
+        ant = [(0, 0), (0, 0), (1, 0), (0, 0), (0, 0), (-1, 0)][f]
+        for side, bx_ in ((-1, ox + 3), (1, ox + 5)):
+            px(a, bx_ + side, oy - 1, 'char2')
+            px(a, bx_ + 2 * side + (ant[0] if side < 0 else -ant[0]), oy - 2, 'char2')
+        frames.append(outline(a))
+    record('bugs', 'glimmer_beetle', 'walk', frames, 10, (6, 9), 'up', extra=dict(species='glimmer beetle'),
+           note='top view, walking up; move it up about 3 px per loop')
+
+
+# --- the ash wisp: a small spirit-light, a teardrop of glow with two dark eyes and a wisp of a tail
+WISP = [G("""
+...h...
+..hVh..
+.hVWVh.
+.VWkWk.
+.hVWVh.
+..hVh..
+...h...
+...v...
+....v..
+"""), G("""
+...h...
+..hVh..
+.hVWVh.
+.VkWkV.
+.hVWVh.
+..hVh..
+...h...
+..v....
+..v....
+"""), G("""
+..hhh..
+.hVWVh.
+hVWWWVh
+hVkWkVh
+hVWWWVh
+.hVWVh.
+..hVh..
+...v...
+....v..
+"""), G("""
+...h...
+..hVh..
+.hVWVh.
+.VkWkV.
+.hVWVh.
+..hVh..
+...h...
+....v..
+...v...
+""")]
+WISP_PAL = dict(h='spirit3', V='spirit4', W='spirit5', k='spirit0', v='spirit2')
+
+
+def ash_wisp():
+    frames = []
+    for i, g in enumerate(WISP + [WISP[1], WISP[0]]):
+        a = new(9, 11)
+        stamp(a, g, WISP_PAL, 1, 1)
+        frames.append(a)                                       # its own light needs no outline
+    _flier('bugs', 'ash_wisp', 'ash wisp', frames, 8, 64, (72, 56),
+           [(24, 1, 0.0, 6, 1, 1.4), (6, 2, 0.7, 10, 2, 0.2), (2, 5, 0.1, 2, 4, 0.9)],
+           note='a drifting spirit-light; it glances about (the eyes shift) and swells as it breathes')
+
+
+# --- glow-mites: a speck of a body that lights up and fades, with a soft halo of lighter tones
+def _mite(state, warm):
+    r = ('lamp', 'lamp2', 'lamp3', 'lamp4', 'lamp5') if warm else ('spirit', 'spirit2', 'spirit3', 'spirit4', 'spirit5')
+    a = new(5, 5)
+    core = {0: 'char2', 1: r[2], 2: r[3], 3: r[4], 4: r[4]}[state]
+    if state >= 2:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            px(a, 2 + dx, 2 + dy, r[1] if state == 2 else r[2])
+    if state == 4:
+        for dx, dy in ((1, 1), (-1, -1), (1, -1), (-1, 1)):
+            px(a, 2 + dx, 2 + dy, r[1])
+    px(a, 2, 2, core)
+    if state < 2:
+        px(a, 3, 3, 'char0')                                   # dark speck with a shadow when unlit
+    return a
+
+
+def glow_mites():
+    seq = [0, 0, 1, 2, 3, 4, 4, 3, 4, 3, 2, 1, 0, 0, 0, 0]
+    for warm, name, sp in ((False, 'glowmite_violet', 'spirit glow-mite'), (True, 'glowmite_warm', 'ember glow-mite')):
+        flap = [_mite(s, warm) for s in seq]
+        _flier('bugs', name, sp, flap, 12, 64, (48, 40),
+               [(14, 1, 0.3 if warm else 1.9, 8, 1, 2.2), (4, 3, 0.8, 5, 2, 0.4), (1.5, 7, 0.0, 1.5, 5, 1.0)],
+               note='blinks: dark speck, swelling light, full glow with a soft halo, fading; 16-frame blink')
+        # a little swarm: six mites drifting and blinking out of step, in one box
+        n, box = 48, (56, 40)
+        frames = [new(*box) for _ in range(n)]
+        for k in range(6):
+            pts = _loop_path(n, box, 8 + k * 8, 12 + (k % 3) * 8,
+                             [(5 + k % 3, 1, k * 1.1, 4, 1 + k % 2, k * 0.7), (2, 3, k, 2, 2, k * 2.0)])
+            for f, (x, y) in enumerate(pts):
+                m = _mite(seq[(f * 2 // 3 + k * 5) % 16], warm)
+                sub = frames[f][y - 2:y + 3, x - 2:x + 3]
+                if sub.shape[:2] == (5, 5):
+                    mm = m[..., 3] > 0
+                    sub[mm] = m[mm]
+        record('bugs', name, 'swarm', frames, 12, (box[0] // 2, box[1] // 2), 'up', extra=dict(species=sp),
+               note='six mites in a 56x40 box, looping')

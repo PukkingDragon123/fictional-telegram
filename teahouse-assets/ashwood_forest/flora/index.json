@@ -1,0 +1,1112 @@
+[
+ {
+  "name": "heartscar_ash",
+  "species": "Heartscar Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 348,
+  "h": 395,
+  "sheet_cols": 11,
+  "anchor": [
+   184,
+   393
+  ],
+  "path": "trees/heartscar_ash"
+ },
+ {
+  "name": "wrungbark_ash",
+  "species": "Wrungbark Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 166,
+  "h": 254,
+  "sheet_cols": 16,
+  "anchor": [
+   45,
+   252
+  ],
+  "path": "trees/wrungbark_ash"
+ },
+ {
+  "name": "lantern_ash",
+  "species": "Lantern Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 204,
+  "h": 228,
+  "sheet_cols": 16,
+  "anchor": [
+   97,
+   226
+  ],
+  "path": "trees/lantern_ash"
+ },
+ {
+  "name": "bell_ash",
+  "species": "Bell Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 197,
+  "h": 202,
+  "sheet_cols": 16,
+  "anchor": [
+   106,
+   199
+  ],
+  "path": "trees/bell_ash"
+ },
+ {
+  "name": "veil_ash",
+  "species": "Veil Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 221,
+  "h": 179,
+  "sheet_cols": 16,
+  "anchor": [
+   113,
+   177
+  ],
+  "path": "trees/veil_ash"
+ },
+ {
+  "name": "fistcrown_ash",
+  "species": "Fistcrown Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 137,
+  "h": 188,
+  "sheet_cols": 16,
+  "anchor": [
+   63,
+   186
+  ],
+  "path": "trees/fistcrown_ash"
+ },
+ {
+  "name": "stiltroot_ash",
+  "species": "Stiltroot Ash",
+  "kind": "trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 137,
+  "h": 250,
+  "sheet_cols": 16,
+  "anchor": [
+   66,
+   248
+  ],
+  "path": "trees/stiltroot_ash"
+ },
+ {
+  "name": "far_wrungbark_ash",
+  "species": "Wrungbark Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 106,
+  "h": 133,
+  "sheet_cols": 16,
+  "anchor": [
+   46,
+   131
+  ],
+  "path": "far_trees/far_wrungbark_ash"
+ },
+ {
+  "name": "far_lantern_ash",
+  "species": "Lantern Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 102,
+  "h": 117,
+  "sheet_cols": 16,
+  "anchor": [
+   48,
+   115
+  ],
+  "path": "far_trees/far_lantern_ash"
+ },
+ {
+  "name": "far_veil_ash",
+  "species": "Veil Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 125,
+  "h": 100,
+  "sheet_cols": 16,
+  "anchor": [
+   61,
+   98
+  ],
+  "path": "far_trees/far_veil_ash"
+ },
+ {
+  "name": "far_fistcrown_ash",
+  "species": "Fistcrown Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 85,
+  "h": 109,
+  "sheet_cols": 16,
+  "anchor": [
+   39,
+   107
+  ],
+  "path": "far_trees/far_fistcrown_ash"
+ },
+ {
+  "name": "far_stiltroot_ash",
+  "species": "Stiltroot Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 86,
+  "h": 146,
+  "sheet_cols": 16,
+  "anchor": [
+   40,
+   144
+  ],
+  "path": "far_trees/far_stiltroot_ash"
+ },
+ {
+  "name": "far_bell_ash",
+  "species": "Bell Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 97,
+  "h": 94,
+  "sheet_cols": 16,
+  "anchor": [
+   48,
+   92
+  ],
+  "path": "far_trees/far_bell_ash"
+ },
+ {
+  "name": "far_heartscar_ash",
+  "species": "Heartscar Ash (far)",
+  "kind": "far_trees",
+  "frames": 16,
+  "fps": 8,
+  "w": 145,
+  "h": 148,
+  "sheet_cols": 16,
+  "anchor": [
+   69,
+   146
+  ],
+  "path": "far_trees/far_heartscar_ash"
+ },
+ {
+  "name": "stump_sawn",
+  "species": "Sawn Ashwood Stump",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 73,
+  "h": 64,
+  "sheet_cols": 1,
+  "anchor": [
+   36,
+   62
+  ],
+  "path": "deadwood/stump_sawn"
+ },
+ {
+  "name": "stump_axe",
+  "species": "Axe-felled Ashwood Stump",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 73,
+  "h": 53,
+  "sheet_cols": 1,
+  "anchor": [
+   36,
+   48
+  ],
+  "path": "deadwood/stump_axe"
+ },
+ {
+  "name": "stump_hollow",
+  "species": "Hollow Ashwood Stump",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 72,
+  "h": 56,
+  "sheet_cols": 1,
+  "anchor": [
+   36,
+   54
+  ],
+  "path": "deadwood/stump_hollow"
+ },
+ {
+  "name": "log_shelf",
+  "species": "Fallen Ashwood Log",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 152,
+  "h": 39,
+  "sheet_cols": 1,
+  "anchor": [
+   69,
+   34
+  ],
+  "path": "deadwood/log_shelf"
+ },
+ {
+  "name": "log_hollow",
+  "species": "Hollow Ashwood Log",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 154,
+  "h": 42,
+  "sheet_cols": 1,
+  "anchor": [
+   71,
+   38
+  ],
+  "path": "deadwood/log_hollow"
+ },
+ {
+  "name": "ashroot_arch",
+  "species": "Ashroot Arch",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 139,
+  "h": 57,
+  "sheet_cols": 1,
+  "anchor": [
+   68,
+   55
+  ],
+  "path": "deadwood/ashroot_arch"
+ },
+ {
+  "name": "tindershelf_deadwood",
+  "species": "Tinder-shelf",
+  "kind": "deadwood",
+  "frames": 1,
+  "fps": 0,
+  "w": 60,
+  "h": 18,
+  "sheet_cols": 1,
+  "anchor": [
+   30,
+   17
+  ],
+  "path": "deadwood/tindershelf_deadwood"
+ },
+ {
+  "name": "hushblade_s",
+  "species": "Hushblade",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 25,
+  "h": 15,
+  "sheet_cols": 8,
+  "anchor": [
+   12,
+   13
+  ],
+  "path": "grass/hushblade_s"
+ },
+ {
+  "name": "hushblade_m",
+  "species": "Hushblade",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 32,
+  "h": 22,
+  "sheet_cols": 8,
+  "anchor": [
+   16,
+   19
+  ],
+  "path": "grass/hushblade_m"
+ },
+ {
+  "name": "hushblade_l",
+  "species": "Hushblade",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 42,
+  "h": 30,
+  "sheet_cols": 8,
+  "anchor": [
+   21,
+   27
+  ],
+  "path": "grass/hushblade_l"
+ },
+ {
+  "name": "wispgrass_s",
+  "species": "Wisp-grass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 19,
+  "h": 15,
+  "sheet_cols": 8,
+  "anchor": [
+   9,
+   13
+  ],
+  "path": "grass/wispgrass_s"
+ },
+ {
+  "name": "wispgrass_m",
+  "species": "Wisp-grass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 30,
+  "h": 23,
+  "sheet_cols": 8,
+  "anchor": [
+   15,
+   21
+  ],
+  "path": "grass/wispgrass_m"
+ },
+ {
+  "name": "wispgrass_l",
+  "species": "Wisp-grass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 40,
+  "h": 30,
+  "sheet_cols": 8,
+  "anchor": [
+   20,
+   28
+  ],
+  "path": "grass/wispgrass_l"
+ },
+ {
+  "name": "ashsedge_s",
+  "species": "Ashsedge",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 20,
+  "h": 21,
+  "sheet_cols": 8,
+  "anchor": [
+   9,
+   19
+  ],
+  "path": "grass/ashsedge_s"
+ },
+ {
+  "name": "ashsedge_m",
+  "species": "Ashsedge",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 27,
+  "h": 27,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   25
+  ],
+  "path": "grass/ashsedge_m"
+ },
+ {
+  "name": "ashsedge_l",
+  "species": "Ashsedge",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 37,
+  "h": 33,
+  "sheet_cols": 8,
+  "anchor": [
+   19,
+   31
+  ],
+  "path": "grass/ashsedge_l"
+ },
+ {
+  "name": "curlgrass_s",
+  "species": "Curlgrass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 20,
+  "h": 11,
+  "sheet_cols": 8,
+  "anchor": [
+   10,
+   9
+  ],
+  "path": "grass/curlgrass_s"
+ },
+ {
+  "name": "curlgrass_m",
+  "species": "Curlgrass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 28,
+  "h": 18,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   15
+  ],
+  "path": "grass/curlgrass_m"
+ },
+ {
+  "name": "curlgrass_l",
+  "species": "Curlgrass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 35,
+  "h": 21,
+  "sheet_cols": 8,
+  "anchor": [
+   18,
+   17
+  ],
+  "path": "grass/curlgrass_l"
+ },
+ {
+  "name": "hushblade_m_mirror",
+  "species": "Hushblade",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 32,
+  "h": 22,
+  "sheet_cols": 8,
+  "anchor": [
+   17,
+   19
+  ],
+  "path": "grass/hushblade_m_mirror"
+ },
+ {
+  "name": "wispgrass_m_mirror",
+  "species": "Wisp-grass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 30,
+  "h": 23,
+  "sheet_cols": 8,
+  "anchor": [
+   16,
+   21
+  ],
+  "path": "grass/wispgrass_m_mirror"
+ },
+ {
+  "name": "ashsedge_m_mirror",
+  "species": "Ashsedge",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 27,
+  "h": 27,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   25
+  ],
+  "path": "grass/ashsedge_m_mirror"
+ },
+ {
+  "name": "curlgrass_m_mirror",
+  "species": "Curlgrass",
+  "kind": "grass",
+  "frames": 8,
+  "fps": 6,
+  "w": 28,
+  "h": 18,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   15
+  ],
+  "path": "grass/curlgrass_m_mirror"
+ },
+ {
+  "name": "hushfern_0",
+  "species": "Hush-fern",
+  "kind": "ferns",
+  "frames": 8,
+  "fps": 6,
+  "w": 46,
+  "h": 37,
+  "sheet_cols": 8,
+  "anchor": [
+   23,
+   35
+  ],
+  "path": "ferns/hushfern_0"
+ },
+ {
+  "name": "hushfern_1",
+  "species": "Hush-fern",
+  "kind": "ferns",
+  "frames": 8,
+  "fps": 6,
+  "w": 58,
+  "h": 45,
+  "sheet_cols": 8,
+  "anchor": [
+   29,
+   43
+  ],
+  "path": "ferns/hushfern_1"
+ },
+ {
+  "name": "ghostlace_fern",
+  "species": "Ghost-lace Fern",
+  "kind": "ferns",
+  "frames": 8,
+  "fps": 6,
+  "w": 78,
+  "h": 35,
+  "sheet_cols": 8,
+  "anchor": [
+   39,
+   33
+  ],
+  "path": "ferns/ghostlace_fern"
+ },
+ {
+  "name": "wraithtongue_fern",
+  "species": "Wraith-tongue Fern",
+  "kind": "ferns",
+  "frames": 8,
+  "fps": 6,
+  "w": 44,
+  "h": 33,
+  "sheet_cols": 8,
+  "anchor": [
+   22,
+   30
+  ],
+  "path": "ferns/wraithtongue_fern"
+ },
+ {
+  "name": "crownfern",
+  "species": "Crown-fern",
+  "kind": "ferns",
+  "frames": 8,
+  "fps": 6,
+  "w": 80,
+  "h": 47,
+  "sheet_cols": 8,
+  "anchor": [
+   38,
+   45
+  ],
+  "path": "ferns/crownfern"
+ },
+ {
+  "name": "mistberry_bramble_0",
+  "species": "Mistberry Bramble",
+  "kind": "mistberry",
+  "frames": 8,
+  "fps": 6,
+  "w": 71,
+  "h": 37,
+  "sheet_cols": 8,
+  "anchor": [
+   37,
+   33
+  ],
+  "path": "mistberry/mistberry_bramble_0"
+ },
+ {
+  "name": "silence_root_0",
+  "species": "Silence Root",
+  "kind": "silence_root",
+  "frames": 8,
+  "fps": 6,
+  "w": 49,
+  "h": 36,
+  "sheet_cols": 8,
+  "anchor": [
+   26,
+   34
+  ],
+  "path": "silence_root/silence_root_0"
+ },
+ {
+  "name": "mistberry_bramble_1",
+  "species": "Mistberry Bramble",
+  "kind": "mistberry",
+  "frames": 8,
+  "fps": 6,
+  "w": 62,
+  "h": 52,
+  "sheet_cols": 8,
+  "anchor": [
+   32,
+   50
+  ],
+  "path": "mistberry/mistberry_bramble_1"
+ },
+ {
+  "name": "silence_root_1",
+  "species": "Silence Root",
+  "kind": "silence_root",
+  "frames": 8,
+  "fps": 6,
+  "w": 60,
+  "h": 44,
+  "sheet_cols": 8,
+  "anchor": [
+   31,
+   42
+  ],
+  "path": "silence_root/silence_root_1"
+ },
+ {
+  "name": "mistberry_bramble_2",
+  "species": "Mistberry Bramble",
+  "kind": "mistberry",
+  "frames": 8,
+  "fps": 6,
+  "w": 70,
+  "h": 54,
+  "sheet_cols": 8,
+  "anchor": [
+   28,
+   50
+  ],
+  "path": "mistberry/mistberry_bramble_2"
+ },
+ {
+  "name": "silence_root_2",
+  "species": "Silence Root",
+  "kind": "silence_root",
+  "frames": 8,
+  "fps": 6,
+  "w": 44,
+  "h": 48,
+  "sheet_cols": 8,
+  "anchor": [
+   17,
+   46
+  ],
+  "path": "silence_root/silence_root_2"
+ },
+ {
+  "name": "moonlily_0",
+  "species": "Moon-lily",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 36,
+  "h": 41,
+  "sheet_cols": 8,
+  "anchor": [
+   18,
+   38
+  ],
+  "path": "flowers/moonlily_0"
+ },
+ {
+  "name": "spiritbell_0",
+  "species": "Spirit-bell",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 55,
+  "h": 33,
+  "sheet_cols": 8,
+  "anchor": [
+   20,
+   32
+  ],
+  "path": "flowers/spiritbell_0"
+ },
+ {
+  "name": "gloamthistle_0",
+  "species": "Gloam-thistle",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 27,
+  "h": 45,
+  "sheet_cols": 8,
+  "anchor": [
+   13,
+   43
+  ],
+  "path": "flowers/gloamthistle_0"
+ },
+ {
+  "name": "ashlily_0",
+  "species": "Ash-lily",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 19,
+  "h": 43,
+  "sheet_cols": 8,
+  "anchor": [
+   7,
+   41
+  ],
+  "path": "flowers/ashlily_0"
+ },
+ {
+  "name": "candlespire_0",
+  "species": "Candle-spire",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 28,
+  "h": 59,
+  "sheet_cols": 8,
+  "anchor": [
+   14,
+   56
+  ],
+  "path": "flowers/candlespire_0"
+ },
+ {
+  "name": "wraithpipe_0",
+  "species": "Wraith-pipe",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 23,
+  "h": 24,
+  "sheet_cols": 8,
+  "anchor": [
+   12,
+   22
+  ],
+  "path": "flowers/wraithpipe_0"
+ },
+ {
+  "name": "wispclover_0",
+  "species": "Wisp-clover",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 29,
+  "h": 21,
+  "sheet_cols": 8,
+  "anchor": [
+   12,
+   20
+  ],
+  "path": "flowers/wispclover_0"
+ },
+ {
+  "name": "staranemone_0",
+  "species": "Star-anemone",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 37,
+  "h": 22,
+  "sheet_cols": 8,
+  "anchor": [
+   17,
+   21
+  ],
+  "path": "flowers/staranemone_0"
+ },
+ {
+  "name": "duskbluebell_0",
+  "species": "Dusk-bluebell",
+  "kind": "flowers",
+  "frames": 8,
+  "fps": 6,
+  "w": 41,
+  "h": 32,
+  "sheet_cols": 8,
+  "anchor": [
+   16,
+   30
+  ],
+  "path": "flowers/duskbluebell_0"
+ },
+ {
+  "name": "ashcap_cluster",
+  "species": "Ashcap",
+  "kind": "fungi",
+  "frames": 1,
+  "fps": 0,
+  "w": 21,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   9,
+   8
+  ],
+  "path": "fungi/ashcap_cluster"
+ },
+ {
+  "name": "wispcap_cluster",
+  "species": "Wispcap",
+  "kind": "fungi",
+  "frames": 1,
+  "fps": 0,
+  "w": 18,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   9,
+   8
+  ],
+  "path": "fungi/wispcap_cluster"
+ },
+ {
+  "name": "bonestalk_cluster",
+  "species": "Bonestalk",
+  "kind": "fungi",
+  "frames": 1,
+  "fps": 0,
+  "w": 18,
+  "h": 12,
+  "sheet_cols": 1,
+  "anchor": [
+   9,
+   10
+  ],
+  "path": "fungi/bonestalk_cluster"
+ },
+ {
+  "name": "mixed_cluster",
+  "species": "Ashcap and Wispcap",
+  "kind": "fungi",
+  "frames": 1,
+  "fps": 0,
+  "w": 22,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   12,
+   8
+  ],
+  "path": "fungi/mixed_cluster"
+ },
+ {
+  "name": "cushion_moss_s",
+  "species": "Cushion moss",
+  "kind": "moss",
+  "frames": 1,
+  "fps": 0,
+  "w": 19,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   9,
+   8
+  ],
+  "path": "moss/cushion_moss_s"
+ },
+ {
+  "name": "cushion_moss_l",
+  "species": "Cushion moss",
+  "kind": "moss",
+  "frames": 1,
+  "fps": 0,
+  "w": 36,
+  "h": 14,
+  "sheet_cols": 1,
+  "anchor": [
+   18,
+   12
+  ],
+  "path": "moss/cushion_moss_l"
+ },
+ {
+  "name": "ember_moss",
+  "species": "Ember-moss",
+  "kind": "moss",
+  "frames": 8,
+  "fps": 6,
+  "w": 23,
+  "h": 23,
+  "sheet_cols": 8,
+  "anchor": [
+   12,
+   21
+  ],
+  "path": "moss/ember_moss"
+ },
+ {
+  "name": "ashlace_lichen",
+  "species": "Ash-lace Lichen",
+  "kind": "moss",
+  "frames": 1,
+  "fps": 0,
+  "w": 16,
+  "h": 9,
+  "sheet_cols": 1,
+  "anchor": [
+   8,
+   6
+  ],
+  "path": "moss/ashlace_lichen"
+ },
+ {
+  "name": "pixiecup_lichen",
+  "species": "Pixie-cup Lichen",
+  "kind": "moss",
+  "frames": 1,
+  "fps": 0,
+  "w": 17,
+  "h": 12,
+  "sheet_cols": 1,
+  "anchor": [
+   8,
+   9
+  ],
+  "path": "moss/pixiecup_lichen"
+ },
+ {
+  "name": "mossy_rock_a",
+  "species": "Mossy Stone",
+  "kind": "rocks",
+  "frames": 1,
+  "fps": 0,
+  "w": 49,
+  "h": 32,
+  "sheet_cols": 1,
+  "anchor": [
+   25,
+   32
+  ],
+  "path": "rocks/mossy_rock_a"
+ },
+ {
+  "name": "mossy_rock_b",
+  "species": "Mossy Stone",
+  "kind": "rocks",
+  "frames": 1,
+  "fps": 0,
+  "w": 31,
+  "h": 22,
+  "sheet_cols": 1,
+  "anchor": [
+   15,
+   21
+  ],
+  "path": "rocks/mossy_rock_b"
+ },
+ {
+  "name": "mossy_rock_c",
+  "species": "Mossy Stone",
+  "kind": "rocks",
+  "frames": 1,
+  "fps": 0,
+  "w": 46,
+  "h": 38,
+  "sheet_cols": 1,
+  "anchor": [
+   23,
+   38
+  ],
+  "path": "rocks/mossy_rock_c"
+ },
+ {
+  "name": "leaf_litter_a",
+  "species": "Ash leaf litter",
+  "kind": "ground",
+  "frames": 1,
+  "fps": 0,
+  "w": 31,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   17,
+   4
+  ],
+  "path": "ground/leaf_litter_a"
+ },
+ {
+  "name": "leaf_litter_b",
+  "species": "Ash leaf litter",
+  "kind": "ground",
+  "frames": 1,
+  "fps": 0,
+  "w": 17,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   18,
+   4
+  ],
+  "path": "ground/leaf_litter_b"
+ },
+ {
+  "name": "leaf_litter_violet",
+  "species": "Ash leaf litter",
+  "kind": "ground",
+  "frames": 1,
+  "fps": 0,
+  "w": 23,
+  "h": 10,
+  "sheet_cols": 1,
+  "anchor": [
+   17,
+   4
+  ],
+  "path": "ground/leaf_litter_violet"
+ },
+ {
+  "name": "twig_litter_a",
+  "species": "Fallen ash twigs",
+  "kind": "ground",
+  "frames": 1,
+  "fps": 0,
+  "w": 31,
+  "h": 9,
+  "sheet_cols": 1,
+  "anchor": [
+   18,
+   5
+  ],
+  "path": "ground/twig_litter_a"
+ },
+ {
+  "name": "twig_litter_b",
+  "species": "Fallen ash twigs",
+  "kind": "ground",
+  "frames": 1,
+  "fps": 0,
+  "w": 33,
+  "h": 9,
+  "sheet_cols": 1,
+  "anchor": [
+   18,
+   4
+  ],
+  "path": "ground/twig_litter_b"
+ }
+]

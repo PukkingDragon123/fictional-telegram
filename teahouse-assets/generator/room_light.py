@@ -108,7 +108,7 @@ TONE = 0.42                 # how hard bright light is rolled off (V tops out ne
 MOTES, MOTE_GAIN = 420, 0.6            # dust in them
 
 # per-room sun through the window glass: (dx, dy) per unit of travel toward the camera
-SUN = {1: (0.12, 0.52), 2: (0.08, 0.40), 3: (0.25, 0.5)}
+SUN = {1: (0.12, 0.52), 2: (0.04, 0.56), 3: (0.25, 0.5)}
 
 
 def _c(ramp, i):
@@ -117,7 +117,7 @@ def _c(ramp, i):
 
 # light colours, all from the ramps
 SUNLIGHT = _c('hinoki', 5)
-BEAMLIGHT = _c('gold', 4)
+BEAMLIGHT = _c('gold', 3)
 SKY = _c('cloud', 2)
 FIRELIGHT = _c('fire', 3)
 LANTERN = {'paper_lantern_a': _c('copper', 4), 'paper_lantern_b': _c('copper', 4), 'red_lantern': _c('scarlet', 4)}
@@ -1160,8 +1160,8 @@ def _previews(pack, L, out, gifs=True):
         for f in range(FRAMES * 2):
             t = f / FPS
             img = pack.compose(t)
-            out = apply_layers(img, L['shadow'], L['light'][f % FRAMES], L['luts'])
-            ims.append(Image.fromarray(_u8(out[:, sl])).resize((SW * 2, H * 2), Image.NEAREST))
+            lit = apply_layers(img, L['shadow'], L['light'][f % FRAMES], L['luts'])
+            ims.append(Image.fromarray(_u8(lit[:, sl])).resize((SW * 2, H * 2), Image.NEAREST))
         big = Image.new('RGB', (SW * 2, H * 2 * len(ims)))
         for i, im in enumerate(ims):
             big.paste(im, (0, i * H * 2))

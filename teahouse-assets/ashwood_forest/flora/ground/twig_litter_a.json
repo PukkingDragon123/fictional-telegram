@@ -1,0 +1,14 @@
+{
+ "name": "twig_litter_a",
+ "species": "Fallen ash twigs",
+ "kind": "ground",
+ "frames": 1,
+ "fps": 0,
+ "w": 31,
+ "h": 9,
+ "sheet_cols": 1,
+ "anchor": [
+  18,
+  5
+ ]
+}

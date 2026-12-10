@@ -1,0 +1,14 @@
+{
+ "name": "wraithtongue_fern",
+ "species": "Wraith-tongue Fern",
+ "kind": "ferns",
+ "frames": 8,
+ "fps": 6,
+ "w": 44,
+ "h": 33,
+ "sheet_cols": 8,
+ "anchor": [
+  22,
+  30
+ ]
+}

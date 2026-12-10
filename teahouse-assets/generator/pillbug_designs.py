@@ -65,7 +65,7 @@ class Design:
     clearance = 0.075
     head_pitch = -0.12
     head_tuck = -2.2
-    ant_spread, ant_raise, ant_bend = 0.62, 0.62, 0.55
+    ant_spread, ant_raise, ant_bend = 0.6, 0.8, 0.5
     ant_len0 = 0.27
     ant_len1 = 0.34
     ant_r = 0.046
@@ -457,10 +457,11 @@ class Mistberry(Design):
         """Where the waxy bloom still sits: most of the back, rubbed off in
         patches and along the lips. -> 0..1"""
         u, ang, h, rho = self.plate_coords(j, L)
-        n = _noise(L, 5.5, 2.0 + j * 0.7) * 0.6 + _noise(L, 14.0, 8.0) * 0.4
-        top = smoothstep(-1.9, -0.6, -np.abs(ang))              # thinner down the sides
-        lip = smoothstep(-0.98, -0.7, u)                         # rubbed off on the back lip
-        return np.clip((n - 0.38) * 2.6, 0, 1) * top * lip
+        n = _noise(L, 3.2, 2.0 + j * 0.7) * 0.7 + _noise(L, 9.0, 8.0) * 0.3
+        top = smoothstep(-2.3, -1.2, -np.abs(ang))              # thinner low on the sides
+        lip = smoothstep(-0.97, -0.75, u)                        # rubbed off on the back lip
+        rub = smoothstep(0.66, 0.74, n)                          # a few rubbed, glossy patches
+        return np.clip(0.95 - rub, 0, 1) * top * lip
 
     def extras(self):
         out = []
@@ -512,9 +513,12 @@ class Mistberry(Design):
             m = mat[sel]
             ii = idx[sel]
             # bloom: a powdery lighter layer; in shadow it reads as a dusty mid tone
-            on = bl > 0.45
+            on = bl > 0.5
             m[on] = mi('bloom')
             ii[on] = np.clip(ii[on] - 1, 0, 4)
+            # frost: tiny pale clusters on the bloom, a glossy dark sheen where rubbed
+            fr = on & (_noise(L, 34.0, 3.0 + j) > 0.7)
+            ii[fr] = np.minimum(ii[fr] + 1, 4)
             mat[sel] = m
             idx[sel] = ii
 
@@ -524,9 +528,11 @@ class Mistberry(Design):
         if comp.mat == 'shell' and j >= 0 and comp.name != 'hub':
             bl = self.bloom(L, j)[:, None]
             n = _noise(L, 30.0, 4.0)[:, None]
-            dusk = ramp_at(self.MATS['shell']['ramp'], 0.42)
-            pale = np.array((0.62, 0.66, 0.8)) * (0.92 + 0.12 * n)
-            return dusk * (1 - bl * 0.85) + pale * bl * 0.85
+            dusk = ramp_at(self.MATS['shell']['ramp'], 0.36)
+            fine = _noise(L, 60.0, 1.0)[:, None]
+            pale = np.array((0.5, 0.54, 0.72)) * (0.94 + 0.1 * n + 0.08 * fine)
+            k = bl * 0.72
+            return dusk * (1 - k) + pale * k
         if comp.mat == 'leaf':
             n = _noise(L, 20.0, 1.0)[:, None]
             return base * (0.85 + 0.3 * n)
@@ -544,8 +550,8 @@ class Ember(Design):
     MATS = {
         'shell': dict(ramp=[(46, 12, 22), (82, 20, 26), (126, 30, 30), (170, 50, 34), (208, 86, 42), (236, 130, 58),
                             (252, 184, 96)], base=(0.7, 0.18, 0.12), rough=0.32, metal=0.0),
-        'spike': dict(ramp=[(70, 18, 22), (124, 32, 28), (182, 62, 32), (226, 108, 44), (248, 160, 70),
-                            (255, 214, 130)], base=(0.86, 0.36, 0.14), rough=0.35, metal=0.0),
+        'spike': dict(ramp=[(70, 16, 22), (118, 26, 28), (170, 44, 32), (214, 84, 40), (240, 132, 56),
+                            (252, 182, 88)], base=(0.86, 0.36, 0.14), rough=0.35, metal=0.0),
         'flame': dict(ramp=[(196, 92, 34), (240, 150, 56), (255, 204, 104), (255, 238, 180)], base=(1.0, 0.62, 0.22),
                       rough=0.4, metal=0.0, emit=(1.0, 0.55, 0.15), emit_k=1.4),
         'glow': dict(ramp=[(150, 66, 24), (222, 128, 44), (252, 194, 96), (255, 238, 178)], base=(1.0, 0.7, 0.3),
@@ -564,8 +570,7 @@ class Ember(Design):
     def spikes_on(self, j):
         nm = self.body.names[j]
         if nm.startswith('t'):
-            return [(-0.95, 0.75), (-0.48, 0.9), (0.0, 1.0), (0.48, 0.9), (0.95, 0.75)] if j % 2 == 0 else \
-                [(-0.72, 0.8), (-0.24, 0.92), (0.24, 0.92), (0.72, 0.8)]
+            return [(-0.9, 0.8), (0.0, 1.0), (0.9, 0.8)] if j % 2 == 0 else [(-0.45, 0.9), (0.45, 0.9)]
         if nm in ('p1', 'p2'):
             return [(-0.4, 0.55), (0.4, 0.55)]
         return [(0.0, 0.5)]
@@ -581,16 +586,16 @@ class Ember(Design):
                 F = self.surf_frame(j, -hw * 0.25, ang, -0.03)
                 p0, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
                 Ls = 0.2 * sz
-                # a blunt flame: thick at the root, leaning back, the tip curling up
-                m1 = p0 + up * Ls * 0.55 - fw * Ls * 0.18
-                m2 = m1 + up * Ls * 0.4 - fw * Ls * 0.3
-                tp = m2 + up * Ls * 0.12 - fw * Ls * 0.02
-                r0 = 0.085 * sz
-                sp.cap(p0, m1, r0, r0 * 0.62, k=0.03)
-                sp.cap(m1, m2, r0 * 0.62, r0 * 0.36, k=0.02)
-                sp.ell(p0 + up * 0.02, (r0 * 1.15, r0 * 0.5, r0 * 1.15), R=F[:3, :3], k=0.03)
-                tips.cap(m2 - (m2 - m1) * 0.15, tp, r0 * 0.38, r0 * 0.22, k=0.01)
-                tips.ell(tp, (r0 * 0.24,) * 3, k=0.01)
+                # a blunt flame: a fat root, an S-bend leaning back, a round glowing tip
+                m1 = p0 + up * Ls * 0.45 + fw * Ls * 0.06
+                m2 = m1 + up * Ls * 0.34 - fw * Ls * 0.22
+                tp = m2 + up * Ls * 0.16 - fw * Ls * 0.16
+                r0 = 0.095 * sz
+                sp.cap(p0, m1, r0, r0 * 0.74, k=0.03)
+                sp.cap(m1, m2, r0 * 0.74, r0 * 0.5, k=0.03)
+                sp.ell(p0 + up * 0.02, (r0 * 1.2, r0 * 0.55, r0 * 1.2), R=F[:3, :3], k=0.035)
+                tips.cap(m2 - (m2 - m1) * 0.2, tp, r0 * 0.5, r0 * 0.36, k=0.02)
+                tips.ell(tp, (r0 * 0.38,) * 3, k=0.015)
             out += [sp, tips]
         # the belly lights: round warm lamps set in each belly plate
         for j, nm in enumerate(b.names[:9]):
@@ -638,8 +643,8 @@ class Ember(Design):
             # the flame spike warms toward its tip
             pr = comp.prims[0]
             rel = L - np.asarray(pr[4])
-            tt = np.clip(np.linalg.norm(rel, axis=1) / 0.2, 0, 1)
-            return ramp_at(self.MATS['spike']['ramp'], 0.3 + 0.6 * tt)
+            tt = np.clip(np.linalg.norm(rel, axis=1) / 0.17, 0, 1)
+            return ramp_at(self.MATS['spike']['ramp'], 0.22 + 0.58 * tt)
         return base
 
 
@@ -707,10 +712,13 @@ class Ironclad(Design):
             v.box(F[:3, 3], (0.018, 0.05, 0.12), R=F[:3, :3], rnd=0.01, op=SUB)
         out.append(v)
         # the headlamp on the brow
-        F = self.surf_frame(0, 0.02, 0.0, 0.0)
-        lp, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
+        F = self.surf_frame(0, -0.06, 0.0, -0.01)
+        tl = self.cuts[0][1]
+        lp = F[:3, 3]
+        fw = np.array((math.cos(tl), math.sin(tl), 0.0))      # forward and up in the world, in T1's frame
+        up = np.array((-math.sin(tl), math.cos(tl), 0.0))
         br = Comp('lamp', 't1', 'brass', step=0.0035)
-        c0 = lp + up * 0.07 + fw * 0.04
+        c0 = lp + up * 0.09 + fw * 0.02
         br.cap(lp, c0, 0.05, 0.045, k=0.02)
         br.cap(c0 - fw * 0.06, c0 + fw * 0.07, 0.07, 0.075, k=0.01)
         br.ell(c0 + fw * 0.08, (0.02, 0.07, 0.07), R=frame_from(fw, up), op=SUB, k=0.005)
@@ -836,21 +844,22 @@ class SilenceRoot(Design):
             p = F[:3, 3].copy()
             out_d = F[:3, 1].copy()
             c = Comp(f'root{seed}', nm, 'root', step=0.0035)
-            n = 16
-            L = rng.uniform(0.55, 0.85)
-            curl = rng.uniform(4.0, 7.0) * (1 if seed % 2 else -1)
-            r0 = 0.04
+            n = 26
+            L = rng.uniform(0.55, 0.8)
+            up_curl = seed % 3 == 1                       # most curl down and under, some up and over
+            k0, k1 = rng.uniform(1.0, 2.0), rng.uniform(14.0, 20.0)
+            r0 = 0.036
             pts = [p]
-            d = _n(out_d + np.array((rng.uniform(-0.3, 0.3), -0.35, 0)))
-            side = np.array((0, 0, float(s)))
+            d = _n(out_d * 1.0 + np.array((rng.uniform(-0.35, 0.1), -0.15 if not up_curl else 0.25, 0)))
+            axis = _n(np.array((1.0, 0.15 * rng.uniform(-1, 1), 0.0)))
+            sgn = (1.0 if s > 0 else -1.0) * (-1.0 if up_curl else 1.0)
             for k in range(1, n + 1):
                 t = k / n
-                # turn about a slowly swinging axis: an outward, downward curl
-                axis = _n(np.cross(d, (0, 1.0, 0)) + np.array((0, 0.3, 0)))
-                ang = curl * (L / n) * (0.4 + 1.6 * t * t)
+                ang = sgn * (k0 + k1 * t ** 2.2) * (L / n)
                 K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
                 Rk = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
-                d = _n(Rk @ d + np.array((0, -0.03, 0)) + side * 0.02)
+                d = _n(Rk @ d)
+                axis = _n(axis + np.array((0, 0, 0.04 * s)))   # a slight twist: a loose helix
                 pts.append(pts[-1] + d * L / n)
             for k in range(n):
                 ra = r0 * (1 - 0.75 * k / n)
@@ -859,8 +868,9 @@ class SilenceRoot(Design):
                 if k % 4 == 2:                          # little knots along it
                     c.ell(pts[k + 1], (ra * 1.25,) * 3, k=0.01)
             # a rootlet branching off half way
-            m = pts[n // 2]
-            q = m + _n(np.cross(d, side) + side) * 0.12 + np.array((0, -0.06, 0))
+            m = pts[n // 3]
+            side = np.array((0, 0, float(s)))
+            q = m + _n(side + np.array((0.3, -0.5, 0))) * 0.12
             c.cap(m, q, r0 * 0.45, r0 * 0.15, k=0.01)
             out.append(c)
         return out
@@ -889,8 +899,8 @@ class SilenceRoot(Design):
         base = super().col3d(comp, L, N)
         if comp.mat in ('shell', 'head'):
             n = _noise(L, 10.0, 1.0)[:, None]
-            pit = (_noise(L, 26.0, 5.0)[:, None] > 0.72) * 0.12
-            return base * (0.92 + 0.12 * n - pit)
+            pit = smoothstep(0.74, 0.8, _noise(L, 30.0, 5.0))[:, None] * 0.1
+            return base * (0.93 + 0.1 * n - pit)
         if comp.mat == 'root':
             ring = (np.mod(L[:, 0] * 23 + L[:, 1] * 19 + L[:, 2] * 21, 1.0) < 0.16)[:, None]
             n = _noise(L, 16.0, 3.0)[:, None]
@@ -966,7 +976,7 @@ class Amanita(Design):
         nm = b.names[j]
         hw = b.w[j] / 2
         ch = Comp('chain', nm, 'gold', step=0.0028)
-        n = 23
+        n = 21
         angs = np.linspace(-1.62, 1.62, n)
         for k, a in enumerate(angs):
             F = self.surf_frame(j, -hw + self.lip_w + 0.03, a, 0.02)
@@ -980,7 +990,7 @@ class Amanita(Design):
             else:
                 Rl = frame_from(tg, np.cross(tg, nrm))
                 Rl = np.column_stack([Rl[:, 0], Rl[:, 2], -Rl[:, 1]])
-            ch.tor(p, 0.033, 0.0105, R=Rl @ np.diag((1.0, 1.0, 1.0)))
+            ch.tor(p, 0.038, 0.0135, R=Rl)
         out.append(ch)
         # hair: a dark red fringe on the head, peeping out under the cap
         hr = Comp('hair', 'head', 'hair', step=0.004)

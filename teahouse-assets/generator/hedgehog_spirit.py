@@ -437,8 +437,10 @@ def pose(**kw):
              eyes='open', lid=0.0, look=(0.0, 0.0), brow=None, mouth='smile', talk=0.0, blush=0.0,
              ear_l=0.0, ear_r=0.0, ear_drop=0.0, cheeks=0, puff=0,
              bow=0.0, glow=0.0, flame=0.0, rim=0.0, t=0.0, sparks=0.0, stars=0.0, smoke=-1.0, warm=0.0,
-             sniff=0, burst=-1.0, embers=0.25, motes=1.0, paws=0.0, stick=None, crumbs=-1.0,
-             huff=-1.0, sweat=-1.0, sparkle=-1.0, curl=False, tongue=0.0)
+             sniff=0, burst=-1.0, embers=0.25, motes=1.0, stick=None, crumbs=-1.0,
+             huff=-1.0, sweat=-1.0, sparkle=-1.0, curl=False, tongue=0.0, swell=0,
+             arm_l='rest', arm_r='rest', foot_l=0.0, foot_r=0.0, steam=-1.0, bug=None,
+             jet=0.0, jet_t=0.0, jet_to=(24.0, -5.0), jet_w=1.0, burnt_puff=-1.0)
     p.update(kw)
     return p
 
@@ -455,7 +457,7 @@ class Hog:
                                dict(L=6.6 * s, w0=1.3 * s, row=2.3 * s, gap=1.45 * s))
         self.env = env                    # top row the flames may reach, per column (the arch)
         self._ears, self._halos = {}, {}
-        g = self.g = dict(Q=(0.0, -33.0), halo=(0.0, -35.0, 30.0, 32.5), face_c=(0.0, -34.0),
+        g = self.g = dict(Q=(0.0, -33.0), halo=(0.0, -36.5, 30.0, 31.0), face_c=(0.0, -34.0),
                           eye=9.5, eye_y=-35.5, nose=(0.0, -30.6), mouth_y=-27.6,
                           ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(0.0, -52.5), chest=(0.0, -13.0, 15.5, 12.0))
         self._build()
@@ -471,8 +473,8 @@ class Hog:
     def _build(self):
         self.halo(0)
         self.L_face = {0: self._face(0), 1: self._face(1)}
-        self.L_chest = self._chest()
-        self.L_paws = self._paws_rest()
+        self._bellies = {}
+        self.belly(0)
         self.L_bow, self.bow_info = self._bow()
         self.L_strap = {k: self._strap(k) for k in (0, 1)}
         self._ridge()
@@ -486,7 +488,7 @@ class Hog:
         P = self.P()
         hx, hy, rx, ry = self.g['halo']
         grow = 2.6 * puff
-        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 3.0) & (P.Y < -1.0)
+        m = superell(P, hx, hy, rx + grow, ry + grow, 2.0, 2.4) & (P.Y < -4.0)
         qx, qy = self.g['Q']
         th = np.degrees(np.arctan2(P.X - qx, -(P.Y - qy)))
         lit = 0.5 + 0.5 * np.cos(np.radians(th + 40))
@@ -601,46 +603,183 @@ class Hog:
         self.m_face = m2
         return P
 
-    def _chest(self):
-        """Chest and belly fur below her chin, in the shadow of her head, ember-lit from below."""
+    def belly(self, swell=0):
+        """Her round furry belly: soft cream fur in layered tufts, lighter in the middle, shaded where
+        it turns away on the right and under her chin, a few longer wisps on its edge, ember-lit
+        from below. swell = 1 when she breathes in to spit fire."""
+        if swell in self._bellies:
+            return self._bellies[swell]
         P = self.P()
-        cx, cy, rx, ry = self.g['chest']
-        m = P.ell(cx, cy, rx, ry) & (P.Y < -0.5)
-        st = fur_strokes(P, np.zeros_like(P.X), np.ones_like(P.X), period=2.6 * (1.6 if self.big else 1), seed=9)
-        z = np.full(P.X.shape, 3)
-        z = feather(z, P.ell(-6.5, -12.5, 7.0, 8.0), 4, st, 0.6)
-        z = feather(z, P.ell(0, -22.0, 9.5, 3.2), 2, st, 0.5)                      # under her chin
-        z = feather(z, P.ell(11.0, -10.0, 5.0, 9.0), 2, st, 0.6)
-        z = feather(z, P.ell(-3.0, -8.0, 4.0, 4.0), 5, st, 0.5)                    # the fluffy bib
-        paint_tones(P, m, z, FUR)
-        ed = edge_down(m)
-        P.put(ed, LAMP[3])
-        P.put(np.roll(ed, -1, axis=0) & m & (np.abs(P.X) < 8), LAMP[4])
-        return P
-
-    def _paws_rest(self):
-        P = self.P()
-        for sgn in (-1, 1):
-            self.paw(P, sgn * 6.6, -3.0, sgn)
-        return P
-
-    def paw(self, P, cx, cy, sgn, up=False):
-        """A little pink-grey front paw: three toes, a warm rim from the coals."""
         s = self.s
-        rx, ry = 3.9, 2.7
-        m = P.ell(cx, cy, rx, ry)
+        g = 1.1 * swell
+        cx, cy, rx, ry = 0.0, -12.6 - 0.5 * g, 14.6 + g, 12.6 + g * 0.6
+        m = P.ell(cx, cy, rx, ry) & (P.Y < -0.3)
+        st = fur_strokes(P, np.zeros_like(P.X), np.ones_like(P.X), period=2.8 * (1.6 if self.big else 1), seed=9)
+        z = np.full(P.X.shape, 4)
+        z = feather(z, P.ell(-1.6, -12.0, 8.0, 7.6), 5, st, 0.6)                 # lightest in the middle
+        z = feather(z, P.ell(10.8 + g, -12.0, 6.0, 11.5), 3, st, 0.6)            # turning away on the right
+        z = feather(z, P.ell(15.0 + g, -11.0, 2.6, 8.5), 2, st, 0.5)
+        z = feather(z, P.ell(-13.0 - g, -13.0, 2.4, 7.0), 3, st, 0.5)            # and a little on the left
+        z = feather(z, P.ell(0, -23.6 - g * 0.5, 10.5, 3.0), 3, st, 0.4)         # in the shadow of her chin
+        z = feather(z, P.ell(0, -24.8 - g * 0.5, 6.5, 1.6), 2, st, 0.3)
+        paint_tones(P, m, z, FUR)
+        # layered tufts: rows of soft scallops, each a little darker along its lower edge
+        rows = [(-20.5, 3, 5.2), (-16.5, 4, 5.0), (-12.5, 5, 4.8), (-8.5, 4, 5.0), (-4.6, 3, 5.4)]
+        for k, (y, n, dx) in enumerate(rows):
+            for i in range(n):
+                x = (i - (n - 1) / 2) * dx + (0.0 if k % 2 == 0 else 0.4)
+                if not m[min(P.h - 1, max(0, P.to_px(x, y)[1])), min(P.w - 1, max(0, P.to_px(x, y)[0]))]:
+                    continue
+                w = 1.7 if not self.big else 1.9
+                pts = [(x - w, y - 0.5), (x - w * 0.5, y + 0.4), (x, y + 0.8), (x + w * 0.5, y + 0.4), (x + w, y - 0.5)]
+                X0, Y0 = P.to_px(x, y)
+                under = z[Y0, X0] if 0 <= X0 < P.w and 0 <= Y0 < P.h else 4
+                col = FUR[max(1, under - 1)]
+                for (a, b), (c, d) in zip(pts, pts[1:]):
+                    for t in np.linspace(0, 1, int(3 * s) + 2):
+                        X, Y = P.to_px(a + (c - a) * t, b + (d - b) * t)
+                        if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
+                            P.pxi(X, Y, col)
+                if self.big:                                       # a lit crest on each tuft
+                    for t in np.linspace(-0.6, 0.6, 5):
+                        X, Y = P.to_px(x + t * w, y - 0.9 - 0.4 * (1 - abs(t)))
+                        if 0 <= X < P.w and 0 <= Y < P.h and m[Y, X]:
+                            P.pxi(X, Y, FUR[min(5, under + 1)])
+        # longer wisps on the outline
+        wisps = [(-14.2, -17.0, -1.0, 0.2), (-15.0, -11.5, -1.0, 0.5), (-13.6, -6.0, -0.9, 0.8),
+                 (-9.0, -1.8, -0.5, 1.0)]
+        n = max(2, int(round(2.4 * s)))
+        for (x, y, dx, dy) in wisps:
+            for sgn in (-1, 1):
+                X0, Y0 = P.to_px(sgn * (abs(x) + g), y)
+                col = FUR[4] if sgn < 0 else FUR[2]
+                for i in range(n):
+                    P.pxi(int(math.floor(X0 + 0.5 + sgn * abs(dx) * i * 0.9)), int(math.floor(Y0 + 0.5 + dy * i * 0.9)),
+                          col)
+        mm = P.a[..., 3] > 0
+        ed = edge_down(mm)
+        P.put(ed & (np.abs(P.X) < 12), LAMP[3])
+        P.put(np.roll(ed, -1, axis=0) & mm & (np.abs(P.X) < 7), LAMP[4])
+        self._bellies[swell] = P
+        return P
+
+    def feet(self, pen, q):
+        """Two little pink-grey feet poking out under her belly, toes forward."""
+        for sgn, lift in ((-1, q['foot_l']), (1, q['foot_r'])):
+            cx, cy = sgn * 7.0, -1.7 - lift
+            cells = pen.ell(cx, cy, 4.3, 2.5, None)
+            for (X, Y, u, v) in cells:
+                c = SKIN[3]
+                if v < -0.3 and u * sgn < 0.3:
+                    c = SKIN[4]
+                if u * sgn > 0.45 or v > 0.5:
+                    c = SKIN[2]
+                pen.F.pxi(X, Y, c, keep=False)
+            for k in (-1, 0, 1):
+                pen.px(cx + k * 1.5 - sgn * 0.2, cy + 1.6, SKIN[1])
+                if self.big:
+                    pen.px(cx + k * 1.5 - sgn * 0.2, cy + 1.2, SKIN[1])
+                    pen.ell(cx + k * 1.5 - sgn * 0.2, cy + 2.1, 0.35, 0.25, FUR[4])   # tiny claws
+            if lift < 0.3:
+                pen.line([(cx - 3.0, cy + 2.3), (cx + 3.0, cy + 2.3)], LAMP[3], 1.0, keep=False)
+
+    ARM = {   # paw (x, y), elbow (x, y), paw kind - for her right arm (x > 0); mirrored for the left
+        'rest': ((6.6, -11.2), (15.4, -14.6), 'rest'), 'side': ((16.8, -6.8), (17.0, -14.0), 'rest'),
+        'hold': ((3.2, -21.4), (14.4, -15.8), 'hold'), 'wave': ((21.5, -37.5), (20.6, -26.0), 'wave'),
+        'up': ((20.0, -31.0), (20.0, -23.0), 'fist'), 'fist': ((8.2, -15.6), (16.2, -15.0), 'fist'),
+        'pat': ((4.6, -9.0), (13.8, -12.0), 'rest'), 'reach': ((5.6, -4.2), (14.6, -10.0), 'rest'),
+        'hip': ((14.8, -10.0), (19.0, -15.5), 'fist'), 'tap': ((9.0, -18.5), (17.2, -16.5), 'point'),
+    }
+
+    def arm_spec(self, a, side):
+        if isinstance(a, str):
+            (px_, py_), (ex, ey), kind = self.ARM[a]
+        elif len(a) == 3 and isinstance(a[0], str):              # (preset_a, preset_b, t): in between
+            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]], a[2]
+            t = a[2]
+            (p0, e0, k0), (p1, e1, k1) = self.ARM[a[0]], self.ARM[a[1]], None
+            px_, py_ = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
+            ex, ey = e0[0] + (e1[0] - e0[0]) * t, e0[1] + (e1[1] - e0[1]) * t
+            kind = k0 if t < 0.5 else self.ARM[a[1]][2]
+        else:
+            px_, py_, kind, ex, ey = a
+        return (side * px_, py_), (side * ex, ey), kind
+
+    def arms(self, F, q, ox, oy):
+        """Her two little furry arms, drawn as shapes in front of the belly, each with a dark seam
+        where it lies over her fur, and pink-grey paws (resting, fist, waving, holding)."""
+        s = self.s
+        for side, spec in ((-1, q['arm_l']), (1, q['arm_r'])):
+            (pxx, pyy), (ex, ey), kind = self.arm_spec(spec, side)
+            sx, sy = side * 12.6, -20.6
+            P = self.P()
+            pts = []
+            for i in range(13):
+                t = i / 12
+                # quadratic through the elbow
+                x = (1 - t) ** 2 * sx + 2 * (1 - t) * t * (2 * ex - 0.5 * (sx + pxx)) + t * t * pxx
+                y = (1 - t) ** 2 * sy + 2 * (1 - t) * t * (2 * ey - 0.5 * (sy + pyy)) + t * t * pyy
+                pts.append((x, y, 2.7 - 0.5 * t))
+            m = np.zeros((self.h, self.w), bool)
+            for (x, y, r) in pts:
+                m |= P.ell(x, y, r, r)
+            # fur tones: lit on the upper left of each limb
+            dirs = [(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(12)]
+            z = np.full(P.X.shape, 4 if side < 0 else 3)
+            for (x, y, r), (dx, dy) in zip(pts[:-1], dirs):
+                n = math.hypot(dx, dy) + 1e-6
+                nx, ny = -dy / n, dx / n
+                if nx * LIGHT[0] + ny * LIGHT[1] < 0:
+                    nx, ny = -nx, -ny
+                z[P.ell(x + nx * r * 0.55, y + ny * r * 0.55, r * 0.5, r * 0.5) & m] = 5 if side < 0 else 4
+                z[P.ell(x - nx * r * 0.6, y - ny * r * 0.6, r * 0.45, r * 0.45) & m] = 3 if side < 0 else 2
+            paint_tones(P, m, z, FUR)
+            # paw
+            pm = self._paw_shape(P, pxx, pyy, kind, side)
+            mm = m | pm
+            # a seam where the arm lies over the body
+            edge = mm & ~ndi.binary_erosion(mm)
+            under = F.a[..., 3] > 0
+            sh_x, sh_y = ox, oy
+            e2 = np.zeros_like(edge)
+            e2[max(0, sh_y):self.h + min(0, sh_y), max(0, sh_x):self.w + min(0, sh_x)] = \
+                edge[max(0, -sh_y):self.h - max(0, sh_y), max(0, -sh_x):self.w - max(0, sh_x)]
+            seam = e2 & under
+            Fr = Frame(self.w, self.h)
+            Fr.over(P, ox, oy)
+            ys, xs = np.nonzero(seam)
+            for Y, X in zip(ys, xs):
+                c = tuple(int(v) for v in Fr.a[Y, X, :3])
+                Fr.a[Y, X, :3] = pixel.step(c, -2)
+            F.over(Fr)
+
+    def _paw_shape(self, P, x, y, kind, side):
+        """A pink-grey paw at (x, y): rest (fingers down), fist, wave (fingers spread), hold, point."""
+        s = self.s
+        rx, ry = (2.6, 2.2) if kind in ('rest', 'wave', 'point') else (2.4, 2.3)
+        m = P.ell(x, y, rx, ry)
         z = np.full(P.X.shape, 3)
-        z[P.ell(cx - 0.9, cy - 0.9, 2.4, 1.2)] = 4
-        z[P.ell(cx + 1.6 * sgn, cy + 0.8, 2.2, 1.6)] = 2 if sgn > 0 else 3
+        z[P.ell(x - 0.8, y - 0.8, rx * 0.55, ry * 0.45)] = 4
+        z[P.ell(x + 1.0 * side, y + 0.9, rx * 0.6, ry * 0.5)] = 2
+        if kind == 'wave':
+            for k in (-1.2, 0.0, 1.2):
+                m |= P.ell(x + k, y - ry - 0.3 + abs(k) * 0.3, 0.75, 1.0)
         paint_tones(P, m, z, SKIN)
-        for k in (-1, 0, 1):                                   # toes
-            X, Y = P.to_px(cx + k * 1.35, cy + ry * 0.55)
-            P.pxi(X, Y, SKIN[1])
-            if self.big:
-                P.pxi(X, Y - 1, SKIN[1])
-                P.pxi(X, Y + 1, SKIN[2])
-        if not up:
-            P.put(edge_down(m), LAMP[3])
+        if kind in ('rest', 'point'):
+            for k in (-1, 0, 1):
+                X, Y = P.to_px(x + k * 0.95, y + ry * 0.55)
+                P.pxi(X, Y, SKIN[1])
+        elif kind in ('fist', 'hold'):
+            for t in np.linspace(-1.2, 1.2, int(4 * s) + 2):
+                X, Y = P.to_px(x + t, y - 0.2 + 0.25 * t * t)
+                P.pxi(X, Y, SKIN[1])
+        elif kind == 'wave':
+            for k in (-0.6, 0.6):
+                X, Y = P.to_px(x + k, y - ry - 0.2)
+                P.pxi(X, Y, SKIN[1])
+        if kind == 'point':
+            m |= P.ell(x - side * 1.6, y - 1.9, 0.8, 1.6, side * 0.6)
+            P.put(P.ell(x - side * 1.6, y - 1.9, 0.8, 1.6, side * 0.6), SKIN[3])
         return m
 
     def ear(self, side, ang, drop=0.0):
@@ -943,6 +1082,19 @@ class Hog:
             pen.line(philtrum, line_c, w)
             pen.line([(0, my + 0.2), (-1.3, my + 1.0), (-2.7, my + 1.0), (-3.4, my + 0.5)], line_c, w)
             pen.line([(0, my + 0.2), (1.4, my + 0.9), (2.8, my + 0.4), (3.8, my - 0.8)], line_c, w)
+        elif m == 'shout':
+            pen.line([(0, ny + 2.2), (0, my + 0.4)], line_c, w)
+            for (X, Y, u, v) in pen.ell(0, my + 2.2, 2.9, 1.9, None):
+                if v > -0.75:
+                    pen.F.pxi(X, Y, SKIN[3] if v > 0.4 and abs(u) < 0.55 else CHAR[1])
+            pen.line([(-3.2, my + 1.4), (-1.5, my + 0.6), (1.5, my + 0.6), (3.2, my + 1.4)], line_c, w)
+            if self.big:
+                for sgn in (-1, 1):
+                    pen.ell(sgn * 1.0, my + 1.0, 0.5, 0.45, FUR[5])          # two tiny teeth
+        elif m == 'spit':
+            pen.line([(0, ny + 2.2), (0.3, my + 0.4)], line_c, w)
+            for (X, Y, u, v) in pen.ell(0.6, my + 1.7, 1.7, 1.5, None):
+                pen.F.pxi(X, Y, CHAR[1] if u * u + v * v < 0.6 else SKIN[1])
         elif m == 'lick':
             pen.line(philtrum, line_c, w)
             corners(0.25)
@@ -1026,36 +1178,6 @@ class Hog:
         for k in (-1, 1):                                          # bite notches
             pen.px(tx + k * r * 0.95, ty - 0.6, None if False else (WOOD[0]))
 
-    def paws_up(self, pen, P, q):
-        """Front paws lifted off the coals (0 = resting .. 1 = up at her mouth), forearms to them."""
-        a = q['paws']
-        s = self.s
-        for sgn in (-1, 1):
-            rx_, ry_ = sgn * 6.6, -3.0
-            ux, uy = sgn * 3.6, -21.0
-            px_, py_ = rx_ + (ux - rx_) * a, ry_ + (uy - ry_) * a
-            # forearm: a short furry limb from the chest side to the paw
-            sx, sy = sgn * 9.5, -10.0
-            for i in range(9):
-                t = i / 8
-                x, y = sx + (px_ - sx) * t, sy + (py_ + 1.2 - sy) * t
-                pen.ell(x, y, 2.4 - 0.4 * t, 2.2, FUR[3] if sgn > 0 else FUR[4], keep=False)
-            pen.ell(sx - 0.8 * sgn, sy - 0.6, 1.4, 1.6, FUR[4] if sgn < 0 else FUR[3], keep=False)
-            cells = pen.ell(px_, py_, 3.0, 2.3, None)
-            for (X, Y, u, v) in cells:
-                c = SKIN[3]
-                if u * sgn > 0.35 or v > 0.45:
-                    c = SKIN[2]
-                if v < -0.35 and u * sgn < 0.2:
-                    c = SKIN[4]
-                pen.F.pxi(X, Y, c, keep=False)
-            for k in (-1, 0, 1):
-                pen.px(px_ + k * 1.1, py_ - 1.6 + abs(k) * 0.3, SKIN[1])        # fingers curled over
-        # hind feet show when the front paws are up
-        for sgn in (-1, 1):
-            pen.ell(sgn * 9.2, -1.6, 3.0, 1.8, SKIN[2], keep=False)
-            pen.ell(sgn * 9.2 - 0.6, -2.2, 1.8, 0.8, SKIN[3], keep=False)
-
     # ---------------------------------------------------------- fire
     def flames(self, q, front=False):
         """Flames rising from her back: tongues behind the halo that hook and curl like little fire
@@ -1138,7 +1260,7 @@ class Hog:
             if q['embers'] > 0 and up > 0.55 and sel < q['embers'] * 0.45:
                 e = 0.3 + 0.45 * max(0.0, math.sin(2 * math.pi * (q['t'] + ph))) * min(1.0, q['embers'] * 3)
             if q['glow'] > 0:
-                g = np.clip(q['glow'] * 2.0 - (1 - up) * 1.1, 0, 1)
+                g = np.clip(q['glow'] * 1.7 - (1 - up) * 2.1, 0, 1) * (1.0 if sel < 0.7 else 0.0)
                 e = max(e, g * (0.7 + 0.3 * math.sin(2 * math.pi * (2 * q['t'] + ph))))
             if e < 0.3:
                 continue
@@ -1164,7 +1286,9 @@ class Hog:
             F.over(self.flames(dict(q, flame=q['flame'] * 0.9), front=True), bx, by)
         for side, a in ((-1, q['ear_l']), (1, q['ear_r'])):
             F.over(self.ear(side, a, q['ear_drop']), hx, hy)
-        F.over(self.L_chest, bx, by)
+        F.over(self.belly(q['swell']), bx, by)
+        pb = Pen(F, self.anchor, s, bx, by)
+        self.feet(pb, q)
         F.over(self.L_face[q['cheeks']], hx, hy)
         F.over(self.L_strap[q['cheeks']], hx, hy)
         pen = Pen(F, self.anchor, s, hx, hy)
@@ -1173,24 +1297,98 @@ class Hog:
         self.nose_mouth(pen, q)
         self.bow_tails(pen, q)
         F.over(self.L_bow, hx, hy)
-        pb = Pen(F, self.anchor, s, bx, by)
-        if q['paws'] > 0.01 or q['stick']:
-            self.stick(Pen(F, self.anchor, s, bx, by), q)
-            self.paws_up(pb, None, q)
-        else:
-            F.over(self.L_paws, bx, by)
+        self.stick(pb, q)
+        self.arms(F, q, bx, by)
         if q['sweat'] >= 0:
             self.sweat(pen, q)
+        if q['bug']:
+            self.bug(Pen(F, self.anchor, s), q['bug'])
+        if q['jet'] > 0:
+            F.over(self.jet(q, hx, hy))
         a = finish(F.a, F.keep)
         self.post(a, q, bx, by, hx, hy)
         return a
 
     def sweat(self, pen, q):
         k = q['sweat']
-        x, y = 15.8, -41.0 + 3.0 * k
-        pen.ell(x, y, 1.3, 1.6, ramp('sky')[3])
-        pen.ell(x, y - 1.4, 0.6, 0.9, ramp('sky')[3])
-        pen.px(x - 0.5, y - 0.3, ramp('sky')[4])
+        x, y = 16.4, -41.0 + 3.0 * k
+        sky = ramp('sky')
+        pen.ell(x, y, 1.3, 1.6, sky[3])
+        pen.ell(x, y - 1.4, 0.6, 0.9, sky[3])
+        pen.px(x - 0.5, y - 0.3, sky[4])
+
+    def bug(self, pen, b):
+        """A little Ashwood mistberry beetle: a round blue-violet shell with a sheen, a black head
+        with a bright eye, feelers and six tiny legs. Charred: sooty black, feelers frizzled, eyes
+        wide."""
+        x, y, d = b['x'], b['y'], b['dir']
+        st = b.get('state', 'walk')
+        step = b.get('step', 0)
+        MB = ramp('mistberry')
+        burnt = st in ('char', 'flee')
+        shell = [CHAR[0], CHAR[1], CHAR[2], ASH[3]] if burnt else [MB[0], MB[1], MB[2], MB[4]]
+        # legs (behind the shell)
+        for i, lx in enumerate((-2.0, 0.0, 2.0)):
+            sw = (1 if (step + i) % 2 else -1) * (0.9 if st == 'flee' else 0.6)
+            if st in ('look', 'char'):
+                sw = 0
+            pen.line([(x + lx, y - 1.6), (x + lx + sw, y - 0.2)], CHAR[1] if not burnt else CHAR[0], 1.0)
+        cells = pen.ell(x, y - 2.4, 3.3, 2.2, None)
+        for (X, Y, u, v) in cells:
+            c = shell[2]
+            if v > 0.35:
+                c = shell[1]
+            if u * d < -0.55 and v > -0.2:
+                c = shell[1]
+            pen.F.pxi(X, Y, c)
+        pen.px(x - 1.0 * d, y - 3.6, shell[3])                          # the sheen
+        pen.px(x - 0.2 * d, y - 3.7, shell[3] if not burnt else CHAR[2])
+        if not burnt:
+            pen.line([(x - 0.2 * d, y - 4.4), (x - 0.2 * d, y - 1.0)], MB[0], 1.0)   # the split of the shell
+        else:
+            pen.px(x + 1.2 * d, y - 2.0, FIRE[2])                       # an ember still glowing in the soot
+        hxx, hyy = x + d * 3.6, y - 2.0 + (0.6 if st == 'look' else 0.0) * -1
+        pen.ell(hxx, hyy, 1.4, 1.2, CHAR[0])
+        pen.px(hxx + 0.3 * d, hyy - 0.5, GLINT)
+        if burnt:
+            pen.px(hxx - 0.6 * d, hyy - 0.5, GLINT)
+        # feelers
+        if burnt:
+            for k in (-1, 1):
+                pen.line([(hxx + d * 0.8, hyy - 0.8), (hxx + d * 1.4, hyy - 2.2 + k * 0.3),
+                          (hxx + d * 0.8, hyy - 3.2), (hxx + d * 1.8, hyy - 4.0 + k * 0.4)], CHAR[2], 1.0)
+        else:
+            up = 1.2 if st == 'look' else 0.0
+            pen.line([(hxx + d * 0.8, hyy - 0.8), (hxx + d * 2.2, hyy - 2.2 - up), (hxx + d * 3.4, hyy - 2.4 - up)],
+                     CHAR[1], 1.0)
+
+    def jet(self, q, hx, hy):
+        """A curling jet of fire spat from her mouth at (tx, ty): bright core, dark red rim."""
+        s = self.s
+        P = Painter(self.w, self.h, self.anchor[0], self.anchor[1], s)
+        ext, st = q['jet'], q.get('jet_t', 0.0)
+        tx, ty = q['jet_to']
+        mx, my = 0.6 + hx / s, self.g['mouth_y'] + 1.6 + hy / s
+        cx, cy = mx + (tx - mx) * 0.55 + 2.0, my - 2.0
+        I = np.zeros((self.h, self.w))
+        yy, xx = np.mgrid[0:self.h, 0:self.w]
+        for i in range(41):
+            t = i / 40
+            if t > ext:
+                break
+            x = (1 - t) ** 2 * mx + 2 * (1 - t) * t * cx + t * t * tx
+            y = (1 - t) ** 2 * my + 2 * (1 - t) * t * cy + t * t * ty
+            x += 0.8 * math.sin(t * 9 - st * 2 * math.pi)
+            r = (0.9 + 3.2 * t) * (0.85 + 0.15 * math.sin(t * 13 + st * 6.28)) * min(1.0, q['jet_w'])
+            X, Y = self.anchor[0] + s * x, self.anchor[1] + s * y
+            d = np.hypot(xx + 0.5 - X, yy + 0.5 - Y) / max(0.6, r * s)
+            I = np.maximum(I, np.where(d < 1, (1 - d ** 1.5) * (1.0 - 0.35 * t) + 0.1, 0))
+        I = smooth(I, 0.5 * s)
+        idx = tones(I, [0.07, 0.24, 0.42, 0.62, 0.82])
+        for i, c in enumerate((None, FIRE[1], FIRE[2], FIRE[3], FIRE[4], FIRE[5])):
+            if c is not None:
+                P.put(idx == i, c, keep=True)
+        return P
 
     # ---------------------------------------------------------- after the outline
     def post(self, a, q, bx, by, hx, hy):
@@ -1289,6 +1487,13 @@ class Hog:
                 put(X, Y, c)
         if q['smoke'] >= 0:
             self._smoke(put, q, hx, hy)
+        if q['steam'] >= 0:                                   # steam huffing out of her ears
+            ex, ey = self.g['ear'][0], self.g['ear'][1]
+            pts = [(-ex - 2.5 + hx / s, ey - 5.0 + hy / s, -0.5, -0.4), (ex + 2.5 + hx / s, ey - 5.0 + hy / s, 0.5, -0.4)]
+            self._puffs(put, pts, q['steam'])
+        if q['burnt_puff'] >= 0 and q['bug']:                 # the singed beetle smokes
+            b = q['bug']
+            self._puffs(put, [(b['x'], b['y'] - 5.0, 0.15 * b['dir'], -0.6)], q['burnt_puff'], ASH[6])
         if q['huff'] >= 0:
             k = q['huff']
             for sgn in (-1, 1):
@@ -1303,22 +1508,42 @@ class Hog:
                         put(X + sgn, Y, ASH[6])
 
     def _smoke(self, put, q, hx, hy):
-        """A thin curl of smoke rising from the singed bow."""
+        """A curl of smoke rising from the singed bow in little puffs that grow and thin out."""
         s = self.s
         sm = q['smoke']
         _, (cx, cy), rx, ry, ang = self.bow_info['loops'][1]
-        x0, y0 = cx + rx * 0.7, cy - ry * 0.4
-        n = int(48 * s)
-        for i in range(n):
-            tt = i / n
-            if tt > sm * 1.6 or tt < (sm - 0.55) * 1.6:
+        x0, y0 = cx + rx * 0.75, cy - ry * 0.35
+        for k in range(7):
+            tt = (sm * 1.25 - k * 0.11)
+            if not 0 <= tt <= 1:
                 continue
-            x = x0 + 3.2 * math.sin(tt * 7.0 - sm * 6.0) * tt + 4.0 * tt
-            y = y0 - tt * 34
-            if tt > 0.7 and i % 2:
-                continue
-            c = ASH[7] if tt < 0.25 else (ASH[6] if tt < 0.55 else ASH[5])
-            put(self.anchor[0] + s * x + hx, self.anchor[1] + s * y + hy, c)
+            x = x0 + 3.5 * math.sin(tt * 6.5 + k * 0.7) * tt + 4.0 * tt
+            y = y0 - tt * 30
+            r = (0.8 + 1.8 * tt) * s
+            c = ASH[7] if tt < 0.3 else (ASH[6] if tt < 0.65 else ASH[5])
+            X0, Y0 = self.anchor[0] + s * x + hx, self.anchor[1] + s * y + hy
+            for dy in range(-int(r) - 1, int(r) + 2):
+                for dx in range(-int(r) - 1, int(r) + 2):
+                    d = math.hypot(dx, dy) / max(r, 0.6)
+                    if d <= 1 and not (tt > 0.6 and (dx + dy) % 2):
+                        put(X0 + dx, Y0 + dy, c if d < 0.7 else ASH[5])
+
+    def _puffs(self, put, pts, k, col=None):
+        """Little steam or smoke puffs: pts = [(x, y, dx, dy)], k = 0..1 their age."""
+        s = self.s
+        for (x, y, dx, dy) in pts:
+            for j in range(3):
+                a = k - j * 0.18
+                if not 0 <= a <= 1:
+                    continue
+                px_, py_ = x + dx * a * 6, y + dy * a * 6 - a * 4
+                r = (0.7 + 1.4 * a) * s
+                c = col or (ramp('mist')[6] if a < 0.4 else ramp('mist')[4])
+                X0, Y0 = self.anchor[0] + s * px_, self.anchor[1] + s * py_
+                for yy in range(-int(r) - 1, int(r) + 2):
+                    for xx in range(-int(r) - 1, int(r) + 2):
+                        if math.hypot(xx, yy) <= r and not (a > 0.6 and (xx + yy) % 2):
+                            put(X0 + xx, Y0 + yy, c)
 
     # ---------------------------------------------------------- curled up asleep
     def curl_layers(self):

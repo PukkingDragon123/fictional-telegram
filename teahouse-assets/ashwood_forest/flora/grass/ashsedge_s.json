@@ -1,0 +1,14 @@
+{
+ "name": "ashsedge_s",
+ "species": "Ashsedge",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 20,
+ "h": 21,
+ "sheet_cols": 8,
+ "anchor": [
+  9,
+  19
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "ashroot_arch",
+ "species": "Ashroot Arch",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 139,
+ "h": 57,
+ "sheet_cols": 1,
+ "anchor": [
+  68,
+  55
+ ]
+}

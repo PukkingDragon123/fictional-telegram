@@ -202,18 +202,16 @@ def _clock_base():
     a = new(W, H)
     # case body: a central board flanked by two turned half-columns
     K.board(a, 5, 12, 48, 104, 'v', base=2, seed=21.0, bevel=1, chips=3, rng=rng, ring=2.8)
-    for cx in (7, 50):
-        m = K.rect(W, H, cx - 3, 14, 7, 100)
-        n = K.cyl_normals_v(W, H, cx + 0.5, 3.5)
+    for cx in (7, 50):                                                 # fluted half-columns
+        m = K.rect(W, H, cx - 3, 16, 7, 92)
+        n = K.cyl_normals_v(W, H, cx + 0.5, 3.6)
         v = K.lambert(n, amb=0.1)
-        Yg = np.arange(H)[:, None] * np.ones((1, W))
-        rings = ((Yg - 14) % 24 < 2) | ((Yg - 14) % 24 == 12)      # turned rings on the columns
-        v = v - 0.22 * rings
+        X_, Y_ = K.grid(W, H)
+        v = v - 0.28 * ((np.abs(X_ - (cx - 0.5)) < 0.6) | (np.abs(X_ - (cx + 2.5)) < 0.6))
         K.paint_v(a, m, v, ['wood0', 'wood1', 'wood2', 'wood3', 'wood4', 'wood5'],
                   cuts=[0.18, 0.34, 0.5, 0.66, 0.86])
-        for y in range(14, 114, 24):
-            for xx in range(cx - 3, cx + 4):
-                put(a, xx, y + 2, K.step(tuple(a[y + 2, xx, :3]), 1))
+        for (yy, hh) in ((14, 3), (106, 3)):                            # capital and base blocks
+            K.board(a, cx - 4, yy, 9, hh, 'h', base=4, seed=cx + yy * 0.1, bevel=1)
     # crown: cornice with dentils, a broken pediment, a brass finial
     K.board(a, 2, 9, 54, 5, 'h', base=3, seed=4.2, bevel=1)
     for x in range(3, 55, 3):
@@ -248,15 +246,16 @@ def _clock_base():
         put(a, fx, fy, 'paper2'); put(a, fx + 1, fy, 'paper2'); put(a, fx, fy + 1, 'paper1')
     for k in range(60):
         an = math.radians(k * 6 - 90)
-        r0 = 13.3
-        if k % 5 == 0:
-            for r in (13.2, 12.2, 11.4):
-                put(a, cx + math.cos(an) * r, cy + math.sin(an) * r, 'ink')
+        ca, sa = math.cos(an), math.sin(an)
+        if k % 15 == 0:                                                  # bold double bars at 12, 3, 6, 9
+            for r in (13.0, 12.0, 11.0, 10.0):
+                put(a, cx + ca * r - sa * 0.6, cy + sa * r + ca * 0.6, 'ink')
+                put(a, cx + ca * r + sa * 0.6, cy + sa * r - ca * 0.6, 'ink')
+        elif k % 5 == 0:
+            for r in (13.0, 12.0, 11.2):
+                put(a, cx + ca * r, cy + sa * r, 'ink')
         else:
-            put(a, cx + math.cos(an) * r0, cy + math.sin(an) * r0, 'paper1')
-    for k, ch in ((0, '1'), (3, '3'), (6, '6'), (9, '9')):
-        an = math.radians(k * 30 - 90)
-        rune(a, int(round(cx + math.cos(an) * 8.2 - 1)), int(round(cy + math.sin(an) * 8.2 - 2)), ch, 'wood0')
+            put(a, cx + ca * 13.2, cy + sa * 13.2, 'paper1')
     put(a, cx - 1, cy, 'stone2')
     # waist moulding, then the glazed pendulum door
     K.board(a, 4, 55, 50, 4, 'h', base=4, seed=6.6, bevel=1)
@@ -403,10 +402,9 @@ def bonsai_pine():
     bark_limb(a, [(28, 34), (19, 30), (10, 26)], 2.0, 0.8)
     bark_limb(a, [(32, 28), (42, 24), (53, 20)], 1.9, 0.8)
     bark_limb(a, [(30, 25), (37, 28), (41, 30)], 1.2, 0.7)
-    for k in range(6):                                               # jin: a dead stub, bleached silver
-        put(a, 34 + k, 36 - k // 2, 'stone4' if k % 2 else 'stone3')
-        put(a, 34 + k, 37 - k // 2, 'stone2')
-    put(a, 40, 33, 'stone2')
+    for k in range(5):                                               # jin: a dead stub, bleached silver
+        put(a, 34 + k, 36 - k // 2, 'stone4' if k < 3 else 'stone3')
+    put(a, 34, 37, 'stone2'); put(a, 35, 37, 'stone1')
     NEED = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4')
     pads = [[(30, 11, 9, 4.2), (21, 12, 5.5, 3.2), (39, 12, 5.5, 3.2), (29, 7, 6, 3)],
             [(53, 18, 7.5, 3.6), (46, 19, 4.5, 2.8), (59, 19, 4.5, 2.8)],
@@ -439,34 +437,58 @@ def bonsai_pine():
 
 
 # ---------------------------------------------------------------- succulent
+def facet_leaf(a, bx, by, tx, ty, wd, tone, ramp, tip=None):
+    """A fleshy leaf as a flat plane from base (bx, by) to tip (tx, ty): one tone for its face, a lit rim
+    on its upper-left edge, a dark line on its lower-right edge where it tucks under its neighbour."""
+    H, W = a.shape[:2]
+    dx, dy = tx - bx, ty - by
+    L = math.hypot(dx, dy) or 1
+    px_, py_ = -dy / L, dx / L
+    pts = [(bx + px_ * wd * 0.5, by + py_ * wd * 0.5),
+           (bx + dx * 0.55 + px_ * wd, by + dy * 0.55 + py_ * wd),
+           (tx, ty),
+           (bx + dx * 0.55 - px_ * wd, by + dy * 0.55 - py_ * wd),
+           (bx - px_ * wd * 0.5, by - py_ * wd * 0.5)]
+    m = K.poly(W, H, pts)
+    m[int(round(ty)) if 0 <= int(round(ty)) < H else 0, int(round(tx)) if 0 <= int(round(tx)) < W else 0] = True
+    fill(a, m, ramp[tone])
+    lit = K.edge_in(m, -1, 0) & ~K.edge_in(m, 1, 0)
+    dark = K.edge_in(m, 1, 0)
+    fill(a, lit, ramp[min(len(ramp) - 1, tone + 1)])
+    fill(a, dark, ramp[max(0, tone - 2)])
+    if tip:
+        put(a, tx, ty, tip)
+    return m
+
+
 @rprop('succulent_cup', anchor='bc')
 def succulent_cup():
-    """Echeveria rosette of fleshy spoon-shaped leaves with pink tips, seen a little from above, in a
-    crackle-glazed celadon cup."""
+    """Echeveria rosette seen a little from above: fleshy pointed leaves in rings, each a plane with its
+    own tone, a lit rim and a dark line where it tucks under its neighbour, pink tips; in a crackle-glazed
+    celadon cup."""
     W, H = 20, 19
     a = new(W, H)
-    cup, cm = K.lathe(16, 9, lambda t: 7.4 - 1.6 * t, ['jade0', 'jade1', 'jade2', 'jade3', 'jade4'],
-                      spec_pow=30, spec_cols=['jade5'], spec_thr=0.9)
-    for (x, y) in ((4, 3), (5, 4), (9, 5), (10, 4), (12, 6)):          # crackle in the glaze
+    cup, cm = K.lathe(14, 8, lambda t: 6.4 - 1.6 * t, ['teal0', 'teal1', 'teal2', 'teal3', 'haze3'],
+                      spec_pow=30, spec_cols=['white'], spec_thr=0.9)
+    for (x, y) in ((3, 3), (4, 4), (5, 4), (9, 5), (10, 4)):          # crackle in the glaze
         if cup[y, x, 3]:
-            put(cup, x, y, 'jade1')
-    paste(a, cup, 2, 10)
-    for x in range(3, 17):
-        put(a, x, 10, 'jade4' if x < 12 else 'jade3')
-    cx, cy = 10, 9
-    JR = ('jade1', 'jade2', 'jade3', 'jade4', 'jade5')
-    order = []
-    for (ln, wd, n, off, lift) in ((6.6, 2.3, 8, 0.0, 0.0), (4.6, 2.0, 6, 0.5, 0.1), (2.8, 1.5, 4, 0.2, 0.2)):
-        for k in range(n):
-            ang = 2 * math.pi * (k + off) / n
-            ex, ey = math.cos(ang) * ln, math.sin(ang) * ln * 0.55 - lift * 4
-            order.append((ey, ang, ln, wd, ex, ey))
-    order.sort()
-    for (_, ang, ln, wd, ex, ey) in order:
-        m = leaf(a, cx + ex * 0.15, cy + ey * 0.15 + 1, math.atan2(ey, ex), math.hypot(ex, ey) * 0.95 + 1, wd, JR, vein=False)
-        tx, ty = cx + ex * 1.05, cy + ey * 1.05 + 1
-        put(a, tx, ty, 'pink3' if ty < cy + 1 else 'pink2')
-    put(a, cx, cy - 1, 'jade5'); put(a, cx + 1, cy - 1, 'jade4'); put(a, cx, cy, 'jade3')
+            put(cup, x, y, 'teal1')
+    JR = ('jade0', 'jade1', 'jade2', 'jade3', 'jade4', 'jade5')
+    cx, cy = 9.5, 11.0
+    # back row: big upright leaves; then the cup; then the front row leaning out over the rim
+    back = [(-165, 7.5, 2.2, 3), (-15, 7.5, 2.2, 2), (-130, 9.6, 2.6, 4), (-50, 9.6, 2.6, 2), (-90, 10.6, 2.6, 4)]
+    front = [(-152, 5.4, 2.3, 4), (-28, 5.4, 2.3, 2), (-110, 6.4, 2.3, 5), (-70, 6.4, 2.3, 3)]
+    def draw(lst):
+        for (deg, L, wd, tone) in lst:
+            an = math.radians(deg)
+            tx, ty = cx + math.cos(an) * L * 1.05, cy + math.sin(an) * L * 0.9
+            bx, by = cx + math.cos(an) * 1.0, cy + math.sin(an) * 0.4
+            facet_leaf(a, bx, by, tx, ty, wd, tone, JR, tip='pink3' if tone > 2 else 'pink2')
+    draw(back)
+    paste(a, cup, 3, 11)
+    for x in range(4, 16):                                              # the rim, lit at the back
+        put(a, x, 11, 'haze3' if x < 11 else 'teal3')
+    draw(front)
     return [K.finish(a)]
 
 
@@ -579,33 +601,19 @@ def clay_pot(w, h, ramp=('red0', 'red1', 'copper1', 'copper2', 'copper3', 'coppe
 # ---------------------------------------------------------------- white flower pot
 @rprop('white_flower_pot', anchor='tl')
 def white_flower_pot():
-    """A terracotta pot of white daisies: layered leaves lit from the window, flowers turned to the light,
-    two buds, a dead leaf, the pot cracked and blooming with salts."""
+    """A terracotta pot of white daisies: a round bush of leaves lit from the window, the flowers turned
+    to the light, two buds, a yellowed leaf over the rim, the pot cracked and blooming with salts."""
     rng = random.Random(2060)
     W, H = 39, 46
     a = new(W, H)
-    # leaves, back to front, darker at the back
-    specs = []
-    for k in range(26):
-        ang = -math.pi / 2 + rng.uniform(-1.5, 1.5)
-        L = rng.uniform(6, 10)
-        bx, by = 19 + rng.uniform(-5, 5), 30 + rng.uniform(-2, 2)
-        specs.append((by - math.sin(ang) * 3, bx, by, ang, L))
-    specs.sort()
     G = ('leaf0', 'leaf1', 'leaf2', 'leaf3', 'leaf4', 'leaf5')
-    for i, (_, bx, by, ang, L) in enumerate(specs):
-        ex = bx + math.cos(ang) * L * 0.5
-        ey = by + math.sin(ang) * L * 0.5
-        rampk = G if i > 8 else G[:5]
-        leaf(a, ex, ey, ang, L * 0.75, 2.1, rampk)
-    # a yellowed dead leaf hanging over the rim
-    leaf(a, 30, 30, 0.9, 6, 1.6, ('wood1', 'wood2', 'gold1', 'gold2'))
-    # flowers on stems
-    for (fx, fy, r) in ((12, 9, 3.0), (24, 6, 3.2), (31, 13, 2.6), (18, 16, 2.4), (7, 18, 2.2)):
-        K.line(a, fx, fy + 1, 19, 28, 'leaf1')
-        daisy(a, fx, fy, r)
-    put(a, 27, 19, 'leaf4'); put(a, 27, 18, 'paper3')                  # buds
-    put(a, 14, 22, 'leaf4'); put(a, 14, 21, 'paper4')
+    K.foliage(a, [(19, 19, 14, 10), (10, 22, 7, 6), (29, 21, 7.5, 6), (19, 12, 9, 6)], G, rng, leaf_len=(3, 4),
+              leaf_w=1.6, spacing=2.6, under=0.4, cuts=[0.24, 0.38, 0.52, 0.66, 0.82])
+    for (fx, fy) in ((11, 11), (23, 8), (30, 15), (17, 17), (7, 19), (26, 20), (15, 6)):
+        daisy(a, fx, fy, 2.2)
+    put(a, 33, 10, 'leaf3'); put(a, 33, 9, 'paper4'); put(a, 34, 9, 'paper3')                # buds
+    put(a, 4, 14, 'leaf3'); put(a, 4, 13, 'paper3')
+    leaf(a, 30, 29, 0.9, 6, 1.6, ('wood1', 'wood2', 'gold1', 'gold2'))   # a yellowed leaf over the rim
     pot = clay_pot(22, 16, seed=3)
     paste(a, pot, 8, 29)
     return [K.finish(a)]
@@ -655,3 +663,174 @@ def curtain_rod():
     # moss on the top of the right bracket (damp corner)
     put(a, W - 6, 1, 'leaf2'); put(a, W - 5, 1, 'leaf3'); put(a, W - 4, 1, 'leaf2')
     return [K.finish(a)]
+
+
+# ---------------------------------------------------------------- paper lanterns
+def lantern(seed, torn, f, n=F8, style=None, patch=False):
+    """Chochin paper lantern lit from inside, at the pack's size (48 x 84, the old art + its 1 px margin).
+    The paper sags a little between the bamboo ribs, so the outline is scalloped and each band of paper
+    puckers; the ribs read dark against the glow; black lacquer caps with a gold rim and a wire bail;
+    the season's painted pattern wraps round the barrel and turns as it twists; a silk tassel with a
+    bead swings behind; a soft halo spills onto the wall. torn: a tear with the flame showing through,
+    its paper edges curling out; patch: an old paper repair."""
+    import season
+    from props_seating import LANTERN, _motifs, _motif_px, MOTIF_COLS, _wrap
+    style = style or season.current
+    S = LANTERN[style]
+    W, H = 48, 84
+    sw = math.sin(2 * math.pi * f / n + seed)
+    twist = 0.22 * math.sin(2 * math.pi * f / n + seed + 0.8)
+    flick = 0.93 + 0.07 * math.sin(2 * math.pi * f * 2 / n + seed * 3)
+    off = sw * 1.4
+    cx = 24 + off
+    y0, y1 = 22, 66
+    a = new(W, H)
+    # the halo, on its own (partial alpha) so the glow spills on the wall
+    halo = new(W, H)
+    X, Y = K.grid(W, H)
+    T = np.clip((Y - y0) / (y1 - y0), 0, 1)
+    HW = 7 + 10.5 * np.sin(np.pi * T)
+    d = np.maximum.reduce([np.abs(X - cx) - HW, np.where(Y < y0, y0 - Y, 0), np.where(Y > y1, Y - y1, 0)])
+    hal = (d > 0) & (d < 6)
+    halo[hal, :3] = K.rgb(S['halo'])
+    halo[hal, 3] = (52 * (1 - d[hal] / 6) ** 1.3 * flick).astype(np.uint8)
+    # cord from the beam to the bail
+    for j in range(0, y0 - 5):
+        put(a, 24 + off * j / (y0 - 5), j, 'paper2' if (j // 2) % 2 else 'paper0')
+    ramp = S['ramp']
+    pal = K.ramp_rgb(ramp)
+    motifs = _motifs(S['motif'])
+    mcols = MOTIF_COLS[S['motif']]
+    Rm = 13.0
+    rib_p = 5.5
+    for y in range(y0, y1):
+        t = (y - y0) / (y1 - y0)
+        ph = ((y - y0) % rib_p) / rib_p                     # 0 at a rib .. 1 at the next
+        sag = 0.7 * math.sin(math.pi * ph)                  # the paper sags in between the ribs
+        hw = 7 + 10.5 * math.sin(math.pi * t) - sag * (0.3 + 0.7 * math.sin(math.pi * t))
+        for x in range(int(cx - hw - 1), int(cx + hw + 2)):
+            u = (x + 0.5 - cx) / hw
+            if abs(u) > 1:
+                continue
+            glow = (1 - u * u) * (0.55 + 0.45 * math.sin(math.pi * t)) * flick
+            v = 0.12 + 0.88 * glow - 0.14 * max(0, u)
+            v += 0.06 * math.sin(math.pi * ph) - 0.04          # each band of paper puckers out
+            rib = ((y - y0) - 2.2 * (1 - u * u)) % rib_p < 1.0
+            if rib:
+                v -= 0.24
+            k = int(max(0, min(len(ramp) - 1, v * len(ramp))))
+            c = tuple(pal[k])
+            th = math.asin(max(-1.0, min(1.0, u)))
+            for (mt, mh, shape) in motifs:
+                dth = _wrap(th - mt - twist)
+                if abs(dth) > 0.9:
+                    continue
+                key = _motif_px(shape, dth * Rm, (y - y0) - mh * (y1 - y0))
+                if key:
+                    lo, hi = mcols[key]
+                    c = K.rgb(hi if v > 0.55 else lo)
+                    if rib:
+                        c = K.rgb(lo)
+                    break
+            put(a, x, y, c)
+    # a few vertical paper seams (the sheets overlap), catching the glow a touch darker
+    for su in (-0.55, 0.22):
+        for y in range(y0 + 3, y1 - 3):
+            t = (y - y0) / (y1 - y0)
+            hw = 7 + 10.5 * math.sin(math.pi * t)
+            x = int(round(cx + su * hw))
+            if (y * 3) % 7:
+                K.tone(a, x, y, -1)
+    if patch:                                           # an old repair: a square of newer, paler paper
+        px0, py0 = int(cx - 9), y0 + 9
+        for yy in range(py0, py0 + 7):
+            for xx in range(px0, px0 + 6):
+                if a[yy, xx, 3]:
+                    K.tone(a, xx, yy, 1)
+        for xx in range(px0, px0 + 6):
+            K.tone(a, xx, py0, -1); K.tone(a, xx, py0 + 6, -1)
+    if torn:                                            # a tear: the flame inside, curling paper edges
+        tx, ty = int(cx + 5), y0 + 25
+        for (dx, dy, c) in ((1, 0, 'fire4'), (0, 1, 'fire4'), (1, 1, 'fire5'), (2, 1, 'fire4'), (1, 2, 'fire5'),
+                            (0, 2, 'fire3'), (2, 2, 'fire4'), (1, 3, 'fire4'), (0, 3, 'fire2'), (2, 3, 'fire3'),
+                            (1, 4, 'fire3'), (1, 5, 'fire2')):
+            put(a, tx + dx, ty + dy, c)
+        for (dx, dy) in ((0, 0), (-1, 1), (-1, 2), (-1, 3), (0, 4), (0, 5), (1, 6), (3, 1), (3, 2), (3, 3), (2, 4),
+                         (2, 5), (2, -1)):
+            put(a, tx + dx, ty + dy, ramp[0])
+        for (dx, dy) in ((-2, 2), (-2, 3), (4, 2), (4, 3), (3, 4)):              # the flaps curl out, lit
+            put(a, tx + dx, ty + dy, ramp[4])
+        put(a, tx - 2, ty + 4, ramp[2]); put(a, tx + 4, ty + 4, ramp[1])
+    # lacquer caps: shallow drums, a gold rim where they grip the paper, a wire bail on top
+    c_edge, c_lit, c_dark = S['cap']
+    for (cy, top) in ((y0 - 2, True), (y1 + 1, False)):
+        for y in range(cy - 2, cy + 3):
+            for x in range(int(cx - 9), int(cx + 10)):
+                dx = (x + 0.5 - cx) / 8.6
+                if abs(dx) > 1:
+                    continue
+                c = c_edge if abs(dx) > 0.62 else (c_lit if dx < -0.1 else c_dark)
+                if dx < -0.35 and dx > -0.6 and (y == cy - 1 if top else y == cy + 1):
+                    c = 'stone3'                                  # the lacquer's shine
+                if (top and y == cy + 2) or (not top and y == cy - 2):
+                    c = 'gold3' if dx < -0.2 else ('gold2' if dx < 0.4 else 'gold1')
+                if (top and y == cy - 2) or (not top and y == cy + 2):
+                    c = c_dark if abs(dx) < 0.9 else c_edge
+                put(a, x, y, c)
+        for x in range(int(cx - 6), int(cx + 6), 4):                 # chips in the lacquer
+            put(a, x, cy + (0 if top else 0), 'wood1')
+    bx = int(round(cx))
+    put(a, bx - 2, y0 - 5, 'stone2'); put(a, bx - 1, y0 - 6, 'stone3'); put(a, bx, y0 - 6, 'stone2')
+    put(a, bx + 1, y0 - 6, 'stone1'); put(a, bx + 2, y0 - 5, 'stone1')
+    # something tied at the top for the season
+    tx0, ty0 = int(cx + 6), y0 - 3
+    if style == 'spring':
+        K.line(a, tx0, ty0, tx0 + 5, ty0 - 4, 'bark1')
+        for (dx, dy) in ((3, -4), (5, -5), (6, -3), (2, -2)):
+            put(a, tx0 + dx, ty0 + dy, 'pink4'); put(a, tx0 + dx + 1, ty0 + dy, 'pink3')
+    elif style == 'winter':
+        for k in range(5):
+            K.line(a, tx0, ty0, tx0 + 2 + k, ty0 - 4 + k // 2, 'leaf1' if k % 2 else 'jade1')
+        for (dx, dy) in ((1, 1), (3, 1), (2, 2)):
+            put(a, tx0 + dx, ty0 + dy, 'scarlet2')
+    elif style == 'autumn':
+        for (dx, dy, c) in ((0, 0, 'red2'), (-1, 0, 'red1'), (1, 0, 'red2'), (0, -1, 'red2'), (-1, -1, 'red1'),
+                            (1, -1, 'red3'), (0, 1, 'wood0')):
+            put(a, tx0 - 9 + dx, ty0 - 6 + dy, c)
+    elif style == 'bloodmoon':
+        for (ex, ey) in ((4, -7), (6, -6), (7, -4)):
+            K.line(a, tx0, ty0, tx0 + ex, ty0 + ey, 'wood2')
+            put(a, tx0 + ex, ty0 + ey, 'paper3'); put(a, tx0 + ex - 1, ty0 + ey, 'paper2')
+    # tassel: cord, gold bead, a knot, then the silk skirt of strands, swinging behind
+    t_a, t_b, t_c = S['tassel']
+    tx = cx + sw * 1.2
+    for j in range(3):
+        put(a, round(cx), y1 + 4 + j, 'gold1' if j % 2 else 'gold2')
+    put(a, round(tx), y1 + 7, 'gold4'); put(a, round(tx) + 1, y1 + 7, 'gold2')
+    put(a, round(tx), y1 + 8, 'gold2'); put(a, round(tx) + 1, y1 + 8, 'gold1')
+    for j in range(9):
+        sx = tx + sw * j * 0.16
+        wdt = 1 if j < 1 else 2
+        for k in range(-wdt, wdt + 1):
+            c = t_a if k < -0 else (t_b if k == 0 else t_c)
+            if j == 8 and k % 2:
+                continue                                    # ragged strand ends
+            put(a, round(sx) + k, y1 + 9 + j, c)
+        if j == 1:
+            for k in range(-2, 3):
+                put(a, round(sx) + k, y1 + 9 + j, 'gold2' if k < 1 else 'gold1')      # the wrapped neck
+    body = K.finish(a)
+    out = new(W, H)
+    paste(out, halo)
+    paste(out, body)
+    return out
+
+
+@rprop('paper_lantern_a', anchor='none', shadow='drop_far')
+def paper_lantern_a():
+    return [lantern(2020, False, f) for f in range(F8)]
+
+
+@rprop('paper_lantern_b', anchor='none', shadow='drop_far')
+def paper_lantern_b():
+    return [lantern(2021, True, f, patch=True) for f in range(F8)]

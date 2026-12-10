@@ -1,0 +1,14 @@
+{
+ "name": "stump_sawn",
+ "species": "Sawn Ashwood Stump",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 73,
+ "h": 64,
+ "sheet_cols": 1,
+ "anchor": [
+  36,
+  62
+ ]
+}

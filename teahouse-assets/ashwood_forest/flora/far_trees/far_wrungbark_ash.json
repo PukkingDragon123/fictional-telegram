@@ -1,0 +1,14 @@
+{
+ "name": "far_wrungbark_ash",
+ "species": "Wrungbark Ash (far)",
+ "kind": "far_trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 106,
+ "h": 133,
+ "sheet_cols": 16,
+ "anchor": [
+  46,
+  131
+ ]
+}

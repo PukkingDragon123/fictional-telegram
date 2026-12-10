@@ -108,3 +108,26 @@ def main(out_dir, names=None):
 
 if __name__ == '__main__':
     main(sys.argv[1] if len(sys.argv) > 1 else '/tmp/r1check', sys.argv[2:] or None)
+
+
+def anims(out_path, names, scale=3, bg=(58, 48, 54, 255)):
+    """Old frames (top row) and new frames (bottom row) of each animated prop."""
+    parts = {r['name']: r for r in json.load(open(os.path.join(NEW, 'parts', 'props_room1.json')))['props']}
+    s = json.load(open(os.path.join(ROOT, 'scene.json')))
+    olds = {p['name']: p for p in s['props']}
+    rows = []
+    for n in names:
+        r = parts[n]
+        o = olds[n]
+        for src, root in ((o, ROOT), (r, NEW)):
+            im = _img(os.path.join(root, src['sheet']))
+            rows.append(im.resize((im.size[0] * scale, im.size[1] * scale), Image.NEAREST))
+    W = max(im.size[0] for im in rows)
+    H = sum(im.size[1] + 6 for im in rows)
+    out = Image.new('RGBA', (W, H), bg)
+    y = 0
+    for im in rows:
+        out.alpha_composite(im, (0, y))
+        y += im.size[1] + 6
+    out.save(out_path)
+    return out_path

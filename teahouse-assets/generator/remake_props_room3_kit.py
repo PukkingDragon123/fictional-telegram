@@ -350,3 +350,26 @@ def place(core, box_w, box_h, ox, oy, shadow='none', **kw):
     elif callable(shadow):
         shadow(out, art)
     return out
+
+
+def curve(h, w, x0, x1, fy):
+    """A continuous 1 px line y = fy(x) for x in [x0, x1] (no gaps on steep parts)."""
+    m = np.zeros((h, w), bool)
+    prev = None
+    for x in range(int(x0), int(x1) + 1):
+        y = int(round(fy(x + 0.5)))
+        if 0 <= x < w:
+            if prev is not None and abs(y - prev) > 1:
+                for yy_ in range(min(y, prev) + 1, max(y, prev)):
+                    if 0 <= yy_ < h:
+                        m[yy_, x] = True
+            if 0 <= y < h:
+                m[y, x] = True
+        prev = y
+    return m
+
+
+def bow_line(h, w, cx, hw, y, depth, u0=-0.95, u1=0.95):
+    """A ring round a turned form seen from above: bows down by `depth` at the front."""
+    return curve(h, w, cx + u0 * hw, cx + u1 * hw,
+                 lambda x: y + depth * math.sqrt(max(0.0, 1 - ((x - cx) / hw) ** 2)))

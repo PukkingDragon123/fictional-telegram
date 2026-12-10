@@ -75,56 +75,61 @@ def end_grain(cv, cx, cy, rx, ry, kind='ash', crack=True, bark=True):
 
 # ---------------------------------------------------------------- bark
 def bark_curl(w, h, kind='ash', seed=0):
-    """A quill of bark rolled on itself, lying across: rough fissured outside, the smooth inner face
-    showing at the open end where it curls (pale for ash, near black for char, violet in heartbark)."""
-    rng = random.Random(seed)
+    """A sheet of bark rolled on itself like a quill: the rough fissured outside, the smooth inner face
+    showing along the lip where the sheet curls in and in the spiral at the near end (pale for ash
+    bark, near black for charred, violet for heartbark); the far end torn ragged."""
     cv = Canvas(w, h)
-    outer = {'ash': ASHW, 'char': CHARW, 'heart': ['char1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6']}[kind]
-    inner = {'ash': ['ashsoil3', 'ashsoil4', 'ashsoil5', 'ashsoil6'], 'char': ['ash3', 'ash4', 'ash5', 'ash6'],
+    outer = {'ash': ['ash1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6'], 'char': CHARW,
+             'heart': ['char1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6']}[kind]
+    inner = {'ash': ['ashsoil2', 'ashsoil4', 'ashsoil5', 'ashsoil6'], 'char': ['ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4'],
              'heart': ['spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
-    r = (h - 2) / 2.0
-    cy = h / 2.0
-    x0, x1 = r * 0.6 + 1, w - r * 0.8 - 1
-    m = np.zeros((h, w), bool)
+    r = (h - 1) / 2.0
+    ex = max(1.5, r * 0.62)                       # the near end's half width (an ellipse)
     yy, xx = np.mgrid[0:h, 0:w]
-    # a slightly tilted cylinder (the quill), a rounded far end
-    tilt = 0.12 * h / max(1, w)
-    cyy = cy + (xx - w / 2) * tilt
-    m |= (np.abs(yy + 0.5 - cyy) <= r) & (xx >= x0) & (xx <= x1)
-    m |= ((xx + 0.5 - x1) / (r * 0.55)) ** 2 + ((yy + 0.5 - (cy + (x1 - w / 2) * tilt)) / r) ** 2 <= 1
+    rag = np.array([int(hsh(y, seed, 7) * max(1, r * 0.6)) for y in range(h)])
+    m = (np.abs(yy + 0.5 - h / 2) <= r) & (xx + 0.5 >= ex) & (xx < w - 1 - rag[:, None])
     _paint(m, outer, cv, R=max(2.0, r))
-    # fissures along the quill
-    if h >= 8:
-        for x in range(int(x0), int(x1)):
-            for yv in range(h):
-                if m[yv, x] and hsh(x // 3, yv, seed) < 0.12 and 1 < yv < h - 2:
-                    cv.px(x, yv, outer[1] if kind != 'heart' else 'char1')
-                    cv.px(x + 1, yv, outer[1] if kind != 'heart' else 'char1')
-    # the open end: the spiral of the curl, inner face showing
-    ecx, ecy = x0, cy + (x0 - w / 2) * tilt
-    rx = max(1.2, r * 0.55)
+    # fissures along the outside, short and long
+    if h >= 7:
+        for y in range(1, h - 1):
+            x = int(ex) + int(hsh(y, seed) * 5)
+            while x < w - 3:
+                ln = 2 + int(hsh(x, y, seed) * (5 if h > 10 else 3))
+                if hsh(x, y, seed + 2) < 0.55:
+                    for k in range(ln):
+                        if m[y, min(w - 1, x + k)]:
+                            cv.px(x + k, y, outer[0] if y > h / 2 else outer[1])
+                x += ln + 2 + int(hsh(y, x, seed + 1) * 5)
+    # the lip: the inner face showing along the top where the sheet curls over
+    lip = max(1, int(round(h * 0.16)))
+    for x in range(int(ex), w - 1):
+        for k in range(lip):
+            y = k
+            if m[y, x] or (y + 1 < h and m[y + 1, x]):
+                cv.px(x, y, inner[3] if k == 0 else inner[2])
+        if m[lip, x]:
+            cv.px(x, lip, outer[1])                    # the shadow under the lip
+    # the near end: the roll seen end-on, a spiral of bark and inner face
     for y in range(h):
-        for x in range(w):
-            u, v = (x + 0.5 - ecx) / rx, (y + 0.5 - ecy) / r
+        for x in range(int(ex * 2) + 1):
+            u, v = (x + 0.5 - ex) / ex, (y + 0.5 - h / 2) / (r + 0.01)
             d = math.hypot(u, v)
-            if d <= 1.0:
-                ang = math.atan2(v, u)
-                spiral = (d * 2.2 + ang / (2 * math.pi)) % 1.0
-                lit = -0.6 * u - 0.7 * v
-                if d > 0.82:
-                    c = outer[2] if lit < 0 else outer[4]
-                elif spiral < 0.35 and r >= 3:
-                    c = outer[1]
-                else:
-                    c = inner[2] if lit > 0.1 else inner[1]
-                    if lit > 0.5:
-                        c = inner[3]
-                cv.px(x, y, c)
-    # the inner face catches light along the curl's lip
-    for x in range(int(x0) + 1, int(x1)):
-        yv = int(round(cy - r + 1 + (x - w / 2) * tilt))
-        if 0 <= yv < h and m[yv, x] and r >= 3:
-            cv.px(x, yv, inner[3] if kind != 'char' else 'ash4')
+            if d > 1.0:
+                continue
+            ang = math.atan2(v, u)
+            sp = (d * 2.0 - ang / (2 * math.pi)) % 1.0
+            lit = -0.6 * u - 0.7 * v
+            if d > 0.8:
+                c = outer[2] if lit < 0.1 else outer[4]
+            elif sp < 0.3 and r >= 2.5:
+                c = outer[1]
+            else:
+                c = inner[2] if lit > -0.1 else inner[1]
+                if lit > 0.55:
+                    c = inner[3]
+            if d < 0.22 and r >= 3:
+                c = 'char0' if kind != 'heart' else 'spirit0'
+            cv.px(x, y, c)
     return cv
 
 
@@ -149,33 +154,43 @@ def bark_bundle(w, h, kind='ash', seed=0):
 
 
 # ---------------------------------------------------------------- wood
+def split_end(cv, cx, cy, r, a0, spread=1.9):
+    """The end of a split log: a wedge of the round, the pith at its point, the rings as arcs, bark on
+    the outer arc, the split faces flat and pale."""
+    for y in range(int(cy - r) - 1, int(cy + r) + 2):
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            d = math.hypot(dx, dy)
+            if d > r:
+                continue
+            ang = math.atan2(dy, dx)
+            da = math.atan2(math.sin(ang - a0), math.cos(ang - a0))
+            if abs(da) > spread / 2 and d > 0.8:
+                continue
+            ring = (d * 0.7) % 1.0
+            lit = -0.55 * math.cos(ang) - 0.75 * math.sin(ang)
+            c = 'ash6' if lit > 0.2 else 'ash5'
+            if ring < 0.28 and d > 1.0:
+                c = 'ash4'
+            if d > r - 1.1:
+                c = 'char1' if lit < 0.2 else 'ash3'          # the bark on the outer arc
+            elif abs(abs(da) - spread / 2) < 0.6 / max(1.0, d) + 0.12:
+                c = 'ash7' if lit > -0.3 else 'ash4'           # the split faces
+            cv.px(x, y, c)
+
+
 def firewood_bundle(w, h, seed=0, tied=True):
-    """Split ash logs stacked end-on, tied with rope: the sawn ends in rings, the split faces pale."""
+    """Split ash logs stacked end-on and tied with rope: wedges of the round, pith to the middle."""
     rng = random.Random(seed)
     cv = Canvas(w, h)
-    r = max(2.5, min(w, h) / 5.2)
-    rows = []
-    y = h - r - 0.5
-    row = 0
-    while y - r > -1:
-        n = max(1, int((w - (row % 2) * r) / (2 * r)))
-        xs = [r + (row % 2) * r + k * 2 * r + 0.5 for k in range(n)]
-        rows.append((y, xs))
-        y -= 2 * r * 0.86
-        row += 1
-    for y, xs in rows:
-        for x in xs:
-            jx, jy = rng.uniform(-0.4, 0.4), rng.uniform(-0.3, 0.3)
-            # a split log is a wedge: draw a round end, then cut a flat face on one side
-            end_grain(cv, x + jx, y + jy, r * 0.98, r * 0.98, 'ash', crack=r >= 4, bark=True)
-            if rng.random() < 0.5 and r >= 3:
-                for yy in range(int(y - r), int(y + r) + 1):
-                    xx = int(x + r * 0.55 + (yy - y) * 0.2)
-                    if cv.get(xx, yy)[3]:
-                        cv.px(xx, yy, 'ash6')
-                        cv.px(xx + 1, yy, None) if r < 4 else cv.px(xx + 1, yy, 'ash4')
+    r = max(3.0, min(w, h) * 0.32)
+    cx, cy = w / 2, h / 2 + 0.5
+    spots = [(-0.5, -0.5, 0.8), (0.5, -0.5, 2.4), (-0.5, 0.48, -0.8), (0.5, 0.48, -2.4), (0.0, -0.05, 1.57)]
+    for (fx, fy, a0) in spots:
+        x, y = cx + fx * r * 1.15, cy + fy * r * 1.1
+        split_end(cv, x - math.cos(a0) * r * 0.5, y - math.sin(a0) * r * 0.5, r * 0.95, a0, 1.6)
     if tied:
-        ty = int(h * 0.52)
+        ty = int(cy)
         for x in range(w):
             if cv.get(x, ty)[3]:
                 cv.px(x, ty, 'paper3' if x % 3 else 'paper1')
@@ -415,12 +430,12 @@ def silence_root(w, h, seed=0):
     sc = K.Scene(w, h)
     K.set_origin(0, 0)
     # the main root: a fat knuckle tapering to a tail, bending
-    pts = [(w * 0.15, -h * 0.3, 0), (w * 0.38, -h * 0.42, 0), (w * 0.6, -h * 0.55, 0), (w * 0.85, -h * 0.75, 0)]
+    pts = [(w * 0.16, -h * 0.36, 0), (w * 0.36, -h * 0.4, 0), (w * 0.58, -h * 0.5, 0), (w * 0.84, -h * 0.68, 0)]
     sp = K.spline(pts, 16)
-    r0 = max(2.0, h * 0.2)
+    r0 = max(2.5, h * 0.3)
     for i in range(16):
-        ra = r0 * (1 - i / 16 * 0.8)
-        rb = r0 * (1 - (i + 1) / 16 * 0.8)
+        ra = r0 * (1 - i / 16 * 0.75) * (1 + 0.18 * math.sin(i * 1.3))
+        rb = r0 * (1 - (i + 1) / 16 * 0.75) * (1 + 0.18 * math.sin((i + 1) * 1.3))
         K.tube(sc, tuple(sp[i]), tuple(sp[i + 1]), ra, rb, 1, _root_shade, u0=i * 2.0)
     cv = K.to_canvas(sc)
     # rootlets: thin hairs trailing down from the underside
@@ -685,25 +700,43 @@ def fill_mushrooms(kind):
 
 
 # ---------------------------------------------------------------- tools
-def axe(h, seed=0, angle=0.0):
-    """A woodcutter's axe: an ash haft with a lit edge, an iron head with a bright bit."""
-    w = max(8, int(h * 0.55))
+def axe(h, seed=0):
+    """A woodcutter's axe, head up: a curved ash haft lit on its left, an iron head with a flared bit,
+    its sharpened edge bright."""
+    w = max(9, int(h * 0.62))
     cv = Canvas(w, h)
-    hx = int(w * 0.38)
-    for y in range(int(h * 0.12), h):
-        cv.px(hx, y, 'ashsoil5')
-        cv.px(hx + 1, y, 'ashsoil3')
-    hh = max(4, int(h * 0.28))
-    for y in range(0, hh):
+    hx = int(w * 0.32)
+    for y in range(int(h * 0.08), h):
+        t = y / h
+        x = hx + int(round(0.8 * math.sin(t * 2.6)))
+        cv.px(x, y, 'ashsoil5')
+        cv.px(x + 1, y, 'ashsoil3')
+        if h >= 30:
+            cv.px(x + 2, y, 'ashsoil2')
+    cv.px(hx, h - 1, 'ashsoil3'); cv.px(hx + 1, h - 1, 'ashsoil2')      # the knob
+    hh = max(5, int(h * 0.3))
+    for y in range(hh):
         t = y / max(1, hh - 1)
-        bit = int(round(w * 0.52 + 2.5 * math.sin(math.pi * t)))
-        for x in range(hx - 1, min(w, hx + bit)):
-            u = (x - hx) / max(1, bit)
-            c = 'ash3' if u < 0.6 else ('ash5' if u < 0.85 else 'ash7')
-            if y == 0:
-                c = 'ash5' if u < 0.85 else 'ash7'
+        flare = 1.0 - 4 * (t - 0.5) ** 2 * 0.0
+        bit = w - 1 - hx - 1
+        neck = int(round(bit * 0.45))
+        # the head widens from the eye toward the bit; top and bottom edges curve out
+        reach = neck + int(round((bit - neck) * (0.55 + 0.45 * math.sin(math.pi * t) ** 0.4)))
+        if t < 0.15 or t > 0.85:
+            reach = int(bit * (0.7 if (t < 0.08 or t > 0.92) else 0.9))
+        for x in range(hx - 1, hx + 1 + reach):
+            u = (x - hx) / max(1, reach)
+            c = 'ash3' if u < 0.5 else 'ash4'
+            if u > 0.78:
+                c = 'ash6'
+            if u > 0.92:
+                c = 'ash7'
+            if y == 0 or (t < 0.2 and u < 0.6):
+                c = 'ash5' if u < 0.92 else 'ash7'
             if y == hh - 1:
-                c = 'ash2'
+                c = 'ash2' if u < 0.92 else 'ash5'
+            if x <= hx:
+                c = 'ash2' if y > 0 else 'ash4'                     # the poll
             cv.px(x, y, c)
     return cv
 
@@ -766,4 +799,223 @@ def bucket(w, h, fill='syrup', seed=0):
             d = u * u + v * v
             if d <= 1:
                 cv.px(x, y, 'ash6' if d > 0.55 else ('lamp3' if u < -0.1 else 'spirit2') if fill == 'syrup' else 'ash3')
+    return cv
+
+
+# ---------------------------------------------------------------- the yard's big things
+def woodpile(w, h, seed=0, roof=True):
+    """Cut ash rounds stacked end-on between two stakes, under a little lean-to of bark shingles."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h)
+    roof_h = max(6, h // 5) if roof else 0
+    pile_top = roof_h + 2
+    # stakes
+    for sx in (1, w - 4):
+        for y in range(roof_h, h):
+            cv.px(sx, y, 'ash5'); cv.px(sx + 1, y, 'ash4'); cv.px(sx + 2, y, 'ash2')
+    # rounds, bottom row first, each row offset; radii vary
+    y = h - 1
+    row = 0
+    while y > pile_top + 3:
+        r = 4.2 + (row % 2) * 0.6
+        x = 4 + (row % 2) * r
+        while x < w - 5 - r * 0.5:
+            rr = r * rng.uniform(0.82, 1.08)
+            kind = 'ash' if rng.random() > 0.08 else 'char'
+            end_grain(cv, x + rr, y - rr, rr, rr, kind, crack=rng.random() < 0.5)
+            x += rr * 2 + 0.2
+        y -= int(r * 1.75)
+        row += 1
+    # a few split wedges laid across the top
+    for k in range(3):
+        split_end(cv, 10 + k * (w - 20) / 3 + 6, pile_top + 4, 4.0, -1.57 + (k - 1) * 0.5, 1.7)
+    if roof:
+        for yy in range(roof_h):
+            t = yy / max(1, roof_h - 1)
+            for x in range(-1, w + 1):
+                # bark shingles in courses, lit on their butts
+                course = yy // 2
+                k = (x + course * 3) % 6
+                c = 'ashsoil4' if yy % 2 == 1 else 'ashsoil3'
+                if k == 0:
+                    c = 'ashsoil1'
+                if yy == roof_h - 1:
+                    c = 'ashsoil5' if k else 'ashsoil2'
+                cv.px(x, yy, c)
+        for x in range(0, w, 7):
+            stamp(cv, 'moss_b', x + int(hsh(x, seed) * 3), 1, ramp='sage', shift=0)
+    return cv
+
+
+def sawhorse(w, h, seed=0):
+    """A sawhorse of crossed ash poles with a log across it, sawn halfway; the saw left in the cut,
+    a heap of sawdust under it."""
+    cv = Canvas(w, h)
+    lg_h = max(8, h // 3)
+    top = h - lg_h - int(h * 0.42)
+    # the legs: two crossed pairs, the far pair darker
+    for (lx, dark) in ((int(w * 0.22), 1), (int(w * 0.72), 0)):
+        for sgn in (-1, 1):
+            x0, y0 = lx - sgn * int(w * 0.12), h - 1
+            x1, y1 = lx + sgn * int(w * 0.07), top + lg_h // 2
+            cv.line(x0, y0, x1, y1, 'ash4' if not dark else 'ash3')
+            cv.line(x0 + 1, y0, x1 + 1, y1, 'ash2' if not dark else 'ash1')
+    # sawdust heap
+    for y in range(h - 3, h):
+        for x in range(int(w * 0.42), int(w * 0.62)):
+            if abs(x - w * 0.52) < (y - (h - 4)) * 3:
+                cv.px(x, y, 'ashsoil6' if (x + y) % 3 else 'ashsoil5')
+    # the log
+    lg = log_round(w - 2, lg_h, 'ash', seed)
+    cv.blit(lg, 1, top)
+    # the cut: a dark slot halfway through, the saw's blade in it and its bow above
+    cx = int(w * 0.52)
+    for y in range(top, top + lg_h // 2 + 1):
+        cv.px(cx, y, 'char0')
+        cv.px(cx + 1, y, 'ash7' if y == top + lg_h // 2 else 'ash6')
+    bw = max(10, int(w * 0.36))
+    s = saw(bw, seed)
+    cv.blit(s, cx - bw // 2 + 1, top - s.h + lg_h // 2 - 1)
+    return cv
+
+
+def chopping_block(w, h, seed=0):
+    """A big ash stump of a block, its top a disc of rings and cracks, the axe sunk in it; split
+    wedges and chips round its foot."""
+    cv = Canvas(w, h)
+    bw = int(w * 0.62)
+    bx0 = (w - bw) // 2
+    top_ry = max(3, int(bw * 0.24))
+    body_top = int(h * 0.42)
+    # the block's side: bark, fissured
+    m = np.zeros((h, w), bool)
+    for y in range(body_top, h - 1):
+        flare = 1.0 + 0.12 * max(0, (y - (h - 6)) / 5.0)
+        hw = bw / 2 * flare
+        for x in range(int(w / 2 - hw), int(math.ceil(w / 2 + hw))):
+            m[y, x] = True
+    _paint(m, ['char1', 'ash2', 'ash3', 'ash4', 'ash5'], cv, R=bw / 2)
+    for y in range(body_top, h - 1):
+        for x in range(w):
+            if m[y, x] and hsh(x // 2, y // 3, seed) < 0.2:
+                cv.px(x, y, 'char1')
+    # the top: end grain, an ellipse seen from above
+    end_grain(cv, w / 2, body_top, bw / 2, top_ry, 'ash', crack=True)
+    for k in range(int(bw * 0.3)):                  # chop marks
+        cv.px(int(w / 2 - bw * 0.25 + k), int(body_top - top_ry * 0.2 + (k % 3 == 0)), 'ash4')
+    # the axe sunk in the block, haft up and back
+    ax = axe(int(h * 0.75), seed)
+    # turned so the bit goes into the wood: flip it upside down
+    ax.a = ax.a[::-1, :].copy()
+    cv.blit(ax, int(w / 2 - ax.w * 0.3), body_top - ax.h + int(ax.h * 0.28))
+    # split wedges and chips round the foot
+    split_end(cv, w * 0.12 + 3, h - 4, 3.5, -2.2, 1.6)
+    split_end(cv, w * 0.86, h - 3, 3.0, -0.9, 1.5)
+    for (fx, fy) in ((0.2, 0.96), (0.32, 0.99), (0.72, 0.97), (0.9, 0.93), (0.08, 0.9)):
+        cv.px(int(fx * w), int(fy * h) - 1, 'ash6')
+        cv.px(int(fx * w) + 1, int(fy * h) - 1, 'ash4')
+    return cv
+
+
+def kettle(w, seed=0):
+    """A black iron kettle for boiling down the sap: a round belly, a lid, a bail."""
+    h = int(w * 0.8)
+    def prof(t):
+        if t < 0.12:
+            return w * 0.3
+        return w * 0.49 * math.sin(math.pi * (0.18 + 0.82 * (t - 0.12) / 0.88)) ** 0.5
+    cv = SH.lathe_shade(w, h, prof, IRON, amb=0.22, spec=0.06, spec_col='ash6')
+    for x in range(int(w * 0.2), int(w * 0.8)):        # the lid's rim
+        cv.px(x, int(h * 0.12), 'ash3')
+    cv.px(w // 2, 0, 'ash3'); cv.px(w // 2, 1, 'char2')
+    # a dribble of syrup down the side
+    for y in range(int(h * 0.15), int(h * 0.42)):
+        cv.px(int(w * 0.7), y, 'lamp2' if y % 3 else 'spirit2')
+    return cv
+
+
+def tripod_fire(w, h, seed=0):
+    """Three poles lashed at the top over a ring of stones; the kettle hangs from them (drawn apart,
+    it boils), the fire itself is animated."""
+    cv = Canvas(w, h)
+    apex = (w // 2, 2)
+    for (bx, c1, c2) in ((2, 'ash5', 'ash3'), (w - 3, 'ash4', 'ash2'), (w // 2 + 4, 'ash3', 'ash1')):
+        cv.line(apex[0], apex[1], bx, h - 3, c1)
+        cv.line(apex[0] + 1, apex[1], bx + 1, h - 3, c2)
+    for k in range(4):                                  # rope at the apex
+        cv.px(apex[0] - 1 + k % 3, apex[1] + 1 + k // 2, 'paper3' if k % 2 else 'paper1')
+    # the stone ring
+    ring = [(0.14, 0.9), (0.3, 0.96), (0.5, 0.98), (0.7, 0.96), (0.86, 0.9), (0.32, 0.84), (0.68, 0.84)]
+    rng = random.Random(seed)
+    for (fx, fy) in ring:
+        s = Canvas(7, 5)
+        CT_rock(s, rng, 0, 0, 6, 4)
+        cv.blit(s, int(fx * w) - 3, int(fy * h) - 3)
+    # charred logs in the pit
+    for k in range(3):
+        cv.line(int(w * 0.38) + k * 3, h - 4, int(w * 0.48) + k * 3, h - 7, 'char1')
+        cv.line(int(w * 0.38) + k * 3, h - 3, int(w * 0.48) + k * 3, h - 6, 'char2')
+    return cv
+
+
+def CT_rock(cv, rng, x, y, w, h):
+    import counter as CT
+    CT._rock(cv, rng, x, y, w, h, CT.STONE)
+
+
+def sign_board(w, h, words='WOOD', seed=0):
+    """The hut's sign: a slab of ash with a live edge, the runes carved in and darkened, an axe and a
+    leaf cut beside them, a violet inlay dot at each end."""
+    cv = Canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            edge = (y == 0 and hsh(x // 2, seed) < 0.5) or (y == h - 1 and hsh(x // 3, seed, 2) < 0.4)
+            if (x in (0, w - 1)) and (y in (0, h - 1)):
+                continue
+            c = 'ash6' if y < 2 else ('ash5' if y < h - 2 else 'ash3')
+            if x == 0:
+                c = 'ash6'
+            if x == w - 1:
+                c = 'ash3'
+            if edge:
+                c = 'char2' if y > 0 else 'ash4'              # the live edge: bark left on
+            cv.px(x, y, c)
+    K.WG.grain_pass(cv, 1, 1, w - 1, h - 1, 'h', seed=seed + 5.0, board=max(2, h - 2), contrast=0.5, ramps=('ash',))
+    tw_ = len(words) * 4 - 1
+    tx, ty = (w - tw_) // 2, (h - 5) // 2
+    text(cv, tx, ty, words, 'char1')
+    for gx in range(tw_):                                     # carved: the lit lower lip of each groove
+        for gy in range(5):
+            if cv.get(tx + gx, ty + gy)[:3] == PAL['char1'] and cv.get(tx + gx, ty + gy + 1)[:3] != PAL['char1']:
+                cv.px(tx + gx, ty + gy + 1, 'ash7')
+    for x in (2, w - 3):
+        cv.px(x, h // 2, 'spirit3')
+        cv.px(x, h // 2 - 1, 'spirit2')
+    return cv
+
+
+def lantern(h, lit=1.0, seed=0):
+    """A hanging lantern: an ash frame round panes of oiled paper glowing with the flame inside."""
+    w = max(5, int(h * 0.62))
+    w += (w % 2 == 0)
+    cv = Canvas(w, h)
+    cap = max(1, h // 6)
+    for y in range(h):
+        for x in range(w):
+            if y < cap or y >= h - cap:
+                cv.px(x, y, 'char2' if x > 0 else 'ash3')
+                continue
+            if x in (0, w - 1):
+                cv.px(x, y, 'ash3' if x == 0 else 'char2')
+                continue
+            u = abs(x - (w - 1) / 2) / ((w - 1) / 2)
+            v = abs(y - h / 2) / (h / 2)
+            g = (1 - u) * (1 - v * 0.8) * lit
+            c = 'lamp5' if g > 0.62 else ('lamp4' if g > 0.38 else ('lamp3' if g > 0.18 else 'lamp2'))
+            cv.px(x, y, c)
+    for y in range(cap, h - cap):                         # the middle bar of the frame
+        if (y - cap) == (h - 2 * cap) // 2:
+            for x in range(w):
+                cv.px(x, y, 'char2')
+    cv.px(w // 2, 0, 'ash4')
     return cv

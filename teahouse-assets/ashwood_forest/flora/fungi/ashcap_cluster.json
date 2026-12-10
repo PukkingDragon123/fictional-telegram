@@ -1,0 +1,14 @@
+{
+ "name": "ashcap_cluster",
+ "species": "Ashcap",
+ "kind": "fungi",
+ "frames": 1,
+ "fps": 0,
+ "w": 21,
+ "h": 10,
+ "sheet_cols": 1,
+ "anchor": [
+  9,
+  8
+ ]
+}

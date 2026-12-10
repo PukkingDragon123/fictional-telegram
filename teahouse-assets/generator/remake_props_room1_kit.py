@@ -297,7 +297,7 @@ def rope(cv, pts, r, ramp, twist=2.6, fray=None, rng=None):
         if f > 0.78 and u < 0.2:
             return i + 1                      # the crest of a strand catches light
         return i
-    tube(cv, pts, r, ramp, tex=tex, refl=0.05)
+    tube(cv, pts, r, ramp, tex=tex, refl=0.05, amb=0.2, cuts=[0.22, 0.42, 0.6, 0.76][:len(ramp) - 1])
 
 
 def smooth_path(pts, n=12):
@@ -463,7 +463,13 @@ def micro_runes(cv, rng, x, y, w, c, rows=1, gap=3):
 
 
 # ---------------------------------------------------------------- finish
-def finish(cv, despeckle=True, keep=None):
+def clean(cv, passes=1):
+    """Despeckle in place (call after the base shading, before the fine details)."""
+    cv.a = AP.despeckle(cv.a, passes)
+    return cv
+
+
+def finish(cv, despeckle=False, keep=None):
     """Despeckle stray pixels, then the selective outline (art must keep a
     1 px transparent margin). keep: (h, w) bool mask of pixels the despeckle
     must not touch (glints, rivets)."""

@@ -1,0 +1,14 @@
+{
+ "name": "duskbluebell_0",
+ "species": "Dusk-bluebell",
+ "kind": "flowers",
+ "frames": 8,
+ "fps": 6,
+ "w": 41,
+ "h": 32,
+ "sheet_cols": 8,
+ "anchor": [
+  16,
+  30
+ ]
+}

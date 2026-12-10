@@ -1,0 +1,14 @@
+{
+ "name": "wrungbark_ash",
+ "species": "Wrungbark Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 166,
+ "h": 254,
+ "sheet_cols": 16,
+ "anchor": [
+  45,
+  252
+ ]
+}

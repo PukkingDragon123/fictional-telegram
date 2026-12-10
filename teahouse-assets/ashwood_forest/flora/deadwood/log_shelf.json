@@ -1,0 +1,14 @@
+{
+ "name": "log_shelf",
+ "species": "Fallen Ashwood Log",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 152,
+ "h": 39,
+ "sheet_cols": 1,
+ "anchor": [
+  69,
+  34
+ ]
+}

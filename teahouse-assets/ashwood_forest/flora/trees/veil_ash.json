@@ -1,0 +1,14 @@
+{
+ "name": "veil_ash",
+ "species": "Veil Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 221,
+ "h": 179,
+ "sheet_cols": 16,
+ "anchor": [
+  113,
+  177
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "name": "leaf_litter_violet",
+ "species": "Ash leaf litter",
+ "kind": "ground",
+ "frames": 1,
+ "fps": 0,
+ "w": 23,
+ "h": 10,
+ "sheet_cols": 1,
+ "anchor": [
+  17,
+  4
+ ]
+}

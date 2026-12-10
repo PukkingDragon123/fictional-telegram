@@ -1,0 +1,14 @@
+{
+ "name": "far_lantern_ash",
+ "species": "Lantern Ash (far)",
+ "kind": "far_trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 102,
+ "h": 117,
+ "sheet_cols": 16,
+ "anchor": [
+  48,
+  115
+ ]
+}

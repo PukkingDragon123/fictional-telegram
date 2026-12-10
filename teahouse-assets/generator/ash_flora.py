@@ -240,7 +240,7 @@ def sheet_of(frames, max_w=4096):
 RECORDS = []
 
 
-def export(name, kind, frames, anchor, fps=None, out=OUT):
+def export(name, kind, frames, anchor, fps=None, out=OUT, species=None):
     """crop all frames to what they ever cover, write sheet / frame 0 / json / 3x preview.
     anchor (x, y) is given in the uncropped frame's coordinates."""
     frames = [np.asarray(f, np.uint8) for f in frames]
@@ -255,11 +255,11 @@ def export(name, kind, frames, anchor, fps=None, out=OUT):
     Image.fromarray(frames[0], 'RGBA').resize((w * 3, h * 3), Image.NEAREST).save(
         os.path.join(d, name + '_3x.png'), optimize=True)
     fps = fps if fps is not None else (FPS_TREE if len(frames) == F_TREE else (FPS_PLANT if len(frames) > 1 else 0))
-    rec = dict(name=name, kind=kind, frames=len(frames), fps=fps, w=int(w), h=int(h), sheet_cols=int(cols),
-               anchor=[int(round(anchor[0] - x0)), int(round(anchor[1] - y0))])
+    rec = dict(name=name, species=species or name, kind=kind, frames=len(frames), fps=fps, w=int(w), h=int(h),
+               sheet_cols=int(cols), anchor=[int(round(anchor[0] - x0)), int(round(anchor[1] - y0))])
     with open(os.path.join(d, name + '.json'), 'w') as fh:
         json.dump(rec, fh, indent=1)
-    RECORDS.append(dict(rec, path=os.path.join(kind, name)))
+    RECORDS.append(dict(rec, path=os.path.join(kind, name), frame0=frames[0]))
     return rec, frames
 
 
@@ -354,8 +354,10 @@ class AshTree:
     def __init__(self, name, w, h, base, seed, amp=2.4, far=False, leaf=(4, 1.25), p_bare=0.25, violet=0.05, k=1.0,
                  off=(0, 0)):
         self.k = k
+        M = 16 if amp else 4                                   # a margin all round, so nothing is cut by the canvas
+        off = (off[0] + M, off[1] + M)
         self.off = off                                         # design-space shift (room for a limb on the left)
-        self.name, self.w, self.h = name, int(math.ceil(w * k)) + 4, int(math.ceil(h * k)) + 4
+        self.name, self.w, self.h = name, int(math.ceil((w + 2 * M) * k)) + 4, int(math.ceil((h + 2 * M) * k)) + 4
         self.base = ((base[0] + off[0]) * k, (base[1] + off[1]) * k)
         self.species = name
         self.rng = random.Random(seed)
@@ -1296,7 +1298,6 @@ def _leaves_hook(self):
 
 
 AshTree._leaves = _leaves_hook
-AshTree.leaves = None
 
 
 def far_swap(a):
@@ -1310,7 +1311,7 @@ def far_swap(a):
     for i in range(7):
         lut[C(f'ashleaf{i}')] = C(('ashleaf3', 'ashleaf3', 'ashleaf4', 'ashleaf4', 'ashleaf5', 'ashleaf5', 'mist5')[i])
     for i in range(6):
-        lut[C(f'spirit{i}')] = C(('spirit2', 'spirit2', 'spirit3', 'spirit3', 'spirit4', 'spirit4')[i])
+        lut[C(f'spirit{i}')] = C(('ashleaf3', 'ashleaf3', 'ashleaf4', 'spirit3', 'spirit4', 'spirit4')[i])
     for i in range(7):
         lut[C(f'sage{i}')] = C(('mist1', 'mist1', 'mist1', 'mist2', 'mist2', 'mist3', 'mist3')[i])
     for i in range(7):
@@ -1358,8 +1359,8 @@ def heartscar_ash(k=1.0, far=False):
         T.hand(ctrl, trunk, z=z, ground=G, gnarl=0.06)
     L1 = T.hand([(172, 212, 12), (150, 192, 10.5), (126, 180, 9), (102, 164, 7.6), (80, 144, 6.2), (62, 120, 4.8),
                  (48, 96, 3.6), (40, 74, 2.6), (36, 56, 1.8)], trunk, z=4, gnarl=0.06)
-    L2 = T.hand([(180, 198, 12.5), (174, 164, 11), (178, 128, 9.6), (171, 92, 8.2), (165, 56, 6.6), (169, 22, 5.2),
-                 (175, -14, 4)], trunk, z=-2, gnarl=0.06)
+    L2 = T.hand([(180, 198, 12.5), (174, 164, 11), (178, 128, 9.6), (171, 92, 8.2), (165, 56, 6.6), (168, 26, 5.0),
+                 (172, 4, 3.6)], trunk, z=-2, gnarl=0.06)
     L3 = T.hand([(186, 206, 12), (208, 184, 10.5), (232, 170, 9), (258, 152, 7.5), (281, 128, 6), (298, 102, 4.6),
                  (309, 76, 3.4), (316, 54, 2.4), (318, 38, 1.6)], trunk, z=5, gnarl=0.06)
     T.hand([(190, 262, 11.5), (197, 259, 9.4), (201, 258, 8.6)], trunk, z=9, end='cut', violet=True)
@@ -1978,43 +1979,46 @@ def stump(kind):
     T.finalize()
     drng = random.Random(T.seed)
     ry = r * 0.42
+    ox, oy = T.off
 
     def deco(D):
         bl = T.limbs[body]
         if kind == 'sawn':
-            face(D, body, (48, top), r, ry, 1.9, heart=0.2, checks=3, rng=drng)
+            face(D, body, (48 + ox, top + oy), r, ry, 1.9, heart=0.2, checks=3, rng=drng)
             knot(D, body, bl.at_f(0.55), -0.4, 2.4, 1.8)
             _lichens(D, T, drng, [body], 3)
         elif kind == 'axe':
-            face(D, body, (48, top + 1), r, ry, 2.2, heart=None, checks=2, chops=True, rng=drng)
-            splinters(D, body, (48, top + 1), r, ry, drng, n=8, hmax=10)
+            face(D, body, (48 + ox, top + 1 + oy), r, ry, 2.2, heart=None, checks=2, chops=True, rng=drng)
+            splinters(D, body, (48 + ox, top + 1 + oy), r, ry, drng, n=8, hmax=10)
             notch(D, body, bl.at_f(0.75), -0.2, 4, 5)
             for _ in range(7):                                          # chips on the soil
-                cx, cy = drng.choice((drng.uniform(6, 26), drng.uniform(70, 92))), G + drng.uniform(-1, 3)
+                cx = drng.choice((drng.uniform(6, 26), drng.uniform(70, 92))) + T.off[0]
+                cy = G + drng.uniform(-1, 3) + T.off[1]
                 for dx, dy, col in ((0, 0, 'ash7'), (1, 0, 'ash8'), (2, 0, 'ash6'), (1, 1, 'ash5')):
                     if drng.random() < 0.85:
                         D.px(cx + dx, cy + dy, col, body, 0, over=True)
             _lichens(D, T, drng, [body], 2, kinds=('pale',))
         else:
             # the rotted rim: jagged, the inside a dark hollow with the violet deep in it
-            for y in range(int(top - r), int(top + ry + 2)):
-                for x in range(int(48 - r - 3), int(48 + r + 4)):
-                    u, v = (x + 0.5 - 48) / r, (y + 0.5 - top) / ry
+            tp, cx_ = top + oy, 48 + ox
+            for y in range(int(tp - r), int(tp + ry + 2)):
+                for x in range(int(cx_ - r - 3), int(cx_ + r + 4)):
+                    u, v = (x + 0.5 - cx_) / r, (y + 0.5 - tp) / ry
                     e = math.sqrt(u * u + v * v)
-                    if y < top and D.B.ID[y, x] == body:
+                    if y < tp and D.B.ID[y, x] == body:
                         jag = 3 + 4 * abs(math.sin(x * 1.7)) + 3 * abs(math.sin(x * 0.53 + 1))
-                        if top - y > jag * math.sqrt(max(0, 1 - u * u)) or e > 1.05:
+                        if tp - y > jag * math.sqrt(max(0, 1 - u * u)) or e > 1.05:
                             D.a[y, x] = 0
                             D.B.ID[y, x] = -1
                             continue
-                    if e <= 0.8 and y >= top - 2:
+                    if e <= 0.8 and y >= tp - 2:
                         col = 'char0' if e > 0.22 else ('spirit3' if (x + y) % 3 else 'spirit2')
                         if e > 0.62 and v > 0:
                             col = 'ash2'
                         if 0.3 < e < 0.45 and u > 0.1:
                             col = 'spirit1'
                         D.px(x, y, col, body, over=True)
-                    elif e <= 1.0 and y >= top - 2:
+                    elif e <= 1.0 and y >= tp - 2:
                         D.px(x, y, 'ash6' if (-0.62 * u - 0.78 * v) > 0 else 'ash4', body, over=True)
             hollow(D, body, bl.at_f(0.35), 0.45, 5, 3.4)
             moss_top(D, body, 0, 40, drng, (2, 4))
@@ -2022,12 +2026,12 @@ def stump(kind):
                 moss_top(D, lid, 0, 20, drng, (2, 3))
             _lichens(D, T, drng, [body], 3)
             for (xx, yy, kk) in ((26, G - 8, 0), (31, G - 4, 1), (66, G - 14, 1)):
-                stamp_fungus(D, body, xx, yy, ASHCAP[kk])
+                stamp_fungus(D, body, xx + ox, yy + oy, ASHCAP[kk])
     T.decos.append(deco)
     return T
 
 
-def log(kind):
+def fallen_log(kind):
     """Two fallen ash logs. 'shelf': sawn at one end (rings, a violet heart), broken at the other, moss
     along its back, tiers of tinder-shelf fungus. 'hollow': hollow end you could crawl into, ghost-shelf
     fungi, a stub of a branch, lichen."""
@@ -2044,6 +2048,7 @@ def log(kind):
     stubb = T.hand([(96, cy - r * 0.6, 3.5), (100, cy - r - 8, 2.6), (102, cy - r - 12, 2.3)], body, z=4, end='cut')
     T.finalize()
     drng = random.Random(T.seed)
+    ox, oy = T.off
 
     def deco(D):
         bl = T.limbs[body]
@@ -2053,12 +2058,12 @@ def log(kind):
         if kind == 'shelf':
             for (x, y, ww, hh) in ((50, cy + 2, 17, 5), (60, cy + 7, 13, 4), (44, cy + 8, 11, 4), (104, cy + 3, 15, 5),
                                    (111, cy + 8, 10, 4)):
-                shelf(D, body, x, y, ww, hh, 'tinder')
+                shelf(D, body, x + ox, y + oy, ww, hh, 'tinder')
             peel(D, body, bl.at_f(0.55), 0.3, 18, 2.4)
         else:
             for (x, y, ww, hh) in ((70, cy + 4, 16, 5), (77, cy + 9, 12, 4), (122, cy + 2, 11, 4)):
-                shelf(D, body, x, y, ww, hh, 'ghost')
-            shelf(D, body, 40, cy + 5, 7, 3, 'violet')
+                shelf(D, body, x + ox, y + oy, ww, hh, 'ghost')
+            shelf(D, body, 40 + ox, cy + 5 + oy, 7, 3, 'violet')
             # the hollow end: dark inside, a lit lower lip, the violet deep in it
             ex, ey = bl.pts[-1]
             for y in range(int(ey - r - 1), int(ey + r + 2)):
@@ -2880,7 +2885,7 @@ def tinder_shelf():
     def deco(D):
         for (x, y, ww, hh, kd) in ((26, 22, 14, 4, 'tinder'), (32, 26, 11, 4, 'tinder'), (46, 21, 12, 4, 'ghost'),
                                    (51, 26, 9, 3, 'ghost'), (16, 25, 8, 3, 'tinder')):
-            shelf(D, body, x, y, ww, hh, kd)
+            shelf(D, body, x + T.off[0], y + T.off[1], ww, hh, kd)
         moss_top(D, body, 4, 30, drng, (1, 3))
     T.decos.append(deco)
     return T
@@ -2977,15 +2982,19 @@ def lichen_patch(name):
 
 # ---------------------------------------------------------------- mossy rocks: hand-drawn outlines, flat facets
 ROCKS = {
-    'mossy_rock_a': ([(4, 30), (2, 20), (8, 10), (18, 5), (30, 4), (40, 9), (46, 18), (47, 30)],
-                     [((14, 10), 'top'), ((34, 9), 'top'), ((8, 22), 'left'), ((24, 22), 'front'), ((40, 22), 'right')]),
-    'mossy_rock_b': ([(3, 22), (6, 12), (14, 6), (22, 7), (28, 13), (30, 22)],
-                     [((14, 9), 'top'), ((7, 17), 'left'), ((22, 18), 'right'), ((16, 19), 'front')]),
-    'mossy_rock_c': ([(2, 40), (4, 26), (10, 14), (20, 6), (30, 8), (36, 18), (40, 30), (44, 40)],
-                     [((18, 10), 'top'), ((28, 14), 'top'), ((8, 30), 'left'), ((22, 30), 'front'), ((38, 32), 'right'),
-                      ((32, 22), 'right')]),
+    'mossy_rock_a': ([(4, 30), (2, 21), (7, 11), (17, 5), (30, 3), (40, 8), (46, 17), (48, 30)],
+                     [((13, 9), 'top'), ((29, 6), 'top'), ((38, 11), 'upper'), ((6, 19), 'left'), ((17, 17), 'upper'),
+                      ((27, 18), 'front'), ((42, 21), 'right'), ((9, 27), 'low'), ((24, 27), 'front'),
+                      ((39, 28), 'low')]),
+    'mossy_rock_b': ([(3, 22), (5, 13), (12, 6), (21, 6), (28, 12), (31, 22)],
+                     [((13, 9), 'top'), ((22, 10), 'upper'), ((6, 17), 'left'), ((16, 16), 'front'), ((27, 18), 'right'),
+                      ((12, 21), 'low')]),
+    'mossy_rock_c': ([(2, 40), (4, 27), (9, 15), (19, 6), (30, 7), (37, 17), (41, 29), (45, 40)],
+                     [((18, 10), 'top'), ((28, 11), 'upper'), ((10, 21), 'left'), ((21, 20), 'upper'),
+                      ((33, 21), 'right'), ((8, 33), 'left'), ((22, 31), 'front'), ((38, 33), 'right'),
+                      ((16, 38), 'low'), ((32, 38), 'low')]),
 }
-FACET = {'top': 'stone4', 'left': 'stone3', 'front': 'stone2', 'right': 'stone1'}
+FACET = {'top': 'stone4', 'upper': 'stone3', 'left': 'stone3', 'front': 'stone2', 'right': 'stone1', 'low': 'stone1'}
 
 
 def mossy_rock(name):
@@ -3090,3 +3099,164 @@ def litter(name):
         T_.limbs = [Limb(np.array([[0, 0], [1, 0]]), [1, 1])]
         a = shade_bark(B, T_)
     return finish(a, steps=1), (w // 2, h // 2)
+
+
+# ================================================================ build everything
+GRASS_MIRRORS = ['hushblade_m', 'wispgrass_m', 'ashsedge_m', 'curlgrass_m']
+
+
+def lighten(a, n=1):
+    """one step further into the mist: every colour n steps lighter in its own ramp"""
+    return swap(a, {r: (r, n) for r in ('mist', 'ashleaf', 'spirit', 'silroot')})
+
+
+def build(out=OUT, log=print):
+    """Rebuild every Ashwood flora sprite, the contact sheet and the background check into `out`."""
+    import shutil
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out, exist_ok=True)
+    RECORDS.clear()
+    for mk in (heartscar_ash, wrungbark_ash, lantern_ash, bell_ash, veil_ash, fistcrown_ash, stiltroot_ash):
+        T = mk()
+        export(T.name, 'trees', T.frames(), T.base, species=T.species)
+        log('tree', T.name)
+    fars = []
+    for (name, mk, k) in FAR:
+        T = far_tree(name, mk, k)
+        _, frs = export(T.name, 'far_trees', T.frames(), T.base, species=T.species)
+        fars.append((T.name, frs, RECORDS[-1]['anchor']))
+        log('far', T.name)
+    for T in (stump('sawn'), stump('axe'), stump('hollow'), fallen_log('shelf'), fallen_log('hollow'), root_arch(), tinder_shelf()):
+        export(T.name, 'deadwood', [T.frame(None)], T.base, species=T.species)
+    for n in list(TUFTS) + list(CURLS):
+        P = grass(n)
+        export(P.name, 'grass', P.frames(), P.root, species=P.species)
+    for n in GRASS_MIRRORS:
+        P = grass(n, mirror=True)
+        export(P.name, 'grass', P.frames(), P.root, species=P.species)
+    for P in (hushfern(0), hushfern(1), lacefern(), tonguefern(), crownfern()):
+        export(P.name, 'ferns', P.frames(), P.root, species=P.species)
+    for i in range(3):
+        P = mistberry(i)
+        export(P.name, 'mistberry', P.frames(), P.root, species=P.species)
+        P = silence_root(i)
+        export(P.name, 'silence_root', P.frames(), P.root, species=P.species)
+    for sp in FLOWERS:
+        P = flower(sp)
+        export(P.name, 'flowers', P.frames(), P.root, species=P.species)
+    for n in FUNGUS_CLUSTERS:
+        sp, fr, anc = fungus_cluster(n)
+        export(n, 'fungi', [fr], anc, species=sp)
+    for n in MOSS:
+        frs, anc = moss_cushion(n)
+        export(n, 'moss', frs, anc, species={'ember_moss': 'Ember-moss'}.get(n, 'Cushion moss'))
+    for n in ('ashlace_lichen', 'pixiecup_lichen'):
+        fr, anc = lichen_patch(n)
+        export(n, 'moss', [fr], anc, species={'ashlace_lichen': 'Ash-lace Lichen', 'pixiecup_lichen': 'Pixie-cup Lichen'}[n])
+    for n in ROCKS:
+        fr, anc = mossy_rock(n)
+        export(n, 'rocks', [fr], anc, species='Mossy Stone')
+    for n in list(LITTER) + list(TWIGS):
+        fr, anc = litter(n)
+        export(n, 'ground', [fr], anc, species='Ash leaf litter' if n in LITTER else 'Fallen ash twigs')
+    log('sprites', len(RECORDS))
+    contact_sheet(out)
+    background_check(out, fars)
+    index = [{k: v for k, v in r.items() if k != 'frame0'} for r in RECORDS]
+    with open(os.path.join(out, 'index.json'), 'w') as fh:
+        json.dump(index, fh, indent=1)
+    return index
+
+
+
+def contact_sheet(out, scale=3, width=1120):
+    """everything, frame 0, at 3x on the forest floor, labelled, grouped by kind"""
+    from PIL import ImageDraw, ImageFont
+    order = ['trees', 'far_trees', 'deadwood', 'grass', 'ferns', 'mistberry', 'silence_root', 'flowers', 'fungi',
+             'moss', 'rocks', 'ground']
+    rows, row, rw = [], [], 0
+    for kind in order:
+        items = [r for r in RECORDS if r['kind'] == kind]
+        for r in items:
+            w = max(r['w'], len(r['name']) * 6 + 2) + 10
+            if row and (rw + w > width or row[0]['kind'] != kind):
+                rows.append(row)
+                row, rw = [], 0
+            row.append(r)
+            rw += w
+    if row:
+        rows.append(row)
+    lab = 14
+    H = sum(max(r['h'] for r in rw_) + 8 + lab for rw_ in rows) + 8
+    img = np.zeros((H, width + 20, 3), np.uint8)
+    img[:] = C('ashsoil2')
+    places = []
+    y = 8
+    for rw_ in rows:
+        rh = max(r['h'] for r in rw_)
+        x = 10
+        for r in rw_:
+            f = r['frame0']
+            hh, ww = f.shape[:2]
+            sub = img[y + rh - hh:y + rh, x:x + ww]
+            m = f[..., 3] > 0
+            sub[m] = f[m, :3]
+            places.append((x, y + rh + 1, r['name']))
+            x += max(ww, len(r['name']) * 6 + 2) + 10
+        y += rh + 8 + lab
+    im = Image.fromarray(img).resize(((width + 20) * scale, H * scale), Image.NEAREST)
+    dr = ImageDraw.Draw(im)
+    try:
+        font = ImageFont.load_default(size=14)
+    except TypeError:
+        font = ImageFont.load_default()
+    for (x, y, name) in places:
+        dr.text((x * scale, y * scale + 2), name, fill=C('ashsoil6'), font=font)
+    im.save(os.path.join(out, 'contact_sheet_3x.png'), optimize=True)
+
+
+def background_check(out, fars, scale=3):
+    """the far trees in three rows over a pale mist gradient, mist lying low between them (640x360 at 3x)"""
+    W, H = 640, 360
+    img = np.zeros((H, W, 3), np.uint8)
+    img[:] = C('mist3')
+    xs = np.arange(W)
+
+    def band(y0, col, amp=3.0, per=41.0, ph=0.0):
+        """everything below a wavy line becomes `col`: a band of mist with a soft, painted edge"""
+        top = (y0 + amp * np.sin(xs / per + ph) + 1.5 * np.sin(xs / 13.0 + ph * 2.3)).astype(int)
+        for x in range(W):
+            img[max(0, top[x]):H, x] = C(col)
+
+    for (y0, col, ph) in ((40, 'mist4', 0.4), (104, 'mist5', 1.9), (168, 'mist6', 3.3)):
+        band(y0, col, 4, 53, ph)
+    rows = [(196, 2, 0.0), (240, 1, 1.7), (292, 0, 3.1)]
+    rng = random.Random(3)
+    for ri, (gy, light, ph) in enumerate(rows):
+        x = rng.randint(-30, 10)
+        order = list(range(len(fars)))
+        rng.shuffle(order)
+        i = 0
+        while x < W:
+            name, frs, anc = fars[order[i % len(order)]]
+            f = frs[0] if light == 0 else lighten(frs[0], light)
+            hh, ww = f.shape[:2]
+            X, Y = x, gy - anc[1]
+            for yy in range(hh):
+                for xx in range(ww):
+                    if f[yy, xx, 3] and 0 <= X + xx < W and 0 <= Y + yy < H:
+                        img[Y + yy, X + xx] = f[yy, xx, :3]
+            x += ww + rng.randint(-16, 26)
+            i += 1
+        band(gy - 7, ('mist6', 'mist6', 'mist5')[ri], 3, 31 + ri * 7, ph)
+        band(gy + 3, ('mist5', 'mist5', 'mist4')[ri], 2, 23 + ri * 5, ph + 1)
+    Image.fromarray(img).resize((W * scale, H * scale), Image.NEAREST).save(os.path.join(out, 'background_check_3x.png'),
+                                                                             optimize=True)
+
+
+if __name__ == '__main__':
+    import time
+    t0 = time.time()
+    build()
+    print('done in %.0f s' % (time.time() - t0))

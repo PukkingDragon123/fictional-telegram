@@ -1,0 +1,14 @@
+{
+ "name": "log_hollow",
+ "species": "Hollow Ashwood Log",
+ "kind": "deadwood",
+ "frames": 1,
+ "fps": 0,
+ "w": 154,
+ "h": 42,
+ "sheet_cols": 1,
+ "anchor": [
+  71,
+  38
+ ]
+}

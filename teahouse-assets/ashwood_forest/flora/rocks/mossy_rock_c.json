@@ -1,0 +1,14 @@
+{
+ "name": "mossy_rock_c",
+ "species": "Mossy Stone",
+ "kind": "rocks",
+ "frames": 1,
+ "fps": 0,
+ "w": 46,
+ "h": 38,
+ "sheet_cols": 1,
+ "anchor": [
+  23,
+  38
+ ]
+}

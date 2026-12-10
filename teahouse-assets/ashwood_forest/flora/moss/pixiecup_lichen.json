@@ -1,0 +1,14 @@
+{
+ "name": "pixiecup_lichen",
+ "species": "Pixie-cup Lichen",
+ "kind": "moss",
+ "frames": 1,
+ "fps": 0,
+ "w": 17,
+ "h": 12,
+ "sheet_cols": 1,
+ "anchor": [
+  8,
+  9
+ ]
+}

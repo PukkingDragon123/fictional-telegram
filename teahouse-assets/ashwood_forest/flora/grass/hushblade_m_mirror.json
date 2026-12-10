@@ -1,0 +1,14 @@
+{
+ "name": "hushblade_m_mirror",
+ "species": "Hushblade",
+ "kind": "grass",
+ "frames": 8,
+ "fps": 6,
+ "w": 32,
+ "h": 22,
+ "sheet_cols": 8,
+ "anchor": [
+  17,
+  19
+ ]
+}

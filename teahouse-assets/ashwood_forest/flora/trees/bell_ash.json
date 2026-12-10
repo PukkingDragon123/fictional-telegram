@@ -1,0 +1,14 @@
+{
+ "name": "bell_ash",
+ "species": "Bell Ash",
+ "kind": "trees",
+ "frames": 16,
+ "fps": 8,
+ "w": 197,
+ "h": 202,
+ "sheet_cols": 16,
+ "anchor": [
+  106,
+  199
+ ]
+}
