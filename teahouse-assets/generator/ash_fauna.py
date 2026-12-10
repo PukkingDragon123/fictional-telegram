@@ -8,14 +8,15 @@ darker). Small creatures are hand-placed pixel grids (one string grid per pose o
 painted in clustered tones per part with designed patterns (feather tiers, covert scales, hair strokes laid
 along the coat), never with noise.
 
-    crow        the far view, side on (~50 px): silhouette traced from a reference photo of a puffed-up bird,
-                given crow features (head-long beak with nostril bristles, bead eyes, crest, crow feet) and
-                painted per part; a carved ashwood pipe with a violet ember and smoke. idle, talk, talk_pipe,
-                smoke_ring, smug, surprised, laugh, annoyed, sleepy, head_tilt, hop_right, hop_left, walk,
-                stretch, peck, preen, caw, sleep, fly, takeoff, land
-    crow_close  the close-up facing you (160 x 160, perched): the collar in overlapping tiers of feather clumps
-                with blue and violet sheen, tiled covert scallops, bead eyes, wedge beak, the pipe. idle,
-                talk_<expression> for neutral / smug / surprised / laugh / annoyed / sleepy, smoke_ring
+    crow        the far view, side on (~50 px), drawn by hand over orthographic renders of the approved 3D
+                model (teahouse-assets/crow3d): the puffed ball body, collar ruff in tufts, covert scale rows,
+                primaries and the long tail; bead eyes, thick dark beak, the carved ashwood pipe with its
+                violet ember and smoke. idle, talk, talk_pipe, smoke_ring, smug, surprised, laugh, annoyed,
+                sleepy, head_tilt, hop_right, hop_left, walk, stretch, peck, preen, caw, sleep, fly, takeoff, land
+    crow_close  the close-up facing you (160 x 160, perched), matched to the 3D model's front view: the ruff in
+                overlapping tiers of hand-shaped feathers with a violet-blue sheen, covert rows and primary tips
+                at the sides, soft dark belly, bead eyes, the beak, the pipe. idle, talk_<expression> for
+                neutral / smug / surprised / laugh / annoyed / sleepy, smoke_ring
     deer_far / deer_mid / deer_hero   the Ashwood deer at ~28, ~90 and ~146 px: dappled ash-grey coat painted
                 in hair strokes at the larger sizes, bare-branch antlers with violet glowing tips and caught ash
                 leaves. walk, graze, look, ear_flick, bound
@@ -621,6 +622,15 @@ def _ramp_idx(ramp, i):
 
 
 # ================================================================ THE CROW
+# The tribe's talking crow, drawn to match the approved 3D model (teahouse-assets/crow3d): a puffed-up ball
+# wider than tall from the front, a deep chest, a big soft collar ruff, a small head sitting forward on top, the
+# wings folded along the sides and a long tail. Black-charcoal plumage with a violet-blue sheen and a few
+# ash-grey feathers; small round glossy black bead eyes with one crisp white catchlight; a thick dark beak. He
+# smokes a carved silver-grey ashwood pipe with a violet ember and blows smoke rings.
+# Method: the model was rendered orthographically at the sprites' own pixel sizes (14 px per model unit side on,
+# 56 px per unit from the front) for proportions and poses, then everything was drawn by hand on top of that
+# layout: the far view as run-length part maps and tone grids, the close-up as tiers of hand-shaped feathers,
+# covert scale rows and primary tips, a cleanup pass that removes single-pixel specks, selective outline.
 # The tribe's talking crow: a fantasy crow with real crow anatomy fattened to a puffed-up pigeon's shape - a
 # deep round chest and belly, a head about a third of the body's width sitting forward on a hugely puffed collar,
 # a strong crow beak as long as the head with bristles over the nostrils, the wings folded along the sides to
@@ -630,101 +640,12 @@ def _ramp_idx(ramp, i):
 # Far view (side on, facing right): the silhouette and its parts were traced from a reference photo, then given
 # crow features and painted per part with designed patterns; the close-up faces you, painted in feather clumps.
 CROW_SP = dict(species='the crow (Ashwood smoking crow)')
-PIPE_PAL = dict(s='ash6', S='ash5', w='ash6', W='ash7', r='ash4', d='char2', e='spirit4', E='spirit5')
+
+
 # open wings: arm angle (0 = forward, pi/2 = up), turn of the fan toward the trailing edge (+ for a raised
 # wing, - for a lowered one), length scale, and whether we see the paler underside
 CROW_FAN = dict(up=(1.72, 1, 1.0, 1), upmid=(2.2, 1, 0.95, 1), mid=(3.3, -1, 0.55, 0), downmid=(3.9, -1, 0.85, 0),
                 down=(4.45, -1, 1.0, 0), lift=(1.5, 1, 0.95, 1), brake=(1.2, 1, 0.95, 1), half=(2.3, 1, 0.65, 0))
-
-
-def _crow_fan(a, sx, sy, pose, near=True, size=1.0):
-    """A spread wing as one clean shape: leading edge from shoulder to wrist, five primaries splayed into
-    fingers (notched between), the secondaries' tips along the trailing edge. Feather lines run from the wrist
-    to each notch; coverts and a band of violet-blue sheen lie along the leading edge. Raised, it shows the
-    paler grey underside of the flight feathers."""
-    arm, sgn, sc, under = CROW_FAN[pose]
-    sc *= size
-    H, W = a.shape[:2]
-
-    def at(x, y, ang, ln):
-        return x + math.cos(ang) * ln, y - math.sin(ang) * ln
-    S = (sx, sy)
-    P = at(sx, sy, arm, 7 * sc)
-    tips, notches = [], []
-    for i in range(5):
-        ang = arm + sgn * (0.1 + 0.2 * i)
-        tips.append(at(*P, ang, (14.5 - abs(i - 1) * 1.1) * sc))
-        if i < 4:
-            notches.append(at(*P, ang + sgn * 0.1, (10.5 - abs(i - 1) * 0.9) * sc))
-    trail = arm + sgn * 1.45
-    secs, snotch = [], []
-    for i in range(4):
-        t = 0.95 - 0.27 * i
-        base = (sx + (P[0] - sx) * t, sy + (P[1] - sy) * t)
-        secs.append(at(*base, trail - sgn * 0.05 * i, 8 * sc))
-        snotch.append(at(*base, trail - sgn * 0.05 * i - sgn * 0.12, 5.5 * sc))
-    back = at(sx, sy, trail, 3)
-    poly = [S, P]
-    for i in range(5):
-        poly.append(tips[i])
-        if i < 4:
-            poly.append(notches[i])
-    poly.append(at(*P, arm + sgn * 1.2, 9 * sc))
-    for i in range(4):
-        poly.append(secs[i])
-        if i < 3:
-            poly.append(snotch[i + 1])
-    poly.append(back)
-    m = _poly_mask(W, H, poly)
-    if near:
-        vane, line, cov, lead, tipc = (('ash3', 'char1', 'ash2', 'ash5', 'ash1') if under else
-                                       ('ash1', 'char0', 'ash2', 'ash4', 'char1'))
-        vlit = 'ash4' if under else 'gloss4'
-    else:
-        vane, line, cov, lead, tipc, vlit = 'char1', 'char0', 'char2', 'ash1', 'char0', 'char2'
-    a[m, :3] = rgb(vane)
-    a[m, 3] = 255
-    tipm = m & ~_poly_mask(W, H, [S, P] + [at(*P, arm + sgn * (0.1 + 0.2 * i), 10.5 * sc) for i in range(5)] + secs[::-1])
-    a[tipm, :3] = rgb(tipc)
-    for i in range(5):                                     # each primary: a lit edge on its leading side
-        ang = arm + sgn * (0.1 + 0.2 * i) - sgn * 0.05
-        l = _line_mask(W, H, at(*P, ang, 2.0 * sc), at(*P, ang, (13.0 - abs(i - 1) * 1.1) * sc)) & m
-        a[l, :3] = rgb(vlit)
-    for nt in notches:                                     # dark gaps between the fingers
-        l = _line_mask(W, H, P, nt) & m
-        a[l, :3] = rgb(line)
-    for i, sn in enumerate(snotch[1:]):
-        t = 0.95 - 0.27 * (i + 1)
-        base = (sx + (P[0] - sx) * t, sy + (P[1] - sy) * t)
-        l = _line_mask(W, H, base, sn) & m
-        a[l, :3] = rgb(line)
-    cm = _poly_mask(W, H, [S, P, at(*P, arm + sgn * 1.0, 4.2 * sc), at(sx, sy, trail, 4.5 * sc)]) & m
-    a[cm, :3] = rgb(cov)
-    for row, off in enumerate((1.6, 3.4)):                 # coverts in rows: little scallops along the arm
-        for k in range(6):
-            t = 0.12 + 0.16 * k + 0.08 * (row % 2)
-            bx_, by_ = sx + (P[0] - sx) * t, sy + (P[1] - sy) * t
-            cx_, cy_ = at(bx_, by_, trail, off * sc)
-            for dd in (-1, 0, 1):
-                xi, yi = int(round(cx_ + dd)), int(round(cy_ + (1 if dd == 0 else 0)))
-                if 0 <= yi < H and 0 <= xi < W and cm[yi, xi]:
-                    a[yi, xi, :3] = rgb(line if dd == 0 else vlit)
-    l = _line_mask(W, H, S, P) & m
-    a[l, :3] = rgb(lead)                                   # the lit leading edge
-    return m
-
-
-def _smoke(a, x, y, t, n=5, rise=1.0):
-    """A curl of smoke from (x, y): a few pixels winding upward, thinning as they rise. t = phase 0..1."""
-    H, W = a.shape[:2]
-    for k in range(n):
-        u = (k + (t * 3) % 1.0) / n
-        sx = x + 1.6 * math.sin(2 * math.pi * (u * 1.3 - t)) * u * 2
-        sy = y - 1 - u * 9 * rise
-        c = 'mist6' if u < 0.35 else ('mist5' if u < 0.7 else 'mist4')
-        xi, yi = int(round(sx)), int(round(sy))
-        if 0 <= xi < W and 0 <= yi < H and a[yi, xi, 3] == 0:
-            px(a, xi, yi, c)
 
 
 def _smoke_ring(a, x, y, r):
@@ -733,71 +654,13 @@ def _smoke_ring(a, x, y, r):
     for k in range(16):
         t = 2 * math.pi * k / 16
         xi, yi = int(round(x + r * math.cos(t))), int(round(y + r * 0.6 * math.sin(t)))
-        if 0 <= xi < W and 0 <= yi < H and a[yi, xi, 3] == 0:
+        if 1 <= xi < W - 1 and 1 <= yi < H - 1 and a[yi, xi, 3] == 0:     # keep the 1 px margin
             px(a, xi, yi, 'mist6' if math.sin(t) < 0.2 else 'mist4')
 
 
-# ---------------------------------------------------------------- the far crow (traced from the reference)
-# h head, r the puffed collar, w the folded wing, b breast and belly, t tail
-CROW3_MAP = G("""
-.
-................................h.h
-...............................bhhhhh
-.........................wwwbbbhhhhhhh
-.......................wwwwwbbhhhhhhhhh
-...................bwwwwwwwwbbhhhhhhhhhh
-..................wwwwwwwwwwwbhhhhhhhhhh
-.................wwwwwwwwwwwwrhhhhhhhhhh
-.................wwwwwwwwwwwwrrhhhhhhhhh
-................wwwwwwwwwwwwwwrhhhhhhhhhr
-...............wwwwwwwwwwwwwwwrrhhhhhhrrrr
-..............wwwwwwwwwwwwwwwwrrrrrrrrrrrr
-..............wwwwwwwwwwwwwwwwwrrrrrrrrrrrr
-.............wwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
-............wwwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
-...........wwwwwwwwwwwwwwwwwwwwrrrrrrrrrrrr
-...........wwwwwwwwwwwwwwwwwwwwrrrrrrrrrrr
-..........wwwwwwwwwwwwwwwwwwwwwrrrrrrrrrrb
-..........wwwwwwwwwwwwwwwwwwwwwrrrrrrrrrbb
-.........wwwwwwwwwwwwwwwwwwwwwwrrrrrrrbbbb
-.........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
-........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbbb
-........wwwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
-........wwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
-........wwwwwwwwwwwwwwwwwwwwwbbbbbbbbbb
-........wwwwwwwwwwwwwwwwwwwbbbbbbbbbbb
-.......wwwwwwwwwwwwwwwwwwbbbbbbbbbbbb
-.......wwwwwwwwwwwwwwwwbbbbbbbbbbbbb
-......wwwwwwwwwwwwwwwbbbbbbbbbbbbbb
-......wwwwwwwwwwwwwbbbbbbbbbbbbbbb
-.....wwwwwwwwwwwwbbbbbbbbbbbbbbbb
-....wwwwwwwwwwwwbbbbbbbbbbbbbbbbb
-....wwwwwwwwwwbbbbtbbbbbbbbbbbbb
-...wwwwwwwwwbbbbtttbbbbbbbbbbbbb
-..wwwwwwwwwbbbbttttbbbbbbbbbbbb
-..wwwwwwwwbbbttttttbbbbbbbbbbb
-..wwwwwwwbbbtttttttbbbbbbbbbb
-.wwwwwwbbbbtttttttbbbbbbbb
-..wwww.....tttttttbbbbbb
-...........ttttttb
-..........tttttt
-..........ttttt
-..........ttttt
-.........tttttt
-.........ttttt
-.........ttttt
-.........tttt
-.........ttt
-........tttt
-........tttt
-.......ttttt
-.......tttt
-......ttttt
-......tttt
-""")
 # the eye: a small glossy black bead (2 x 2) with one bright pixel of reflection, set in the side of the head;
 # the brow feathers above it carry the expression
-CROW3_EYE = dict(
+CROW_EYE = dict(
     open=G("""
 ....
 ....
@@ -839,229 +702,9 @@ bbbb
 .dd.
 .kd.
 """))
-CROW3_EYE_PAL = dict(k='ink0', W='ash8', d='char0', b='char1')
-# the beak, as long as the head: closed, talking, open, the big caw; and pointing down to peck
-CROW3_BEAK = [G("""
-nnBBBr....
-nkkkkkBBr.
-.KkkkkkkkB
-.KKKKKKk..
-"""), G("""
-nnBBBr....
-nkkkkkBBr.
-.KkkkkkkkB
-.mmmmm....
-.KKKKKk...
-"""), G("""
-nnBBBr....
-nkkkkkBBr.
-.Kmmmmkkk.
-.mmttm....
-.mmmm.....
-.KKKKk....
-"""), G("""
-.nBBBr....
-nkkkkkBBr.
-.mmmmmkkkB
-.mttttm...
-.mmtmm....
-.mmm......
-.KKKKk....
-""")]
-CROW3_BEAK_DOWN = G("""
-nnB...
-nkkB..
-.kkkB.
-..kkB.
-..KkkB
-...KkB
-....Kk
-""")
-CROW3_BEAK_PAL = dict(n='char2', B='ash2', r='ash3', k='char1', K='char0', m='bark0', t='bark2')
-CROW3_PIPE = G("""
-ss........
-.sss.dEEd.
-...ssWwwwr
-....SWwwrr
-.....Wwrr.
-......rr..
-""")
-CROW3_PIPE_HOT = [r.replace('E', 'e') for r in CROW3_PIPE]
 
 
-def _crow3_paint(fluff=0.0):
-    """The body painted from the traced map (no head): bands on the breast with rows of feather tips, the
-    collar in tiers of hair-strokes, the wing patterned along its length, the tail feathers."""
-    rows = CROW3_MAP
-    H, W = len(rows), max(len(r) for r in rows)
-    a = new(W + 16, H + 12)
-    part = np.full((H + 12, W + 16), '.', dtype='<U1')
-    for y, r in enumerate(rows):
-        for x, c in enumerate(r):
-            part[y + 2, x + 2] = c
-    ox, oy = 2, 2
-    HH, WW = part.shape
-    yy, xx = np.mgrid[0:HH, 0:WW]
-    oxr, oyr = ox + 35.0, oy + 8.5
-    u = (xx + 0.5 - (ox + 24)) / 22.0
-    v = (yy + 0.5 - (oy + 20)) / 20.0
-    sh = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(np.clip(1 - u * u - v * v, 0, 1))
-    body_cols = ['char1', 'char2', 'ash1', 'ash2', 'ash3']
-    bi = np.digitize(sh, [-0.25, 0.12, 0.45, 0.75])
-    mb = part == 'b'
-    for y_, x_ in zip(*np.nonzero(mb)):
-        c = bi[y_, x_]
-        if (y_ % 3 == 2) and ((x_ + 2 * ((y_ // 3) % 2)) % 4 == 0) and c > 0:
-            c -= 1                                         # the tips of the breast feathers
-        a[y_, x_, :3] = PAL[body_cols[c]]
-        a[y_, x_, 3] = 255
-    # the tail: long feathers, a sheen down one, a dark band at the end
-    mt = part == 't'
-    S, T = np.array([ox + 17, oy + 33]), np.array([ox + 7, oy + 52])
-    ax = (T - S) / np.linalg.norm(T - S)
-    nrm = np.array([-ax[1], ax[0]])
-    for y_, x_ in zip(*np.nonzero(mt)):
-        p = np.array([x_ + 0.5, y_ + 0.5]) - S
-        uu = p @ ax / np.linalg.norm(T - S)
-        vv = p @ nrm
-        fi = int(np.floor(vv / 1.9))
-        edge = abs(vv / 1.9 - round(vv / 1.9)) < 0.22
-        c = 'char2' if fi % 2 else 'ash1'
-        if fi <= -1:
-            c = 'ash2' if not edge else 'char1'
-        if fi == 0 and 0.2 < uu < 0.8:
-            c = 'gloss2'
-        if edge:
-            c = 'char0'
-        if uu > 0.86:
-            c = 'char0' if not (fi % 2) else 'char1'
-        a[y_, x_, :3] = PAL[c]
-        a[y_, x_, 3] = 255
-    # the folded wing along its length: lesser coverts as scales, a dark bar, greater coverts, a second bar,
-    # then the long flight feathers with clear separations, a sheen along the leading edge
-    mw = part == 'w'
-    S, T = np.array([ox + 28.0, oy + 4.0]), np.array([ox + 1.0, oy + 38.0])
-    L = np.linalg.norm(T - S)
-    ax = (T - S) / L
-    nrm = np.array([-ax[1], ax[0]])
-    for y_, x_ in zip(*np.nonzero(mw)):
-        p = np.array([x_ + 0.5, y_ + 0.5]) - S
-        uu = p @ ax / L
-        vv = p @ nrm
-        lit = vv > 3.5
-        if uu < 0.3 or 0.36 <= uu < 0.5:
-            ru = (p @ ax) / 3.0
-            rv = vv / 3.0 + 0.5 * (int(np.floor(ru)) % 2)
-            fu, fv = ru - np.floor(ru), rv - np.floor(rv)
-            c = 'ash1'
-            if fu > 0.72:
-                c = 'char1'
-            elif fu < 0.3 and fv < 0.55:
-                c = 'ash3' if lit else 'ash2'
-            if ((int(np.floor(ru)) * 3 + int(np.floor(rv))) % 7 == 0) and c == 'ash1':
-                c = 'gloss3'
-        elif uu < 0.56:
-            c = 'char0' if (x_ + y_) % 3 else 'gloss2'
-        else:
-            fi = int(np.floor((vv + 9) / 2.6))
-            edge = abs((vv + 9) / 2.6 - round((vv + 9) / 2.6)) < 0.2
-            c = 'char2' if fi % 2 else 'ash1'
-            if lit and not edge:
-                c = 'gloss3' if fi % 2 else 'ash2'
-            if edge:
-                c = 'char0'
-            if uu > 0.9:
-                c = 'char0' if edge else 'char1'
-        if vv > 7.6 and uu < 0.6:
-            c = 'gloss2'
-        a[y_, x_, :3] = PAL[c]
-        a[y_, x_, 3] = 255
-    # the collar: a dark base, then hair-strokes in tiers radiating from the base of the head
-    mr = part == 'r'
-    for y_, x_ in zip(*np.nonzero(mr)):
-        a[y_, x_, :3] = PAL['char2' if sh[y_, x_] < 0.2 else 'ash1']
-        a[y_, x_, 3] = 255
-    for tier, r0 in enumerate((10.5, 8.0, 5.5, 3.2)):
-        r0 += 0.6 * fluff * (tier < 2)
-        n = int(2 * math.pi * r0 / 1.7)
-        for j in range(n):
-            t = 2 * math.pi * (j + 0.5 * (tier % 2)) / n
-            dx, dy = math.cos(t), math.sin(t)
-            lit_ = -dx * 0.55 - dy * 0.7
-            if lit_ > 0.35:
-                tones = ('ash2', 'ash3', 'ash4')
-            elif dy > -0.2 and dx > -0.5:
-                tones = ('gloss2', 'gloss3', 'spirit3' if (j + tier) % 5 == 0 else 'gloss4')
-            elif lit_ > -0.3:
-                tones = ('ash1', 'gloss2', 'gloss3')
-            else:
-                tones = ('char1', 'char2', 'ash1')
-            for k_ in range(3):
-                x_ = int(round(oxr + dx * (r0 + k_ * 1.0)))
-                y_ = int(round(oyr + dy * (r0 + k_ * 1.0) * 0.95))
-                if 0 <= x_ < WW and 0 <= y_ < HH and mr[y_, x_]:
-                    a[y_, x_, :3] = PAL[tones[k_]]
-    return a, part
-
-
-def _crow3_head(a, part, eye='open', beak=0, dx=0, dy=0, beak_down=False, face=1, nobeak=False):
-    """The head from the map, moved by (dx, dy), with the bead eye and the strong beak; face -1 turns it back
-    over the shoulder."""
-    ox, oy = 2, 2
-    mh = part == 'h'
-    HH, WW = part.shape
-    yy, xx = np.mgrid[0:HH, 0:WW]
-    u = (xx + 0.5 - (ox + 35)) / 6.0
-    v = (yy + 0.5 - (oy + 6)) / 5.5
-    sh = -0.55 * u - 0.68 * v + 0.48 * np.sqrt(np.clip(1 - u * u - v * v, 0, 1))
-    cols = ['char2', 'ash1', 'ash2', 'ash3']
-    hi = np.digitize(sh, [-0.1, 0.3, 0.62])
-    lay = new(WW, HH)
-    for y_, x_ in zip(*np.nonzero(mh)):
-        lay[y_, x_, :3] = PAL[cols[hi[y_, x_]]]
-        lay[y_, x_, 3] = 255
-    for (x_, y_, c) in ((34, 1, 'ash3'), (32, 1, 'ash2'), (33, 2, 'ash3'), (36, 2, 'ash2')):
-        px(lay, ox + x_, oy + y_, c)                       # the little crest
-    stamp(lay, CROW3_EYE[eye], CROW3_EYE_PAL, ox + 34, oy + 4)
-    if nobeak:
-        pass
-    elif beak_down:
-        stamp(lay, CROW3_BEAK_DOWN, CROW3_BEAK_PAL, ox + 39, oy + 7)
-    else:
-        stamp(lay, CROW3_BEAK[beak], CROW3_BEAK_PAL, ox + 40, oy + 6)
-    if face < 0:
-        c = ox + 35
-        mir = np.zeros_like(lay)
-        for x_ in range(lay.shape[1]):
-            x2 = 2 * c - x_
-            if 0 <= x2 < lay.shape[1]:
-                mir[:, x2] = lay[:, x_]
-        lay = mir
-    shifted = np.zeros_like(lay)
-    h, w = lay.shape[:2]
-    shifted[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = lay[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
-    m = shifted[..., 3] > 0
-    below = np.roll(m, 1, 0) & ~m & (a[..., 3] > 0)          # a crisp dark line where the head meets the collar
-    a[below, :3] = PAL['char0']
-    a[m] = shifted[m]
-    return a
-
-
-def _crow3_legs(a, step=0, lift=0):
-    """Short black legs with real crow feet: scaled shanks, three long toes forward with claws, one back."""
-    ox, oy = 2, 2
-    for (x0, near, st) in ((21, False, -step), (24, True, step)):
-        lit, dk, claw = ('ash2', 'char1', 'ash3') if near else ('char2', 'char0', 'ash2')
-        for y_ in range(oy + 37, oy + 40 - lift):
-            px(a, ox + x0 + (st if y_ > oy + 38 else 0), y_, lit if y_ % 2 else dk)
-            px(a, ox + x0 + 1 + (st if y_ > oy + 38 else 0), y_, dk)
-        fy = oy + 40 - lift
-        fx = ox + x0 + st
-        px(a, fx - 1, fy, dk)
-        for k_ in range(3):
-            px(a, fx + k_, fy, dk if k_ != 1 else lit)
-        px(a, fx + 3, fy, claw)
-        px(a, fx - 2, fy, claw)
+CROW_EYE_PAL = dict(k='ink0', W='ash8', d='char0', b='char1')
 
 
 def _squash_rows(a, k, y0, y1):
@@ -1086,7 +729,463 @@ def _squash_rows(a, k, y0, y1):
     return a[src_rows[kk:]]
 
 
-def crow3(p):
+# ---------------------------------------------------------------- the close-up, facing the viewer (176 px)
+CLOSE_EXPR = dict(
+    neutral=dict(lid=0.0, brow=(0, 0), fluff=0.0, pipe=0.0, ring=1.0),
+    smug=dict(lid=0.45, brow=(2, -3), fluff=0.3, pipe=-0.35, ring=1.0),
+    surprised=dict(lid=0.0, brow=(5, 0), fluff=1.0, pipe=0.5, ring=1.8),
+    laugh=dict(lid='happy', brow=(3, 0), fluff=0.5, pipe=-0.15, ring=1.0),
+    annoyed=dict(lid=0.35, brow=(-2, 5), fluff=0.6, pipe=0.1, ring=1.0),
+    sleepy=dict(lid=0.65, brow=(-2, -2), fluff=0.2, pipe=0.45, ring=1.0),
+)
+
+
+# ---------------------------------------------------------------- the far crow: side on, facing right
+CROW_FAR_ANCHOR = (26, 50)
+
+
+def _pc(name):
+    return PAL[name]
+
+
+def _runs(spec):
+    """Rows written as runs: 'y: 12. 3b 4e ...' -> {y: row string}; a number then a part letter."""
+    rows = {}
+    for ln in spec.strip().split('\n'):
+        y, body = ln.split(':')
+        s = ''
+        for tok in body.split():
+            n, c = int(tok[:-1]), tok[-1]
+            s += c * n
+        rows[int(y)] = s
+    return rows
+
+
+# body parts in frame coordinates (59 wide): r ruff/collar, e scapulars on the back, c covert scales,
+# s secondaries, p primaries (q: wingtips past the rump), b back edge and belly, t tail
+CF_BODY = _runs("""
+19: 28. 8r
+20: 22. 2e 14r
+21: 20. 3e 15r
+22: 19. 4e 1r 4c 10r
+23: 18. 5e 7c 9r
+24: 17. 1b 4e 9c 8r
+25: 16. 2b 4e 10c 8r
+26: 15. 2b 2e 2s 10c 9r
+27: 14. 2b 1e 3s 11c 10r
+28: 13. 3b 1e 3s 11c 10r
+29: 12. 3b 1e 4s 11c 11r
+30: 12. 3b 1e 4s 12c 10r
+31: 11. 3b 2e 4s 12c 11r
+32: 11. 3b 2e 4s 12c 11r
+33: 11. 3b 2e 5s 11c 11r
+34: 10. 3b 2e 5s 12c 1b 10r
+35: 10. 3b 2e 5s 11c 2b 9r
+36: 9. 3b 3e 5s 11c 3b 8r
+37: 8. 3b 2e 2p 5s 10c 4b 8r
+38: 8. 2b 2e 4p 5s 9c 6b 5r
+39: 7. 2b 1e 6p 5s 8c 7b 5r
+40: 7. 2b 7p 5s 7c 9b 3r
+41: 7. 1b 8p 5s 5c 11b 2r
+42: 6. 1b 9p 4s 3c 16b
+43: 6. 9p 2s 21b
+44: 5. 1q 9p 23b
+45: 5. 2q 5p 1. 24b
+46: 5. 4q 6. 21b
+47: 15. 21b
+48: 17. 18b
+49: 19. 14b
+""")
+CF_TAIL = {45: (11, 13), 46: (10, 13), 47: (10, 12), 48: (9, 12), 49: (9, 11), 50: (8, 11), 51: (8, 10),
+            52: (7, 10), 53: (7, 9), 54: (6, 9), 55: (6, 8), 56: (5, 8), 57: (5, 7), 58: (4, 7), 59: (3, 6),
+            60: (2, 6), 61: (2, 5), 62: (3, 4)}
+CF_HEAD = G("""
+...hhhh.....
+.hhhhhhhh...
+hhhhhhhhhh..
+hhhhhhhhhhh.
+hhhhhhhhhhhh
+hhhhhhhhhhhh
+.hhhhhhhhhhh
+..hhhhhhhhhh
+....hhhhhhh.
+""")
+CF_HEAD_XY = (28, 16)
+CF_EYE_XY = (35, 19)                    # the bead's top-left pixel
+
+
+def _cf_body_map():
+    W, H = 59, 66
+    part = np.full((H, W), '.', dtype='<U1')
+    for y, s in CF_BODY.items():
+        for x, c in enumerate(s):
+            if c != '.':
+                part[y, x] = c
+    for y, (x0, x1) in CF_TAIL.items():
+        for x in range(x0, x1 + 1):
+            if part[y, x] == '.':
+                part[y, x] = 't'
+    return part
+
+
+
+def _cf_shade(x, y, cx=25.0, cy=33.0, rx=17.0, ry=15.0):
+    u, v = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+    return -0.55 * u - 0.68 * v + 0.48 * math.sqrt(max(0.0, 1 - u * u - v * v))
+
+
+CF_UP = {'char0': 'char1', 'char1': 'char2', 'char2': 'ash2', 'ash1': 'ash2', 'ash2': 'ash3', 'ash3': 'ash4',
+      'gloss1': 'mistberry1', 'mistberry1': 'mistberry2', 'mistberry2': 'mistberry3'}
+CF_DN = {'char1': 'char0', 'char2': 'char1', 'ash1': 'char1', 'ash2': 'char2', 'ash3': 'ash2', 'char0': 'char0',
+      'mistberry1': 'gloss1', 'mistberry2': 'mistberry1', 'gloss1': 'char0', 'mistberry3': 'mistberry2'}
+# collar spikes breaking the silhouette in front, a feather tip or two on the back
+CF_TIPS = [(42, 28, 'r'), (43, 31, 'r'), (43, 32, 'r'), (42, 35, 'r'), (42, 36, 'r'), (41, 39, 'r'), (40, 41, 'r'),
+            (21, 19, 'e'), (18, 22, 'e')]
+CF_FLUFF = [(43, 29, 'r'), (44, 32, 'r'), (43, 35, 'r'), (42, 38, 'r'), (20, 19, 'e'), (23, 18, 'r')]
+CF_ASH_SCALES = ((0, 7), (1, 6), (3, 7), (2, 8))     # the few ash-grey covert feathers (row, column)
+
+
+def _cf_back_tone(x, y, s, rim):
+    """The lit back: a blue-violet sheen along the curve of the back, strongest at the rim, scalloped by the
+    tips of the feathers lying over each other."""
+    v = 0.55 * s - 0.16 * rim + 0.55
+    v += 0.12 * ((((x * 0.6 + y) / 3.0) % 1.0) < 0.34)        # each feather's lit upper edge
+    if v > 0.78 and rim < 1.5:
+        return 'mistberry2'
+    if v > 0.5:
+        return 'mistberry1'
+    if v > 0.28:
+        return 'gloss1'
+    return 'char1'
+
+
+# collar strands: (x, y, length, lean per row, tone) - long feathers hanging from the neck, catching the light
+# near the top, darker lower down; the last pixel is the tip and a dark pixel lies under it
+CF_RUFF_STRANDS = [(31, 24, 3, 0.3, 'ash3'), (34, 25, 3, 0.4, 'ash2'), (37, 25, 3, 0.5, 'ash2'), (33, 28, 3, 0.4, 'ash2'),
+                (36, 28, 4, 0.5, 'ash2'), (39, 28, 3, 0.6, 'char2'), (32, 31, 3, 0.4, 'char2'), (35, 32, 3, 0.5, 'ash2'),
+                (38, 32, 3, 0.6, 'char2'), (40, 31, 2, 0.6, 'char2'), (34, 35, 3, 0.5, 'char2'), (37, 36, 3, 0.6, 'char2'),
+                (39, 35, 2, 0.6, 'char2')]
+
+
+def _cf_paint_body(part, fluff=0.0):
+    H, W = part.shape
+    a = new(W, H)
+    part = part.copy()
+    for (x, y, c) in CF_TIPS + (CF_FLUFF if fluff > 0.5 else []):
+        if part[y, x] == '.':
+            part[y, x] = c
+    from scipy import ndimage as ndi
+    rimd = ndi.distance_transform_edt(part != '.')
+    for y in range(H):
+        for x in range(W):
+            p = part[y, x]
+            if p == '.':
+                continue
+            s = _cf_shade(x, y)
+            rim = rimd[y, x]
+            col = None
+            if p == 'b':
+                col = 'char1' if s < 0.05 else 'char2'
+                if y >= 43 and s < -0.3:
+                    col = 'char0'
+                if x <= 15 and y < 41:
+                    col = _cf_back_tone(x, y, s, rim)
+            elif p == 'e':
+                col = _cf_back_tone(x, y, s, rim)
+            elif p == 'c':
+                # covert scales: wavy rows of little arcs (a fish-scale net), each row offset by half a scale;
+                # the rims catch the light on the lit side
+                j = (y - 22) // 3
+                yy = (y - 22) % 3
+                k = (x + 2 * (j % 2)) % 4
+                base = 'char1' if s < -0.05 else 'char2'
+                col = base
+                arc = (yy == 1 and k in (0, 3)) or (yy == 2 and k in (1, 2))
+                if arc:
+                    col = 'ash3' if s > 0.62 else ('ash2' if s > 0.28 else ('mistberry1' if s > 0.08 else 'char0'))
+                sc = (j, (x + 2 * (j % 2)) // 4)
+                if sc in CF_ASH_SCALES:
+                    col = 'ash4' if arc else ('ash3' if yy < 2 else 'ash2')
+            elif p == 'r':
+                base = 'char1' if s < 0.0 else 'char2'
+                col = base
+            elif p == 's':
+                d = x + 0.45 * y
+                stripe = int(math.floor(d / 1.5)) % 2
+                col = 'char1' if stripe == 0 else 'char2'
+                if stripe == 1 and y < 31 and s > 0.4:
+                    col = 'mistberry1'
+                if y >= 41 and stripe == 1:
+                    col = 'char2'
+            elif p in 'pq':
+                d = (y + 0.6 * x)
+                stripe = int(math.floor(d / 1.5)) % 2
+                col = 'char2' if stripe else 'char1'
+                if stripe and (y + 0.6 * x) < 44:
+                    col = 'gloss2'
+                if p == 'q':
+                    col = 'char1' if stripe else 'char0'
+            elif p == 't':
+                x0, x1 = CF_TAIL.get(y, (x, x))
+                k = x - x0
+                col = 'gloss2' if k == 0 else ('char0' if x == x1 else 'char2')
+                if k == 0 and y < 52:
+                    col = 'mistberry1'
+                if y >= 60 and x != x1:
+                    col = 'char2'
+            a[y, x, :3] = _pc(col)
+            a[y, x, 3] = 255
+    for (x0, y0, n, lean, tone) in CF_RUFF_STRANDS:          # hand-placed strands of the collar
+        for k in range(n):
+            x, y = x0 + int(round(lean * k)), y0 + k
+            if part[y, x] == 'r':
+                c = tone if k < n - 1 else CF_DN.get(tone, tone)
+                a[y, x, :3] = _pc(c)
+        x, y = x0 + int(round(lean * n)), y0 + n
+        if part[y, x] == 'r':
+            a[y, x, :3] = _pc('char0')   # the shadow under the tip
+    return a
+
+
+CF_HEAD_PAL = dict(K='char0', k='char1', n='char2', a='char2', A='ash2', B='ash3', v='mistberry1', V='mistberry2')
+CF_HEAD_T = G("""
+...aAAa.....
+.vaABBAa....
+vaABBAAaan..
+aaAAAaaannn.
+naaaannnnnnn
+nnaannnnnnnk
+.knnnnnnnnkk
+..kknnnnnkkk
+....kkkkkkk.
+""")
+
+
+CF_BEAK = [G("""
+.nn........
+.nAAaa.....
+.nnnnnaaa..
+.nnnnnnnnaa
+.KKKKKKKKKk
+.kkkkkK....
+"""), G("""
+.nn........
+.nAAaa.....
+.nnnnnaaa..
+.nnnnnnnnaa
+.KKKKKKKKk.
+.mmmmm.....
+.kkkkK.....
+"""), G("""
+.nn........
+.nAAaa.....
+.nnnnnaaa..
+.nnnnnnnaak
+.KmmmKKKk..
+.mmttm.....
+.mmmm......
+.kkkK......
+"""), G("""
+.nn........
+.nAAaa.....
+.nnnnnaaak.
+.KmmmKKkk..
+.mmttmm....
+.mmttm.....
+.mmmm......
+.kkK.......
+""")]
+CF_BEAK_PAL = dict(n='char2', A='ash3', a='ash2', k='char1', K='char0', m='bark0', t='bark2')
+CF_BEAK_XY = (38, 19)
+# the pipe: a slim curved stem from the corner of the beak, a small silver-grey bowl, the violet ember
+CF_PIPE = G("""
+s....E.
+.s..Wr.
+..s.Ww.
+...swr.
+....r..
+""")
+CF_PIPE_PAL = dict(s='ash5', W='ash7', w='ash5', r='ash4', b='ash3', e='spirit3', E='spirit5')
+CF_PIPE_XY = (40, 24)
+
+
+def _cf_smoke(a, x, y, t, length=12):
+    """A thin, unbroken curl of smoke rising from (x, y): it sways as it rises and breaks into two or three
+    pieces near the top. t = phase 0..1 (loops)."""
+    H, W = a.shape[:2]
+    for k in range(length):
+        u = k / (length - 1)
+        sx = x + 1.6 * math.sin(2 * math.pi * (u * 0.9 - t)) * (0.3 + u)
+        sy = y - k
+        if u > 0.55 and (k + int(round(t * 25))) % 5 == 0:
+            continue                                    # the curl thins and breaks as it rises
+        c = 'mist6' if u < 0.4 else ('mist5' if u < 0.75 else 'mist4')
+        xi, yi = int(round(sx)), int(round(sy))
+        if 1 <= xi < W - 1 and 1 <= yi < H - 1 and a[yi, xi, 3] == 0:
+            px(a, xi, yi, c)
+
+
+CF_FAN_PAL = dict(
+    near=dict(vane='mistberry1', line='char0', cov='ash3', lead='mistberry3', tip='char1', vlit='mistberry2'),
+    under=dict(vane='ash2', line='char1', cov='ash3', lead='ash4', tip='char2', vlit='ash3'),
+    far=dict(vane='char2', line='char0', cov='ash2', lead='mistberry2', tip='char1', vlit='mistberry1'))
+
+
+def _cf_fan(a, sx, sy, pose, near=True, size=1.35):
+    """A spread wing (the old flight geometry) in the new plumage: dark vanes, violet-blue lit edges, a band of
+    covert scallops; raised, the paler grey underside."""
+    arm, sgn, sc, under = CROW_FAN[pose]
+    sc *= size
+    H, W = a.shape[:2]
+
+    def at(x, y, ang, ln):
+        return x + math.cos(ang) * ln, y - math.sin(ang) * ln
+    S = (sx, sy)
+    P = at(sx, sy, arm, 7 * sc)
+    tips, notches = [], []
+    for i in range(5):
+        ang = arm + sgn * (0.1 + 0.2 * i)
+        tips.append(at(*P, ang, (14.5 - abs(i - 1) * 1.1) * sc))
+        if i < 4:
+            notches.append(at(*P, ang + sgn * 0.1, (10.5 - abs(i - 1) * 0.9) * sc))
+    trail = arm + sgn * 1.45
+    secs, snotch = [], []
+    for i in range(4):
+        t = 0.95 - 0.27 * i
+        base = (sx + (P[0] - sx) * t, sy + (P[1] - sy) * t)
+        secs.append(at(*base, trail - sgn * 0.05 * i, 8 * sc))
+        snotch.append(at(*base, trail - sgn * 0.05 * i - sgn * 0.12, 5.5 * sc))
+    back = at(sx, sy, trail, 3)
+    poly = [S, P]
+    for i in range(5):
+        poly.append(tips[i])
+        if i < 4:
+            poly.append(notches[i])
+    poly.append(at(*P, arm + sgn * 1.2, 9 * sc))
+    for i in range(4):
+        poly.append(secs[i])
+        if i < 3:
+            poly.append(snotch[i + 1])
+    poly.append(back)
+    m = _poly_mask(W, H, poly)
+    pal = CF_FAN_PAL['far' if not near else ('under' if under else 'near')]
+    a[m, :3] = _pc(pal['vane'])
+    a[m, 3] = 255
+    tipm = m & ~_poly_mask(W, H, [S, P] + [at(*P, arm + sgn * (0.1 + 0.2 * i), 10.5 * sc) for i in range(5)] + secs[::-1])
+    a[tipm, :3] = _pc(pal['tip'])
+    for i in range(5):
+        ang = arm + sgn * (0.1 + 0.2 * i) - sgn * 0.05
+        l = _line_mask(W, H, at(*P, ang, 2.0 * sc), at(*P, ang, (13.0 - abs(i - 1) * 1.1) * sc)) & m
+        a[l, :3] = _pc(pal['vlit'])
+    for nt in notches:
+        l = _line_mask(W, H, P, nt) & m
+        a[l, :3] = _pc(pal['line'])
+    for i, sn in enumerate(snotch[1:]):
+        t = 0.95 - 0.27 * (i + 1)
+        base = (sx + (P[0] - sx) * t, sy + (P[1] - sy) * t)
+        l = _line_mask(W, H, base, sn) & m
+        a[l, :3] = _pc(pal['line'])
+    cm = _poly_mask(W, H, [S, P, at(*P, arm + sgn * 1.0, 4.2 * sc), at(sx, sy, trail, 4.5 * sc)]) & m
+    a[cm, :3] = _pc(pal['vane'])
+    for row, off in enumerate((1.6, 3.4)):
+        for k in range(6):
+            t = 0.12 + 0.16 * k + 0.08 * (row % 2)
+            bx_, by_ = sx + (P[0] - sx) * t, sy + (P[1] - sy) * t
+            cx_, cy_ = at(bx_, by_, trail, off * sc)
+            for dd in (-1, 0, 1):
+                xi, yi = int(round(cx_ + dd)), int(round(cy_ + (1 if dd == 0 else 0)))
+                if 0 <= yi < H and 0 <= xi < W and cm[yi, xi]:
+                    a[yi, xi, :3] = _pc(pal['line'] if dd == 0 else pal['cov'])
+    l = _line_mask(W, H, S, P) & m
+    a[l, :3] = _pc(pal['lead'])
+    return m
+
+
+CF_BEAK_DOWN = G("""
+.nn....
+.nAAa..
+.kknaa.
+.Kknna.
+..KknA.
+..Kkna.
+...Kna.
+...Kk..
+....K..
+""")
+CF_BEAK_TUCK = G("""
+..nA
+.nkk
+nkK.
+""")
+CF_FEET = dict(far=[(21, 'ash2'), (22, 'char0'), (23, 'char1'), (24, 'char0')],
+                near=[(23, 'ash3'), (24, 'char1'), (26, 'ash2'), (27, 'char1'), (28, 'ash2'), (29, 'ash3')])
+
+
+def _cf_feet(a, y0, step=0, lift=0, air=False):
+    if air:
+        for (x, c) in ((24, 'char1'), (25, 'ash2'), (26, 'char1'), (27, 'ash2')):
+            px(a, x, y0 + 48, c)
+        return
+    for (x, c) in CF_FEET['far']:
+        px(a, x - step, y0 + 50, c)
+    for (x, c) in CF_FEET['near']:
+        px(a, x + step, y0 + 50 - lift, c)
+    if lift:
+        px(a, 25 + step, y0 + 50, 'char1')                 # the shank, the foot raised off the ground
+
+
+def _cf_head_layer(H, eye='open', beak=0, beak_down=False, face=1, nobeak=False, pipe=False, ember=False):
+    lay = new(59, H)
+    stamp(lay, CF_HEAD_T, CF_HEAD_PAL, CF_HEAD_XY[0], CF_HEAD_XY[1])
+    stamp(lay, CROW_EYE[eye], CROW_EYE_PAL, CF_EYE_XY[0] - 1, CF_EYE_XY[1] - 2)
+    ember_at = None
+    if nobeak:
+        pass
+    elif beak_down:
+        stamp(lay, CF_BEAK_DOWN, CF_BEAK_PAL, *CF_BEAK_XY)
+    else:
+        stamp(lay, CF_BEAK[beak], CF_BEAK_PAL, *CF_BEAK_XY)
+        if pipe:
+            dy = 1 if beak else 0
+            stamp(lay, CF_PIPE, dict(CF_PIPE_PAL, E='spirit5' if ember else 'spirit4'), CF_PIPE_XY[0], CF_PIPE_XY[1] + dy)
+            ember_at = (CF_PIPE_XY[0] + 5, CF_PIPE_XY[1] + dy)
+    if face < 0:
+        c = CF_HEAD_XY[0] + 6
+        mir = np.zeros_like(lay)
+        for x_ in range(lay.shape[1]):
+            x2 = 2 * c - x_
+            if 0 <= x2 < lay.shape[1]:
+                mir[:, x2] = lay[:, x_]
+        lay = mir
+    return lay, ember_at
+
+
+def _cf_shift(lay, dx, dy):
+    out = np.zeros_like(lay)
+    h, w = lay.shape[:2]
+    out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = lay[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+    return out
+
+
+def _cf_open_wing_body(a, part):
+    """With the wings spread, the folded wing's place becomes back and flank: dark contour feathers in rows,
+    the lit back keeping its sheen; the wingtips past the rump go with the wing."""
+    from scipy import ndimage as ndi
+    rimd = ndi.distance_transform_edt(np.isin(part, list('rcespbt')))
+    for y, x in zip(*np.nonzero(np.isin(part, list('cespq')))):
+        if part[y, x] == 'q':
+            a[y, x] = 0
+            continue
+        s = _cf_shade(x, y)
+        if x <= 16 and y < 41:
+            col = _cf_back_tone(x, y, s, rimd[y, x])
+        else:
+            col = 'char0' if s < -0.35 else ('char1' if s < 0.15 else 'char2')
+        a[y, x, :3] = _pc(col)
+        a[y, x, 3] = 255
+
+
+def crow_far(p):
     """One far pose. Keys: eye, beak, hdx, hdy, beak_down, face (-1 = head turned back), tuck (asleep), fluff,
     breath, squash (+ squashed / - stretched, px), step, lift, air (feet drawn up), wing ('fold' or an open-wing
     key), pipe ('beak'/'none'), ember, smoke (phase or None), ring, dy, pad (extra headroom)."""
@@ -1094,79 +1193,72 @@ def crow3(p):
              squash=0, step=0, lift=0, air=False, wing='fold', pipe='beak', ember=False, smoke=0.0, ring=None,
              dy=0, pad=0)
     q.update(p)
-    q['dy'] += 8 + q['pad']
-    a, part = _crow3_paint(fluff=q['fluff'] + 0.5 * q['breath'])
-    if q['pad']:
-        a = np.concatenate([a, np.zeros((q['pad'], a.shape[1], 4), np.uint8)], 0)
-        part = np.concatenate([part, np.full((q['pad'], part.shape[1]), '.', dtype='<U1')], 0)
+    pad = q['pad']
+    part = _cf_body_map()
+    a = _cf_paint_body(part, fluff=q['fluff'] + 0.5 * q['breath'])
+    if q['breath']:                                       # breathing: the breast swells forward a pixel
+        for y_ in range(25, 41):
+            xs_ = np.nonzero(a[y_, :, 3])[0]
+            if len(xs_):
+                x1 = xs_.max()
+                if x1 + 1 < a.shape[1]:
+                    a[y_, x1 + 1] = a[y_, x1]
+    if pad:
+        a = np.concatenate([np.zeros((pad, a.shape[1], 4), np.uint8), a], 0)
+        part = np.concatenate([np.full((pad, part.shape[1]), '.', dtype='<U1'), part], 0)
+    H = a.shape[0]
     fanw = q['wing'] != 'fold'
-    if fanw:                                               # wings open: the folded wing becomes back and flank
-        mw = part == 'w'
-        yy_, xx_ = np.mgrid[0:part.shape[0], 0:part.shape[1]]
-        u_, v_ = (xx_ + 0.5 - 26) / 22.0, (yy_ + 0.5 - 22) / 20.0
-        sh_ = -0.55 * u_ - 0.68 * v_ + 0.48 * np.sqrt(np.clip(1 - u_ * u_ - v_ * v_, 0, 1))
-        bi_ = np.digitize(sh_, [-0.25, 0.12, 0.45, 0.75])
-        cols_ = np.array([PAL[c] for c in ('char1', 'char2', 'ash1', 'ash2', 'ash3')], np.uint8)
-        a[mw, :3] = cols_[bi_[mw]]
-        for y_, x_ in zip(*np.nonzero(mw)):               # the back in rows of feather tips
-            if y_ % 3 == 1 and (x_ + 2 * ((y_ // 3) % 2)) % 4 == 0:
-                a[y_, x_, :3] = pixel.step(tuple(int(v) for v in a[y_, x_, :3]), -1)
-                if mw[y_ - 1, x_]:
-                    a[y_ - 1, x_, :3] = pixel.step(tuple(int(v) for v in a[y_ - 1, x_, :3]), 1)
-        far = new(a.shape[1], a.shape[0])
-        _crow_fan(far, 2 + 25, 2 + 9, q['wing'], near=False, size=1.85)
+    wx = 0
+    if fanw:                                              # keep the wingtips off the frame's 1 px margin
+        probe = new(a.shape[1], H)
+        _cf_fan(probe, 22, 23 + pad, q['wing'], near=False)
+        _cf_fan(probe, 25, 24 + pad, q['wing'], near=True)
+        wx = max(0, 2 - int(np.nonzero(probe[..., 3].any(0))[0].min()))
+        _cf_open_wing_body(a, part)
+        far = new(a.shape[1], H)
+        _cf_fan(far, 22 + wx, 23 + pad, q['wing'], near=False)
         m = (far[..., 3] > 0) & (a[..., 3] == 0)
         a[m] = far[m]
-    if q['breath']:                                        # breathing: the breast swells forward a pixel
-        mb = (part == 'b') | (part == 'r')
-        for y_ in range(part.shape[0]):
-            xs_ = np.nonzero(mb[y_])[0]
-            if len(xs_) and 12 < y_ < 36:
-                x1 = xs_.max()
-                a[y_, x1 + 1] = a[y_, x1]
-    if not q['air']:
-        _crow3_legs(a, step=q['step'], lift=q['lift'])
-    else:
-        for (x0, c) in ((22, 'char1'), (23, 'ash2'), (25, 'char1'), (26, 'ash2')):
-            px(a, 2 + x0, 2 + 37, c)
+    sub = a[pad:]
+    _cf_feet(sub, 0, step=q['step'], lift=q['lift'], air=q['air'])
     if fanw:
-        _crow_fan(a, 2 + 28, 2 + 10, q['wing'], near=True, size=1.85)
-    if q['tuck']:
-        _crow3_head(a, part, eye='closed', dx=-3, dy=4, nobeak=True)
-        stamp(a, G("""
-..nB
-.nkk
-nkK.
-"""), CROW3_BEAK_PAL, 2 + 26, 2 + 12)                    # the beak tucked into the shoulder
-    else:
-        _crow3_head(a, part, eye=q['eye'], beak=q['beak'], dx=q['hdx'], dy=q['hdy'], beak_down=q['beak_down'],
-                    face=q['face'])
+        _cf_fan(a, 25 + wx, 24 + pad, q['wing'], near=True)
     ember = None
-    if q['pipe'] == 'beak' and not q['beak_down'] and not q['tuck'] and q['face'] > 0:
-        x0, y0 = 2 + 43 + q['hdx'], 2 + 9 + q['hdy'] + (1 if q['beak'] else 0)
-        stamp(a, CROW3_PIPE if q['ember'] else CROW3_PIPE_HOT, PIPE_PAL, x0, y0)
-        ember = (x0 + 6, y0)
-    a = _squash_rows(a, q['squash'], 14, 36)
+    if q['tuck']:
+        lay, _ = _cf_head_layer(H - pad, eye='closed', nobeak=True)
+        lay = np.concatenate([np.zeros((pad, 59, 4), np.uint8), lay], 0)
+        lay = _cf_shift(lay, -4, 3)
+        stamp(lay, CF_BEAK_TUCK, CF_BEAK_PAL, 31, 22 + pad)
+    else:
+        want_pipe = q['pipe'] == 'beak' and not q['beak_down'] and q['face'] > 0
+        lay, ember = _cf_head_layer(H - pad, eye=q['eye'], beak=q['beak'], beak_down=q['beak_down'], face=q['face'],
+                                pipe=want_pipe, ember=q['ember'])
+        lay = np.concatenate([np.zeros((pad, 59, 4), np.uint8), lay], 0)
+        lay = _cf_shift(lay, q['hdx'], q['hdy'])
+        if ember:
+            ember = (ember[0] + q['hdx'], ember[1] + pad + q['hdy'])
+    m = lay[..., 3] > 0
+    edge = np.roll(m, 1, 0) & ~m & (a[..., 3] > 0)        # a crisp dark line where the head meets the collar
+    a[edge, :3] = _pc('char0')
+    a[m] = lay[m]
+    a = _squash_rows(a, q['squash'], 22 + pad, 46 + pad)
     a = np.roll(a, q['dy'], 0)
     a = outline(a)
     if ember is not None and q['smoke'] is not None:
-        _smoke(a, ember[0], ember[1] + q['dy'] + q['squash'], q['smoke'], n=6)
+        _cf_smoke(a, ember[0], ember[1] - 1 + q['dy'] + q['squash'], q['smoke'])
     if q['ring'] is not None:
         k = q['ring']
-        _smoke_ring(a, 2 + 47 + k * 0.8, 2 + 8 - k * 2.4 + q['dy'] + q['squash'], 1.4 + k * 0.5)
+        _smoke_ring(a, 50 + k * 0.5 + q['hdx'], 21 - k * 2.4 + pad + q['dy'] + q['squash'], 1.4 + k * 0.45)
     return a
 
 
-CROW3_ANCHOR = (26, 50)
-
-
-def crow3_all():
-    """Every far-view animation of the crow (facing right; hop also mirrored to the left)."""
-    sp = CROW_SP
-    A = CROW3_ANCHOR
+def crow_far_all():
+    """Every far animation (side on, facing right; hop_left mirrored), drawn with crow_far()."""
+    A = CROW_FAR_ANCHOR
+    out = []
 
     def rec(name, poses, fps, loop=True, anchor=A, note=None):
-        record('crow', 'crow', name, [crow3(p) for p in poses], fps, anchor, 'right', extra=sp, loop=loop, note=note)
+        out.append((name, [crow_far(p) for p in poses], fps, loop, anchor, note))
     n = 24
     rec('idle', [dict(eye={9: 'half', 10: 'closed', 11: 'half'}.get(f, 'open'), breath=1 if (f // 6) % 2 else 0,
                       smoke=f / n, ember=f in (3, 4, 5), fluff={16: 0.6, 17: 1.0, 18: 1.0, 19: 0.6}.get(f, 0.0),
@@ -1198,10 +1290,9 @@ def crow3_all():
     for k_, p_ in enumerate(hop):
         p_['smoke'] = k_ / 8
     rec('hop_right', hop, 10, note='move him about 10 px right over the loop')
-    r_ = RECORDS[-1]
-    W_ = r_['frames'][0].shape[1]
-    record('crow', 'crow', 'hop_left', [flip(f) for f in r_['frames']], 10, (W_ - 1 - A[0], A[1]), 'left', extra=sp,
-           note='move him about 10 px left over the loop')
+    W_ = out[-1][1][0].shape[1]
+    out.append(('hop_left', [flip(f) for f in out[-1][1]], 10, True, (W_ - 1 - A[0], A[1]),
+                'move him about 10 px left over the loop'))
     st = [1, 1, 0, -1, -1, -1, 0, 1]
     rec('walk', [dict(step=st[f], lift=1 if f in (2, 6) else 0, dy=[0, -1, 0, 0, 0, -1, 0, 0][f],
                       hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8) for f in range(8)], 10,
@@ -1215,9 +1306,9 @@ def crow3_all():
         if k_ == 0:
             ps.append(dict(pipe='none'))
         elif k_ == 1:
-            ps.append(dict(pipe='none', hdx=2, hdy=3, dy=1))
+            ps.append(dict(pipe='none', hdx=2, hdy=3))
         else:
-            ps.append(dict(pipe='none', hdx=4, hdy=7 + (k_ == 3), beak_down=True, dy=2, squash=1))
+            ps.append(dict(pipe='none', hdx=4, hdy=7 + (k_ == 3), beak_down=True, squash=1 + (k_ == 3)))
     rec('peck', ps, 10)
     rec('preen', [dict(pipe='none')] + [dict(pipe='none', face=-1, hdx=-9, hdy=4 + (f % 2), beak_down=True, fluff=0.6,
                                              eye='half') for f in range(8)] + [dict(pipe='none', fluff=1.2),
@@ -1244,351 +1335,546 @@ def crow3_all():
             dict(squash=1, wing='half', fluff=0.8), dict(fluff=0.4), dict()]
     rec('land', [dict(d, pad=P) for d in land], 12, loop=False, anchor=(A[0], A[1] + P),
         note='one-shot: starts at the fly loop height')
+    for name, frames, fps, loop, anchor, note in out:
+        record('crow', 'crow', name, frames, fps, anchor, 'left' if name == 'hop_left' else 'right', extra=CROW_SP,
+               loop=loop, note=note)
 
 
-# ---------------------------------------------------------------- the close-up, facing the viewer (176 px)
-CLOSE_EXPR = dict(
-    neutral=dict(lid=0.0, brow=(0, 0), fluff=0.0, pipe=0.0, ring=1.0),
-    smug=dict(lid=0.45, brow=(2, -3), fluff=0.3, pipe=-0.35, ring=1.0),
-    surprised=dict(lid=0.0, brow=(5, 0), fluff=1.0, pipe=0.5, ring=1.8),
-    laugh=dict(lid='happy', brow=(3, 0), fluff=0.5, pipe=-0.15, ring=1.0),
-    annoyed=dict(lid=0.35, brow=(-2, 5), fluff=0.6, pipe=0.1, ring=1.0),
-    sleepy=dict(lid=0.65, brow=(-2, -2), fluff=0.2, pipe=0.45, ring=1.0),
-)
-def _clump(a, cx, cy, ang, ln, wd, ramp, base, glob, seed, H, W):
-    """One fluffy feather clump: a rounded tuft pointing along `ang` (radians, screen y down), slightly wavy
-    at the tip; lit on its upper-left edge, darker underneath, two short curved strokes of hair inside, and a
-    soft occlusion shadow cast on whatever lies under its lower edge."""
+# ---------------------------------------------------------------- the close-up: facing you, perched
+CC_W = CC_H = 160
+CC_CX = 80.0
+# the body's half-width by row, traced from the 3D model seen from the front (the collar rises from the
+# sides of the head to the shoulders, the ball is widest a little below the middle)
+CC_BODY_HW = [(29, 22), (30, 27), (31, 31), (32, 35), (34, 40), (36, 44), (38, 48), (40, 51), (43, 54), (47, 56.5),
+           (52, 58.5), (60, 61), (70, 63), (84, 65), (96, 64), (104, 61), (110, 59), (116, 56), (122, 52.5),
+           (128, 47.5), (134, 45), (138, 43), (142, 37.5), (146, 31), (149, 23)]
+CC_HEAD = (80.0, 34.0, 21.0, 20.0)           # centre x, y, radii
+CC_EYES = ((61.5, 32.5), (98.5, 32.5))
+CC_CH = ['char0', 'char1', 'char2', 'ash2', 'ash3', 'ash4']           # charcoal plumage, dark to lit
+
+
+def _cc_hw_at(y, k=1.0):
+    ys = [p[0] for p in CC_BODY_HW]
+    if y < ys[0] or y > ys[-1]:
+        return 0.0
+    return float(np.interp(y, ys, [p[1] for p in CC_BODY_HW])) * k
+
+
+def _cc_body_mask(k=1.0, dy=0.0):
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    m = np.zeros((CC_H, CC_W), bool)
+    for y in range(CC_H):
+        hw = _cc_hw_at(y - dy, k)
+        if hw > 0:
+            m[y] = np.abs(xx[y] + 0.5 - CC_CX) <= hw
+    return m
+
+
+def _cc_shade(x, y):
+    u, v = (x - CC_CX) / 68.0, (y - 86.0) / 66.0
+    return -0.55 * u - 0.68 * v + 0.48 * math.sqrt(max(0.0, 1 - u * u - v * v))
+
+
+def _cc_darker(rgb):
+    """One step down the colour's own ramp (ash2 drops to char2, skipping ash1, which is char2's twin)."""
+    key = tuple(int(v) for v in rgb[:3])
+    if key == tuple(PAL['ash2']):
+        return PAL['char2']
+    return pixel.step(key, -1)
+
+
+def _cc_feather(a, clip, x0, y0, ang, L, w, ramp, base, lit_tip=True, shadow=True, lit_edge=True, dark_edge=True,
+            lit_ramp=None):
+    """One pointed feather hanging from its root (x0, y0) toward `ang` (radians, screen y down): widest a third
+    of the way down, tapering to a point. The edge toward the light is a step lighter, the far edge a step
+    darker, the root a step darker where the feather above overlaps it; a soft shadow under the tip."""
     ca, sa = math.cos(ang), math.sin(ang)
-    x0, x1 = int(cx - ln - 2), int(cx + ln + 3)
-    y0, y1 = int(cy - ln - 2), int(cy + ln + 3)
-    x0, y0 = max(0, x0), max(0, y0)
-    x1, y1 = min(W, x1), min(H, y1)
-    if x1 <= x0 or y1 <= y0:
+    xa, xb = int(min(x0, x0 + ca * L) - w - 2), int(max(x0, x0 + ca * L) + w + 3)
+    ya, yb = int(min(y0, y0 + sa * L) - w - 2), int(max(y0, y0 + sa * L) + w + 3)
+    xa, ya, xb, yb = max(0, xa), max(0, ya), min(CC_W, xb), min(CC_H, yb)
+    if xb <= xa or yb <= ya:
         return
-    yy, xx = np.mgrid[y0:y1, x0:x1]
-    dx, dy = xx + 0.5 - cx, yy + 0.5 - cy
-    u = (dx * ca + dy * sa) / ln                       # along the clump, -1 root .. +1 tip
-    v = (-dx * sa + dy * ca) / wd
-    wav = 0.12 * math.sin(seed * 20) * np.clip(u, 0, 1)
-    shape = (u * u + (v - wav) ** 2 * (1.0 + 0.6 * np.clip(u, 0, 1))) <= 1.0
-    shadow = ((u - 0.18) ** 2 + ((v - wav) * 0.92) ** 2 <= 1.0) & ~shape
-    sub = a[y0:y1, x0:x1]
-    sh_m = shadow & (sub[..., 3] > 0)
-    sub[sh_m, :3] = (sub[sh_m, :3].astype(int) * 0.72).astype(np.uint8)      # occlusion: darker where tiers overlap
-    nx = (u * ca - v * sa)
-    ny = (u * sa + v * ca)
-    lit = -nx * 0.55 - ny * 0.7                        # which edge faces the light
+    yy, xx = np.mgrid[ya:yb, xa:xb]
+    dx, dy = xx + 0.5 - x0, yy + 0.5 - y0
+    u = dx * ca + dy * sa
+    v = -dx * sa + dy * ca
+    t = u / L
+    half = (w / 2) * np.clip(np.sin(np.pi * np.clip(t, 0, 1) ** 0.75), 0, 1) ** 0.7
+    m = (t >= 0) & (t <= 1) & (np.abs(v) <= half) & clip[ya:yb, xa:xb]
+    sub = a[ya:yb, xa:xb]
+    if shadow:
+        sm = (t > 0.55) & (t <= 1.18) & (np.abs(v) <= np.maximum(half, 1.2) + 0.3) & ~m & (sub[..., 3] > 0)
+        sm &= clip[ya:yb, xa:xb]
+        for yy_, xx_ in zip(*np.nonzero(sm)):          # a ramp step darker, never a blend
+            sub[yy_, xx_, :3] = _cc_darker(sub[yy_, xx_, :3])
+    # which edge faces the light: the edge normal is +/- the across axis
+    nx_l, ny_l = -sa, ca                       # +v direction in screen space
+    lit_side = 1 if (nx_l * -0.6 + ny_l * -0.8) > 0 else -1
     idx = np.full(u.shape, base)
-    idx = np.where(lit > 0.45, base + 1, idx)
-    idx = np.where(lit < -0.4, base - 1, idx)
-    idx = np.where((u > 0.55) & (lit > 0.0), base + 1, idx)                  # the lit tip of the tuft
-    idx = idx + glob
-    for k in (-0.35, 0.3):                             # two curved hair strokes inside
-        line = np.abs(v - k - 0.25 * u * u * np.sign(k + 0.01)) < 0.11
-        idx = np.where(shape & line & (u > -0.5) & (u < 0.8), idx + (1 if k < 0 else -1), idx)
+    edge = np.abs(v) > half - 1.0
+    idx = np.where(edge & (np.sign(v) == lit_side) & lit_edge, base + 1, idx)
+    if dark_edge:
+        idx = np.where(edge & (np.sign(v) == -lit_side), base - 1, idx)
+    idx = np.where(t < 0.22, np.minimum(idx, max(0, base - 1)), idx)
+    if lit_tip:
+        idx = np.where((t > 0.72) & (np.sign(v) != -lit_side), np.maximum(idx, base + 1), idx)
     idx = np.clip(idx, 0, len(ramp) - 1)
-    cols = np.array([PAL[c] for c in ramp], np.uint8)
-    sub[shape, :3] = cols[idx[shape]]
-    sub[shape, 3] = 255
-
-
-def _scallop_feather(a, cx, cy, rx, ry, ramp, base, H, W, edge_dark=True):
-    """One rounded scale-like feather (coverts, belly): lit upper-left edge, a dark gap along its lower rim."""
-    x0, x1 = max(0, int(cx - rx - 2)), min(W, int(cx + rx + 3))
-    y0, y1 = max(0, int(cy - ry - 2)), min(H, int(cy + ry + 3))
-    yy, xx = np.mgrid[y0:y1, x0:x1]
-    u, v = (xx + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry
-    d = u * u + v * v
-    m = d <= 1
-    rim = m & (d > 0.55) & (v > 0.1)
-    lit = m & (d > 0.45) & (u + v < -0.4)
-    sub = a[y0:y1, x0:x1]
-    cols = [PAL[c] for c in ramp]
-    sub[m, :3] = cols[base]
-    sub[lit, :3] = cols[min(len(cols) - 1, base + 1)]
-    if edge_dark:
-        sub[rim, :3] = cols[max(0, base - 2)]
+    cols = np.array([_pc(c) for c in ramp], np.uint8)
+    if lit_ramp is not None:                   # the lit edge and tip catch the violet-blue sheen instead
+        lit = idx > base
+        cols2 = np.array([_pc(c) for c in lit_ramp], np.uint8)
+        out = cols[idx]
+        out[lit] = cols2[np.clip(idx, 0, len(lit_ramp) - 1)[lit]]
+        sub[m, :3] = out[m]
+    else:
+        sub[m, :3] = cols[idx[m]]
     sub[m, 3] = 255
 
 
-def crow_close2(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, smoke=0.0, ring=None, shake=0,
-                fluff=None):
+def _cc_scallop(a, clip, cx, cy, rx, ry, ramp, base):
+    """A short rounded belly feather: a lit upper-left rim, a dark lower rim where it overlaps the next row."""
+    xa, xb = max(0, int(cx - rx - 2)), min(CC_W, int(cx + rx + 3))
+    ya, yb = max(0, int(cy - ry - 2)), min(CC_H, int(cy + ry + 3))
+    yy, xx = np.mgrid[ya:yb, xa:xb]
+    u, v = (xx + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry
+    d = u * u + v * v
+    m = (d <= 1) & clip[ya:yb, xa:xb]
+    sub = a[ya:yb, xa:xb]
+    idx = np.full(u.shape, base)
+    idx = np.where((d > 0.5) & (v > 0.25), base - 1, idx)
+    idx = np.where((d > 0.45) & (u + v < -0.5), base + 1, idx)
+    idx = np.clip(idx, 0, len(ramp) - 1)
+    cols = np.array([_pc(c) for c in ramp], np.uint8)
+    sub[m, :3] = cols[idx[m]]
+    sub[m, 3] = 255
+
+
+CC_SH = ['char0', 'char1', 'gloss1', 'gloss2', 'gloss3', 'gloss4']    # the violet-blue sheen near the silhouette
+CC_SHL = ['char0', 'char1', 'gloss2', 'gloss2', 'gloss3', 'gloss3']   # a lit edge catching the sheen
+
+
+def _cc_tone(x, y, hw, belly=False):
+    """Ramp and base index for a feather whose middle is at (x, y): charcoal, a step lighter where the light falls
+    (upper left) and sinking to near-black under the chest; the violet-blue sheen takes over near the silhouette."""
+    s = _cc_shade(x, y)
+    base = 1 + int(s > 0.42) + int(s > 0.86)
+    edge = abs(x - CC_CX) / max(hw, 1)
+    if edge > 0.86 and y > 36 and not belly:
+        return CC_SH, 1 + int(x < CC_CX and s > 0.3)
+    return CC_CH, base
+
+
+def _cc_perch(a):
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    m = (yy >= 150) & (yy <= 157) & (xx >= 10) & (xx <= 149)
+    m &= ~(((xx == 10) | (xx == 149)) & ((yy == 150) | (yy == 157)))
+    a[m, :3] = _pc('ash5')
+    a[m & (yy <= 151), :3] = _pc('ash6')
+    a[m & (yy == 150) & (xx > 20) & (xx < 60), :3] = _pc('ash7')
+    a[m & (yy >= 155), :3] = _pc('ash4')
+    a[m & (yy == 157), :3] = _pc('ash3')
+    for gx in range(14, 146, 11):                      # bark grain and lichen
+        g = (yy == 153 + (gx // 11) % 2) & (xx >= gx) & (xx <= gx + 6)
+        a[m & g, :3] = _pc('ash4')
+    for (lx, ly) in ((24, 151), (25, 151), (26, 152), (118, 151), (119, 151), (131, 152), (132, 152), (72, 156)):
+        if m[ly, lx]:
+            a[ly, lx, :3] = _pc('ashleaf3')
+    a[m, 3] = 255
+
+
+def crow_close(expr='neutral', beak=0.0, blink=False, breath=0.0, ember=False, smoke=0.0, ring=None, shake=0,
+               fluff=None):
     E = CLOSE_EXPR[expr]
     fl = E['fluff'] if fluff is None else fluff
-    W = H = 160
-    a = new(W, H)
-    yy, xx = np.mgrid[0:H, 0:W]
-    sx = shake
-    cxb = 80 + sx
-    # the perch at the bottom: a bit of ash branch
-    pm = (yy >= 150) & (yy <= 157) & (xx >= 22) & (xx <= 138)
-    a[pm, :3] = PAL['ash4']
-    a[pm & (yy <= 151), :3] = PAL['ash6']
-    a[pm & (yy >= 156), :3] = PAL['ash2']
-    for gx in range(26, 136, 9):
-        a[(yy == 153 + (gx // 9) % 2) & (xx >= gx) & (xx <= gx + 5), :3] = PAL['ash3']   # bark grain
-    a[pm, 3] = 255
-    # the body: a sphere, darker lower right, a rim light on the right edge
-    bcy = 106 - breath
-    mb, sb, tb = _ell(W, H, cxb, bcy, 68 + 2 * fl, 48 + breath)
-    bidx = np.digitize(sb, [-0.35, 0.0, 0.3, 0.6])
-    a[mb, :3] = np.array([PAL[c] for c in ('char1', 'char2', 'ash1', 'ash2', 'ash3')], np.uint8)[bidx[mb]]
-    a[mb, 3] = 255
-    rimm = mb & ~_ell(W, H, cxb - 1.5, bcy - 1, 68 + 2 * fl, 48 + breath)[0] & (xx > cxb + 20)
-    a[rimm, :3] = PAL['ash3']
-    # belly: soft scallops in clustered tones, rows from the top down so each row lies over the one above
-    for row in range(6):
-        y = bcy + 6 + row * 6.5
-        n = 7 - abs(row - 2)
-        for j in range(n):
-            x = cxb + (j - (n - 1) / 2) * 11 + (row % 2) * 5
-            u, v = (x - cxb) / 68.0, (y - bcy) / 48.0
-            if u * u + v * v > 0.8:
+    a = new(CC_W, CC_H)
+    _cc_perch(a)
+    k = 1.0 + 0.012 * breath + 0.025 * fl
+    bm = _cc_body_mask(k)
+    clip = np.zeros_like(bm)
+    from scipy import ndimage as ndi
+    clip = ndi.binary_dilation(bm, iterations=3)
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    # base body: near-black, a step up only where the light falls on the upper chest
+    for y, x in zip(*np.nonzero(bm)):
+        sv = _cc_shade(x + 0.5, y + 0.5)
+        a[y, x, :3] = _pc(CC_CH[int(sv > 0.0) + int(sv > 0.55)])
+        a[y, x, 3] = 255
+    # the belly: soft dark feathers in loose staggered rows, only their lit edges showing on the near-black, the
+    # lowest poking out of the silhouette
+    for r in range(9):
+        y = 100 + r * 5.6
+        hw = _cc_hw_at(y + 3, k)
+        sp = 9.5
+        n = int(hw * 2 / sp)
+        for j in range(n + 1):
+            h_, h2 = _hash(r, j, 7), _hash(r, j, 8)
+            x = CC_CX - hw + 4 + j * sp + (r % 2) * sp / 2 + (h_ - 0.5) * 4
+            if abs(x - CC_CX) > hw - 1:
                 continue
-            s = -0.55 * u - 0.68 * v + 0.48 * math.sqrt(max(0, 1 - u * u - v * v))
-            base = 1 + (s > 0.0) + (s > 0.35)
-            _scallop_feather(a, x, y, 6.0, 4.2, ['char0', 'char1', 'char2', 'ash1', 'ash2'], base, H, W)
-    # wings at the sides: overlapping covert scallops, two dark bars, primaries layered below
-    for side in (-1, 1):
-        wx = cxb + side * 56
-        for row in range(9, -1, -1):                  # bottom rows first: upper rows lie over them like tiles
-            for col in range(3):
-                x = wx + side * (col * 7 - 6) + (row % 2) * 3.5 * side
-                y = bcy - 30 + row * 6
-                if (x - cxb) ** 2 / 70.0 ** 2 + (y - bcy) ** 2 / 50.0 ** 2 > 0.98:
-                    continue
-                bar = row in (4, 6)
-                ramp = ['char0', 'char0', 'char1', 'char2', 'ash1'] if bar else ['char0', 'char1', 'char2', 'ash1', 'ash2', 'ash3']
-                base = 2 if bar else (3 if side < 0 else 2)
-                if not bar and (row + col) % 4 == 1:
-                    ramp = BLUE
-                    base = 3
-                _scallop_feather(a, x, y, 4.6, 3.6, ramp, base, H, W)
-        for k in range(4):                            # primaries: long feathers layered at the lower side
-            x = wx + side * (4 + k * 3)
-            _clump(a, x, bcy + 24 + k * 3, math.pi / 2 + side * 0.35, 9, 2.6, CHARC, 2, 0, 0.3 * k, H, W)
-    # feet gripping the perch: scaled toes curling over, pale claws
-    for fx_ in (cxb - 20, cxb + 20):
-        for t in (-7, -2, 3, 8):
-            for k in range(6):
-                x, y = fx_ + t + (k // 3) * np.sign(t), 146 + k
-                px(a, x, y, 'ash2' if k % 2 == 0 else 'char1')
-                px(a, x + 1, y, 'char1')
-            px(a, fx_ + t + 2 * np.sign(t), 152, 'ash4')
-    # the head: round, lit top-left, rim light right, feather scallops, brow ridges, cheeks
-    hcx, hcy = cxb, 44
-    mh, sh, th = _ell(W, H, hcx, hcy, 25, 23)
-    mh |= _ell(W, H, hcx, hcy + 8, 29, 14)[0]                 # fuller cheeks sinking into the collar
-    hidx = np.digitize(sh, [-0.3, 0.05, 0.38, 0.66])
-    hcols = np.array([PAL[c] for c in ('char2', 'ash1', 'ash2', 'ash3', 'ash4')], np.uint8)
-    a[mh, :3] = hcols[hidx[mh]]
-    a[mh, 3] = 255
-    a[mh & ~_ell(W, H, hcx - 1.2, hcy - 0.8, 25, 23)[0] & (xx > hcx + 8), :3] = PAL['ash3']       # rim light
-    for (x, y) in ((hcx - 8, hcy - 16), (hcx, hcy - 18), (hcx + 8, hcy - 16), (hcx - 13, hcy - 10), (hcx - 4, hcy - 12),
-                   (hcx + 5, hcy - 12), (hcx + 13, hcy - 10), (hcx - 17, hcy + 4), (hcx + 17, hcy + 4),
-                   (hcx - 15, hcy + 10), (hcx + 15, hcy + 10)):
-        u, v = (x - hcx) / 25.0, (y - hcy) / 23.0
-        s = -0.55 * u - 0.68 * v + 0.48 * math.sqrt(max(0, 1 - u * u - v * v))
-        b = 1 + (s > 0.05) + (s > 0.38)
-        _scallop_feather(a, x, y, 4.0, 2.6, ['char0', 'char1', 'char2', 'ash1', 'ash2', 'ash3'], b + 1, H, W)
-    for side in (-1, 1):                              # cheeks: a soft fuller patch under each eye
-        cm = _ell(W, H, hcx + side * 13, hcy + 9, 8, 5)[0] & mh
-        a[cm, :3] = PAL['ash2' if side < 0 else 'ash1']
-    # the ruff: overlapping tiers of fluffy clumps round the neck, outer and lower tiers first; the sheen
-    # lies across them in broad bands
-    rcx, rcy = cxb, 82 - 0.6 * breath
-    rrx, rry = 60 + 5 * fl, 38 + 4 * fl
-    tiers = [(1.0, 26, 11), (0.84, 23, 10), (0.68, 20, 9), (0.53, 17, 8), (0.4, 14, 7), (0.28, 11, 7),
-             (0.16, 8, 6), (0.04, 4, 6)]
-    for t_i, (f_, n, ln) in enumerate(tiers):
-        for j in range(n):
-            th = 2 * math.pi * (j + 0.5 * (t_i % 2)) / n
-            ex_, ey_ = math.cos(th), math.sin(th)
-            if ey_ < -0.5 and abs(ex_) < 0.55 and f_ < 0.9:
-                continue                                    # the face itself stays clear
-            cx_ = rcx + ex_ * rrx * f_ * 0.85
-            cy_ = rcy + ey_ * rry * f_ * 0.85 + 6
-            ang = math.atan2(ey_ * 0.9 + 0.55, ex_)    # the tufts flow outward and down
-            seed = _hash(t_i, j)
-            # where the light catches the ruff: a broad blue band high on the left, violet low in front
-            band = -ex_ * 0.5 - ey_ * 0.4 + (0.25 if f_ < 0.7 else 0)
-            if -0.15 < band < 0.75 and seed > 0.12:
-                ramp = BLUE
-            elif ey_ > 0.1 and abs(ex_) < 0.75 and seed > 0.2:
-                ramp = VIOL
-            else:
-                ramp = CHARC
-            u, v = ex_ * f_, ey_ * f_
-            s = -0.55 * u - 0.68 * v + 0.48 * math.sqrt(max(0, 1 - min(1, u * u + v * v)))
-            glob = -1 if s < 0.0 else (1 if s > 0.45 else 0)
-            _clump(a, cx_, cy_, ang, ln * (1 + 0.25 * fl), ln * 0.55, ramp, 3, glob, seed, H, W)
-    # a few feather tips breaking the collar's silhouette at the top and sides
-    for (ang, ln_) in ((-160, 9), (-140, 8), (-120, 7), (-60, 7), (-40, 8), (-20, 9), (170, 8), (10, 8), (150, 7),
-                       (30, 7)):
-        t_ = math.radians(ang)
-        cx_ = rcx + math.cos(t_) * rrx * 0.98
-        cy_ = rcy + 6 + math.sin(t_) * rry * 0.98
-        _clump(a, cx_, cy_, math.atan2(math.sin(t_), math.cos(t_)), ln_, ln_ * 0.42,
-               BLUE if math.cos(t_) < 0 else CHARC, 3, 0, _hash(ang), H, W)
-    # shadow under the chin, where the beak overhangs the collar
-    chin = _ell(W, H, cxb, 74, 14, 5)[0] & (a[..., 3] > 0)
-    a[chin, :3] = (a[chin, :3].astype(int) * 0.7).astype(np.uint8)
-    # eyes: small glossy black beads set into the feathers at the sides of the head, a bright point of
-    # reflection and a faint second one; the brow feathers and lids carry the expression
-    for side in (-1, 1):
-        ex, ey = hcx + side * 16, hcy - 1
-        d = np.hypot(xx + 0.5 - ex, yy + 0.5 - ey)
-        a[(d <= 3.4) & mh, :3] = PAL['char1']
-        bead = d <= 2.3 + (0.3 if expr == 'surprised' else 0)
-        a[bead, :3] = PAL['ink0']
-        a[bead & (yy + 0.5 > ey + 1.0), :3] = PAL['char0']
-        px(a, ex - 1, ey - 1, 'ash8')
-        px(a, ex + 1, ey + 1, 'ash3')
-        lid = 1.0 if blink else E['lid']
-        if lid == 'happy':
-            a[(d <= 3.4) & mh, :3] = hcols[hidx[(d <= 3.4) & mh]]
-            a[(np.abs(d - 2.2) < 0.7) & (yy + 0.5 < ey + 0.3), :3] = PAL['char0']
-        elif lid and lid > 0:
-            top = ey - 2.6 + 5.2 * lid
-            cov = (d <= 2.9) & (yy + 0.5 < top)
-            a[cov, :3] = PAL['ash1']
-            a[cov & (yy + 0.5 > top - 1.0), :3] = PAL['char0']
-        br, bt = E['brow']
-        for k in range(9):                                 # the brow feathers
-            u = k / 8.0
-            x = ex - 4.5 + 9 * u
-            y = ey - 5 - 0.6 * br - 1.5 * math.sin(math.pi * u) + side * bt * (u - 0.5) * 1.1
-            px(a, x, y, 'ash3')
-            px(a, x, y + 1, 'char1')
-    # the beak, front on: a thick wedge coming toward us - broad base about an eye wide, a lit ridge, darker
-    # sides, the tip a little down, bristle feathers over the nostrils
-    op = beak * 6
-    bx0, by0 = hcx, hcy + 9
-    if op > 0.5:
-        mm = _poly_mask(W, H, [(bx0 - 7, by0 + 8), (bx0 + 7, by0 + 8), (bx0 + 3, by0 + 16 + op), (bx0 - 3, by0 + 16 + op)])
-        a[mm, :3] = PAL['bark0']
-        a[mm, 3] = 255
-        a[mm & (yy + 0.5 > by0 + 12 + op * 0.6), :3] = PAL['bark2']
-    lo = _poly_mask(W, H, [(bx0 - 6, by0 + 9 + op), (bx0 + 6, by0 + 9 + op), (bx0 + 2, by0 + 17 + op), (bx0 - 2, by0 + 17 + op)])
-    a[lo, :3] = PAL['char2']
-    a[lo, 3] = 255
-    up = _poly_mask(W, H, [(bx0 - 8, by0 - 1), (bx0 + 8, by0 - 1), (bx0 + 7, by0 + 7), (bx0 + 3, by0 + 15),
-                           (bx0, by0 + 18), (bx0 - 3, by0 + 15), (bx0 - 7, by0 + 7)])
-    a[up, :3] = PAL['ash1']
-    a[up, 3] = 255
-    a[up & (xx + 0.5 < bx0 - 2), :3] = PAL['ash2']                       # the lit side
-    a[up & (xx + 0.5 > bx0 + 3), :3] = PAL['char1']                      # the shadowed side
-    ridge = _poly_mask(W, H, [(bx0 - 1.5, by0), (bx0 + 1.0, by0), (bx0 + 0.8, by0 + 15), (bx0 - 0.8, by0 + 15)])
-    a[ridge & up, :3] = PAL['ash4']
-    edge = up & ~np.roll(up, -1, 0)
-    a[edge, :3] = PAL['char0']                                           # the cutting edge
-    a[_line_mask(W, H, (bx0 - 1, by0 + 16), (bx0 + 1, by0 + 17)) & up, :3] = PAL['ash4']      # worn tip
-    for k in range(-7, 8, 2):                          # nasal bristles: feathers combed forward over the base
-        for t in range(6):
-            x = bx0 + k + (k / 7.0) * t * 0.4
-            px(a, x, by0 - 2 + t, 'ash2' if t < 2 else ('ash1' if t < 4 else 'char2'))
-    # the pipe: a carved ashwood pipe, the curved stem held in the side of the beak, a bowl with grain and a
-    # carved rim, the violet ember glowing in it
-    tilt = E['pipe']
-    bxp, byp = bx0 + 31, by0 + 20 + 8 * tilt               # the bowl's centre
-    prof = [4.4, 5.2, 5.9, 6.4, 6.7, 6.8, 6.7, 6.4, 5.9, 5.1, 4.1, 2.8]   # bulbous: widest in the middle
-    p0 = (bx0 + 6, by0 + 14 + op * 0.5)
-    p2 = (bxp - 4.5, byp + 3.5)                            # the stem joins the bowl low on its side
-    p1 = (bx0 + 14, by0 + 30 + 4 * tilt)
-    for k in range(26):                                    # the gently curved stem, from the side of the beak
-        t = k / 25.0
-        x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]
-        y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]
-        m = np.hypot(xx + 0.5 - x, yy + 0.5 - y) <= 1.7 + 0.4 * t
-        a[m, :3] = PAL['ash5']
-        a[m & (yy + 0.5 > y + 0.5), :3] = PAL['ash3']
-        a[m & (yy + 0.5 < y - 0.8), :3] = PAL['ash7']
-        a[m, 3] = 255
-    bowl = np.zeros((H, W), bool)
-    rowc = {}
-    for k, hw in enumerate(prof):
-        yk = int(round(byp - 6 + k))
-        rowc[yk] = hw
-        bowl |= (yy == yk) & (np.abs(xx + 0.5 - bxp) <= hw)
-    a[bowl, :3] = PAL['ash5']
-    a[bowl, 3] = 255
-    rel = (xx + 0.5 - bxp)
-    a[bowl & (rel < -2.0), :3] = PAL['ash6']
-    a[bowl & (rel < -4.2), :3] = PAL['ash7']
-    a[bowl & (rel > 2.6), :3] = PAL['ash4']
-    a[bowl & (rel > 4.8), :3] = PAL['ash3']
-    for c_, col in ((-0.55, 'ash4'), (-0.1, 'ash4'), (0.35, 'ash3'), (0.7, 'ash3')):   # grain following the bulge
-        for yk, hw in rowc.items():
-            xk = int(round(bxp + c_ * hw + 0.4 * math.sin(yk * 0.9)))
-            if 0 <= yk < H and 0 <= xk < W and bowl[yk, xk]:
-                a[yk, xk, :3] = PAL[col]
-    a[(np.hypot(xx + 0.5 - (bxp + 1.8), yy + 0.5 - (byp + 1)) <= 1.0) & bowl, :3] = PAL['ash3']   # a knot
-    rim = _ell(W, H, bxp, byp - 6.5, 4.9, 1.7)[0]
-    a[rim, :3] = PAL['char2']                              # the charred rim
-    a[rim & (xx + 0.5 < bxp - 2.5), :3] = PAL['ash2']
-    a[rim, 3] = 255
-    emb = _ell(W, H, bxp, byp - 6.8, 3.4, 1.0)[0]
-    a[emb, :3] = PAL['spirit3']
-    a[emb & (np.abs(xx + 0.5 - bxp) < 1.8), :3] = PAL['spirit5' if ember else 'spirit4']
+            sv = _cc_shade(x, y + 4)
+            ang = math.pi / 2 + (x - CC_CX) / hw * 0.45 + (h_ - 0.5) * 0.35
+            _cc_feather(a, clip, x, y + (h2 - 0.5) * 3, ang, 9 + 3 * h2, 6.5 + 2 * h_, CC_CH, int(sv > 0.12), lit_tip=sv > 0.12)
+    _cc_wings(a, clip, k)
+    # the collar: tiers of pointed feathers fanning out and down from the neck; outer tiers first so each
+    # inner tier lies over the roots of the one below; their tips hang in a ragged edge over the belly. The two
+    # innermost tiers go on after the head so the collar swallows the chin.
+    tiers = [(76, 9.0, 18), (68, 8.5, 17), (60, 8.0, 16), (52, 7.5, 15), (44, 7.0, 14), (37, 6.5, 13), (30, 6.0, 12),
+             (24, 5.5, 10)]
+    for ti in range(6):
+        _cc_collar_tier(a, clip, bm, k, fl, ti, tiers[ti])
+    _cc_edge_tufts(a, k)
+    _cc_despeckle(a)
+    hdx, hdy = shake, -int(breath > 1.0)
+    lay = new(CC_W, CC_H)
+    _cc_head(lay, E, blink=blink, expr=expr)
+    _cc_comp(a, lay, hdx, hdy)
+    mh = lay[..., 3] > 0
+    mh = np.roll(np.roll(mh, hdx, 1), hdy, 0)
+    chin = np.roll(mh, 1, 0) & ~mh & (a[..., 3] > 0) & (yy > CC_HEAD[1] + 8)
+    a[chin, :3] = _pc('char0')
+    before = a.copy()
+    for ti in (6, 7):
+        _cc_collar_tier(a, clip, bm, k, fl, ti, tiers[ti], ox=hdx * 0.5)
+    keep = mh & (np.all(a == before, axis=-1))
+    _cc_despeckle(a, 1)
+    a[keep] = before[keep]
+    _cc_feet(a)
+    lay = new(CC_W, CC_H)
+    _cc_beak(lay, beak)
+    pipe_xy = _cc_pipe(lay, E, beak=beak, ember=ember)
+    _cc_comp(a, lay, hdx, hdy)
+    pipe_xy = (pipe_xy[0] + hdx, pipe_xy[1] + hdy)
     a = outline(a)
-    # after the outline: the ember's glow, smoke curling up from the bowl, and a smoke ring
-    gx, gy = int(round(bxp)), int(round(byp - 9))
-    for k in range(-3, 4):
-        if 0 <= gx + k < W and a[gy, gx + k, 3] == 0:
-            px(a, gx + k, gy, 'spirit2' if abs(k) > 2 else 'spirit3')
-    if ember:
-        px(a, gx, gy - 1, 'spirit4')
-    for k in range(40):                                    # a wisp of smoke curling up from the bowl
-        u = k / 40.0
-        x_ = gx + 4 * math.sin(2 * math.pi * (u * 1.3 - smoke)) * (0.25 + u)
-        y_ = gy - 2 - u * 46
-        if (k + int(smoke * 40)) % 6 < 4 and 0 <= y_ < H:
-            xi, yi = int(round(x_)), int(round(y_))
-            if 0 <= xi < W and a[yi, xi, 3] == 0:
-                px(a, xi, yi, 'mist6' if u < 0.3 else ('mist5' if u < 0.65 else 'mist4'))
-                if u < 0.5 and xi + 1 < W and a[yi, xi + 1, 3] == 0:
-                    px(a, xi + 1, yi, 'mist5')
-    if ring is not None:                                   # a smoke ring blown from the beak, rising and widening
-        rx_, ry_ = bx0 + 10 + ring * 3, by0 + 4 - ring * 7
-        rr = 3 + ring * 1.4
-        for k in range(48):
-            t = 2 * math.pi * k / 48
-            xi, yi = int(round(rx_ + rr * math.cos(t))), int(round(ry_ + rr * 0.55 * math.sin(t)))
-            if 0 <= yi < H and 0 <= xi < W:
-                px(a, xi, yi, 'mist6' if math.sin(t) < 0 else 'mist5')
-                if math.sin(t) < -0.3 and yi > 0:
-                    px(a, xi, yi - 1, 'mist5')
+    _cc_after_outline(a, pipe_xy, ember=ember, smoke=smoke, ring=ring)
     return a
 
 
-# ---------------------------------------------------------------- the close-up, v2: clumps, not lines
-CHARC = ['char0', 'char1', 'char2', 'ash1', 'ash2', 'ash3']           # charcoal plumage, dark to lit
-BLUE = ['char0', 'char1', 'gloss1', 'gloss2', 'gloss3', 'gloss4']     # where the sheen catches: blue
-VIOL = ['char0', 'char1', 'mistberry1', 'spirit1', 'spirit2', 'spirit3']   # and violet
+def _cc_despeckle(a, passes=2):
+    """Hand-cleanup: a plumage pixel unlike all eight of its neighbours is a speck, not a feather; it takes the
+    colour most of its opaque neighbours share."""
+    H_, W_ = a.shape[:2]
+    for _ in range(passes):
+        key = (a[..., 0].astype(np.int64) << 16) | (a[..., 1].astype(np.int64) << 8) | a[..., 2]
+        key = np.where(a[..., 3] > 0, key, -1)
+        kp = np.pad(key, 1, constant_values=-1)
+        same = np.zeros((H_, W_), int)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx or dy:
+                    same += kp[1 + dy:H_ + 1 + dy, 1 + dx:W_ + 1 + dx] == key
+        lone = (key >= 0) & (same == 0)
+        if not lone.any():
+            break
+        src = a.copy()
+        for y, x in zip(*np.nonzero(lone)):
+            cnt = {}
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy_, xx_ = y + dy, x + dx
+                    if (dx or dy) and 0 <= yy_ < H_ and 0 <= xx_ < W_ and src[yy_, xx_, 3] > 0:
+                        k_ = tuple(src[yy_, xx_, :3])
+                        cnt[k_] = cnt.get(k_, 0) + (2 if dx == 0 or dy == 0 else 1)
+            if cnt:
+                a[y, x, :3] = max(cnt.items(), key=lambda t: t[1])[0]
 
 
-def crow_closeups():
-    """The close-up (160 x 160, facing you): idle (breathing with the collar rising and falling, a blink, a draw
-    on the pipe), a talk loop for every expression, and a smoke ring."""
+def _cc_comp(a, lay, dx, dy):
+    lay = np.roll(np.roll(lay, dx, 1), dy, 0)
+    m = lay[..., 3] > 0
+    a[m] = lay[m]
+
+
+def _cc_collar_tier(a, clip, bm, k, fl, ti, tier, ox=0.0):
+    r, w, L = tier
+    nx, ny = CC_CX + ox, 30.0
+    r *= (1 + 0.04 * fl)
+    L *= (1 + 0.15 * fl)
+    n = int(math.pi * r / (w * 0.85))
+    for j in range(n + 1):
+        h1, h2, h3 = _hash(ti, j, 1), _hash(ti, j, 2), _hash(ti, j, 3)
+        th = math.radians(-14) + math.radians(208) * (j + 0.5 * (ti % 2) + (h1 - 0.5) * 0.5) / n
+        rr = r + (h2 - 0.5) * 4
+        fx, fy = nx + math.cos(th) * rr * 1.02, ny + math.sin(th) * rr * 0.86
+        if fy < 29 or fy > 110 or not bm[min(CC_H - 1, int(fy)), min(CC_W - 1, max(0, int(fx)))]:
+            continue
+        ang = math.atan2(math.sin(th) * 0.5 + 0.95, math.cos(th) * 0.75) + (h3 - 0.5) * 0.3
+        hw = _cc_hw_at(fy, k)
+        mx, my = fx + math.cos(ang) * L * 0.5, fy + math.sin(ang) * L * 0.5
+        ramp, base = _cc_tone(mx, my, hw)
+        lr = None
+        if ramp is CC_CH and h2 > 0.9 and 40 < fy < 80 and abs(fx - CC_CX) < 40:
+            base = 3                                        # a few ash-grey feathers
+        elif ramp is CC_CH and base <= 2 and _hash(ti, j, 4) < 0.4:
+            lr = CC_SHL                                        # the sheen on a lit edge
+        _cc_feather(a, clip, fx, fy, ang, L * (0.95 + 0.35 * h3), w * (0.9 + 0.3 * h1), ramp, base,
+                dark_edge=_hash(ti, j, 5) > 0.35, lit_ramp=lr)
+
+
+def _cc_edge_tufts(a, k):
+    """Feather tips breaking the silhouette: down the sides and along the bottom, so the ball reads as plumage."""
+    from scipy import ndimage as ndi
+    clip = ndi.binary_dilation(_cc_body_mask(k), iterations=4)
+    for sgn in (-1, 1):
+        for j in range(15):
+            y = 44 + j * 7 + (_hash(j, sgn, 21) - 0.5) * 3
+            hw = _cc_hw_at(y, k)
+            if hw < 20:
+                continue
+            x = CC_CX + sgn * (hw - 4)
+            ang = math.pi / 2 - sgn * (1.05 - 0.75 * (y - 44) / 100.0)
+            ramp, base = _cc_tone(x, y, hw)
+            _cc_feather(a, clip, x, y, ang, 9 + 3 * _hash(j, sgn, 22), 4.5, ramp, base, shadow=False)
+    for j in range(9):
+        x = CC_CX - 34 + j * 8.5 + (_hash(j, 5, 23) - 0.5) * 3
+        hw = _cc_hw_at(140, k)
+        if abs(x - CC_CX) > hw:
+            continue
+        yb = max(y_ for y_ in range(CC_H) if abs(x - CC_CX) <= _cc_hw_at(y_, k)) if any(abs(x - CC_CX) <= _cc_hw_at(y_, k) for y_ in range(CC_H)) else 140
+        ang = math.pi / 2 + (x - CC_CX) / 60.0
+        _cc_feather(a, clip, x, yb - 6, ang, 9 + 2 * _hash(j, 5, 24), 5, CC_CH, 0, shadow=False)
+
+
+def _cc_wings(a, clip, k):
+    """The folded wings at the sides: rows of rounded covert scales following the silhouette, the sheen catching
+    their rims, and three long primary tips hanging below them."""
+    for sgn in (-1, 1):
+        for r in range(13):
+            y = 50 + r * 5.6
+            hw = _cc_hw_at(y, k)
+            for c in range(2):
+                x = CC_CX + sgn * (hw - 3.5 - c * 7 - (r % 2) * 1.5)
+                h_ = _hash(r, c, 11 + sgn)
+                base = 1 + int(sgn < 0 and r < 9)
+                if c == 1:
+                    base = max(1, base - 1)
+                _cc_scallop(a, clip, x, y + (h_ - 0.5), 4.2, 3.6, CC_SH, base)
+        for j in range(3):                                # the primary tips
+            y0 = 112 + j * 3
+            hw = _cc_hw_at(y0, k)
+            x0 = CC_CX + sgn * (hw - 4 - j * 4)
+            ang = math.pi / 2 + sgn * (0.25 - j * 0.12)
+            _cc_feather(a, clip, x0, y0, ang, 20 - j * 3, 6, CC_SH, 1, lit_tip=True)
+
+
+def _cc_feet(a):
+    """Two feet gripping the perch: three stout grey toes splayed forward over its top edge, scaled in bands, the
+    lit side to the left, outlined dark against the pale wood, dark hooked claws over its front."""
+    toes = []
+    for fx in (61, 96):
+        for dx0, dx1 in ((-2, -4), (1, 1), (4, 6)):
+            pts = []
+            for kk in range(6):
+                y = 147 + kk
+                x = int(round(fx + dx0 + (dx1 - dx0) * kk / 5.0))
+                pts.append((x, y, kk))
+            toes.append(pts)
+    occ = set()
+    for pts in toes:
+        for (x, y, kk) in pts:
+            occ.add((x, y)); occ.add((x + 1, y))
+    for pts in toes:                                     # the outline first, where it falls on the perch
+        for (x, y, kk) in pts:
+            for (ox, c) in ((-1, 'char1'), (2, 'char0')):
+                if (x + ox, y) not in occ and y >= 149:
+                    px(a, x + ox, y, c)
+    for pts in toes:
+        for (x, y, kk) in pts:
+            band = kk % 3 == 1
+            px(a, x, y, 'ash6' if band else 'ash5')
+            px(a, x + 1, y, 'ash4' if band else 'ash3')
+        x, y, _ = pts[-1]
+        px(a, x, y + 1, 'char0'); px(a, x + 1, y + 1, 'char0')
+        px(a, x + (1 if x > pts[0][0] else 0), y + 2, 'char0')
+
+
+def _cc_head(a, E, blink=False, expr='neutral'):
+    hx, hy, rx, ry = CC_HEAD
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    u, v = (xx + 0.5 - hx) / rx, (yy + 0.5 - hy) / ry
+    d = u * u + v * v
+    mh = d <= 1.0
+    nz = np.sqrt(np.clip(1 - d, 0, 1))
+    sh = -0.55 * u - 0.68 * v + 0.48 * nz
+    idx = (sh > -0.25).astype(int) + (sh > 0.5) + (sh > 0.8)
+    cols = np.array([_pc(c) for c in ('char0', 'char1', 'char2', 'ash2', 'ash3')], np.uint8)
+    a[mh, :3] = cols[idx[mh]]
+    a[mh, 3] = 255
+    rim = mh & (d > 0.78) & (u > 0.4) & (v < 0.55)                    # the violet sheen on the far side
+    a[rim, :3] = _pc('gloss1')
+    a[rim & (d > 0.9) & (v < 0.1) & (v > -0.6), :3] = _pc('gloss2')
+    # eyes: small glossy black beads at the sides of the head with one crisp catchlight
+    lid = 1.0 if blink else E['lid']
+    br, bt = E['brow']
+    for side, (ex, ey) in zip((-1, 1), CC_EYES):
+        ex_i, ey_i = int(ex), int(ey)
+        bead = [(ex_i + dx, ey_i + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        for (x_, y_) in bead:
+            px(a, x_, y_, 'ink0')
+        for (x_, y_) in ((ex_i - 1, ey_i - 1), (ex_i + 1, ey_i - 1), (ex_i - 1, ey_i + 1), (ex_i + 1, ey_i + 1)):
+            px(a, x_, y_, 'char0')
+        if expr == 'surprised':
+            for (x_, y_) in ((ex_i - 2, ey_i), (ex_i + 2, ey_i), (ex_i, ey_i - 2), (ex_i, ey_i + 2)):
+                px(a, x_, y_, 'char0')
+        if lid == 'happy':
+            for (x_, y_) in bead:
+                a[y_, x_, :3] = cols[idx[y_, x_]]
+            for (x_, y_) in ((ex_i - 1, ey_i), (ex_i, ey_i - 1), (ex_i + 1, ey_i)):
+                px(a, x_, y_, 'char0')
+        elif lid and lid > 0.6:
+            for (x_, y_) in bead:
+                a[y_, x_, :3] = cols[idx[y_, x_]]
+            for dx in (-1, 0, 1):
+                px(a, ex_i + dx, ey_i + (1 if lid < 1 else 0), 'char0')
+        else:
+            px(a, ex_i - 1 if side < 0 else ex_i, ey_i - 1 if side < 0 else ey_i - 1, 'ash8')     # catchlight
+            if lid and lid > 0.2:
+                for dx in (-1, 0, 1):
+                    px(a, ex_i + dx, ey_i - 1, 'char2')
+                px(a, ex_i - 1, ey_i - 2, 'char0'); px(a, ex_i, ey_i - 2, 'char0'); px(a, ex_i + 1, ey_i - 2, 'char0')
+        # the brow: a little ridge of feathers over the eye, which carries the expression
+        for kk in range(7):
+            uu = kk / 6.0
+            x_ = ex - 3 + 6 * uu
+            y_ = ey - 4 - 0.5 * br - 1.2 * math.sin(math.pi * uu) + side * bt * (uu - 0.5) * 0.9
+            px(a, x_, y_, 'ash3' if side < 0 else 'char2')
+            px(a, x_, y_ + 1, 'char0')
+
+
+def _cc_beak(a, beak=0.0):
+    """The beak, front on: a thick dark shield narrowing to a point. The facet left of the ridge takes the light
+    (a glossy spot high on it), the right side stays near-black; open, the lower mandible drops below a dark
+    mouth. Outlined dark on the shadow side, a step lighter on the lit side."""
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    op = int(round(beak * 5.0))
+    up = _poly_mask(CC_W, CC_H, [(74.5, 28.5), (85.5, 28.5), (86.8, 33), (86, 37.5), (84, 41.5), (82, 45), (80.5, 47.5),
+                           (79.5, 47.5), (78, 45), (76, 41.5), (74, 37.5), (73.2, 33)])
+    whole = up.copy()
+    if op > 0:
+        lo = _poly_mask(CC_W, CC_H, [(76, 43 + op), (84, 43 + op), (83, 46 + op), (80.6, 49.5 + op),
+                               (79.4, 49.5 + op), (77, 46 + op)])
+        mo = _poly_mask(CC_W, CC_H, [(74.6, 37.5), (85.4, 37.5), (84.5, 44 + op), (75.5, 44 + op)]) & ~up
+        whole |= lo | mo
+        a[mo, :3] = _pc('bark1'); a[mo, 3] = 255
+        a[mo & (yy >= 44) & (np.abs(xx + 0.5 - 80) < 3), :3] = _pc('bark2')
+        a[lo, :3] = _pc('char1'); a[lo, 3] = 255
+        a[lo & (xx + 0.5 < 80), :3] = _pc('ash2')
+        a[lo & (xx + 0.5 < 80) & (yy == 41 + op + 1), :3] = _pc('ash3')
+    rx = 79.2 + (yy - 30) * 0.05                       # the ridge, leaning a touch to the right as it falls
+    a[up, :3] = _pc('char1')
+    a[up, 3] = 255
+    a[up & (xx + 0.5 < rx - 0.5), :3] = _pc('ash2')      # the lit facet
+    a[up & (xx + 0.5 < rx - 0.5) & (yy >= 30) & (yy <= 39) & (xx + 0.5 > 75.5), :3] = _pc('ash3')
+    a[up & (np.abs(xx + 0.5 - rx) <= 0.5), :3] = _pc('ash4')
+    a[up & (np.abs(xx + 0.5 - rx) <= 0.5) & (yy >= 32) & (yy <= 37), :3] = _pc('ash6')
+    a[up & (np.abs(xx + 0.5 - rx - 1) <= 0.5), :3] = _pc('char2')
+    a[up & (xx + 0.5 > 84.5), :3] = _pc('char0')
+    # the outline: near-black on the shadow side and under the tip, char1 on the lit side
+    from scipy import ndimage as ndi
+    ring = ndi.binary_dilation(whole, structure=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)) & ~whole
+    ring &= yy >= 29
+    a[ring, :3] = _pc('char0')
+    a[ring & (xx + 0.5 < 78) & (yy < 42), :3] = _pc('char1')
+    a[ring, 3] = 255
+    for kx in (-5, -3, -1, 2, 4):                      # nasal bristles combed down over the base of the beak
+        for t in range(3):
+            x_ = 80 + kx + kx / 5.0 * t * 0.6
+            px(a, x_, 27 + t, 'char2' if (kx < 0 and t < 2) else 'char1')
+
+
+def _cc_pipe(a, E, beak=0.0, ember=False):
+    """The carved ashwood pipe: a slim curved stem from the left side of the beak down to a small silver-grey
+    billiard bowl with two carved bands, a charred rim and the violet ember."""
+    tilt = E['pipe']
+    yy, xx = np.mgrid[0:CC_H, 0:CC_W]
+    bx, by = 56.5, 51.0 + 4 * tilt                     # bowl centre-x, rim row
+    p0, p1, p2 = (74.5, 39.5 + beak * 2), (64.5, 41.5 + 2 * tilt), (60.5, by + 5.5)
+    for kk in range(30):
+        t = kk / 29.0
+        x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]
+        y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]
+        m = np.hypot(xx + 0.5 - x, yy + 0.5 - y) <= 1.15
+        a[m, :3] = _pc('char0' if t < 0.12 else 'ash5')
+        if t >= 0.12:
+            a[m & (yy + 0.5 < y - 0.3), :3] = _pc('ash6')
+            a[m & (xx + 0.5 > x + 0.4) & (yy + 0.5 > y), :3] = _pc('ash4')
+        a[m, 3] = 255
+    prof = [3.0, 3.5, 3.8, 3.9, 4.0, 4.0, 3.9, 3.7, 3.4, 2.8, 1.8]
+    bowl = np.zeros((CC_H, CC_W), bool)
+    for kk, hw in enumerate(prof):
+        bowl |= (yy == int(by) + kk) & (np.abs(xx + 0.5 - bx) <= hw)
+    rel = xx + 0.5 - bx
+    a[bowl, :3] = _pc('ash5')
+    a[bowl & (rel < -1.0), :3] = _pc('ash6')
+    a[bowl & (rel < -2.6), :3] = _pc('ash7')
+    a[bowl & (rel > 1.6), :3] = _pc('ash4')
+    a[bowl & (rel > 3.0), :3] = _pc('ash3')
+    for band in (2, 4):                                # two carved bands near the top
+        bm_ = bowl & (yy == int(by) + band)
+        a[bm_, :3] = _pc('ash4')
+        a[bm_ & (rel < -2.0), :3] = _pc('ash5')
+    a[bowl & (yy == int(by)), :3] = _pc('char2')         # the charred rim
+    a[bowl & (yy == int(by)) & (rel < -1.5), :3] = _pc('ash3')
+    a[bowl, 3] = 255
+    emb = (yy == int(by)) & (np.abs(rel) < 2.2)
+    a[emb, :3] = _pc('spirit3')
+    a[emb & (np.abs(rel) < 1.0), :3] = _pc('spirit5' if ember else 'spirit4')
+    return bx, by
+
+
+def _cc_after_outline(a, pipe_xy, ember=False, smoke=0.0, ring=None):
+    bx, by = pipe_xy
+    gx, gy = int(bx), int(by) - 1
+    for kx in range(-2, 3):                            # the ember's glow over the rim
+        if a[gy, gx + kx, 3] == 0 or kx in (-1, 0, 1):
+            px(a, gx + kx, gy, 'spirit2' if abs(kx) == 2 else ('spirit4' if ember and kx == 0 else 'spirit3'))
+    if ember:
+        px(a, gx, gy - 1, 'spirit3')
+    if smoke is not None:
+        for kk in range(46):                           # a curl of smoke rising from the bowl
+            u = kk / 46.0
+            x_ = gx - 3 - 14 * u + 4.0 * math.sin(2 * math.pi * (u * 1.3 - smoke)) * (0.25 + u)
+            y_ = gy - 2 - u * 46
+            if u > 0.5 and (kk + int(round(smoke * 42))) % 7 == 0:
+                continue
+            xi, yi = int(round(x_)), int(round(y_))
+            if 1 <= yi < CC_H - 1 and 1 <= xi < CC_W - 1:
+                if a[yi, xi, 3] > 0:                   # seen against the dark plumage: a faint grey haze
+                    px(a, xi, yi, 'mist1' if u < 0.3 else 'mist0')
+                else:
+                    px(a, xi, yi, 'mist5' if u < 0.45 else ('mist3' if u < 0.75 else 'mist2'))
+    if ring is not None:
+        rx_, ry_ = 92 + ring * 3, 42 - ring * 5
+        rr = 3 + ring * 1.4
+        for kk in range(48):
+            t = 2 * math.pi * kk / 48
+            xi, yi = int(round(rx_ + rr * math.cos(t))), int(round(ry_ + rr * 0.55 * math.sin(t)))
+            if 1 <= yi < CC_H - 1 and 1 <= xi < CC_W - 1:
+                px(a, xi, yi, 'mist6' if math.sin(t) < 0 else 'mist5')
+
+
+def crow_close_all():
+    """The close-up (160 x 160, facing you): idle (breathing, the collar rising and falling, a blink, a draw on the
+    pipe), a talk loop for every expression, and a smoke ring."""
+    out = []
     n = 16
-    frames = [crow_close2('neutral', breath=1.0 + math.sin(2 * math.pi * f / n), blink=f in (10, 11), smoke=f / n,
-                          fluff=0.15 + 0.15 * math.sin(2 * math.pi * f / n), ember=f in (3, 4, 5)) for f in range(n)]
-    record('crow', 'crow_close', 'idle', frames, 8, (80, 157), 'front', extra=CROW_SP,
-           note='close-up facing the viewer, perched; anchor = the perch under the feet')
+    frames = [crow_close('neutral', breath=1.0 + math.sin(2 * math.pi * f / n), blink=f in (10, 11), smoke=f / n,
+                            fluff=0.15 + 0.15 * math.sin(2 * math.pi * f / n), ember=f in (3, 4, 5)) for f in range(n)]
+    out.append(('idle', frames, 8, 'close-up facing the viewer, perched; anchor = the perch under the feet'))
     for expr in CLOSE_EXPR:
         beaks = [0.0, 0.6, 1.0, 0.5, 0.0, 0.4, 0.0, 0.0]
-        frames = [crow_close2(expr, beak=b, blink=(i == 7 and expr not in ('laugh',)), smoke=i / 8,
-                              shake=(i % 2) if expr == 'laugh' else 0, breath=0.5 * (i % 4 in (1, 2)),
-                              ember=(expr == 'annoyed' and i in (4, 5))) for i, b in enumerate(beaks)]
-        record('crow', 'crow_close', 'talk_' + expr, frames, 10, (80, 157), 'front', extra=CROW_SP)
+        frames = [crow_close(expr, beak=b, blink=(i == 7 and expr not in ('laugh',)), smoke=i / 8,
+                                shake=(i % 2) if expr == 'laugh' else 0, breath=0.5 * (i % 4 in (1, 2)),
+                                ember=(expr == 'annoyed' and i in (4, 5))) for i, b in enumerate(beaks)]
+        out.append(('talk_' + expr, frames, 10, None))
     frames = []
     for f, (em, rg, b) in enumerate([(False, None, 0), (True, None, 0), (True, None, 0), (True, None, 0),
                                      (False, 0, 0.4), (False, 1, 0.3), (False, 2, 0), (False, 3, 0), (False, 4, 0),
                                      (False, 5, 0), (False, 6, 0), (False, None, 0)]):
-        frames.append(crow_close2('smug' if rg is not None and rg > 1 else 'neutral', beak=b, ember=em, ring=rg,
-                                  smoke=f / 12, breath=1.5 if em else 0))
-    record('crow', 'crow_close', 'smoke_ring', frames, 8, (80, 157), 'front', extra=CROW_SP)
+        frames.append(crow_close('smug' if rg is not None and rg > 1 else 'neutral', beak=b, ember=em, ring=rg,
+                                    smoke=f / 12, breath=1.5 if em else 0))
+    out.append(('smoke_ring', frames, 8, None))
+    for name, frames, fps, note in out:
+        record('crow', 'crow_close', name, frames, fps, (80, 157), 'front', extra=CROW_SP, note=note)
 
 
 # ================================================================ THE ASHWOOD DEER
@@ -2824,8 +3110,8 @@ def build(out=None, gifs=True):
     if out:
         OUT = out
     RECORDS.clear()
-    crow3_all()
-    crow_closeups()
+    crow_far_all()
+    crow_close_all()
     deer_all()
     salamander()
     barkshell_snail()

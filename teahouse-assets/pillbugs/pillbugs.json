@@ -3,59 +3,54 @@
   {
    "id": "ashbark",
    "title": "Ashbark",
-   "blurb": "An Ashwood Forest bug: silver bark plates split by charcoal fissures, a spirit glowing violet in the seams.",
+   "blurb": "Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.",
    "model": "ashbark/model/ashbark.glb",
    "ball": "ashbark/model/ashbark_ball.glb",
-   "obj": "ashbark/model/ashbark.obj",
    "sprites": "ashbark/sprites/ashbark_sprites.json"
   },
   {
    "id": "mistberry",
    "title": "Mistberry",
-   "blurb": "Plump as a berry in the morning mist: dusky violet plates under a pale bloom, a leaf crest, a berry crown.",
+   "blurb": "Plump and dusky blue to plum, a pale waxy bloom over its back like a berry, a leaf crest and a berry calyx tail.",
    "model": "mistberry/model/mistberry.glb",
    "ball": "mistberry/model/mistberry_ball.glb",
-   "obj": "mistberry/model/mistberry.obj",
    "sprites": "mistberry/sprites/mistberry_sprites.json"
   },
   {
    "id": "ember",
    "title": "Ember",
-   "blurb": "A hearth bug: red-hot plates fading to orange, rows of blunt flame spikes, a belly full of warm light.",
+   "blurb": "Hearth red into orange, a crest of blunt flame spikes with warm tips, coals glowing along its skirt.",
    "model": "ember/model/ember.glb",
    "ball": "ember/model/ember_ball.glb",
-   "obj": "ember/model/ember.obj",
    "sprites": "ember/sprites/ember_sprites.json"
   },
   {
    "id": "ironclad",
    "title": "Ironclad",
-   "blurb": "A toy from the Iron Roads: riveted iron plates with polished edges, a slotted visor and a brass headlamp.",
+   "blurb": "From the Iron Roads: riveted dark iron bands with polished rims, a slotted iron visor and a brass headlamp.",
    "model": "ironclad/model/ironclad.glb",
    "ball": "ironclad/model/ironclad_ball.glb",
-   "obj": "ironclad/model/ironclad.obj",
    "sprites": "ironclad/sprites/ironclad_sprites.json"
   },
   {
    "id": "silence_root",
    "title": "Silence Root",
-   "blurb": "Bone-white and knobbly, pale roots curling off its sides; it sat so still the roots grew.",
+   "blurb": "Bone-white and knobbly, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.",
    "model": "silence_root/model/silence_root.glb",
    "ball": "silence_root/model/silence_root_ball.glb",
-   "obj": "silence_root/model/silence_root.obj",
    "sprites": "silence_root/sprites/silence_root_sprites.json"
   },
   {
    "id": "amanita",
    "title": "Amanita",
-   "blurb": "A red amanita cap of a shell with white warts and a pink gilled rim, gold on its antenna and round its middle.",
+   "blurb": "A red amanita cap of a shell with big white warts and a pink gilled skirt, dark red hair for a visor, gold on its antenna and round its middle.",
    "model": "amanita/model/amanita.glb",
    "ball": "amanita/model/amanita_ball.glb",
-   "obj": "amanita/model/amanita.obj",
    "sprites": "amanita/sprites/amanita_sprites.json"
   }
  ],
  "viewer": "viewer/index.html",
+ "lineup": "pillbugs_lineup.png",
  "battle": "battle/battle.json",
- "units": "glb/obj in metres (toy ~5 cm long)"
+ "units": "glb in metres (toy ~6 cm long)"
 }

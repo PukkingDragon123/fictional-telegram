@@ -493,7 +493,7 @@ class Ashbark(Vinyl):
     name = 'ashbark'
     title = 'Ashbark'
     blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.'
-    MATS = _std((176, 178, 182), (112, 110, 120), (128, 122, 140), (74, 68, 84), (84, 78, 92), skirt=(204, 204, 206))
+    MATS = _std((156, 158, 164), (96, 92, 104), (120, 114, 132), (70, 64, 80), (84, 78, 92), skirt=(186, 186, 190))
     MATS['fissure'] = vinyl((52, 48, 58), 0.7)
     MATS['glow'] = dict(ramp=[(92, 52, 150), (140, 92, 210), (186, 144, 246), (226, 204, 255)], base=(0.62, 0.42, 0.95),
                         rough=0.5, metal=0.0, emit=(0.55, 0.3, 0.95), emit_k=1.6)
@@ -805,27 +805,29 @@ class SilenceRoot(Vinyl):
             c = kc.setdefault(nm, Comp(f'{nm}_knobs', nm, 'knob', step=0.004))
             _dome(c, self.surf_frame(j, x, a, 0.0), r, r * 0.8, k=0.03, sink=0.012)
         out += list(kc.values())
-        # three thick roots curling off its sides
-        for (j, s, a, seed, L) in ((2, 1, 1.25, 0, 0.5), (5, 1, 1.2, 1, 0.42), (4, -1, 1.3, 2, 0.46)):
+        # three thick roots draped down its flanks, curling out on the ground
+        for (j, s, x0, a0, seed) in ((2, 1, 0.02, 0.55, 0), (5, 1, 0.0, 0.7, 1), (4, -1, 0.02, 0.6, 2)):
             nm = b.names[j]
-            F = self.surf_frame(j, 0.0, s * a, -0.03)
-            p = F[:3, 3].copy()
             c = Comp(f'root{seed}', nm, 'root', step=0.004)
+            pts = []
             n = 16
-            d = _n(F[:3, 1] + np.array((-0.25, 0.5, 0)))
-            axis = _n(np.array((1.0, 0.1 * (seed - 1), 0.0)))
-            pts = [p]
-            for k in range(1, n + 1):
+            for k in range(n + 1):
                 t = k / n
-                ang = s * (2.5 + 14.0 * t ** 1.4) * (L / n)
-                K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
-                Rk = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
-                d = _n(Rk @ d)
-                pts.append(pts[-1] + d * L / n)
-            r0 = 0.07
-            for k in range(n):
-                c.cap(pts[k], pts[k + 1], r0 * (1 - 0.55 * k / n), r0 * (1 - 0.55 * (k + 1) / n), k=0.02)
-            c.ell(pts[-1], (r0 * 0.5,) * 3, k=0.01)
+                ang = a0 + (2.05 - a0) * t
+                x = x0 + 0.05 * math.sin(t * 3.0 + seed) - 0.04 * t
+                pts.append(self.surf(j, x, s * ang, 0.035 + 0.07 * t ** 3)[0])
+            p, q = pts[-1], pts[-2]
+            d = _n(p - q)
+            out_ = _n(np.array((0.0, 0.0, float(s))) + np.array((-0.25, 0, 0)))
+            for k in range(4):                              # the tip curls out and up off the ground
+                d = _n(d * 0.5 + out_ * 0.6 + np.array((0, 0.35 * k, 0)))
+                pts.append(pts[-1] + d * 0.05)
+            r0 = 0.06
+            m = len(pts) - 1
+            for k in range(m):
+                c.cap(pts[k], pts[k + 1], r0 * (1 - 0.6 * k / m), r0 * (1 - 0.6 * (k + 1) / m), k=0.035)
+            c.ell(pts[-1], (r0 * 0.45,) * 3, k=0.01)
+            c.ell(pts[0], (r0 * 1.15, r0 * 0.8, r0 * 1.15), k=0.02)      # where it grows out of the shell
             out.append(c)
         return out
 

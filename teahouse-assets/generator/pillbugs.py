@@ -1,40 +1,49 @@
 """Pill bug battle toys: six collectible roly-polies that people in this world
 collect and battle on the tea shop counter.
 
-  Ashbark       an Ashwood Forest bug: silver-grey bark plates, charcoal
-                fissures, a faint violet spirit glowing in the seams
-  Mistberry     plump and round, dusky blue-violet under a pale berry bloom,
-                a leaf crest on its brow, a berry crown for a tail
-  Ember         hearth red to orange, rows of blunt flame spikes, glowing
-                belly lights
-  Ironclad      riveted dark iron plates with polished edges, a slotted visor,
-                vents, a brass headlamp: a toy from the Iron Roads
-  Silence Root  bone-white and knobbly, pale root tendrils curling off its
-                sides, cold blue-grey shadows
-  Amanita       a red amanita cap with white warts and a pink gilled rim, a
-                gold ring on one antenna, a gold chain round its middle, a white
-                belly panel, dark red hair (after the mushroom-hat lady)
+  Ashbark       an Ashwood Forest bug: silver ash-bark bands going darker
+                to the tail, a few bold charcoal fissures, a violet spirit
+                glow down in the seams, a twig and one ash leaf on its hood
+  Mistberry     plump, dusky blue running to plum under a pale waxy berry
+                bloom, a crest of two leaves, a berry calyx for a tail
+  Ember         hearth red into orange, a crest of blunt flame spikes with
+                glowing tips, coals glowing along its skirt
+  Ironclad      gunmetal into dark iron with polished band edges, big rivets,
+                a slotted iron visor, a brass headlamp: from the Iron Roads
+  Silence Root  bone-white going cold blue-grey to the tail, a few big smooth
+                knobs, three thick pale roots curling off its sides
+  Amanita       a red amanita cap with big white warts, a pink gilled skirt,
+                dark red hair for a visor, a gold hoop on one antenna and a
+                gold chain round its middle (after the mushroom-hat lady)
 
-All six share one body, shaped after chunky vinyl isopod toys: a tall dome a
-little longer than it is wide, seven broad bulging plates with a thick flared
-rim, a smooth helmet shield arching over a low wide face with big glossy bead
-eyes, stubby legs and short antennae. Each plate is its own rigid node on a
+All six share one body, made in the manner of chunky collectible vinyl
+isopod toys: a fat tall loaf of a dome (about 1.3 times as long as it is
+wide, its height about 0.7 of its length, highest a little behind the
+middle), ten thick bands with deep soft creases whose ends flare into
+rounded lobes, a skirt to the ground that hides the legs; a smooth hood
+whose brim overhangs a big recessed face plate, two big glossy black eyes
+peeking from under its lower corners, little cheeks and mouthparts, short
+stubby antennae; soft matte vinyl, each toy's colour running from one hue
+at the head to another at the tail. Each band is its own rigid node on a
 hinge across the back, so the toy really rolls up into a ball
 (pillbug_model.py). The toys are sculpted as distance fields
 (pillbug_sdf.py, pillbug_designs.py) and that one sculpt feeds everything:
 
   pillbugs/<toy>/model/    <toy>.glb (articulated: roll_up, walk, idle and
-                           ko_wiggle clips), <toy>_ball.glb (the rolled-up
-                           pose), <toy>.obj + .mtl (walking pose, vertex
-                           colours)                       -> pillbug_mesh.py
+                           ko_wiggle clips; the bands' rolled-up shapes as
+                           morph targets), <toy>_ball.glb (the rolled-up pose)
+                                                           -> pillbug_mesh.py
   pillbugs/<toy>/sprites/  pixel-art sheets 80x56 per frame: turn 24, idle 12,
                            walk 8, roll_up 10, unroll 10, roll 8, ram 10, hit 8,
                            ko 12, victory 10; frame 0s, per-animation JSON
                            {name, anim, frames, fps, w, h, sheet_cols, anchor},
                            4x sheets, 4x gifs              -> pillbug_sprites.py
-  pillbugs/viewer/index.html   one page: the six toys in 3D on a wooden
-                           counter (three.js r160, the glbs inlined)
+  pillbugs/viewer/index.html   one page: the six toys in 3D on a light grey
+                           studio sweep or the wooden counter, all six lined
+                           up (three.js r160, the glbs inlined)
                                                            -> pillbug_viewer.py
+  pillbugs/pillbugs_lineup.png  the six together, a product-photo still taken
+                           from the viewer (#lineup,still)
   pillbugs/battle/         Amanita vs Ironclad on the remade room-3 counter
                            (teahouse-assets/remake, lit with remake/lighting):
                            frame sheet, 1080p mp4, gif     -> pillbug_battle.py
@@ -100,9 +109,10 @@ def rebuild(parts=('sprites', 'models', 'viewer', 'battle'), procs=3):
         B.build(os.path.join(OUT, 'battle'))
         print(f'battle done ({time.time() - t0:.0f}s)')
     index = dict(toys=[dict(id=n, title=D.get(n).title, blurb=D.get(n).blurb,
-                            model=f'{n}/model/{n}.glb', ball=f'{n}/model/{n}_ball.glb', obj=f'{n}/model/{n}.obj',
+                            model=f'{n}/model/{n}.glb', ball=f'{n}/model/{n}_ball.glb',
                             sprites=f'{n}/sprites/{n}_sprites.json') for n in names],
-                 viewer='viewer/index.html', battle='battle/battle.json', units='glb/obj in metres (toy ~5 cm long)')
+                 viewer='viewer/index.html', lineup='pillbugs_lineup.png', battle='battle/battle.json',
+                 units='glb in metres (toy ~6 cm long)')
     with open(os.path.join(OUT, 'pillbugs.json'), 'w') as fh:
         json.dump(index, fh, indent=1)
 

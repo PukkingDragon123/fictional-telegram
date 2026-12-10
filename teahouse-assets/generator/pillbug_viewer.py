@@ -1,5 +1,6 @@
 """Writes teahouse-assets/pillbugs/viewer/index.html: one self-contained page
-that shows the six pill bug toys in 3D on a wooden tea shop counter.
+that shows the six pill bug toys in 3D, on a soft light grey studio sweep
+like a product photo or on the wooden tea shop counter.
 
 three.js r160 comes from jsDelivr (an import map); the toys' .glb files are
 embedded as base64. Orbit with the mouse or a finger; pick a toy; roll it up
@@ -98,6 +99,12 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
   font: 500 14px system-ui, sans-serif; min-height: 42px; }
 .spacer { flex: 1; }
 .foot { color: var(--muted); font-size: 13px; margin-top: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.seg .btn { border: 0; border-radius: 0; min-height: 40px; }
+.seg .btn[aria-pressed="true"] { background: var(--panel2); box-shadow: inset 0 -2px 0 var(--accent); }
+body.still .wrap { max-width: none; padding: 0; }
+body.still .wrap > :not(.stage), body.still .hud { display: none; }
+body.still .stage { position: fixed; inset: 0; border: 0; border-radius: 0; aspect-ratio: auto; max-height: none; min-height: 0; }
 @media (max-width: 720px) {
   .picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stage { aspect-ratio: 4 / 4.2; max-height: 64vh; }
@@ -115,7 +122,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
     </div>
   </header>
   <div class="stage" id="stage">
-    <canvas id="c" aria-label="3D view of the selected pill bug toy on a wooden counter"></canvas>
+    <canvas id="c" aria-label="3D view of the selected pill bug toy"></canvas>
     <div class="loading" id="loading">Unpacking the toys&hellip;</div>
     <div class="hud"><div class="tag" id="tag"><b id="tname"></b><span id="tblurb"></span></div>
       <div class="hint">drag to turn &middot; pinch or scroll to zoom</div></div>
@@ -124,6 +131,8 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
   <div class="controls">
     <button class="btn" id="roll" aria-pressed="false">Roll up</button>
     <button class="btn" id="walk" aria-pressed="false">Walk</button>
+    <button class="btn" id="lineup" aria-pressed="false">Line them up</button>
+    <span class="seg" role="group" aria-label="Backdrop"><button class="btn" id="bd-studio" aria-pressed="true">Studio</button><button class="btn" id="bd-counter" aria-pressed="false">Counter</button></span>
     <span class="spacer"></span>
     <label class="vs" for="rival">vs</label>
     <select id="rival" aria-label="Rival toy"></select>
@@ -150,7 +159,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.VSMShadowMap;      // soft, blurred shadows like a lightbox
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -168,7 +177,7 @@ const bg = canvasTex(64, 256, (g, w, h) => {
   gr.addColorStop(0, '#2a1513'); gr.addColorStop(0.55, '#1a0f0e'); gr.addColorStop(1, '#0d0908');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
 });
-scene.background = bg;
+const counterSet = new THREE.Group(); scene.add(counterSet);
 
 const wallTex = canvasTex(1024, 512, (g, w, h) => {
   const r = rng(7);
@@ -189,7 +198,7 @@ const wallTex = canvasTex(1024, 512, (g, w, h) => {
   v.addColorStop(1, 'rgba(0,0,0,0.35)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
 });
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.75 }));
-wall.position.set(0, 0.3, -0.34); scene.add(wall);
+wall.position.set(0, 0.3, -0.34); counterSet.add(wall);
 
 // the counter: dark old wood, fine straight grain, a tea ring or two
 const woodTex = canvasTex(2048, 1024, (g, w, h) => {
@@ -216,18 +225,48 @@ const woodTex = canvasTex(2048, 1024, (g, w, h) => {
 woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping; woodTex.repeat.set(2.5, 1.5);
 const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.6),
   new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.0, bumpMap: woodTex, bumpScale: 0.0004 }));
-counter.position.set(0, -0.02, 0); counter.receiveShadow = true; scene.add(counter);
+counter.position.set(0, -0.02, 0); counter.receiveShadow = true; counterSet.add(counter);
+
+// the studio: a seamless light grey sweep like a product photo, soft light from above
+const studioBg = canvasTex(256, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#c5c7cd'); gr.addColorStop(0.5, '#bec0c7'); gr.addColorStop(1, '#b4b6bd');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const v = g.createRadialGradient(w * 0.5, h * 0.42, w * 0.2, w * 0.5, h * 0.5, w * 0.78);
+  v.addColorStop(0, 'rgba(255,255,255,0.10)'); v.addColorStop(1, 'rgba(60,62,72,0.22)');
+  g.fillStyle = v; g.fillRect(0, 0, w, h);
+});
+const studioSet = new THREE.Group(); scene.add(studioSet);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({ opacity: 0.2, color: 0x2a2c36 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; studioSet.add(floor);
 
 // soft studio light with a warm key
 const key = new THREE.DirectionalLight(0xffd3a1, 2.4);
 key.position.set(0.22, 0.42, 0.3); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -0.22, right: 0.22, top: 0.22, bottom: -0.22, near: 0.05, far: 1.5 });
-key.shadow.bias = -0.0004; key.shadow.normalBias = 0.0006; key.shadow.radius = 5;
+Object.assign(key.shadow.camera, { left: -0.24, right: 0.24, top: 0.24, bottom: -0.24, near: 0.05, far: 1.5 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.0006; key.shadow.radius = 5; key.shadow.blurSamples = 16;
 scene.add(key);
-scene.add(new THREE.HemisphereLight(0xc4d2ff, 0x3c2616, 0.75));
+const hemi = new THREE.HemisphereLight(0xc4d2ff, 0x3c2616, 0.75); scene.add(hemi);
 const rim = new THREE.DirectionalLight(0xffe2c4, 1.5); rim.position.set(-0.3, 0.22, -0.36); scene.add(rim);
 const fill = new THREE.DirectionalLight(0xb9c8ff, 0.45); fill.position.set(-0.4, 0.15, 0.3); scene.add(fill);
+
+let backdrop = 'studio';
+function setBackdrop(mode) {
+  backdrop = mode;
+  const st = mode === 'studio';
+  studioSet.visible = st; counterSet.visible = !st;
+  scene.background = st ? studioBg : bg;
+  key.color.set(st ? 0xfff4e8 : 0xffd3a1); key.intensity = st ? 2.0 : 2.4;
+  key.position.set(st ? -0.1 : 0.22, st ? 0.6 : 0.42, st ? 0.2 : 0.3);
+  key.shadow.radius = st ? 14 : 5;
+  hemi.color.set(st ? 0xeef0ff : 0xc4d2ff); hemi.groundColor.set(st ? 0x8e8e98 : 0x3c2616); hemi.intensity = st ? 0.95 : 0.75;
+  rim.intensity = st ? 0.8 : 1.5; fill.intensity = st ? 0.5 : 0.45; fill.color.set(st ? 0xe8ecff : 0xb9c8ff);
+  renderer.toneMappingExposure = st ? 0.95 : 0.92;
+  document.getElementById('bd-studio').setAttribute('aria-pressed', st ? 'true' : 'false');
+  document.getElementById('bd-counter').setAttribute('aria-pressed', st ? 'false' : 'true');
+  for (const t of [current, other, ...lined]) if (t) t.blob.material.opacity = st ? 0.42 : 0.5;
+}
 
 // contact shadow blob texture
 const blobTex = canvasTex(128, 128, (g, w, h) => {
@@ -247,7 +286,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.minDistance = 0.06; controls.maxDistance = 0.5; controls.maxPolarAngle = Math.PI * 0.485;
 controls.target.set(0, 0.014, 0);
-controls.autoRotate = true; controls.autoRotateSpeed = 0.6;
+controls.autoRotate = !/still/.test(location.hash); controls.autoRotateSpeed = 0.6;
 controls.addEventListener('start', () => { controls.autoRotate = false; });
 
 function resize() {
@@ -353,13 +392,14 @@ function setButtons() {
   rollBtn.setAttribute('aria-pressed', current && current.rolled ? 'true' : 'false');
   walkBtn.setAttribute('aria-pressed', current && current.walking ? 'true' : 'false');
   walkBtn.textContent = current && current.walking ? 'Stop' : 'Walk';
-  for (const b of [rollBtn, walkBtn, battleBtn]) b.disabled = busy;
+  for (const b of [rollBtn, walkBtn, battleBtn, document.getElementById('lineup')]) b.disabled = busy;
   for (const b of picker.children) b.disabled = busy;
   rival.disabled = busy;
 }
 
 async function select(id) {
   if (busy) return;
+  if (lined.length) unline();
   sel = id;
   for (const b of picker.children) b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false');
   const meta = TOYS.find((t) => t.id === id);
@@ -386,6 +426,41 @@ walkBtn.addEventListener('click', () => {
 });
 rival.addEventListener('change', () => {});
 battleBtn.addEventListener('click', battle);
+document.getElementById('bd-studio').addEventListener('click', () => setBackdrop('studio'));
+document.getElementById('bd-counter').addEventListener('click', () => setBackdrop('counter'));
+const lineBtn = document.getElementById('lineup');
+lineBtn.addEventListener('click', () => (lined.length ? unline() : lineup()));
+
+// all six together, the way they sit for a group photo
+const lined = [];
+const LINEUP = [                                   // x, z (m), facing (rad): heads toward the camera's left
+  ['ironclad', -0.07, -0.05, -2.75], ['mistberry', 0.006, -0.064, -2.6], ['silence_root', 0.084, -0.036, -2.85],
+  ['ember', -0.078, 0.03, -2.55], ['amanita', 0.0, 0.04, -2.7], ['ashbark', 0.08, 0.05, -2.95]];
+async function lineup() {
+  if (busy) return;
+  busy = true; setButtons();
+  if (current) current.remove(scene);
+  if (other) { other.remove(scene); other = null; }
+  for (const [id, x, z, ry] of LINEUP) {
+    const meta = TOYS.find((t) => t.id === id); if (!meta) continue;
+    const t = new Toy(meta, await load(id)); t.add(scene);
+    t.holder.position.set(x, 0, z); t.holder.rotation.y = ry; lined.push(t);
+    t.blob.material.opacity = backdrop === 'studio' ? 0.42 : 0.5;
+  }
+  controls.autoRotate = false;
+  controls.target.set(0.004, 0.012, -0.004);
+  camera.position.set(-0.01, 0.17, 0.262);
+  lineBtn.textContent = 'Back to one'; lineBtn.setAttribute('aria-pressed', 'true');
+  busy = false; setButtons(); battleBtn.disabled = rollBtn.disabled = walkBtn.disabled = true;
+}
+function unline() {
+  for (const t of lined) t.remove(scene);
+  lined.length = 0;
+  lineBtn.textContent = 'Line them up'; lineBtn.setAttribute('aria-pressed', 'false');
+  if (current) current.add(scene);
+  camera.position.set(0.07, 0.046, 0.095); controls.target.set(0, 0.014, 0);
+  setButtons();
+}
 
 // ---------------------------------------------------------------- little tween engine
 const tweens = [];
@@ -423,6 +498,7 @@ function resetPivot(t) { t.pivot.position.set(0, 0, 0); t.pivot.rotation.set(0, 
 
 async function battle() {
   if (busy || !current) return;
+  if (lined.length) unline();
   busy = true; setButtons(); controls.autoRotate = false;
   const rid = rival.value && rival.value !== sel ? rival.value : defaultRival(sel);
   const A = current;
@@ -512,11 +588,20 @@ function frame() {
   }
   if (current) current.update(dt);
   if (other) other.update(dt);
+  for (const t of lined) t.update(dt);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-select(sel).then(() => { document.getElementById('loading').remove(); window.PB_READY = true; });
+setBackdrop('studio');
+const still = /still/.test(location.hash);
+if (still) { document.body.classList.add('still'); resize(); }
+select(sel).then(async () => {
+  document.getElementById('loading').remove();
+  if (/lineup/.test(location.hash)) await lineup();
+  if (/counter/.test(location.hash)) setBackdrop('counter');
+  window.PB_READY = true;
+});
 frame();
 </script>
 '''
