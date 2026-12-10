@@ -1,4 +1,6 @@
-"""The old goat-dragon who lives outside the tea-room window, drawn by hand.
+"""The old goat-dragon who lives outside the tea-room window, drawn by hand
+(the remake: copied from wyvern.py and redrawn with clumped locks of fur, cleaner
+form shading and a bolder outline; same anatomy, poses, script and timing).
 
 The head is drawn the way a painter would build it, and every stage is
 kept so the drawing process can be shown:
@@ -969,49 +971,64 @@ def _voronoi(mask, spacing, seed):
 
 
 def fur(a, cv):
-    """Long white fur: strokes that follow the lie of the hair - down the face
-    toward the nose, down the cheek, jaw and neck, long in the beard - each
-    lock with a darker root and a lighter tip."""
+    """Thick white fur in clumped locks, the way a pixel artist paints it: each region
+    is cut into locks that run with the lie of the hair (down the face toward the nose,
+    down the cheek, jaw and neck, long in the mane and beard); each lock is lit on the
+    side that faces the light toward its tip, with a dark parting on its far side and
+    a shadow at its root where it comes out from under the lock before it."""
     body = (a['head'] | a['neck'] | a['jaw'] | a['brow'] | a['beard'] | a['spike']) & ~a['eye'] & \
         ~a['nostril'] & ~a['muzzle'] & ~a['ear_in'] & ~a['bridge'] & ~a['lipscale'] & ~a['belly'] & ~a['spurs'] & ~a['frills']
     LY = a['LY']
     c, s = math.cos(ANG), math.sin(ANG)
-    face = ((-1 * c - 0.3 * s) * math.cos(YAW), -1 * s + 0.3 * c)   # head frame (-1, 0.3): toward the nose
+    face = ((-1 * c - 0.3 * s) * math.cos(YAW), -1 * s + 0.3 * c)
+    beard = a['beard'] & body
+    ear = a['spike'] & body & ~beard
+    mane = a['neck'] & ~a['head'] & ~a['jaw'] & body & ~beard & ~ear
+    lower = (a['jaw'] | (a['head'] & (LY > 21))) & body & ~beard & ~ear & ~mane
+    upper = body & ~beard & ~ear & ~mane & ~lower
     rgb = cv.a[..., :3]
-    rng = random.Random(23)
     hi = np.zeros((H, W), bool)
     lo = np.zeros((H, W), bool)
-    for y in range(0, H, 3):
-        for x in range(0, W, 2):
-            X, Y = x + rng.uniform(0, 2), y + rng.uniform(0, 3)
-            yi, xi = int(Y), int(X)
-            if yi >= H or not body[yi, xi]:
-                continue
-            if a['beard'][yi, xi]:
-                (dx, dy), ln = (0.1, 1.0), rng.randint(4, 7)
-            elif a['spike'][yi, xi]:
-                (dx, dy), ln = (0.85, 0.5), rng.randint(2, 3)
-            elif a['neck'][yi, xi] and not a['head'][yi, xi] and not a['jaw'][yi, xi]:
-                (dx, dy), ln = (0.4, 1.0), rng.randint(4, 8)        # the mane falls down the neck
-            elif a['jaw'][yi, xi] or LY[yi, xi] > 21:
-                (dx, dy), ln = (0.2, 1.0), rng.randint(2, 4)
-            else:
-                (dx, dy), ln = face, rng.randint(3, 5)
-            n = math.hypot(dx, dy)
-            dx, dy = dx / n, dy / n
-            light = rng.random() < 0.62
-            if not light:
-                ln = max(2, ln // 2)
-            for k in range(ln):
-                px, py = int(X + dx * k), int(Y + dy * k)
-                if 0 <= px < W and 0 <= py < H and body[py, px]:
-                    (lo if (not light or k == 0) else hi)[py, px] = True
-    furc = [tuple(PAL[c]) for c in FUR]
+    deep = np.zeros((H, W), bool)
+    Ld = np.array([-0.6, -0.8])
+    oy = a['oy']
+    for k, (m, (dx, dy), La, Lb) in enumerate(((beard, (0.1, 1.0), 6.0, 2.2), (ear, (0.85, 0.5), 3.5, 1.8),
+                                               (mane, (0.4, 1.0), 7.5, 3.2), (lower, (0.2, 1.0), 4.0, 2.2),
+                                               (upper, face, 4.6, 2.3))):
+        if not m.any():
+            continue
+        n = math.hypot(dx, dy)
+        dx, dy = dx / n, dy / n
+        Y0 = YY - oy
+        A = XX * dx + Y0 * dy
+        B = -XX * dy + Y0 * dx
+        B = B + 0.9 * np.sin(A / 5.5 + k) + 0.6 * (noise(XX / 6.0, Y0 / 6.0, 40 + k) - 0.5)
+        row = np.floor(B / Lb)
+        A2 = A + _hash2(row, k, 9.0) * La + 0.8 * (noise(XX / 4.0, Y0 / 4.0, 50 + k) - 0.5)
+        col = np.floor(A2 / La)
+        fa = A2 / La - col
+        fb = B / Lb - row
+        sgn = (-dy) * Ld[0] + dx * Ld[1]
+        litside = (fb > 0.55) if sgn > 0 else (fb < 0.45)
+        farside = (fb < 0.22) if sgn > 0 else (fb > 0.78)
+        hi |= m & litside & (fa > 0.3)
+        lo |= m & farside & (fa > 0.12)
+        deep |= m & (fa < 0.14) & ~litside
+    furc = [tuple(PAL[c_]) for c_ in FUR]
     idx = np.full((H, W), -1)
-    for i, c in enumerate(furc):
-        idx[(rgb[..., 0] == c[0]) & (rgb[..., 1] == c[1]) & (rgb[..., 2] == c[2])] = i
-    _step(rgb, hi & ~lo, 1)
-    _step(rgb, lo & ~hi & ((idx <= 3) | (idx > 3) & (np.asarray(_hash2(XX, YY, 3.0)) < 0.3)), -1)
+    for i, c_ in enumerate(furc):
+        idx[(rgb[..., 0] == c_[0]) & (rgb[..., 1] == c_[1]) & (rgb[..., 2] == c_[2])] = i
+    _step(rgb, hi & ~lo & ~deep, 1)
+    _step(rgb, (lo | deep) & ~hi & (idx >= 1), -1)
+    _step(rgb, deep & lo & (idx >= 3), -1)
+    # tidy: a lone fur pixel takes its neighbours' tone, so the locks read as clusters
+    _despeckle(cv, body)
+
+
+def _despeckle(cv, region):
+    import ash_palette as AP
+    a2 = AP.despeckle(cv.a.copy(), 1)
+    cv.a[region] = a2[region]
 
 
 def texture(a, cv):

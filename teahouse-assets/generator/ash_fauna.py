@@ -620,7 +620,7 @@ def _ramp_idx(ramp, i):
 # eyes like solid black beads. He smokes a little carved ashwood pipe with a violet ember, and blows smoke rings.
 # Far view: side on, facing right, built from hand-drawn grids (head, beak, collar, wing, tail, feet) over a
 # body drawn in three clean bands; the close-up faces you.
-CROW_PAL = dict(k='char0', c='char1', C='char2', a='ash1', A='ash2', B='ash3', g='gloss1', v='gloss2', V='gloss3',
+CROW_PAL = dict(k='char0', c='char1', C='ash1', a='ash2', A='ash3', B='ash4', g='gloss1', v='gloss2', V='gloss3',
                 p='spirit2', P='spirit3', o='ink0', n='char2', b='char1', r='ash3', m='bark0', t='bark2')
 # the small round head: lit crown, a heavy brow line resting on the bead eye (calm, a bit grumpy)
 CROW_HEAD = G("""
@@ -870,13 +870,13 @@ def _collar_strokes(a, m, ox, oy, puff=1.0):
                 continue
             lit = -dx * 0.55 - dy * 0.7
             if lit > 0.3:
-                tones = ('ash1', 'ash2', 'ash3')
-            elif dx > 0.2 and dy < 0.75:
-                tones = ('gloss1', 'gloss2', 'spirit2' if (j + tier) % 4 == 0 else 'gloss3')
+                tones = ('ash2', 'ash3', 'ash4')
+            elif dx > 0.15 and dy < 0.8:
+                tones = ('gloss2', 'gloss3', 'spirit3' if (j + tier) % 4 == 0 else 'gloss4')
             elif lit > -0.35:
-                tones = ('char2', 'ash1', 'gloss2')
+                tones = ('ash1', 'ash2', 'gloss3')
             else:
-                tones = ('char0', 'char1', 'char2')
+                tones = ('char1', 'char2', 'ash1')
             for k_ in range(3):
                 x_ = int(round(ox + dx * (r0 + k_ * 1.1)))
                 y_ = int(round(oy + 1 + dy * (r0 * 0.9 + k_ * 1.1)))
@@ -916,12 +916,12 @@ def crow(p):
         st = q['step']
         foot = min(gy, top + 7)
         _crow_leg(a, int(fx - 3), top, foot, near=False, step=-st, lift=q['leg_lift'])
-    stamp(a, CROW_TAIL, CROW_PAL, int(round(bx - rx - 4)), int(round(by + 4 + q['tail'])))
+    stamp(a, CROW_TAIL, CROW_PAL, int(round(bx - rx - 3)), int(round(by + 5 + q['tail'])))
     # the body: three clean bands - a lit rim (upper left), the black mid, a dark core - and a cool reflected
     # rim along the belly
     m, sh, th = _ell(W, H, bx, by, rx, ry, tuft=0.2 + 0.6 * fl, k=13, ph=q['ruffle'])
-    cols = np.array([PAL['char1'], PAL['char2'], PAL['ash1'], PAL['ash2'], PAL['gloss2']], np.uint8)
-    idx = _bands(sh, th, [-0.3, 0.15, 0.55], [0, 1, 2, 3], scallop=0.15, k=14, ph=q['ruffle'])
+    cols = np.array([PAL['char1'], PAL['ash1'], PAL['ash2'], PAL['ash3'], PAL['gloss2']], np.uint8)
+    idx = _bands(sh, th, [-0.35, 0.1, 0.6], [0, 1, 2, 3], scallop=0.12, k=14, ph=q['ruffle'])
     yy, xx = np.mgrid[0:H, 0:W]
     rim = m & ~_ell(W, H, bx - 0.6, by - 1.0, rx, ry)[0] & (yy + 0.5 > by + ry * 0.35)
     idx = np.where(rim, 4, idx)
@@ -936,23 +936,23 @@ def crow(p):
         _crow_fan(a, sxw, syw, wing, near=True)
     # the collar: a dark halo round the neck, then the hair-tufts in tiers; the small head sits on top
     hdx, hdy = q['hdx'], q['hdy']
-    cx0 = int(round(bx + 2 + 0.4 * hdx * (face > 0)))
-    cy0 = int(round(by - 17 + 0.5 * hdy - 0.6 * fl))
+    cx0 = int(round(bx - 5 + 0.4 * hdx * (face > 0)))
+    cy0 = int(round(by - 15 + 0.5 * hdy - 0.6 * fl))
     if q['tuck']:
-        cx0, cy0 = int(round(bx)), int(round(by - 14))
+        cx0, cy0 = int(round(bx - 7)), int(round(by - 12))
     puff = 1.0 + 0.12 * fl
     hcx_, hcy_ = cx0 + 10, cy0 + 9.5
-    hm, hs, ht = _ell(W, H, hcx_, hcy_, 10.5 * puff, 9.5 * puff, tuft=0.9 + fl, k=15)
-    a[hm, :3] = PAL['char2']
-    a[hm & (hs < -0.05), :3] = PAL['char1']
-    a[hm & (hs > 0.45), :3] = PAL['ash1']
+    hm, hs, ht = _ell(W, H, hcx_, hcy_, 10.0 * puff, 9.0 * puff, tuft=0.9 + fl, k=15)
+    a[hm, :3] = PAL['ash1']
+    a[hm & (hs < -0.05), :3] = PAL['char2']
+    a[hm & (hs > 0.45), :3] = PAL['ash2']
     a[hm, 3] = 255
-    _collar_strokes(a, hm, cx0 + 13, cy0 + 2, puff)
+    _collar_strokes(a, hm, cx0 + 11, cy0 + 2, puff)
     if wing == 'fold' and face < 0:
-        over(a, CROW_WING, CROW_PAL, int(round(bx - 13)), int(round(by - 3 + q['wing_dy'])), line='char0')
-    hx0, hy0 = cx0 + 9 + hdx, cy0 - 5 + hdy
+        over(a, CROW_WING, CROW_PAL, int(round(bx - 13)), int(round(by - 1 + q['wing_dy'])), line='char0')
+    hx0, hy0 = cx0 + 7 + hdx, cy0 - 5 + hdy
     if q['tuck']:
-        hx0, hy0 = cx0 + 5, cy0 - 1
+        hx0, hy0 = cx0 + 4, cy0 - 1
     head = _head_grid('closed' if q['tuck'] else q['eye'])
     if q['tilt'] > 0.15:                                   # a curious tilt: the face rolls down a pixel
         head = [head[0]] + head[:-1]
@@ -960,7 +960,7 @@ def crow(p):
         head = head[1:] + [head[-1]]
     stamp(a, head, CROW_PAL, hx0, hy0, flip=face < 0)
     if wing == 'fold' and face > 0:
-        over(a, CROW_WING, CROW_PAL, int(round(bx - 13)), int(round(by - 3 + q['wing_dy'])), line='char0')
+        over(a, CROW_WING, CROW_PAL, int(round(bx - 13)), int(round(by - 1 + q['wing_dy'])), line='char0')
     btx = bty = None
     if not q['tuck']:
         if q['beak_down']:
