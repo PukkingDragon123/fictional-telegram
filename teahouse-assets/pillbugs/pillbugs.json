@@ -3,7 +3,7 @@
   {
    "id": "ashbark",
    "title": "Ashbark",
-   "blurb": "Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.",
+   "blurb": "Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its shield.",
    "model": "ashbark/model/ashbark.glb",
    "ball": "ashbark/model/ashbark_ball.glb",
    "sprites": "ashbark/sprites/ashbark_sprites.json"
@@ -19,7 +19,7 @@
   {
    "id": "ember",
    "title": "Ember",
-   "blurb": "Hearth red into orange, a crest of blunt flame spikes with warm tips, coals glowing along its skirt.",
+   "blurb": "Hearth red into orange, rows of big blunt flame spikes with warm tips along its bands, coals glowing along its skirt.",
    "model": "ember/model/ember.glb",
    "ball": "ember/model/ember_ball.glb",
    "sprites": "ember/sprites/ember_sprites.json"
@@ -27,7 +27,7 @@
   {
    "id": "ironclad",
    "title": "Ironclad",
-   "blurb": "From the Iron Roads: riveted dark iron bands with polished rims, a slotted iron visor and a brass headlamp.",
+   "blurb": "From the Iron Roads: riveted dark iron bands with polished rims, a grille of slits in its iron face plate and a brass headlamp.",
    "model": "ironclad/model/ironclad.glb",
    "ball": "ironclad/model/ironclad_ball.glb",
    "sprites": "ironclad/sprites/ironclad_sprites.json"
@@ -35,7 +35,7 @@
   {
    "id": "silence_root",
    "title": "Silence Root",
-   "blurb": "Bone-white and knobbly, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.",
+   "blurb": "Bone-white with rows of big chunky knobs, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.",
    "model": "silence_root/model/silence_root.glb",
    "ball": "silence_root/model/silence_root_ball.glb",
    "sprites": "silence_root/sprites/silence_root_sprites.json"
@@ -43,7 +43,7 @@
   {
    "id": "amanita",
    "title": "Amanita",
-   "blurb": "A red amanita cap of a shell with big white warts and a pink gilled skirt, dark red hair for a visor, gold on its antenna and round its middle.",
+   "blurb": "A red amanita cap of a shell with big white warts and a pink gilled skirt, a dark red fringe over its face, gold on its antenna and round its middle.",
    "model": "amanita/model/amanita.glb",
    "ball": "amanita/model/amanita_ball.glb",
    "sprites": "amanita/sprites/amanita_sprites.json"

@@ -164,7 +164,7 @@ def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0, poses=None):
 def target_verts(c):
     """How many vertices each kind of piece gets (the whole toy lands near 45k)."""
     if c.name.endswith('_shell'):
-        return 4200 if c.node == 't1' else (2000 if c.node in ('p1', 'p2', 'tel') else 3000)
+        return 5200 if c.node == 't1' else 3600
     if c.mat == 'eye':
         return 1400
     if c.mat == 'belly' or c.name == 'hub':
@@ -521,10 +521,49 @@ def write_obj(design, meshes, path, curl=0.0):
 MORPH_BIG = ('_shell', '_belly', '_glow', 'hub')     # bands whose shape changes: pulled onto the rolled-up sculpt
 
 
+def _premap(d0, d1, c, v):
+    """Carry a walking band's vertices to where the same spots sit on the
+    rolled-up band before the final pull onto it: the skew and the stretch
+    undone along the body (so the band's front and back faces land on its
+    front and back faces), the shield brought in to the ball's width, and the
+    band drawn on down round the ball from its top to its lowered belly cut
+    (so the rim stays the rim). A straight pull onto the nearest surface
+    instead folds the band's edges over into a row of teeth."""
+    j = d0.body.names.index(c.node)
+    x = v[:, 0]
+    s0 = d0.skew
+    x = np.where(x > 0, x / (1 + s0), x / (1 - s0))
+    v[:, 0] = x * d1.sx() / d0.sx()
+    v[:, 2] *= d1.band_W(j) / d0.band_W(j)
+    if c.name.endswith('_shell'):
+        yc, t = d0.cuts[j]
+        up = np.array((-math.sin(t), math.cos(t), 0.0))
+        h = v @ up - yc
+        top = d0.body.R[j] - yc
+        drop = d1.ball_reach * np.clip(1 - h / top, 0.0, 1.0)
+        v = v - up[None, :] * drop[:, None]
+    return v
+
+
+def _smooth(dv, f, iters, lam=0.6):
+    """Laplacian smoothing of a per-vertex field over a triangle mesh."""
+    n = len(dv)
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    deg = np.bincount(e[:, 0], minlength=n).astype(np.float64)[:, None]
+    for _ in range(iters):
+        acc = np.zeros_like(dv)
+        np.add.at(acc, e[:, 0], dv[e[:, 1]])
+        dv = dv + lam * (acc / np.maximum(deg, 1) - dv)
+    return dv
+
+
 def ball_morphs(name, walk, ball):
     """Each band mesh's rolled-up shape, as offsets of its walking vertices
     (node frame): the shells, belly plates and hub are pulled onto the
     rolled-up sculpt; ornaments riding on a band just follow it."""
+    d0 = D.get(name)
+    d0.curl = 0.0
     d1 = D.get(name)
     comps1 = {c.name: c for c in d1.build(1.0)}
     cen1 = {m['comp'].name: m['v'].mean(0) for m in ball}
@@ -537,7 +576,17 @@ def ball_morphs(name, walk, ball):
         if c.name.endswith(MORPH_BIG) or c.name == 'hub':
             c1 = comps1[c.name]
             T1 = S.compile_model([c1], {}, local=True)
-            v = _project(d1, c1, T1, m['v'].copy(), 4)
+            v = _premap(d0, d1, c, m['v'].copy())
+            v = _project(d1, c1, T1, v, 4)
+            # then the pull is evened out over the mesh, so neighbours move together (the band's
+            # corners would otherwise snap one vertex to its face, the next to its end: a row of
+            # teeth), and the result is laid back on the sculpt with short steps
+            dv = _smooth(v - m['v'], m['f'], 12)
+            v = m['v'] + dv
+            for _ in range(2):
+                d_ = _field(d1, c1, T1, v)
+                n_ = _normals(d1, c1, T1, v)
+                v = v - n_ * np.clip(d_, -0.02, 0.02)[:, None]
             m['dv'] = v - m['v']
         elif c.name in cen1:
             m['dv'][:] = cen1[c.name] - m['v'].mean(0)

@@ -26,12 +26,12 @@ KEY = np.array((-0.55, 0.7, 0.6))
 KEY = KEY / np.linalg.norm(KEY)
 
 FRAME = (80, 56)            # every sprite frame
-ANCHOR = (40, 48)           # where the ground under the toy's middle lands
-SCALE = 28.0                # px per model unit: the walking toy fills ~44 x 41 px of the frame
+ANCHOR = (40, 46)           # where the ground under the toy's middle lands
+SCALE = 27.0                # px per model unit: the walking toy fills ~48 x 34 px of the frame
 YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint
-PX_EYES = 1.4               # the eyes drawn bigger than the sculpt's, so they read at this size
+PX_EYES = 1.22              # the eyes drawn bigger than the sculpt's, so they read at this size
 
 
 def view_matrix(yaw, pitch):
@@ -300,8 +300,8 @@ def anims(design):
     A['roll'] = [dict(pose=PM.Pose(curl=1.0, roll=TAU * k / 8, lift=0.015 * abs(math.sin(TAU * k / 4)))) for k in range(8)]
     # battle: a ram (anticipation, lunge, the hit, recover)
     ram = []
-    xs = [0.0, -0.1, -0.2, -0.24, 0.1, 0.5, 0.56, 0.42, 0.2, 0.05]
-    tl = [0.0, 0.05, 0.1, 0.12, -0.08, -0.14, -0.1, 0.02, 0.02, 0.0]
+    xs = [0.0, -0.1, -0.2, -0.24, 0.08, 0.34, 0.33, 0.27, 0.14, 0.04]
+    tl = [0.0, 0.05, 0.1, 0.12, -0.05, -0.09, -0.07, 0.02, 0.02, 0.0]
     for k in range(10):
         ram.append(dict(pose=PM.Pose(x=xs[k], tilt=tl[k], ant=(-0.3 if 3 < k < 8 else 0.1, -0.2, -0.3 if 3 < k < 8 else 0.1,
                                                                 -0.2, 0.0),
@@ -309,7 +309,7 @@ def anims(design):
                                      lift=0.04 if k in (4, 5) else 0.0), fx=('dust', k) if k in (4, 5, 6) else None))
     A['ram'] = ram
     hit = []
-    xs = [0.0, -0.32, -0.46, -0.5, -0.44, -0.3, -0.14, -0.03]
+    xs = [0.0, -0.28, -0.4, -0.43, -0.38, -0.26, -0.12, -0.03]
     tl = [0.0, 0.3, 0.24, 0.1, 0.02, -0.04, 0.0, 0.0]
     lf = [0.0, 0.12, 0.08, 0.02, 0.0, 0.0, 0.0, 0.0]
     for k in range(8):

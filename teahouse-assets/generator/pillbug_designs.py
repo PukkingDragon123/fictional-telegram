@@ -1,22 +1,23 @@
 """The six pill bug battle toys: their geometry on top of the shared body plan
 (pillbug_model.py), their materials and their paint. All six are chunky
 collectible vinyl toys: soft matte colour running from one hue at the head
-to another at the tail, paler skirt lobes, a face plate in its own colour
-under the hood's brim, and a few bold, smooth ornaments.
+to another at the tail, paler skirt lobes, a wide face panel in its own
+colour under the head shield's rim, and bold, smooth ornaments.
 
   ashbark       silver ash bark going darker to the tail, a few bold charcoal
                 fissures, a violet spirit glow down in the seams, a twig and
-                one ash leaf on the hood
+                one ash leaf on the shield
   mistberry     plump, dusky blue running to plum under a pale waxy bloom, a
                 crest of two leaves, a berry calyx for a tail
-  ember         hearth red into orange, a crest of blunt flame spikes with
-                glowing tips, coals glowing along the skirt
+  ember         hearth red into orange, rows of big blunt flame spikes along
+                the bands with glowing tips, coals glowing along the skirt
   ironclad      gunmetal into dark iron, polished band edges, big rivets, a
-                slotted iron visor, a brass headlamp: from the Iron Roads
-  silence_root  bone white going cold blue-grey, a few big smooth knobs,
+                grille of slits in its iron face plate, a brass headlamp: from
+                the Iron Roads
+  silence_root  bone white going cold blue-grey, rows of big chunky knobs,
                 three thick pale roots draped down its flanks
   amanita       a red amanita cap with big white warts, a pink gilled skirt,
-                dark red hair for a visor, a gold hoop on one antenna and a
+                a dark red fringe over its face, a gold hoop on one antenna and a
                 gold chain round its middle (after the mushroom-hat lady)
 
 Each design is a Design: a Body (the plate layout), where the head and legs
@@ -89,7 +90,7 @@ class Design:
     blurb = ''
     R0, W0 = 0.7, 0.56          # roll radius, half width (before the skirt flares)
     drop = 0.15                 # the belly line, just below the roll axis: a low dome
-    stretch = 1.02              # walking, the loaf is this much longer than it is round
+    stretch = 1.06              # walking, the loaf is this much longer than it is round
     skew = 0.32                 # ... its front drawn out long and low into the shield, its back short and round
     square = 2.3                # how square the loaf is (2: a ball, more: a loaf with upright sides)
     clearance = 0.004
@@ -103,16 +104,16 @@ class Design:
     # placed from the shield itself: from face_h[0] to face_h[1] above the ground, its middle face_in
     # behind the shield's front, its top leaning back by tilt; t its thickness, hw its half width,
     # its front curved in plan to follow the shield's; the rim laps rim_lap over its top edge
-    face_h = (0.06, 0.4)
-    face_in = 0.045
-    visor = dict(t=0.06, hw=0.44, tilt=0.38, rnd=0.05)
+    face_h = (0.07, 0.4)
+    face_in = 0.055
+    visor = dict(t=0.06, hw=0.44, tilt=0.32, rnd=0.05)
     rim_lap = 0.04
     ant_spread, ant_raise, ant_bend = 0.95, -0.28, 0.3
     ant_len0 = 0.06
     ant_len1 = 0.07
     ant_r = 0.03
     eye_r = 0.095               # the eyes: big glossy ovals in the face panel's lower corners, lidded by it
-    eye_at = (0.3, 0.09)        # ... how far out (z) and how far above the panel's lower edge (y)
+    eye_at = (0.3, 0.12)        # ... how far out (z) and how far above the panel's lower edge (y)
     eye_lid = 0.4               # ... how much of the eye the panel's edge hides
     px_eyes = 1.0               # eye scale (the sprites set more, so they read at 80 x 56)
     plate_round = 0.03
@@ -191,6 +192,7 @@ class Design:
         c = Comp(f'{nm}_shell', nm, self.shell_mat(j), step=0.007)
         rnd = self.plate_round
         cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+        W = self.band_W(j)                           # rolled up, the wide shield comes in to the ball's width
         sq = self.sq()
         sx = self.sx()
         bul = self.bulge * (1 + (self.bulge_ball - 1) * cu)
@@ -199,26 +201,29 @@ class Design:
         c.plate(np.eye(4), R, W, b.hw[j] * sx, ycb, rnd, xoff=b.xoff[j] * sx, tilt=tilt,
                 flare=self.flare * (1 - 0.7 * cu), bulge=bul, rim=self.rim_w, tuck=0.1 * cu, square=sq,
                 bulge_c=self.bulge_at(j) * sx, bulge_w=self.bulge_width(j) * sx, stretch=sx, skew=self.skew * (1 - cu),
-                lobe=self.lobe * (1 - cu), lobe_c=lc * sx, lobe_w=lw * sx)
-        if j == 0 and cu < 0.98:                     # the cave under the shield's rim, where the face sits:
+                lobe=self.lobe * (1 - cu), lobe_c=lc * sx, lobe_w=lw * sx,
+                narrow=max(0.0, 1 - b.W[min(j + 1, len(b.names) - 1)] / W + 0.08) if j == 0 else 0.0)
+        fc = min(1.0, max(0.0, (self.curl - 0.2) / 0.4))
+        fc = 1 - fc * fc * (3 - 2 * fc)               # the cave closes as the face tucks away under the rim
+        if j == 0 and fc > 0.02:                     # the cave under the shield's rim, where the face sits:
             v = self.visor                           # a box leaning with the panel, its back wall just behind
-            t, hh, hw = v['r']                       # the panel's front, its top just under the panel's top
-            Rv = rot_z(v['tilt'])                    # (given walking, in the world: into T1's frame)
-            Ti = np.linalg.inv(self.T1w)
-            ha = np.array((self.head_at[0], self.head_at[1], 0.0))
+            t, hh, hw = v['r']                       # the panel's front, its top just under the panel's top;
+            Rv = rot_z(v['tilt'])                    # it goes where the face goes (its frame in T1's), and
+            from pillbug_model import body_nodes, Pose   # rolling up it closes over the face
+            nd = body_nodes(self, Pose(curl=self.curl))
+            H = np.linalg.inv(nd['t1']) @ nd['head']
             top, bot = hh - self.rim_lap, -hh - 0.4  # (deep enough for the panel's swept-back ends: the
             rx = 0.4                                 # panel itself fills it from its front back)
             back = v['curve'][0] * (1 - math.sqrt(max(0.0, 1 - ((hw - 0.02) / v['curve'][1]) ** 2))) + 0.03
-            cb = ha + Rv @ np.array((t - back + rx, (top + bot) / 2, 0.0))
-            f = 1 - cu                               # rolled up, the shield closes over the face
-            cb = (Ti @ np.array((*cb, 1.0)))[:3]
-            c.box(cb, (rx, (top - bot) / 2 * f + 0.001, (hw - 0.02) * f + 0.001), R=Ti[:3, :3] @ Rv, rnd=0.05 * f,
-                  k=0.03, op=SUB)
+            cb = Rv @ np.array((t - back + rx, (top + bot) / 2, 0.0))
+            f = fc
+            c.box(H[:3, :3] @ cb + H[:3, 3], (rx, (top - bot) / 2 * f + 0.001, (hw - 0.02) * f + 0.001),
+                  R=H[:3, :3] @ Rv, rnd=0.05 * f, k=0.03, op=SUB)
             # and under the panel's lower edge a shadowy slot back into the face, the mouthparts in it
-            pb = ha + Rv @ np.array((t, -hh, 0.0))   # the panel's lower front edge
+            pb = Rv @ np.array((t, -hh, 0.0))        # the panel's lower front edge
             cb = pb + np.array((-0.12 + rx, 0.01 - 0.2, 0.0))
-            cb = (Ti @ np.array((*cb, 1.0)))[:3]
-            c.box(cb, (rx, 0.2 * f + 0.001, (hw - 0.03) * f + 0.001), R=Ti[:3, :3], rnd=0.03 * f, k=0.02, op=SUB)
+            c.box(H[:3, :3] @ cb + H[:3, 3], (rx, 0.2 * f + 0.001, (hw - 0.03) * f + 0.001), R=H[:3, :3],
+                  rnd=0.03 * f, k=0.02, op=SUB)
         lw = self.lip_w
         if self.lip_h > 0:
             c.plate(np.eye(4), R + self.lip_h, W * 0.9, lw / 2, yc + 0.02, rnd * 0.8, xoff=b.xc[j] - hw + lw / 2,
@@ -260,6 +265,16 @@ class Design:
         u = (np.asarray(X, float) - lc * sx) / (lw * sx)
         return np.sqrt(np.clip(1 - u * u, 0, 1))
 
+    def band_W(self, j):
+        """Band j's loaf half-width for the current curl: rolling up, the wide
+        shield comes in to the ball's width."""
+        b = self.body
+        W = b.W[j]
+        if j == 0:
+            cu = min(1.0, max(0.0, (self.curl - 0.45) / 0.45))
+            W = W + (b.W[1] * 1.02 - W) * cu
+        return W
+
     def half_width(self, j, x, y):
         """How wide band j's loaf is (half, in z) at x, y in its own frame (design x), for the current curl."""
         b = self.body
@@ -267,7 +282,7 @@ class Design:
         Rx = b.R[j] * sx
         lx, ly = self.to_loaf(j, x, y)
         v = 1 - abs(lx / Rx) ** p_ - abs(ly / b.R[j]) ** p_
-        return b.W[j] * max(0.0, v) ** (1 / p_)
+        return self.band_W(j) * max(0.0, v) ** (1 / p_)
 
     def to_loaf(self, j, x, y):
         """A band's own frame -> its loaf's (level walking: the body's frame)."""
@@ -412,7 +427,7 @@ class Design:
         the body from the band's middle, ang round the arch from the top (+ to
         its left), lift outward. Beyond +-pi/2 it runs on down the flank."""
         b = self.body
-        R, W = b.R[j], b.W[j]
+        R, W = b.R[j], self.band_W(j)
         sx = self.sx()
         X = b.xc[j] * sx + x                         # along the band (its slab), design units
         Rx = R * sx
@@ -472,7 +487,7 @@ class Design:
         X = L[..., 0] / self.kx(L[..., 0])
         u = (X - b.xc[j] * self.stretch) / (hw * self.stretch)
         ly = -math.sin(tilt) * L[..., 0] + math.cos(tilt) * L[..., 1]
-        ang = np.arctan2(L[..., 2] / b.W[j], ly / b.R[j])
+        ang = np.arctan2(L[..., 2] / self.band_W(j), ly / b.R[j])
         h = ly - yc
         rho = np.hypot(L[..., 0], L[..., 1])
         return u, ang, h, rho
@@ -622,7 +637,7 @@ def _std(shell, shell2, visor, face, limb, belly=None, skirt=None, rough=0.55):
 class Ashbark(Vinyl):
     name = 'ashbark'
     title = 'Ashbark'
-    blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its hood.'
+    blurb = 'Silver ash-bark bands split by a few deep charcoal fissures, a violet spirit glow in its seams, a twig and one ash leaf on its shield.'
     MATS = _std((140, 142, 150), (82, 78, 92), (112, 106, 124), (66, 60, 76), (80, 74, 88), skirt=(170, 170, 176))
     MATS['fissure'] = vinyl((52, 48, 58), 0.7)
     MATS['glow'] = dict(ramp=[(92, 52, 150), (140, 92, 210), (186, 144, 246), (226, 204, 255)], base=(0.62, 0.42, 0.95),
@@ -659,7 +674,7 @@ class Ashbark(Vinyl):
                     flare=self.flare * 0.5 * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
                     skew=self.skew * (1 - cu))
             out.append(g)
-        # a forked twig springing from the back of the hood, one ash leaf on it
+        # a forked twig springing from the back of the shield, one ash leaf on it
         F = self.surf_frame(0, -0.1, 0.32, -0.02)
         tw = Comp('twig', 't1', 'twig', step=0.004)
         p0 = F[:3, 3]
@@ -725,12 +740,12 @@ class Mistberry(Vinyl):
 
     def extras(self):
         out = []
-        # a crest of two chunky leaves on the hood
+        # a crest of two chunky leaves on the shield
         lf = Comp('crest', 't1', 'leaf', step=0.004)
         for (x, a, yaw, s) in ((-0.06, 0.0, 0.5, 1.0), (-0.1, 0.0, -0.6, 0.85)):
             F = self.surf_frame(0, x, a, -0.01)
             up, back, side = F[:3, 1], -F[:3, 0], F[:3, 2]
-            d = _n(up * 0.75 + back * 0.4 + side * math.sin(yaw) * 0.6)
+            d = _n(up * 0.55 + back * 0.6 + side * math.sin(yaw) * 0.6)
             Rl = frame_from(d, _n(side * math.copysign(1, yaw) - d * (side @ d)))
             lf.ell(F[:3, 3] + d * 0.17 * s, (0.2 * s, 0.095 * s, 0.032), R=Rl, k=0.03)
         lf.cap(self.surf_frame(0, -0.08, 0.0, -0.02)[:3, 3], self.surf_frame(0, -0.08, 0.0, 0.07)[:3, 3], 0.03, 0.022)
@@ -777,7 +792,7 @@ class Mistberry(Vinyl):
 class Ember(Vinyl):
     name = 'ember'
     title = 'Ember'
-    blurb = 'Hearth red into orange, a crest of blunt flame spikes with warm tips, coals glowing along its skirt.'
+    blurb = 'Hearth red into orange, rows of big blunt flame spikes with warm tips along its bands, coals glowing along its skirt.'
     MATS = _std((196, 56, 42), (238, 126, 46), (150, 50, 38), (96, 30, 30), (120, 38, 32), skirt=(246, 172, 96))
     MATS['spike'] = vinyl((226, 94, 44), 0.5)
     MATS['flame'] = dict(ramp=[(200, 96, 30), (240, 150, 50), (255, 204, 96), (255, 238, 170)], base=(1.0, 0.72, 0.3),
@@ -836,7 +851,7 @@ class Ember(Vinyl):
 class Ironclad(Vinyl):
     name = 'ironclad'
     title = 'Ironclad'
-    blurb = 'From the Iron Roads: riveted dark iron bands with polished rims, a slotted iron visor and a brass headlamp.'
+    blurb = 'From the Iron Roads: riveted dark iron bands with polished rims, a grille of slits in its iron face plate and a brass headlamp.'
     MATS = _std((118, 124, 138), (58, 58, 68), (104, 108, 120), (40, 40, 48), (66, 66, 74), rough=0.38)
     for _k in ('shell', 'shell2', 'visor'):
         MATS[_k]['metal'] = 0.75
@@ -892,7 +907,7 @@ class Ironclad(Vinyl):
                 if self.on_shell(j, x, a, 0.05):
                     _dome(c, self.surf_frame(j, x, a, 0.0), 0.032, 0.026, sink=0.004)
         out += [c for c in rv.values() if c.prims]
-        # the brass headlamp on the brow of the hood
+        # the brass headlamp on the brow of the shield
         F = self.surf_frame(0, 0.12, 0.0, 0.0)
         p, up, fw = F[:3, 3], F[:3, 1], F[:3, 0]
         d = _n(up * 0.45 + fw)
@@ -917,7 +932,7 @@ class Ironclad(Vinyl):
 class SilenceRoot(Vinyl):
     name = 'silence_root'
     title = 'Silence Root'
-    blurb = 'Bone-white and knobbly, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.'
+    blurb = 'Bone-white with rows of big chunky knobs, going cold blue-grey toward its tail, pale roots curling off its sides; it sat so still the roots grew.'
     MATS = _std((228, 220, 200), (150, 162, 184), (184, 178, 166), (118, 124, 142), (176, 170, 160), skirt=(206, 210, 216))
     MATS['knob'] = vinyl((236, 230, 214), 0.6)
     MATS['root'] = vinyl((214, 204, 184), 0.62)
@@ -948,15 +963,15 @@ class SilenceRoot(Vinyl):
             n = 16
             for k in range(n + 1):
                 t = k / n
-                ang = a0 + (2.05 - a0) * t
+                ang = a0 + (1.9 - a0) * t
                 x = x0 + 0.05 * math.sin(t * 3.0 + seed) - 0.04 * t
                 pts.append(self.surf(j, x, s * ang, 0.035 + 0.07 * t ** 3)[0])
             p, q = pts[-1], pts[-2]
             d = _n(p - q)
             out_ = _n(np.array((0.0, 0.0, float(s))) + np.array((-0.25, 0, 0)))
-            for k in range(4):                              # the tip curls out and up off the ground
-                d = _n(d * 0.5 + out_ * 0.6 + np.array((0, 0.35 * k, 0)))
-                pts.append(pts[-1] + d * 0.05)
+            for k in range(3):                              # the tip curls out and up off the ground
+                d = _n(d * 0.4 + out_ * 0.3 + np.array((0, 0.5 + 0.4 * k, 0)))
+                pts.append(pts[-1] + d * 0.04)
             r0 = 0.06
             m = len(pts) - 1
             for k in range(m):
@@ -972,7 +987,7 @@ class SilenceRoot(Vinyl):
 class Amanita(Vinyl):
     name = 'amanita'
     title = 'Amanita'
-    blurb = 'A red amanita cap of a shell with big white warts and a pink gilled skirt, dark red hair for a visor, gold on its antenna and round its middle.'
+    blurb = 'A red amanita cap of a shell with big white warts and a pink gilled skirt, a dark red fringe over its face, gold on its antenna and round its middle.'
     flare = 0.13
     skirt_h = 0.15
     MATS = _std((214, 44, 38), (168, 26, 40), (132, 34, 46), (80, 24, 34), (238, 214, 200), belly=(240, 228, 214),

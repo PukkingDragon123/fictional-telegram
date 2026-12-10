@@ -10,8 +10,9 @@ upright bands - the big head shield (T1) in front, T2..T6, the tail plate T7.
 To roll up every band turns about the roll axis, the shield and the head
 under it swinging down and under, the tail coming round to meet it;
 each band reaches on under its neighbours so the ball never opens a gap.
-The face (a visor plate, big eyes under its brim, cheeks, antennae) hangs
-from the hood; seven pairs of stubby legs hang from the belly plates.
+The face (a wide panel under the shield's rim, big eyes in its lower corners,
+mouthparts, antennae) hangs from the shield; seven pairs of stubby legs hang
+from the belly plates.
 
     pose = Pose(curl=0.0, ...)            # 0 walking .. 1 rolled into a ball
     nodes = body_nodes(design, pose)      # {node name: 4x4 node -> world}
@@ -28,7 +29,7 @@ TAU = 2 * math.pi
 # name, radius factor, width factor; the creases between the bands, walking, as x / R0 from the front
 # (design space: the skew then draws the front out and the back in)
 PARTS = [
-    ('t1', 1.000, 1.1),          # the head shield: the first and biggest plate, wider than the rest
+    ('t1', 1.000, 1.32),         # the head shield: the first and biggest plate, wider than the rest
     ('t2', 0.975, 0.975),
     ('t3', 0.97, 0.97),
     ('t4', 0.96, 0.96),
@@ -46,7 +47,7 @@ class Body:
 
     Walking, the toy is one fat loaf (a squared-off spheroid R long, R high and
     W wide about a roll axis z set `drop` above the ground) sliced across into
-    upright bands at the creases: the hood in front, the telson behind. Each
+    upright bands at the creases: the head shield in front, the tail plate behind. Each
     band's slab reaches on under its neighbours (its margins), so when every
     band turns about the roll axis to close the ball (head and tail swinging
     under, the middle staying) no gap opens."""
@@ -68,8 +69,8 @@ class Body:
         cap = math.pi / 2 + math.asin(min(0.95, drop / R0))
         sa = np.arcsin(np.clip(np.concatenate([[1.0], cr / R0, [-1.0]]), -1, 1))
         sa[0], sa[-1] = cap, -cap
-        # the ball: the joints share out what the walking arcs leave of the circle, so the hood's
-        # lower edge comes round to meet the telson's
+        # the ball: the joints share out what the walking arcs leave of the circle, so the shield's
+        # lower edge comes round to meet the tail plate's
         dl = (TAU - 2 * cap + overlap) / (n - 1)        # (and a little more, so they lap at the bottom)
         self.alpha = dl * (ROOT - np.arange(n))           # each band's turn into the ball
         # the margins under each neighbour: wide enough to cover the joint as it opens

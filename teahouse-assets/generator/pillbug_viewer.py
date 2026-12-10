@@ -138,7 +138,7 @@ body.still .stage { position: fixed; inset: 0; border: 0; border-radius: 0; aspe
     <select id="rival" aria-label="Rival toy"></select>
     <button class="btn primary" id="battle">Battle on the counter</button>
   </div>
-  <p class="foot">Each toy is an articulated model: ten armour plates, a head, two antennae and fourteen legs, curling on their own hinges.</p>
+  <p class="foot">Each toy is an articulated model: seven armour bands (the first its head shield), a face, two antennae and fourteen legs, curling on their own hinges.</p>
 </div>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

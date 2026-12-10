@@ -78,8 +78,8 @@ class Comp:
         self.disp = None                   # mesh-only displacement: f(P_local, comp) -> offset (+ out)
         self.mesh = True
 
-    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 11):
-        e = tuple(map(float, e)) + (0.0,) * (11 - len(e))
+    def _add(self, kind, op, k, M, a, b, r, e=(0.0,) * 12):
+        e = tuple(map(float, e)) + (0.0,) * (12 - len(e))
         self.prims.append((kind, op, float(k), np.asarray(M, float), tuple(map(float, a)), tuple(map(float, b)),
                            tuple(map(float, r)), e))
         return self
@@ -98,11 +98,11 @@ class Comp:
 
     def plate(self, M, Rr, W, hw, yc, rnd, xoff=0.0, taper=0.0, tilt=0.0, flare=0.0, bulge=0.0, rim=0.16, tuck=0.0,
               square=2.0, bulge_c=None, bulge_w=None, stretch=1.0, skew=0.0, lobe=0.0, lobe_c=0.0, lobe_w=0.0,
-              k=0.0, op=UNION):
+              narrow=0.0, k=0.0, op=UNION):
         bc = xoff if bulge_c is None else bulge_c
         bw = hw if bulge_w is None else bulge_w
         return self._add(PLATE, op, k, M, (xoff, taper, tilt), (hw, yc, rnd), (Rr, W, flare),
-                         (bulge, rim, tuck, square, bc, bw, stretch, skew, lobe, lobe_c, lobe_w))
+                         (bulge, rim, tuck, square, bc, bw, stretch, skew, lobe, lobe_c, lobe_w, narrow))
 
     def bound(self):
         """Centre and radius of a sphere round every union primitive (node frame)."""
@@ -199,7 +199,7 @@ def compile_model(comps, node_world, only=None, local=False):
     T = dict(kinds=np.array(kinds, np.int64), ops=np.array(ops, np.int64), ks=np.array(ks, np.float64),
              Mi=np.array(Mi, np.float64).reshape(-1, 12), A=np.array(A, np.float64).reshape(-1, 3),
              B=np.array(B, np.float64).reshape(-1, 3), R=np.array(Rr, np.float64).reshape(-1, 3),
-             E=np.array(E, np.float64).reshape(-1, 11),
+             E=np.array(E, np.float64).reshape(-1, 12),
              cs=np.array(cs, np.int64), ce=np.array(ce, np.int64), cb=np.array(cb, np.float64).reshape(-1, 3),
              cr=np.array(cr, np.float64), cnode=np.array(cnode, np.int64), NM=NM)
     T['comps'] = names
@@ -278,6 +278,8 @@ def _prim(px, py, pz, kind, m, a, b, r, e):
         if e[10] < 0 and ul > 0:
             ul = 0.0
         wl = math.sqrt(max(0.0, 1.0 - ul * ul))
+        if e[11] > 0 and abs(ul) > 1.0:            # past its crease, under the next band, a wide band
+            W1 = W1 * (1.0 - e[11] * min(1.0, abs(ul) - 1.0))   # narrows so it stays hidden there
     if fl > 0:                                     # the rim flares out just above the cut, in a lobe
         fu = min(1.0, max(0.0, hcut / e[1]))
         W1 = W1 * (1.0 + fl * (1.0 - fu) * (1.0 - fu) * wl)

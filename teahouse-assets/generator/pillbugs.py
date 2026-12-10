@@ -3,27 +3,32 @@ collect and battle on the tea shop counter.
 
   Ashbark       an Ashwood Forest bug: silver ash-bark bands going darker
                 to the tail, a few bold charcoal fissures, a violet spirit
-                glow down in the seams, a twig and one ash leaf on its hood
+                glow down in the seams, a twig and one ash leaf on its shield
   Mistberry     plump, dusky blue running to plum under a pale waxy berry
                 bloom, a crest of two leaves, a berry calyx for a tail
-  Ember         hearth red into orange, a crest of blunt flame spikes with
-                glowing tips, coals glowing along its skirt
+  Ember         hearth red into orange, rows of big blunt flame spikes along
+                its bands with glowing tips, coals glowing along its skirt
   Ironclad      gunmetal into dark iron with polished band edges, big rivets,
-                a slotted iron visor, a brass headlamp: from the Iron Roads
-  Silence Root  bone-white going cold blue-grey to the tail, a few big smooth
-                knobs, three thick pale roots curling off its sides
+                a grille of slits in its iron face plate, a brass headlamp:
+                from the Iron Roads
+  Silence Root  bone-white going cold blue-grey to the tail, rows of big
+                chunky knobs, three thick pale roots curling off its sides
   Amanita       a red amanita cap with big white warts, a pink gilled skirt,
-                dark red hair for a visor, a gold hoop on one antenna and a
+                a dark red fringe for a face, a gold hoop on one antenna and a
                 gold chain round its middle (after the mushroom-hat lady)
 
 All six share one body, made in the manner of chunky collectible vinyl
-isopod toys: a fat tall loaf of a dome (about 1.3 times as long as it is
-wide, its height about 0.7 of its length, highest a little behind the
-middle), ten thick bands with deep soft creases whose ends flare into
-rounded lobes, a skirt to the ground that hides the legs; a smooth hood
-whose brim overhangs a big recessed face plate, two big glossy black eyes
-peeking from under its lower corners, little cheeks and mouthparts, short
-stubby antennae; soft matte vinyl, each toy's colour running from one hue
+isopod toys: a low dome about 1.25 times as long as it is wide and a little
+over half as high as it is long, long and low in front, steep and round
+behind; seven thick bands, each a plate with a clear crease, ending at the
+ground in its own rounded, flared skirt lobe a step paler than the band, so
+the lobes make a scalloped row along each side. The first band is the head
+shield: the biggest plate, wider than the rest, a smooth helmet sloping long
+and low to a thick rounded rim. Under that rim sits a wide, flat, slightly
+recessed face panel spanning nearly the shield's width, two big glossy black
+eyes set into its lower outer corners with their tops tucked under its edge,
+short stubby antennae from under the rim at its ends, small mouthparts at
+the bottom middle; soft matte vinyl, each toy's colour running from one hue
 at the head to another at the tail. Each band is its own rigid node on a
 hinge across the back, so the toy really rolls up into a ball
 (pillbug_model.py). The toys are sculpted as distance fields
