@@ -68,8 +68,8 @@ body.capture .stage{border:0;border-radius:0;height:auto;min-height:0}
     <p>A puffed-up crow of the Ashwood Forest, pipe in beak, on a mossy ashwood perch.</p>
   </header>
   <div class="stage" id="stage">
-    <div class="loading" id="loading">growing feathers…</div>
-    <div class="hint">drag to orbit · scroll or pinch to zoom</div>
+    <div class="loading" id="loading">growing feathers&hellip;</div>
+    <div class="hint">drag to orbit &middot; scroll or pinch to zoom</div>
   </div>
   <div class="controls">
     <button class="primary" id="bPuff" type="button">puff ruff</button>
@@ -708,9 +708,9 @@ function buildCrow(atlas){
         const T=new V3(side*0.2,0.5,-1.25);
         const dir=new V3(0,-0.22-0.25*v,-1).normalize().lerp(T.clone().sub(root).normalize(),0.35+0.5*u).normalize();
         const len=size*rr(0.95,1.08);
-        const ashy=!isBar&&R()<0.13;
+        const ashy=!isBar&&R()<0.06;
         body.add({root,n,dir,len,wid:len*0.95,lift:rr(0.03,0.08),bend:0.12,cup:0.22,keepDir:u>0.3,dbg:'covert',rect:isBar?rects.covertPlain[0]:(ashy?rects.covertAsh[0]:pick(rects.covert)),
-          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.07),w:0.04,phase:R(),iri:isBar?1.0:0.5,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,maxGap:0.05,nb:0.66,flipU:side<0,rootDark:isBar?0.6:0.48});
+          color:featherColor(isBar?COL.black:(ashy?COL.ashD:COL.char),0.07).multiplyScalar(ashy?0.85:1),w:0.04,phase:R(),iri:isBar?1.0:0.5,segs:3,sdf:bodySDF,clear0:lift,clear1:lift+0.02,maxGap:0.05,nb:0.66,flipU:side<0,rootDark:isBar?0.6:0.48});
         stats.coverts++;
       }
     });
@@ -1176,9 +1176,9 @@ const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.0,-0.1);controls.enableDamping=true;controls.minDistance=2.2;controls.maxDistance=16;controls.maxPolarAngle=Math.PI*0.62;
 controls.update();
 
-const hemi=new THREE.HemisphereLight('#efe6f2','#241e26',0.5);scene.add(hemi);
+const hemi=new THREE.HemisphereLight('#efe6f2','#241e26',0.72);scene.add(hemi);
 const bounce=new THREE.DirectionalLight('#d9c6b0',0.7);bounce.position.set(0.5,-2.5,4);scene.add(bounce);
-const key=new THREE.DirectionalLight('#ffeedd',3.0);key.position.set(-3.2,5.2,4.6);key.castShadow=true;
+const key=new THREE.DirectionalLight('#ffeedd',3.3);key.position.set(-3.2,5.2,4.6);key.castShadow=true;
 key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-3.2;key.shadow.camera.right=3.2;key.shadow.camera.top=3.2;key.shadow.camera.bottom=-2.4;
 key.shadow.camera.near=1;key.shadow.camera.far=16;key.shadow.bias=-0.0006;key.shadow.normalBias=0.02;key.shadow.radius=3;
 key.target.position.set(0,0.6,0);scene.add(key,key.target);
@@ -1290,7 +1290,10 @@ function resize(){
   let w,h;
   if(CAPTURE){w=CW;h=CH;stage.style.width=w+'px';stage.style.height=h+'px';}
   else{w=stage.clientWidth;h=stage.clientHeight;}
-  renderer.setSize(w,h,!CAPTURE);camera.aspect=w/h;camera.updateProjectionMatrix();
+  renderer.setSize(w,h,!CAPTURE);camera.aspect=w/h;
+  // portrait screens: widen the vertical field so the whole bird (beak, pipe and tail) stays in frame
+  camera.fov=camera.aspect<0.85?2*Math.atan(Math.tan(THREE.MathUtils.degToRad(15))*0.85/camera.aspect)*180/Math.PI:30;
+  camera.updateProjectionMatrix();
   smoke.mat.uniforms.uScale.value=h*renderer.getPixelRatio()/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
 }
 window.addEventListener('resize',resize);resize();
@@ -1328,7 +1331,7 @@ async function exportGLB(){
   return gltf;
 }
 document.getElementById('bExport').onclick=async(e)=>{
-  const b=e.currentTarget;b.disabled=true;b.textContent='exporting…';
+  const b=e.currentTarget;b.disabled=true;b.textContent='exporting\u2026';
   try{const buf=await exportGLB();const url=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));
     const a=document.createElement('a');a.href=url;a.download='ashwood_crow.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);}
   finally{b.disabled=false;b.textContent='export .glb';}

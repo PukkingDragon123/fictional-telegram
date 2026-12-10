@@ -1,12 +1,21 @@
 """A battle on the tea shop counter: Amanita vs Ironclad, about 7.5 s at
-12 fps, in the pack's own room art (room 3, the tea ritual room).
+12 fps, in the remade room art (teahouse-assets/remake, room 3, the tea
+ritual room), lit the way the remake is lit.
 
-The view is a 320x180 crop of room 3 around the counter (the counter top
-stands at y 292 in the room, scene.json 'surfaces'), with the garden
-moving behind the window, the room's foreground, light overlay and the lucky
-cat watching from its cushion. The toys are drawn every frame straight from
-their 3D sculpts in the same pixel style as their sprites
-(pillbug_sprites.style), each with a soft contact shadow on the counter.
+The view is a 320x180 crop of room 3 (x 170..490, y 164..344 in the room)
+around the counter: the counter top, where things stand, is y 292 in the room
+(layout.COUNTER_Y) = y 128 in the crop. The room is composed as the game draws
+it (room_light.Pack: the outside view moving behind the bell window, the shell,
+the placed props - the corkboard, the brass call bell on the counter - the
+counter, the foreground), then lit with remake/lighting: 50_shadow_multiply,
+60_light_add (12 frames at 10 fps) and grade_room3 over the whole frame last.
+The baked layers hold creases and prop shadows that belong to the room, so the
+toys get the light of the counter around them instead (the multiply layer's
+median over the counter top, column by column) before the grade.
+
+The toys are drawn every frame straight from their 3D sculpts in the same pixel
+style as their sprites (pillbug_sprites.style), each with a soft contact shadow
+on the counter; dust motes drift in the window light.
 
   0.0 s  face-off, antennae twitching; dust motes drift in the window light
   1.0 s  taunts: Amanita wiggles, Ironclad stamps
@@ -23,21 +32,25 @@ import os
 import subprocess
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 import pillbug_designs as D
 import pillbug_model as PM
 import pillbug_sprites as SP
+import room_light as RL
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REMAKE = os.path.join(ROOT, 'remake')
 ROOM_X = 1280                 # room 3 starts here in the 2560-wide layers
-CROP = (310, 160, 320, 180)   # x, y, w, h inside room 3
+CROP = (170, 164, 320, 180)   # x, y, w, h inside room 3: the counter, the drawer, the bell under its window
 FPS = 12
 N = 90
-GROUND_Y = 292 - CROP[1]      # the counter top line, in the crop
+GROUND_Y = RL.LY.COUNTER_Y - CROP[1]   # the counter top line, in the crop (292 in the room)
+OX = -8                       # the whole fight, shifted to keep clear of the call bell on the right
 SCALE = SP.SCALE
 
 
-def _img(rel):
-    return np.asarray(Image.open(os.path.join(ROOT, rel)).convert('RGBA')).astype(np.float32) / 255.0
+def _png(path):
+    return np.asarray(Image.open(path).convert('RGBA')).astype(np.float32)
 
 
 def _over(dst, src, x=0, y=0):
@@ -57,54 +70,69 @@ def _over(dst, src, x=0, y=0):
 
 
 class Room:
-    """Room 3 as a 640x360 view, frame by frame (the animated layers move)."""
+    """The crop of remade room 3, frame by frame, as the game draws and lights it."""
 
     def __init__(self):
-        sc = json.load(open(os.path.join(ROOT, 'scene.json')))
-        self.layers = sc['layers']
-        self.cache = {}
-        self.cat = _img('props/room3/alien_lucky_cat_sheet.png')
-        self.catp = next(p for p in sc['props'] if p['name'] == 'alien_lucky_cat')
+        self.pack = RL.Pack(scene=os.path.join(REMAKE, 'scene.json'))
+        cx, cy, cw, ch = CROP
+        self.gx, self.gy, self.w, self.h = ROOM_X + cx, cy, cw, ch
+        win = (slice(cy, cy + ch), slice(self.gx, self.gx + cw))
+        lit = os.path.join(REMAKE, 'lighting')
+        meta = json.load(open(os.path.join(lit, 'lighting.json')))
+        lay = {L['name']: L for L in meta['layers']}
+        s = _png(os.path.join(lit, lay['50_shadow_multiply']['file']))[win] / 255
+        self.mul = 1 - s[..., 3:4] + s[..., 3:4] * s[..., :3]                     # multiply: rgb = dst * mul
+        L = lay['60_light_add']
+        sheet = _png(os.path.join(lit, L['sheet']))
+        self.add_fps = L['fps']
+        self.add = [f[win][..., :3] * f[win][..., 3:4] / 255 for f in np.split(sheet, L['frames'], 0)]
+        self.lut = np.asarray(Image.open(os.path.join(lit, meta['grade']['files'][2])).convert('RGB'))
+        # the light the toys stand in: the counter top's multiply, column by column, without its creases
+        top = slice(RL.LY.COUNTER['back'] - cy + 2, RL.LY.COUNTER['front'] - cy - 2)
+        col = np.median(self.mul[top], 0)
+        self.toy_light = ndimage.gaussian_filter1d(col, 6, axis=0)[None].astype(np.float32)
+        # where the window light hangs in the air: the motes show there
+        beam = ndimage.gaussian_filter(np.mean(np.mean(self.add, 0), -1), 5)
+        self.beam = np.clip(beam / max(1e-6, np.percentile(beam, 99)), 0, 1)
 
-    def _get(self, rel):
-        if rel not in self.cache:
-            self.cache[rel] = _img(rel)
-        return self.cache[rel]
+    def _put(self, img, src, x, y):
+        RL._over(img, src, x - self.gx, y - self.gy)
 
-    def frame(self, t):
-        """-> (everything behind the toys, the foreground and light that go over them)"""
-        out = np.zeros((360, 640, 4), np.float32)
-        out[..., 3] = 1
-        over = np.zeros((360, 640, 4), np.float32)
-        for L in self.layers:
-            nm = L['name']
-            if nm.startswith('10_'):
+    def layers(self, t):
+        """-> (the room behind the toys, RGB 0..255; what goes over them, RGBA 0..255)"""
+        P = self.pack
+        img = P.outside(t)[self.gy:self.gy + self.h, self.gx:self.gx + self.w].copy()
+        props = [(p, P.frame_at(P.prop_frames[p['name']], p.get('fps') or 6, t)) for p in P.props]
+        for p, fr in props:
+            if p['layer'] == 'outside':
+                self._put(img, fr, p['x'], p['y'])
+        self._put(img, P.shell, 0, 0)
+        front = RL.PROP_ORDER.index('front')
+        for layer in RL.PROP_ORDER[:front]:                 # up to the counter props: the toys stand among them
+            if layer == '@counter':
+                self._put(img, P.counter, 0, 0)
                 continue
-            if 'sheet' in L and L.get('frames', 1) > 1:
-                k = int(t * L.get('fps', 6)) % L['frames']
-                sh = self._get(L['sheet'])
-                if L.get('tile_width'):
-                    fw = L.get('w', 1280)
-                    fh = L.get('h', 360)
-                    cols = L.get('sheet_columns', 1)
-                    img = sh[(k // cols) * fh:(k // cols + 1) * fh, (k % cols) * fw:(k % cols + 1) * fw]
-                else:
-                    img = sh[k * 360:(k + 1) * 360]
-            else:
-                img = self._get(L['file'])
-            if L.get('tile_width'):                         # outside: parallax, tiled
-                tw = L['tile_width']
-                off = int(round(-ROOM_X * L['parallax'])) % tw
-                y = L.get('y', 0)
-                for x in (off - tw, off, off + tw):
-                    _over(out, img, x, y)
-            else:
-                if nm.startswith('30_'):                    # the cat sits on the counter before the foreground
-                    k = int(t * self.catp['fps']) % self.catp['frames']
-                    cat = self.cat[:, k * 120:(k + 1) * 120]
-                    _over(out, cat, self.catp['x'] - ROOM_X, self.catp['y'])
-                _over(over if nm[:2] in ('30', '40') else out, img[:, ROOM_X:ROOM_X + 640], 0, 0)
-        return out, over
+            for p, fr in props:
+                if p['layer'] == layer:
+                    self._put(img, fr, p['x'], p['y'])
+        over = np.zeros((self.h, self.w, 4), np.float32)
+        rgb, a = over[..., :3], over[..., 3:]
+        for src, x, y in [(fr, p['x'], p['y']) for p, fr in props if p['layer'] in RL.PROP_ORDER[front:]] + \
+                         [(P.frame_at(P.fg, 6, t), 0, 0)]:
+            r = RL._over(rgb, src, x - self.gx, y - self.gy)
+            if r is not None:
+                ys, xs, al = r
+                a[ys, xs, 0] = al / 255 + a[ys, xs, 0] * (1 - al / 255)
+        rgb /= np.maximum(a, 1e-6)                          # un-premultiply (RL._over blended onto black)
+        return img, np.concatenate([rgb, a * 255], -1)
+
+    def light(self, img, t):
+        """The remake's light layers over a frame (RGB 0..255), before the grade."""
+        k = int(t * self.add_fps + 1e-6) % len(self.add)
+        return np.clip(img * self.mul + self.add[k] * 255, 0, 255)
+
+    def grade(self, img):
+        return RL._apply_lut(img, self.lut)
 
 
 # ---------------------------------------------------------------- the choreography
@@ -217,7 +245,7 @@ def plan(f):
                 if hop == 6:
                     fx.append(('dust', ax, 1))
             fx.append(('sparkle', ax, k))
-    return pa, ax, pb, bx, fx
+    return pa, ax + OX, pb, bx + OX, [(e[0], e[1] + OX, e[2]) for e in fx]
 
 
 # ---------------------------------------------------------------- drawing
@@ -242,8 +270,8 @@ def _shadow(dst, x, lift, w=24, strength=0.42):
 MOTES = np.random.RandomState(5).uniform(0, 1, (26, 4))
 
 
-def _motes(dst, t):
-    """Dust motes drifting in the window light."""
+def _motes(dst, t, beam):
+    """Dust motes drifting in the air, bright in the window light and faint in the shade."""
     H, W = dst.shape[:2]
     for i, (a, b, c, d) in enumerate(MOTES):
         x = (a * W + t * (2 + 4 * c) + 6 * math.sin(t * 0.7 + i)) % W
@@ -254,7 +282,7 @@ def _motes(dst, t):
             continue
         xi, yi = int(x), int(y)
         if 0 <= xi < W and 0 <= yi < H:
-            k = 0.35 + 0.45 * tw
+            k = (0.35 + 0.45 * tw) * (0.3 + 0.7 * beam[yi, xi])
             dst[yi, xi, :3] = dst[yi, xi, :3] * (1 - k) + np.array((1.0, 0.94, 0.8)) * k
 
 
@@ -304,20 +332,24 @@ def render_frames():
     frames = []
     for f in range(N):
         t = f / FPS
-        full, over = room.frame(t)
-        bg = full[cy:cy + ch, cx:cx + cw].copy()
-        # the foreground posts and light overlay go over the toys: split them out
+        behind, over = room.layers(t)
+        a_over = over[..., 3:] / 255
+        lit_behind = room.light(behind, t)
+        lit_full = room.light(behind * (1 - a_over) + over[..., :3] * a_over, t)   # = the room's lit preview
+        bg = np.concatenate([lit_behind / 255, np.ones((ch, cw, 1), np.float32)], -1)
         pa, ax, pb, bx, fx = plan(f)
         _shadow(bg, ax, pa.lift + 0.4 * pa.flip, 20 if pa.curl > 0.6 else 25)
         _shadow(bg, bx, pb.lift, 25)
-        _motes(bg, t)
+        _motes(bg, t, room.beam)
         for pose, x, d, yaw in sorted(((pa, ax, A, A_YAW), (pb, bx, B, B_YAW)), key=lambda q: q[1]):
             spr = _toy(d, pose, x, yaw, (cw, ch)).astype(np.float32) / 255
+            spr[..., :3] *= room.toy_light
             _over(bg, spr)
         for e in fx:
             _fx(bg, e[0], e[1], e[2])
-        _over(bg, over[cy:cy + ch, cx:cx + cw])
-        frames.append(np.clip(bg[..., :3] * 255 + 0.5, 0, 255).astype(np.uint8))
+        # what stands in front of the toys goes back over them, lit as the room lights it
+        out = lit_full + (bg[..., :3] * 255 - lit_behind) * (1 - a_over)
+        frames.append(np.clip(room.grade(out) + 0.5, 0, 255).astype(np.uint8))
     return frames
 
 
@@ -333,8 +365,13 @@ def build(out_dir):
     Image.fromarray(sheet).save(os.path.join(out_dir, 'battle_sheet.png'), optimize=True)
     Image.fromarray(frames[44]).resize((w * 3, h * 3), Image.NEAREST).save(os.path.join(out_dir, 'battle_still_3x.png'))
     meta = dict(name='battle_amanita_vs_ironclad', frames=len(frames), fps=FPS, w=w, h=h, sheet_cols=cols,
-                room=3, crop_in_room=list(CROP), counter_top_y_in_frame=GROUND_Y,
-                note='Amanita vs Ironclad on the room-3 counter; frames left to right, top to bottom.')
+                art='remake', room=3, crop_in_room=list(CROP),
+                crop_in_panorama=[ROOM_X + CROP[0], CROP[1], CROP[2], CROP[3]],
+                counter_top_y_in_room=RL.LY.COUNTER_Y, counter_top_y_in_frame=GROUND_Y,
+                lighting=['remake/lighting/50_shadow_multiply.png', 'remake/lighting/60_light_add_sheet.png',
+                          'remake/lighting/grade_room3.png'],
+                note='Amanita vs Ironclad on the remade room-3 counter, lit with the remake lighting; '
+                     'frames left to right, top to bottom.')
     with open(os.path.join(out_dir, 'battle.json'), 'w') as fh:
         json.dump(meta, fh, indent=1)
     # the gif at 3x, the mp4 at 1080p (6x, nearest), both from the same frames

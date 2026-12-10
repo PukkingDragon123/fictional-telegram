@@ -1649,14 +1649,38 @@
    "name": "service_bell",
    "room": 2,
    "layer": "counter",
-   "x": 1139,
-   "y": 280,
-   "w": 14,
-   "h": 14,
+   "x": 1134,
+   "y": 275,
+   "w": 24,
+   "h": 19,
    "draggable": true,
-   "desc": "A brass bell to ring for the woodcutter",
+   "desc": "A brass bell to ring for the woodcutter; click it and it rings (anims idle / ring)",
    "placed_by_default": true,
-   "file": "props/room2/service_bell.png"
+   "on_click": [
+    {
+     "prop": "service_bell",
+     "play": "ring",
+     "then": "idle"
+    },
+    {
+     "prop": "crow_on_perch",
+     "play": "wake",
+     "then": "idle"
+    }
+   ],
+   "file": "props/room2/service_bell.png",
+   "anims": {
+    "idle": {
+     "frames": 1,
+     "fps": 12,
+     "sheet": "props/room2/service_bell_idle_sheet.png"
+    },
+    "ring": {
+     "frames": 10,
+     "fps": 12,
+     "sheet": "props/room2/service_bell_ring_sheet.png"
+    }
+   }
   },
   {
    "name": "bark_bundle_counter",
@@ -1911,12 +1935,31 @@
    "w": 42,
    "h": 42,
    "draggable": true,
-   "desc": "The woodcutter's crow asleep on its perch, breathing (8 frames)",
+   "desc": "The woodcutter's crow asleep on its perch, breathing (8 frames); click it, or ring the bell, and it wakes and caws (anims idle / wake)",
    "placed_by_default": true,
    "frames": 8,
    "fps": 4,
+   "on_click": [
+    {
+     "prop": "crow_on_perch",
+     "play": "wake",
+     "then": "idle"
+    }
+   ],
    "file": "props/room3/crow_on_perch.png",
-   "sheet": "props/room3/crow_on_perch_sheet.png"
+   "sheet": "props/room3/crow_on_perch_sheet.png",
+   "anims": {
+    "idle": {
+     "frames": 8,
+     "fps": 4,
+     "sheet": "props/room3/crow_on_perch_idle_sheet.png"
+    },
+    "wake": {
+     "frames": 16,
+     "fps": 8,
+     "sheet": "props/room3/crow_on_perch_wake_sheet.png"
+    }
+   }
   },
   {
    "name": "silence_bundle_store_0",

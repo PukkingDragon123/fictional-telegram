@@ -101,7 +101,7 @@ const STILL_HEADS = {
       const data = await page.evaluate(([i, n]) => {
         if (i === 0) { CROW.state.nextRing = 3.2; }
         CROW.update(1 / 30);
-        CROW.setView({ az: -i / n * Math.PI * 2, el: 0.07, dist: 8.2, ty: 0.92, tz: -0.25 });
+        CROW.setView({ az: -i / n * Math.PI * 2, el: 0.07, dist: 7.7, ty: 0.9, tz: -0.3 });
         return CROW.frameJpeg(0.95);
       }, [i, frames]);
       save(data, path.join(a1, `f${String(i).padStart(4, '0')}.jpg`));
