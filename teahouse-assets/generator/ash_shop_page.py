@@ -115,7 +115,9 @@ def build(hut_dir):
         if l['file'].startswith('layers/outside/'):
             light_layer = any(s in l['name'] for s in ('mist', 'wind', 'life'))      # small sheets: keep every frame
             key = S.add('out:' + l['name'], fr, l.get('fps', 8), max_frames=None if light_layer else 8)
-            outs.append(dict(key=key, parallax=l['parallax'], x=l.get('x', 0), y=l.get('y', 0)))
+            wo = l.get('window_offset', {})                    # the clearing outside uses the view unframed
+            outs.append(dict(key=key, parallax=l['parallax'], x=l.get('x', 0), y=l.get('y', 0),
+                             yx=l.get('x', 0) - wo.get('x', 0), yy=l.get('y', 0) - wo.get('y', 0)))
         elif l['name'] in ('10_room_shell', '20_counter', '30_foreground'):
             room_layers[l['name']] = S.add('room:' + l['name'], fr, l.get('fps', 6), max_frames=8)
     props = []
@@ -383,7 +385,7 @@ function grade(L) {
 function drawYard(t) {
   for (const o of DRAW.forest) {
     let x = 0;
-    while (x < W) { blit(o.key, x + o.x, o.y, t); x += 1280; }
+    while (x < W) { blit(o.key, x + o.yx, o.yy, t); x += 1280; }
   }
   for (const s of DRAW.yard) blit(s.key, s.x, s.y, t);
 }

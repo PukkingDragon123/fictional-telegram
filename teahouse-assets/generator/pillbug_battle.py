@@ -129,7 +129,7 @@ class Room:
     def light(self, img, t):
         """The remake's light layers over a frame (RGB 0..255), before the grade."""
         k = int(t * self.add_fps + 1e-6) % len(self.add)
-        return np.clip(img * self.mul + self.add[k] * 255, 0, 255)
+        return np.clip(img * self.mul + self.add[k], 0, 255)
 
     def grade(self, img):
         return RL._apply_lut(img, self.lut)

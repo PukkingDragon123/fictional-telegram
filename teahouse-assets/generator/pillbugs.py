@@ -35,8 +35,9 @@ hinge across the back, so the toy really rolls up into a ball
   pillbugs/viewer/index.html   one page: the six toys in 3D on a wooden
                            counter (three.js r160, the glbs inlined)
                                                            -> pillbug_viewer.py
-  pillbugs/battle/         Amanita vs Ironclad on the room-3 counter: frame
-                           sheet, 1080p mp4, gif           -> pillbug_battle.py
+  pillbugs/battle/         Amanita vs Ironclad on the remade room-3 counter
+                           (teahouse-assets/remake, lit with remake/lighting):
+                           frame sheet, 1080p mp4, gif     -> pillbug_battle.py
 
     python3 teahouse-assets/generator/pillbugs.py [sprites] [models] [viewer] [battle]"""
 import json
