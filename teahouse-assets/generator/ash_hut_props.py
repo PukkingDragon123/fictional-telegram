@@ -295,7 +295,7 @@ def room2():
     add('service_bell', R, 'counter', ox + 500 - 5, on(cy, bl) - 5, bidle,
         'A brass bell to ring for the woodcutter; click it and it rings (anims idle / ring)',
         anims={'idle': (bidle, 12), 'ring': (bring, 12)},
-        on_click=[dict(prop='service_bell', play='ring', then='idle'), dict(prop='crow_on_perch', play='wake', then='idle')])
+        on_click=[dict(prop='service_bell', play='ring', then='idle')])
     bb = PR.bark_bundle(40, 20, 'ash', 20)
     add('bark_bundle_counter', R, 'counter', ox + 530, on(cy, bb), bb, 'A bundle of ashwood bark', item='ash_bark')
     spc = Canvas(30, 40)
@@ -363,17 +363,26 @@ def room3():
             it, d = 'mistberry', 'Mistberry sprigs hung head-down to dry, tied in violet twine'
         add(f'rail_bundle_{j}', R, 'ceiling', ox + x, 58, HP.swing(spr, 8, 0.9, j * 0.8), d + ' (8 frames)', fps=6,
             item=it)
-    # the crow on its perch
-    idle = HP.crow_perch_frames(['sleep'])
-    add('crow_on_perch', R, 'wall', ox + 248, 82, idle,
-        'The woodcutter\'s crow (the Ashwood crow) asleep on a crooked perch of peeled ash in two forked pegs, '
-        'droppings down the logs under it, a feather or two; click it, or ring the shop bell, and it starts awake '
-        'and caws (anims idle / wake / caw / surprised / sleepy)', fps=6, draggable=False,
-        anims={'idle': (idle, 6), 'wake': (HP.crow_perch_frames(['surprised', 'caw', 'caw']), 10),
-               'caw': (HP.crow_perch_frames(['caw']), 10), 'surprised': (HP.crow_perch_frames(['surprised']), 8),
-               'sleepy': (HP.crow_perch_frames(['sleepy']), 6)},
-        on_click=[dict(prop='crow_on_perch', play='wake', then='idle')])
-    # shelves: one beside the crow, two long ones below, one under the window
+    # where the rail's bundles end: a stout shelf with two short log sections flushing on it, between them
+    # a jar of spawn and a crock, and a small mushroom log hung on two pegs above
+    add('store_shelf_e', R, 'wall', ox + 246, 150, HP.wall_shelf(86, 6, 13), 'A stout shelf for the short grow logs',
+        draggable=False)
+    x = ox + 248
+    for k, (hh, kinds, item, nm) in enumerate(((46, ('lantern_cap', 'ghostgill'), 'lantern_cap', 'Lantern Caps and Ghostgills'),
+                                                (40, ('violet_ear', 'ashpuff'), 'violet_ear', 'Violet Ears and Ashpuffs'))):
+        lg = HP.mushroom_log_frames(hh, r=8.5, lean=0, kinds=kinds, seed=20 + k)
+        add(f'mushroom_log_short_{k}', R, 'wall', x, on(151, lg[0]), lg,
+            f'A short section of inoculated ash log stood on the shelf, flushing with {nm}; spores drift off the '
+            f'caps (24 frames)', fps=6, item=item)
+        x += lg[0].w + 1
+        if k == 0:
+            sj = HP.jar_brine(18, 'ghostgill', 14)
+            add('jar_spawn_shelf_e', R, 'wall', x, on(151, sj), sj, 'A jar of ghostgills in brine', item='ghostgill')
+            x += sj.w + 1
+    ck = HP.crock(14, 'ash', cloth='ash')
+    if x + ck.w <= ox + 330:
+        add('crock_shelf_e', R, 'wall', x, on(151, ck), ck, 'A small crock of spawn under a cloth')
+    # shelves: one by the lantern, two long ones below, one under the window
     def shelf_row(name, x0, w, y, sprs, desc, items):
         add(name, R, 'wall', ox + x0, y, HP.wall_shelf(w, 6, len(name)), 'A shelf of stores', draggable=False)
         x = ox + x0 + 3
@@ -486,7 +495,10 @@ def build():
 
 def export(base, props=None):
     """props/roomN/*.png (+ _sheet.png), props_3x/roomN/ at 3x; returns the records."""
+    import shutil
     props = props or build()
+    for sub in ('props', 'props_3x'):                               # no stale sprites from earlier builds
+        shutil.rmtree(os.path.join(base, sub), ignore_errors=True)
     recs = []
     for rec, arrs in props:
         rd = f'room{rec["room"]}'

@@ -34,7 +34,7 @@ THANKS = [
     "Bark's best brewed slow. Don't let anyone tell you otherwise.",
     "Thank you kindly. The spirits are gone, but the wood remembers them.",
 ]
-ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter', 'crow_on_perch': 'Wake the crow'}
+ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter'}
 # the clearing outside: (sprite, anchor x, anchor y, item or None)
 YARD = [('sap_tree_1', 600, 292, 'ash_syrup_bottle'), ('woodpile', 82, 300, 'firewood_bundle'),
         ('sap_tree_0', 516, 304, 'ash_syrup_bottle'), ('exterior', 300, 318, None),
@@ -301,7 +301,7 @@ footer { margin-top: 12px; color: var(--ink-dim); font-size: 13px; }
       <div class="thanks" id="thanks"></div>
     </aside>
   </div>
-  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing. Ring the bell on the counter if nobody comes, though it wakes the crow in the storage.</footer>
+  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing. Ring the bell on the counter if nobody comes.</footer>
 </main>
 <script>
 const SHOP = __SHOP__;

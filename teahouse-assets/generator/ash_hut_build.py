@@ -33,8 +33,8 @@ import ash_hut_props as HPROPS                                      # noqa: E402
 
 HW = HR.HW
 OUT_W = 1280
-WINDOW_CAM = 480          # the window view's camera, moved left (see window_view)
-WINDOW_DY = 30            # and its horizon raised to the eye line
+WINDOW_CAM = int(os.environ.get('ASH_WINDOW_CAM', 480))   # the window view's camera, moved left (see window_view)
+WINDOW_DY = int(os.environ.get('ASH_WINDOW_DY', 30))      # and its horizon raised to the eye line
 WINDOW_PLANES = ['sky', 'far3', 'mist_far', 'far2', 'mist_mid', 'mid', 'mist_near', 'floor']
 PARALLAX = {'sky': 0.04, 'far3': 0.1, 'mist_far': 0.12, 'far2': 0.2, 'mist_mid': 0.26, 'mid': 0.4, 'mist_near': 0.5,
             'floor': 0.62}
@@ -80,7 +80,7 @@ def window_view():
             # the rooms' eye line, and every layer moved as a camera WINDOW_CAM px to the left would see it,
             # so the shop window looks between the dark near ashes and their violet crowns, not into the
             # far fog alone. Kept in range (-1280, 0] so the tiles cover from the left.
-            r['x'] = int(l.get('x', 0) + round(-WINDOW_CAM * (1 - l['parallax']))) % OUT_W - OUT_W
+            r['x'] = int(l.get('x', 0) + round(-WINDOW_CAM * (1 - l.get('parallax', 1.0)))) % OUT_W - OUT_W
             r['y'] = int(l.get('y', 0) - WINDOW_DY)
             r['window_offset'] = dict(x=r['x'] - l.get('x', 0), y=r['y'] - l.get('y', 0),
                                       note='offset from ashwood_forest/window_view.json for the hut\'s windows')
