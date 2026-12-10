@@ -1,0 +1,15 @@
+{
+ "name": "floaters",
+ "sheet": "floaters_sheet.png",
+ "frames": 192,
+ "fps": 16,
+ "w": 200,
+ "h": 96,
+ "sheet_cols": 20,
+ "x": 248,
+ "y": 150,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280,
+ "step": 1
+}
