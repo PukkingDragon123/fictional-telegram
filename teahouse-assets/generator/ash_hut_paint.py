@@ -1250,3 +1250,116 @@ def felling_axe_lying(w=72):
         cv.px(hx + 4, y, 'ashsoil3'); cv.px(hx + 5, y, 'ashsoil4')
     cv.px(hx + 4, 3, 'ash6'); cv.px(hx + 5, 2, 'ash6')
     return cv
+
+
+def carved_bowl_half(w=62, seed=1):
+    """The bowl on the bench, half done: pale carved ash with the light on its upper left, the hollow
+    gouged dark inside with its back wall catching the lantern, facets of the knife on the outside,
+    a patch of bark still on the unfinished underside."""
+    h = int(w * 0.5)
+    cv = Canvas(w, h)
+    cx, rimy, rx, ry = w / 2, 8.5, w / 2 - 1, 7.5
+    for y in range(h):
+        for x in range(w):
+            X, Y = x + 0.5, y + 0.5
+            rim = ((X - cx) / rx) ** 2 + ((Y - rimy) / ry) ** 2 <= 1.0
+            t = (Y - rimy) / (h - rimy)
+            hw = rx * math.sqrt(max(0.0, 1 - t * t)) if Y >= rimy else -1
+            body = Y >= rimy and abs(X - cx) <= max(hw, 4)
+            if not (rim or body):
+                continue
+            n = (X - cx) / rx
+            if rim:
+                inner = ((X - cx) / (rx - 3)) ** 2 + ((Y - rimy) / (ry - 1.8)) ** 2 <= 1.0
+                if inner:
+                    if Y < rimy - 0.5:
+                        c = 'ashsoil3' if K.hsh((x + y) // 3, y // 2, seed + 5) < 0.3 else 'ashsoil4'   # back wall, gouge facets
+                        if n < -0.3 and Y < rimy - 3.5:
+                            c = 'ashsoil5'
+                        if n > 0.5:
+                            c = 'ashsoil3'
+                    else:
+                        c = 'ashsoil2' if Y < rimy + ry - 3.5 else 'ashsoil1'      # deep in the hollow
+                    cv.px(x, y, c)
+                    continue
+                cv.px(x, y, 'ashsoil6' if (Y < rimy and n < 0.6) else 'ashsoil5')   # the rim
+                continue
+            c = 'ashsoil5' if n < -0.45 else ('ashsoil4' if n < 0.15 else ('ashsoil3' if n < 0.62 else 'ashsoil2'))
+            if K.hsh((x + (y // 3) * 2) // 4, y // 3, seed) < 0.28 and c != 'ashsoil2':
+                c = {'ashsoil5': 'ashsoil4', 'ashsoil4': 'ashsoil3', 'ashsoil3': 'ashsoil2'}[c]   # knife facets
+            if n > 0.25 and Y > h - 9 and (K.hsh(x // 2, y, seed) < 0.75):
+                c = 'char2' if K.hsh(x, y, seed + 1) < 0.5 else 'ash2'                       # bark still on
+            if y == h - 1:
+                c = 'ashsoil2'
+            cv.px(x, y, c)
+    return cv
+
+
+def bench_shavings(w=26, seed=3):
+    """A few curls of pale shaving on the bench beside the bowl, and one long ribbon."""
+    rng = random.Random(seed)
+    cv = Canvas(w, 8)
+    curl = [(1, 0, 'paper4'), (2, 0, 'ashsoil6'), (3, 1, 'ashsoil6'), (0, 1, 'ashsoil6'), (0, 2, 'ashsoil5'),
+            (3, 2, 'ashsoil4'), (1, 3, 'ashsoil4'), (2, 3, 'ashsoil3')]
+    x = 0
+    while x < w - 10:
+        yo = rng.randint(2, 4)
+        for (dx, dy, c) in curl:
+            cv.px(x + dx, yo + dy, c)
+        x += 5 + rng.randint(0, 2)
+    for k in range(9):                                              # a ribbon trailing off
+        cv.px(x + k, 6 - (k % 4 == 1), 'ashsoil5' if k % 3 else 'paper4')
+        cv.px(x + k, 7, 'ashsoil3')
+    return cv
+
+
+def crosscut_saw_solid(w=232):
+    """The long crosscut saw, solid: a dark iron blade with a curved back and its top edge lit, the
+    raker teeth along the bottom, an upright wooden handle at each end with a grip hole."""
+    h = 22
+    cv = Canvas(w, h)
+    for x in range(7, w - 7):
+        t = (x - 7) / max(1, w - 15)
+        top = 5 + int(round(3 * (1 - math.sin(math.pi * t))))
+        bot = 15
+        for y in range(top, bot):
+            if y == top:
+                c = 'ash6'
+            elif y == top + 1:
+                c = 'ash4'
+            elif y < bot - 2:
+                c = 'ash2' if (x // 23) % 2 else 'ash3'
+            else:
+                c = 'ash1'
+            cv.px(x, y, c)
+        k = x % 5                                                   # the teeth
+        if k in (0, 1, 3):
+            cv.px(x, bot, 'ash3' if k == 0 else 'ash1')
+        if k == 0:
+            cv.px(x, bot + 1, 'ash4')
+    for x in range(14, w - 14, 37):                                 # rivet-bright file marks along the back
+        cv.px(x, 8 + int(round(3 * (1 - math.sin(math.pi * (x - 7) / (w - 15))))) - 1, 'ash5')
+    for x0 in (0, w - 8):
+        for y in range(0, h - 1):
+            for dx in range(8):
+                hole = 4 <= y <= 11 and 2 <= dx <= 5
+                if hole:
+                    continue
+                c = 'ashsoil5' if dx < 2 else ('ashsoil4' if dx < 6 else 'ashsoil2')
+                if y == 0:
+                    c = 'ashsoil6'
+                cv.px(x0 + dx, y, c)
+        for y in (4, 11):
+            for dx in range(2, 6):
+                cv.px(x0 + dx, y, 'ashsoil2' if y == 4 else 'ashsoil5')
+    return cv
+
+
+def soft_shadow(spr, dx=2, dy=3, alpha=70):
+    """The sprite's silhouette as a see-through char shadow, offset down and right (no outline)."""
+    out = Canvas(spr.w + dx + 2, spr.h + dy + 2)
+    m = spr.a[..., 3] > 0
+    ys, xs = np.nonzero(m)
+    out.a[ys + dy + 1, xs + dx + 1, :3] = PAL['char0']
+    out.a[ys + dy + 1, xs + dx + 1, 3] = alpha
+    return out

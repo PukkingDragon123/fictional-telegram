@@ -277,8 +277,38 @@ def build_counter(seed=17):
 
 
 def fire_frames():
+    """The remade fire, without its translucent smoke plume (over the hut's stone arch it read as a grey
+    blob); the soot it leaves is hearth_soot instead."""
     import remake_room_fire as RF
-    return [remap_rgb(f.a) for f in RF.fire_frames()], [remap_rgb(f.a) for f in RF.coals_frames()], RF
+    out = []
+    for f in RF.fire_frames():
+        a = remap_rgb(f.a)
+        a[(a[..., 3] > 0) & (a[..., 3] < 255)] = 0
+        out.append(a)
+    return out, [remap_rgb(f.a) for f in RF.coals_frames()], RF
+
+
+def hearth_soot(cx=140.0, base=262.0, rx=48.0, ry=44.0):
+    """Soot over the hearth mouth: char at low opacity in three steps, darkest just over the arch,
+    fading up the stones, its edge broken. Returns (canvas, x0, y0) in room coordinates."""
+    from pixel import Canvas, PAL
+    import ash_kit as K
+    w, h = int(rx * 2) + 2, int(ry) + 2
+    x0, y0 = int(cx - rx) - 1, int(base - ry) - 1
+    cv = Canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            X, Y = x0 + x + 0.5, y0 + y + 0.5
+            if Y > base:
+                continue
+            r = math.hypot((X - cx) / rx, (Y - base) / ry)
+            r += (K.hsh(x // 2, y // 2, 77) - 0.5) * 0.22
+            if r >= 1.0:
+                continue
+            al = 78 if r < 0.45 else (52 if r < 0.72 else 26)
+            cv.a[y, x, :3] = PAL['char0']
+            cv.a[y, x, 3] = al
+    return cv, x0, y0
 
 
 def foreground_frames():

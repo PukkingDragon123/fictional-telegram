@@ -109,13 +109,13 @@ class Design:
     clearance = 0.11            # walking, the plates' edges stand this high off the ground on the legs
     head_pitch = 0.0
     bulge = 0.02                # each plate swells a little between its creases, so they overlap like shingles
-    bulge_ball = 0.6
+    bulge_ball = 0.25
     rim_w = 0.06                # how high up the margins the flare runs
     edge_h = 0.005              # the fine raised rim along each plate's posterior edge
     edge_w = 0.016
     head_tuck = -0.5
     head_pull = 0.6             # rolled up, the head draws this much of the way in toward the middle
-    head_r = (0.085, 0.072, 0.15)
+    head_r = (0.078, 0.066, 0.165)
     ant_spread, ant_raise, ant_bend = 0.62, 0.05, 0.62
     ant_len0 = 0.14             # the antenna: three stalk articles ...
     ant_art0 = (0.035, 0.045, 0.06)
@@ -132,7 +132,7 @@ class Design:
     spot_u = -0.35
     spot_r = (0.12, 0.36)
     spot_k = 0.75
-    mottle_k = 0.6
+    mottle_k = 0.5
     edge_k = 0.55
     speck_k = 0.35
 
@@ -360,9 +360,10 @@ class Design:
             for s in (1, -1):
                 li = j * 2 + (0 if s > 0 else 1)
                 c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.0024)
+                sl = 0.07 * (3 - j) / 3 + 0.01          # front legs reach forward, back legs back
                 P = [np.array(p) * np.array((1, 1, s)) for p in
-                     ((0.0, 0.0, 0.0), (0.006, 0.02, 0.085), (0.016, -0.05, 0.128), (0.026, -0.108, 0.142),
-                      (0.034, -0.128, 0.146))]
+                     ((0.0, 0.0, 0.0), (0.006 + 0.2 * sl, 0.02, 0.085), (0.016 + 0.5 * sl, -0.05, 0.128),
+                      (0.02 + 0.9 * sl, -0.108, 0.142), (0.03 + 1.05 * sl, -0.128, 0.146))]
                 R = (0.017, 0.0135, 0.011, 0.0082, 0.004)
                 for i in range(4):
                     c.cap(P[i], P[i + 1], R[i], R[i + 1] * (1.0 if i == 3 else 0.92))
@@ -497,7 +498,7 @@ class Design:
         L = np.asarray(L, float)
         j = b.names.index(node) if node in b.names else -1
         seed = 3.7 * (j + 2)
-        mott = _noise(L, 7.0, seed) * 0.6 + _noise(L, 19.0, seed + 3.1) * 0.4
+        mott = _noise(L, 11.0, seed) * 0.55 + _noise(L, 30.0, seed + 3.1) * 0.45
         speck = _noise(L, 52.0, seed + 5.3)
         if j < 0:
             z = np.zeros(len(L))
@@ -527,7 +528,7 @@ class Design:
         L = np.asarray(L, float)
         if comp.mat in self.shell_mats:
             mott, sp, edge, speck = self.pattern(comp.node, L)
-            base = _mix(base, M['shell2']['base'], smoothstep(0.42, 0.72, mott) * self.mottle_k)
+            base = _mix(base, M['shell2']['base'], smoothstep(0.38, 0.8, mott) * self.mottle_k)
             if 'spot' in M:
                 base = _mix(base, M['spot']['base'], sp * self.spot_k)
             if 'edge' in M:
@@ -635,7 +636,7 @@ class Ashbark(Design):
         for (jj, a, ph) in self.FISS:
             if jj != j:
                 continue
-            wob = 0.06 * np.sin(u * 3.4 + ph * 5) + 0.03 * np.sin(u * 9 + ph)
+            wob = 0.06 * np.sin(u * 2.6 + ph * 5) + 0.02 * (_noise(L, 14.0, ph) - 0.5)
             d = np.minimum(d, np.abs(ang - a - wob) / (0.55 + 0.45 * (1 - np.abs(u))))
         return d
 
@@ -649,7 +650,7 @@ class Ashbark(Design):
             yc, tilt = self.cuts[j]
             x0 = (b.xc[j] - b.w[j] / 2) * sx
             g = Comp(f'{nm}_glow', nm, 'glow', step=0.006)
-            Rg = min(b.R[j], b.R[j + 1]) * (0.955 - 0.08 * cu)        # (rolled up, it sinks out of sight)
+            Rg = min(b.R[j], b.R[j + 1]) * (0.955 - 0.3 * cu)        # (rolled up, it sinks out of sight)
             Wg = min(self.band_W(j), self.band_W(j + 1)) * 0.94
             g.plate(np.eye(4), Rg, Wg, 0.03 * sx, yc + 0.012 + self.lobe * (1 - cu), 0.01, xoff=x0, tilt=tilt,
                     flare=self.flare * 0.5 * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
@@ -721,8 +722,9 @@ class Ember(Design):
              'dark, with a row of short tubercles along the back edge of each plate.')
     MATS = _mats((214, 92, 34), (160, 52, 24), (240, 168, 92), (232, 140, 70), (170, 84, 46), belly=(214, 150, 108))
     MATS['tubercle'] = cuticle((198, 76, 30), 0.45, 0.2)
-    speck_k = 0.6
+    speck_k = 0.4
     spot_k = 0.5
+    mottle_k = 0.35
 
     def extras(self):
         out = []

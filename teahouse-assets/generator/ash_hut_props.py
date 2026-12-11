@@ -91,12 +91,21 @@ def room1():
     add('paper_lantern_a', R, 'ceiling', 300, 40,
         [HP.paper_lantern(26, 0.88 + 0.12 * math.sin(2 * math.pi * f / 8) * math.sin(4 * math.pi * f / 8 + 1)) for f in range(8)],
         'An ash-paper lantern over the workbench, the candle in it flickering (8 frames)', fps=6)
-    cs = HP.crosscut_saw(232)
-    add('crosscut_saw', R, 'wall', 330, 150, cs, 'The long crosscut saw on two pegs, its teeth set and filed, for the felling crew')
+    cs = HP.crosscut_saw_solid(232)
+    add('crosscut_saw_shadow', R, 'wall', 330 - 1, 146 - 1, HP.soft_shadow(K.outlined(cs), 2, 3, 70),
+        'The saw\'s shadow on the logs', draggable=False, outline=False)
+    add('crosscut_saw', R, 'wall', 330, 146, cs, 'The long crosscut saw on two pegs, its teeth set and filed, for the felling crew')
+    import ash_hut_rooms as HR_
+    soot, sx, sy = HR_.hearth_soot()
+    add('hearth_soot', R, 'wall', sx, sy, soot, 'Soot over the hearth mouth, darkest just over the arch', draggable=False,
+        outline=False)
     # on the workbench: the bowl he is carving, the hooked knife, the plane - and the candle he works by
     ty = LY.TABLE_Y
-    hb = HP.half_bowl(62, 1)
-    add('half_carved_bowl', R, 'counter', 330, on(ty, hb), hb, 'A bowl half carved out of a split round of ash', item='carved_bowl')
+    hb = HP.carved_bowl_half(62, 1)
+    add('half_carved_bowl', R, 'counter', 330, on(ty, hb), hb, 'A bowl half carved out of a split round of ash, knife facets '
+        'on its outside, bark still on its underside', item='carved_bowl')
+    sv = HP.bench_shavings(28, 3)
+    add('bench_shavings', R, 'counter', 296, on(ty + 1, sv), sv, 'Curls of shaving beside the bowl', draggable=False)
     ax = HP.felling_axe_lying(76)
     add('felling_axe', R, 'counter', 404, on(ty, ax), ax, 'The felling axe laid on the bench, its haft dark where his hands go, '
         'the edge freshly honed')
