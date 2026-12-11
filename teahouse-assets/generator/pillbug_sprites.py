@@ -6,8 +6,8 @@
     noise or dither
   - the paint (bark fissures, bloom, warts, gills, polished lips...) laid on
     in each node's own frame
-  - glossy bead eyes with a catchlight and a small second glint; gloss on
-    lacquered shells, metal and gold; glowing bits keep their light
+  - no eyes (a real pill bug's are tiny facet patches, lost at this size);
+    a glint on the glossy cuticle, metal and gold; glowing bits keep their light
   - a selective outline: the darkest tone of what is inside on the lit side,
     a warm near-black on the shadow side, a dark seam wherever a nearer
     plate, leg or antenna crosses a farther one; then lone specks cleared
@@ -27,11 +27,11 @@ KEY = KEY / np.linalg.norm(KEY)
 
 FRAME = (80, 56)            # every sprite frame
 ANCHOR = (40, 46)           # where the ground under the toy's middle lands
-SCALE = 27.0                # px per model unit: the walking toy fills ~48 x 34 px of the frame
+SCALE = 34.0                # px per model unit: the walking bug fills ~56 x 24 px of the frame
 YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint
-PX_EYES = 1.22              # the eyes drawn bigger than the sculpt's, so they read at this size
+PX_EYES = 1.0
 
 
 def view_matrix(yaw, pitch):
@@ -281,7 +281,7 @@ def anims(design):
                                    fan_extra=0.012 * math.sin(TAU * k / 12), head=0.04 * math.sin(TAU * k / 12 + 0.6)))
                  for k in range(12)]
     A['walk'] = [dict(pose=PM.Pose(ant=_ant(k / 8, 0.1, 0.12, speed=1.0), legs=_legs_wave(k / 8, 0.55, 0.4),
-                                   lift=0.085 + 0.05 * abs(math.sin(TAU * k / 4)), sway=0.05 * math.sin(TAU * k / 8),
+                                   lift=0.006 * abs(math.sin(TAU * k / 4)), sway=0.05 * math.sin(TAU * k / 8),
                                    tilt=0.035 * math.sin(TAU * k / 4 + 0.8),
                                    head=0.03 * math.sin(TAU * k / 4))) for k in range(8)]
     ru = []
