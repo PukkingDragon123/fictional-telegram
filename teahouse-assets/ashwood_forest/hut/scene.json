@@ -425,26 +425,26 @@
    "file": "props/room1/half_carved_bowl.png"
   },
   {
-   "name": "carving_knife",
+   "name": "felling_axe",
    "room": 1,
    "layer": "counter",
-   "x": 399,
-   "y": 276,
-   "w": 42,
-   "h": 10,
+   "x": 403,
+   "y": 260,
+   "w": 78,
+   "h": 26,
    "draggable": true,
-   "desc": "A hooked carving knife, its handle dark with use",
+   "desc": "The felling axe laid on the bench, its haft dark where his hands go, the edge freshly honed",
    "placed_by_default": true,
-   "file": "props/room1/carving_knife.png"
+   "file": "props/room1/felling_axe.png"
   },
   {
    "name": "smoothing_plane",
    "room": 1,
    "layer": "counter",
-   "x": 451,
-   "y": 258,
-   "w": 58,
-   "h": 28,
+   "x": 487,
+   "y": 262,
+   "w": 46,
+   "h": 24,
    "draggable": true,
    "desc": "A wooden smoothing plane, a shaving still curled in its mouth",
    "placed_by_default": true,
@@ -840,21 +840,5 @@
  "shop": {
   "note": "props with an \"item\" are goods for sale; their icon and price are in ashwood_forest/items/items.json",
   "goods_file": "../items/items.json"
- },
- "lighting": {
-  "shadow": "lighting/50_shadow_multiply.png",
-  "light": "lighting/60_light_add.png",
-  "light_sheet": "lighting/60_light_add_sheet.png",
-  "light_frames": 12,
-  "light_fps": 10,
-  "luts": [
-   "lighting/grade_room1.png",
-   "lighting/grade_room2.png",
-   "lighting/grade_room3.png"
-  ],
-  "shadow_blend": "multiply: out.rgb = dst.rgb * (1 - a + a * src.rgb)",
-  "light_blend": "add: out.rgb = dst.rgb + src.rgb * a",
-  "sheet_layout": "frames stacked top to bottom",
-  "note": "room_light.py (rebuild / build_lighting) run on the hut: draw after 30_foreground in place of 40_light_overlay, then grade each room with its LUT"
  }
 }

@@ -3541,9 +3541,9 @@ def school_plane(F, n=19, seed=117):
                 rgb = rgb if flashes else rgb * 0.45 + flash_c * 0.55
                 alpha = 235
             else:
-                k = 0.3 if kind == 'near' else 0.48
+                k = 0.16 if kind == 'near' else 0.32
                 rgb = rgb * (1 - k) + teal * k
-                alpha = 190 if kind == 'near' else 140
+                alpha = 225 if kind == 'near' else 175
             out = np.zeros_like(fr)
             out[..., :3] = quant_pal(rgb, pal)
             out[..., 3] = np.where(al, alpha, 0)
