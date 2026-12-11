@@ -111,12 +111,12 @@ class Design:
     bulge = 0.02                # each plate swells a little between its creases, so they overlap like shingles
     bulge_ball = 0.6
     rim_w = 0.06                # how high up the margins the flare runs
-    edge_h = 0.009              # the fine raised rim along each plate's posterior edge
-    edge_w = 0.024
+    edge_h = 0.005              # the fine raised rim along each plate's posterior edge
+    edge_w = 0.016
     head_tuck = -0.5
     head_pull = 0.6             # rolled up, the head draws this much of the way in toward the middle
     head_r = (0.085, 0.072, 0.15)
-    ant_spread, ant_raise, ant_bend = 0.62, -0.12, 0.38
+    ant_spread, ant_raise, ant_bend = 0.62, 0.05, 0.62
     ant_len0 = 0.14             # the antenna: three stalk articles ...
     ant_art0 = (0.035, 0.045, 0.06)
     ant_art1 = (0.085, 0.09, 0.045, 0.05)   # ... two more, then the two-article flagellum
@@ -129,8 +129,8 @@ class Design:
     MATS = {}
     # the paint: pale spots in rows down each side (arch angles), their place on each plate, mottling
     spot_rows = (0.55, 1.12)
-    spot_u = -0.2
-    spot_r = (0.17, 0.5)
+    spot_u = -0.35
+    spot_r = (0.12, 0.36)
     spot_k = 0.75
     mottle_k = 0.6
     edge_k = 0.55
@@ -222,8 +222,8 @@ class Design:
                 H = np.linalg.inv(nd['t1']) @ nd['head']
                 hx, hy, hz = self.head_r
                 p = H[:3, :3] @ np.array((0.0, 0.01, 0.0)) + H[:3, 3]
-                c.ell(p, ((hx + 0.02) * fc + 0.001, (hy + 0.03) * fc + 0.001, (hz + 0.012) * fc + 0.001),
-                      R=H[:3, :3], k=0.012, op=SUB)
+                c.ell(p + np.array((0.0, -0.03, 0.0)), ((hx + 0.006) * fc + 0.001, (hy + 0.006) * fc + 0.001,
+                      (hz + 0.006) * fc + 0.001), R=H[:3, :3], k=0.01, op=SUB)
         out = [c]
         if j == 4:                                  # a core that closes the ball's sides; rolled up it swells
             hub = Comp('hub', nm, self.shell_mat(j), step=0.007)
@@ -292,7 +292,7 @@ class Design:
         c0 = self.curl
         self.curl = curl
         x = b.xc[j] * self.sx() + (0.03 if j == 0 else 0.0)
-        x = x * self.kx(x)
+        x = x * self.kx(x) * (1 - 0.8 * self.cu())    # rolled up, the legs gather in at the ball's core
         self.curl = c0
         return rot_z(tilt) @ np.array((x, yc + 0.02, 0)) + np.array((0, 0, s * 0.3 * b.W[j]))
 
@@ -361,8 +361,8 @@ class Design:
                 li = j * 2 + (0 if s > 0 else 1)
                 c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.0024)
                 P = [np.array(p) * np.array((1, 1, s)) for p in
-                     ((0.0, 0.0, 0.0), (0.004, 0.012, 0.1), (0.012, -0.06, 0.16), (0.02, -0.112, 0.186),
-                      (0.026, -0.132, 0.194))]
+                     ((0.0, 0.0, 0.0), (0.006, 0.02, 0.085), (0.016, -0.05, 0.128), (0.026, -0.108, 0.142),
+                      (0.034, -0.128, 0.146))]
                 R = (0.017, 0.0135, 0.011, 0.0082, 0.004)
                 for i in range(4):
                     c.cap(P[i], P[i + 1], R[i], R[i + 1] * (1.0 if i == 3 else 0.92))
@@ -512,7 +512,7 @@ class Design:
                     u0 = self.spot_u + 0.14 * math.sin(j * 1.7 + s * a0 * 3)
                     d = np.hypot((ang - a) / self.spot_r[0], (u - u0) / self.spot_r[1]) + wob
                     sp = np.maximum(sp, 1 - smoothstep(0.7, 1.0, d))
-        rim = smoothstep(-0.78, -0.97, u) * (j < len(b.names) - 1)
+        rim = smoothstep(-0.86, -0.98, u) * (j < len(b.names) - 1)
         marg = 1 - smoothstep(0.012, 0.06, h + (_noise(L, 30.0, seed) - 0.5) * 0.03)
         edge = np.maximum(rim, marg)
         return mott, sp, edge, speck
@@ -649,7 +649,8 @@ class Ashbark(Design):
             yc, tilt = self.cuts[j]
             x0 = (b.xc[j] - b.w[j] / 2) * sx
             g = Comp(f'{nm}_glow', nm, 'glow', step=0.006)
-            Rg, Wg = min(b.R[j], b.R[j + 1]) * 0.955, min(self.band_W(j), self.band_W(j + 1)) * 0.94
+            Rg = min(b.R[j], b.R[j + 1]) * (0.955 - 0.08 * cu)        # (rolled up, it sinks out of sight)
+            Wg = min(self.band_W(j), self.band_W(j + 1)) * 0.94
             g.plate(np.eye(4), Rg, Wg, 0.03 * sx, yc + 0.012 + self.lobe * (1 - cu), 0.01, xoff=x0, tilt=tilt,
                     flare=self.flare * 0.5 * (1 - 0.7 * cu), rim=self.rim_w, square=self.sq(), stretch=sx,
                     skew=self.skew * (1 - cu))

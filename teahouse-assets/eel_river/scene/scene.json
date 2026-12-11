@@ -47,12 +47,12 @@
   "mist_mid",
   "bank",
   "river",
+  "school",
   "floaters",
   "rocks",
   "fish",
   "spray",
   "guardian",
-  "mossback",
   "life",
   "mist_low",
   "front",
@@ -68,12 +68,12 @@
   "mist_mid": "layers/mist_mid/mist_mid.json",
   "bank": "layers/bank/bank.json",
   "river": "layers/river/river.json",
+  "school": "layers/school/school.json",
   "floaters": "layers/floaters/floaters.json",
   "rocks": "layers/rocks/rocks.json",
   "fish": "layers/fish/fish.json",
   "spray": "layers/spray/spray.json",
   "guardian": "layers/guardian/guardian.json",
-  "mossback": "layers/mossback/mossback.json",
   "life": "layers/life/life.json",
   "mist_low": "layers/mist_low/mist_low.json",
   "front": "layers/front/front.json",
@@ -92,10 +92,10 @@
   1112,
   252
  ],
- "creatures_draw_after": "rocks (fish), spray (guardian, mossback)",
+ "creatures_draw_after": "river (school), rocks (fish), spray (guardian)",
  "creatures": [
+  "school",
   "guardian",
-  "mossback",
   "fish"
  ],
  "river": {
@@ -371,6 +371,6 @@
    ]
   ]
  },
- "notes": "eel_pool is [x, y, w] in the floor plane's tile (the 'river' plane, parallax 0.6): open deep water from x to x + w with its surface at y, nothing standing in it; the guardian rises there, in front of the waterfall. water_line_y is that surface. fish_jump is [x, y] in the same plane: a gap in the right-hand rapids, white water round it, room to leap (the river runs right to left, so a leap downstream goes toward smaller x). The creature layers (guardian, mossback, fish) are sprite-sized tiling layers on that plane; a layer's `step` is page ticks per frame (frame = floor(tick / step) mod frames). The fish leaps before 'spray'; the guardian and the turtle draw after it so the falls' mist stays behind them.",
+ "notes": "eel_pool is [x, y, w] in the floor plane's tile (the 'river' plane, parallax 0.6): open deep water from x to x + w with its surface at y, nothing standing in it; the guardian rises there, in front of the waterfall. water_line_y is that surface. fish_jump is [x, y] in the same plane: a gap in the right-hand rapids, white water round it, room to leap (the river runs right to left, so a leap downstream goes toward smaller x). The creature layers (guardian, fish) are sprite-sized tiling layers on that plane; a layer's `step` is page ticks per frame (frame = floor(tick / step) mod frames). The fish leaps before 'spray'; the guardian draws after it so the falls' mist stays behind them.",
  "how": "Each layer's screen x = x - floor(cam * parallax + t * drift) mod tile_w (also drawn one tile_w to the right); a layer with tile_w 0 is fixed to the screen. Frame = floor(t * fps) mod frames. Then the light pass (main_menu_wide/wide_shader.glsl with `look`) with the open-sky mask."
 }
