@@ -1,41 +1,36 @@
-"""Pill bug battle toys: six collectible roly-polies that people in this world
-collect and battle on the tea shop counter.
+"""Pill bug battle miniatures: six collectible pill bugs that people in this
+world collect and battle on the tea shop counter. They are made like detailed
+painted resin and metal miniatures of real pill bugs (Armadillidium), each a
+real-looking colour morph or armour finish:
 
-  Ashbark       an Ashwood Forest bug: silver ash-bark bands going darker
-                to the tail, a few bold charcoal fissures, a violet spirit
-                glow down in the seams, a twig and one ash leaf on its shield
-  Mistberry     plump, dusky blue running to plum under a pale waxy berry
-                bloom, a crest of two leaves, a berry calyx for a tail
-  Ember         hearth red into orange, rows of big blunt flame spikes along
-                its bands with glowing tips, coals glowing along its skirt
-  Ironclad      gunmetal into dark iron with polished band edges, big rivets,
-                a grille of slits in its iron face plate, a brass headlamp:
-                from the Iron Roads
-  Silence Root  bone-white going cold blue-grey to the tail, rows of big
-                chunky knobs, three thick pale roots curling off its sides
-  Amanita       a red amanita cap with big white warts, a pink gilled skirt,
-                a dark red fringe for a face, a gold hoop on one antenna and a
-                gold chain round its middle (after the mushroom-hat lady)
+  Ashbark       grey bark morph from the Ashwood: mottled ash grey, charcoal
+                fissure markings, a faint violet glow down in the seams
+  Mistberry     deep blue going plum under a pale waxy bloom
+  Ember         orange-red (like the real orange vigor), dark speckles, short
+                tubercles along the posterior plate edges
+  Ironclad      gunmetal painted-metal finish from the Iron Roads, rows of
+                rivet-like tubercles, the paint worn bright on the edges
+  Silence Root  ivory to bone white clouded with blue-grey mottling
+  Amanita       red with raised white wart-like spots (a klugii-like morph), a
+                thin gold ring on one antenna and a fine gold chain round its
+                middle
 
-All six share one body, made in the manner of chunky collectible vinyl
-isopod toys: a low dome about 1.25 times as long as it is wide and a little
-over half as high as it is long, long and low in front, steep and round
-behind; seven thick bands, each a plate with a clear crease, ending at the
-ground in its own rounded, flared skirt lobe a step paler than the band, so
-the lobes make a scalloped row along each side. The first band is the head
-shield: the biggest plate, wider than the rest, a smooth helmet sloping long
-and low to a thick rounded rim. Under that rim sits a wide, flat, slightly
-recessed face panel spanning nearly the shield's width, two big glossy black
-eyes set into its lower outer corners with their tops tucked under its edge,
-short stubby antennae from under the rim at its ends, small mouthparts at
-the bottom middle; soft matte vinyl, each toy's colour running from one hue
-at the head to another at the tail. Each band is its own rigid node on a
-hinge across the back, so the toy really rolls up into a ball
-(pillbug_model.py). The toys are sculpted as distance fields
-(pillbug_sdf.py, pillbug_designs.py) and that one sculpt feeds everything:
+All six share one realistic body: a long low smooth convex dome about twice
+as long as it is wide; a small head with a low frontal shield, tiny
+mouthparts, two jointed antennae (five stalk articles and a two-article
+flagellum) and the tiny first antennae, and no eyes beyond a faint dark facet
+patch; seven overlapping pereon plates, each with a fine raised posterior rim
+and slightly flared, separated lateral margins, then three short narrower
+pleon segments, the telson and the uropods; fourteen thin jointed legs.
+The paint is mottled pigment, rows of pale spots near the plate edges, paler
+margins, fine speckles and edge wear on a glossy-matte cuticle. Each plate is
+its own rigid node on a hinge across the back, so the bug really conglobates
+into a closed ball with the head and tail tucked in (pillbug_model.py). They
+are sculpted as distance fields (pillbug_sdf.py, pillbug_designs.py) and
+that one sculpt feeds everything:
 
   pillbugs/<toy>/model/    <toy>.glb (articulated: roll_up, walk, idle and
-                           ko_wiggle clips; the bands' rolled-up shapes as
+                           ko_wiggle clips; the plates' rolled-up shapes as
                            morph targets), <toy>_ball.glb (the rolled-up pose)
                                                            -> pillbug_mesh.py
   pillbugs/<toy>/sprites/  pixel-art sheets 80x56 per frame: turn 24, idle 12,
@@ -43,7 +38,7 @@ hinge across the back, so the toy really rolls up into a ball
                            ko 12, victory 10; frame 0s, per-animation JSON
                            {name, anim, frames, fps, w, h, sheet_cols, anchor},
                            4x sheets, 4x gifs              -> pillbug_sprites.py
-  pillbugs/viewer/index.html   one page: the six toys in 3D on a light grey
+  pillbugs/viewer/index.html   one page: the six bugs in 3D on a light grey
                            studio sweep or the wooden counter, all six lined
                            up (three.js r160, the glbs inlined)
                                                            -> pillbug_viewer.py

@@ -387,7 +387,7 @@ def fx(a, kind, k, design):
             _px(a, x, y, (255, 240, 170))
             _px(a, x + 1, y, (230, 180, 80))
     elif kind == 'sparkle':                         # victory: sparkles round it
-        pts = [(-16, -30), (18, -34), (-22, -14), (22, -18), (2, -40)]
+        pts = [(-16, -24), (18, -27), (-22, -10), (22, -13), (2, -32)]
         for i, (dx, dy) in enumerate(pts):
             life = (k - 3 - i) % 6
             if life > 3:
