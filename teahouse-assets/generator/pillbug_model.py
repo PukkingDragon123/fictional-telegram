@@ -1,44 +1,48 @@
-"""The pill bug toys' bodies: an articulated isopod sculpted as distance
-fields (pillbug_sdf.py), one rigid node per plate so it can really roll up.
+"""The pill bugs' bodies: an articulated isopod (Armadillidium-like)
+sculpted as distance fields (pillbug_sdf.py), one rigid node per plate so it
+really conglobates.
 
 The body plan
 -------------
-Walking, the toy is a fat low loaf: one squared-off spheroid (R long and high
-about the roll axis z, W wide) standing on its belly line, drawn out long and
-low in front and short and round behind, sliced across into seven thick
-upright bands - the big head shield (T1) in front, T2..T6, the tail plate T7.
-To roll up every band turns about the roll axis, the shield and the head
-under it swinging down and under, the tail coming round to meet it;
-each band reaches on under its neighbours so the ball never opens a gap.
-The face (a wide panel under the shield's rim, big eyes in its lower corners,
-mouthparts, antennae) hangs from the shield; seven pairs of stubby legs hang
-from the belly plates.
+Walking, the bug is a long low dome about twice as long as it is wide: one
+smooth convex loaf (round, R, about the roll axis z when rolled; drawn out
+long and low when walking) standing on its belly line, sliced across into
+ten overlapping tergites - the seven pereon plates T1..T7 (T1 the longest,
+its front corners wrapping the head) and three short, narrower pleon
+segments P1..P3, the telson and uropods on P3. To roll up every plate turns
+about the roll axis, the head swinging down and under, the pleon coming round
+to close against it; each plate reaches on under its neighbours so the ball
+never opens a gap. The head (cephalon, with its low frontal shield,
+mouthparts and jointed antennae) hangs in front of T1; seven pairs of thin
+jointed legs hang under the pereon plates.
 
     pose = Pose(curl=0.0, ...)            # 0 walking .. 1 rolled into a ball
     nodes = body_nodes(design, pose)      # {node name: 4x4 node -> world}
-    comps = build_components(design)      # the geometry, per node
 
-Units: the toy is about 3 long; y up, x forward (head), z to its left.
-The design itself (colours, armour) lives in pillbug_designs.py."""
+Units: the bug is about 1.5 long; y up, x forward (head), z to its left.
+The design itself (colours, finish) lives in pillbug_designs.py."""
 import math
 import numpy as np
 from pillbug_sdf import Comp, affine, rot_x, rot_y, rot_z, inv_rigid, UNION, SUB, INTER
 
 TAU = 2 * math.pi
 
-# name, radius factor, width factor; the creases between the bands, walking, as x / R0 from the front
-# (design space: the skew then draws the front out and the back in)
+# name, radius factor, width factor; the creases between the plates, walking, as x / R0 from the front
+# (design space: the stretch then draws the loaf out long and low)
 PARTS = [
-    ('t1', 1.000, 1.32),         # the head shield: the first and biggest plate, wider than the rest
-    ('t2', 0.975, 0.975),
-    ('t3', 0.97, 0.97),
-    ('t4', 0.96, 0.96),
-    ('t5', 0.945, 0.94),
-    ('t6', 0.925, 0.9),
-    ('t7', 0.905, 0.85),         # the tail plate
+    ('t1', 1.000, 0.98),         # pereonite 1: the longest, its front corners round the head
+    ('t2', 1.000, 1.0),
+    ('t3', 1.000, 1.0),
+    ('t4', 1.000, 1.0),
+    ('t5', 0.995, 0.995),
+    ('t6', 0.985, 0.98),
+    ('t7', 0.97, 0.95),
+    ('p1', 0.935, 0.87),         # the pleon: short segments, stepped down and in
+    ('p2', 0.91, 0.82),
+    ('p3', 0.89, 0.77),          # ... the last carries the telson and uropods
 ]
-CREASES = (0.4, 0.1, -0.17, -0.42, -0.63, -0.82)
-ROOT = 3                                     # T4 stays put; the rest swing round the centre
+CREASES = (0.58, 0.36, 0.14, -0.08, -0.29, -0.49, -0.67, -0.77, -0.87)
+ROOT = 4                                     # T5 stays put; the rest swing round the centre
 LEGGED = ('t1', 't2', 't3', 't4', 't5', 't6', 't7')
 
 

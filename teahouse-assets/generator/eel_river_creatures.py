@@ -832,13 +832,13 @@ def build_soft(cl, p, fr, neck, zoom):
                                                + (3.0 * t ** 2 * p['drift'])[..., None] * cur[None, None, :]))(ph)
             sheet(cl, base, out, np.full(n, lnk) * (1 - 0.18 * np.abs(f[:, 0]) ** 2), P_MANE, zoom, wave=wave,
                   edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=3, depth=0.07, notch=0.1), a_tag=k)
+    fs = face_amt(p)                                   # facing you, they hang more, not across the throat
     # -- barbels: the long pair from the upper lip, a short fine pair from the mouth corners; long
     # and thin, they stream out and back past the cheeks like silk ribbons, a slow wave running
     # down them, sagging gently and turning up at the tips, drifting a little downstream
     for side in (1, -1):
         sd = side
-        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-1.5, -4.5, 4.5), 13, 9.0, 0.9),
-                                              ('corner', (-6.0, -9.0, 24.0), (1, -3, 5), 5, 7.5, 0.75)):
+        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-1.5, -5.0, 3.0), 13, 9.0, 0.9),):
             x, y, z = root
             P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z * sd]))[0]
             P1 = to_world(fr, np.array([x + first[0]]), np.array([y + first[1]]), np.array([(z + first[2]) * sd]))[0]
@@ -850,9 +850,9 @@ def build_soft(cl, p, fr, neck, zoom):
                 ph = T + sd * 1.1 + j * 0.55 + (kind == 'corner') * 2.0
                 swing = np.array([math.sin(ph) * 1.3, 0.0, math.cos(ph * 0.9) * 1.0]) * sw * (0.3 + f)
                 if kind == 'long':
-                    g = 0.13 + 0.1 * f                                     # sags gently as it goes
-                    s_curve = out_ * 0.3 * math.cos(math.pi * f * 1.6) - F * 0.35
-                    curl = (-out_ * 0.55 + U * 0.25 + F * 0.3) * float(smooth01((f - 0.62) / 0.38))
+                    g = 0.2 + 0.12 * f + 0.14 * fs                         # sags gently as it goes
+                    s_curve = out_ * 0.3 * (1 - 0.6 * fs) * math.cos(math.pi * f * 1.6) - F * 0.35 * (1 - 0.5 * fs)
+                    curl = (-out_ * 0.45 + F * 0.3) * float(smooth01((f - 0.62) / 0.38))
                     d = _norm(d * (1 - g) + down * g + s_curve * 0.35 + curl * 0.4 + cur * 0.1 * p['drift'] + swing * 0.05)
                 else:
                     d = _norm(d * (1 - 0.4) + down * 0.4 + cur * 0.08 * p['drift'] + swing * 0.05)
@@ -1289,7 +1289,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     bone = head & (bump > 4.4)
     img.ramp(bone, 'eelhide', quant(vh, 9, 2, 8, 0.3 * face_st) - 2 * shadow)
     img.ramp(head & (bump > 2.4) & (bump <= 3.4), 'eelhide', hi + 1 - 2 * shadow)
-    img.ramp(lipband, 'eelhide', np.clip(hi - 1, 1, 6) - 1 * (rel < 0.7))              # a quiet, closed mouth line
+    img.ramp(lipband, 'eelhide', np.clip(hi, 2, 6) - 1 * (rel < 0.7))                  # a quiet, closed mouth line
     # the brow shelves: old bone under worn hide, ridged with growth lines, ivory where the light
     # catches the top, a crust of algae along the back
     bro = part == P_BROW
@@ -1298,8 +1298,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
         ring = np.sin(b.u * 2.1 + 0.6 * np.sin(b.v * 2)) > 0.72
         bri = quant(vbr, 9, 1, 7) - 1 * ring - 2 * shadow - np.round(1.4 * ao).astype(int) + 2 * hrim
         img.ramp(bro, 'eelhide', bri)
-        img.ramp(bro & (vbr > 0.66) & ~shadow & ~ring, 'eelbelly', quant(vbr, 7, 2, 5))
-        img.ramp(bro & (vbr > 0.86) & ~shadow & ~ring & (np.abs(b.v) < 0.8), 'eelbelly', 6)
+        img.ramp(bro & (vbr > 0.8) & ~shadow & ~ring & (np.abs(b.v) < 0.8), 'eelhide', 7)
         balg = bro & (b.N @ fr[2] > 0.55) & (fbm(b.u * 0.25, b.v * 1.3, 21.0) > 0.6)
         img.ramp(balg, 'galgae', np.clip(quant(vbr, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
     # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
@@ -1343,7 +1342,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     bar = part == P_BARBEL
     bi_ = quant(v, 9, 2, 7) - shadow
     img.ramp(bar, 'eelhide', bi_)
-    img.ramp(bar & (b.u > 0.8), 'eelbelly', quant(v, 7, 2, 5) - shadow)
+    img.ramp(bar & (b.u > 0.75), 'eelhide', np.clip(bi_ + 1, 2, 7))                     # tips fade paler
     alg_s = part == P_ALGAE
     agi = quant(v, 7, 1, 4) + (b.u > 0.6) - shadow
     img.ramp(alg_s & (b.b >= 0.3), 'galgae', agi)
@@ -1853,10 +1852,23 @@ def _ease(x):
     return smooth01(x)
 
 
+LID_CALM, LID_FACE = 0.36, 0.46          # half-closed, wise; a little more open when it looks at you
+
+
+def slow_blink(f, f0, base):
+    """An unhurried blink: the lids sink over three frames, rest shut for two, and lift again."""
+    return {f0: base * 0.75, f0 + 1: base * 0.4, f0 + 2: 0.04, f0 + 3: 0.04, f0 + 4: base * 0.4,
+            f0 + 5: base * 0.75}.get(f, base)
+
+
+def breathing(t, amp=0.9):
+    return amp * (0.5 - 0.5 * math.cos(2 * math.pi * t))
+
+
 def g_idle(f, n=24):
     t = f / n
-    lid = {15: 0.3, 16: 0.04, 17: 0.04, 18: 0.3}.get(f, 0.45)
-    return Pose(t=t, tail=t, lid=lid, glow=0.5 + 0.4 * math.sin(2 * math.pi * t), breath=1.0 if 6 <= f < 18 else 0.0), {}
+    return Pose(t=t, tail=t, lid=slow_blink(f, 14, LID_CALM), glow=0.5 + 0.25 * math.sin(2 * math.pi * t),
+                breath=breathing(t), sway=0.9), {}
 
 
 def g_turn(f, n=28):
@@ -1864,26 +1876,24 @@ def g_turn(f, n=28):
     over and the head comes down toward you, the eyes open from half-lidded and find you; a slow
     blink part-way, a small settling nod at the end."""
     t = f / n
-    s = float(smooth01((f - 2) / 20.0))
-    lid = 0.45 + 0.17 * float(smooth01((f - 12) / 8.0))
-    lid = {8: 0.25, 9: 0.05, 10: 0.25}.get(f, lid)
-    nod = 3.0 * math.sin(math.pi * float(np.clip((f - 20) / 7.0, 0, 1)))
-    return Pose(t=t, tail=t, yaw=s, lid=lid, glow=0.5 + 0.3 * s, drift=1.0 + 0.8 * math.sin(math.pi * s),
-                sway=1.0 + 0.5 * math.sin(math.pi * s), pitch=nod), {}
+    s = float(smooth01((f - 2) / 21.0))
+    lid = slow_blink(f, 7, LID_CALM + (LID_FACE - LID_CALM) * float(smooth01((f - 12) / 10.0)))
+    nod = 1.4 * math.sin(math.pi * float(np.clip((f - 21) / 7.0, 0, 1)))
+    return Pose(t=t, tail=t, yaw=s, lid=lid, glow=0.5 + 0.2 * s, drift=1.0 + 0.35 * math.sin(math.pi * s),
+                sway=0.9 + 0.2 * math.sin(math.pi * s), pitch=nod, breath=breathing(t, 0.6)), {}
 
 
 def g_face(f, n=20):
     t = f / n
-    lid = {12: 0.35, 13: 0.04, 14: 0.04, 15: 0.35}.get(f, 0.62)
-    return Pose(t=t, tail=t, yaw=1.0, lid=lid, glow=0.65 + 0.3 * math.sin(2 * math.pi * t),
-                breath=1.0 if 5 <= f < 15 else 0.0, pitch=0.8 if 5 <= f < 15 else 0.0), {}
+    return Pose(t=t, tail=t, yaw=1.0, lid=slow_blink(f, 11, LID_FACE), glow=0.6 + 0.2 * math.sin(2 * math.pi * t),
+                breath=breathing(t), pitch=breathing(t, 0.7), sway=0.9), {}
 
 
 def g_speak(f, n=16):
     t = f / n
-    jaw = 0.5 * (0.5 - 0.5 * math.cos(2 * math.pi * 2 * t)) * (1.0 if f < 8 else 0.75)
-    return Pose(t=t, tail=t, yaw=1.0, lid=0.66, jaw=jaw, glow=0.75 + 0.2 * math.sin(4 * math.pi * t),
-                sway=1.2, pitch=-1.5 * jaw), {}
+    jaw = 0.3 * (0.5 - 0.5 * math.cos(2 * math.pi * 2 * t)) * (1.0 if f < 8 else 0.7)    # a low, unhurried voice
+    return Pose(t=t, tail=t, yaw=1.0, lid=LID_FACE + 0.03, jaw=jaw, glow=0.65 + 0.15 * math.sin(4 * math.pi * t),
+                sway=0.9, pitch=-1.0 * jaw + breathing(t, 0.4), breath=breathing(t, 0.6)), {}
 
 
 RISE_H = 300.0
@@ -1894,20 +1904,20 @@ def g_rise(f, n=24):
     e = min(1.0, f / 18.0)
     rise = RISE_H * (1 - (1 - (1 - e) ** 2.2)) if f <= 18 else {19: -3, 20: -2, 21: -1}.get(f, 0)
     rise = RISE_H * (1 - e) ** 1.9 if f <= 18 else {19: -3, 20: -2, 21: -1}.get(f, 0)
-    lid = {19: 0.12, 20: 0.25, 21: 0.38}.get(f, 0.0 if f < 19 else 0.45)
+    lid = {19: 0.1, 20: 0.2, 21: 0.3}.get(f, 0.0 if f < 19 else LID_CALM)
     splash = float(np.clip((f - 4) / 12.0, 0, 1)) if 4 <= f <= 16 else 0.0
-    return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.2 + 0.03 * f, sway=1.6 - 0.025 * f), \
+    return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.2 + 0.03 * f, sway=1.2 - 0.015 * f), \
         dict(splash=splash, seed=f, streams=float(np.clip((22 - f) / 14.0, 0, 1)) if f > 6 else 0.0,
              bubbles=(f < 8))
 
 
 def g_sink(f, n=24):
     t = f / n
-    lid = {0: 0.45, 1: 0.35, 2: 0.22, 3: 0.1}.get(f, 0.0)
+    lid = {0: LID_CALM, 1: 0.28, 2: 0.18, 3: 0.08}.get(f, 0.0)
     e = float(np.clip((f - 4) / 15.0, 0, 1))
     rise = RISE_H * e ** 1.8
     splash = float(np.clip((f - 9) / 12.0, 0, 1)) if 9 <= f <= 21 else 0.0
-    return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.5 - 0.02 * f, sway=1.0 + 0.03 * f), \
+    return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.5 - 0.02 * f, sway=0.9 + 0.015 * f), \
         dict(splash=splash, seed=40 + f, streams=0.5 if 4 <= f < 14 else 0.0, bubbles=(f > 14))
 
 
@@ -2053,10 +2063,11 @@ def portrait_backdrop(a):
 
 
 P_ANIMS = {
-    'portrait_idle': (16, 8, lambda f, n: Pose(t=f / n, yaw=1.0, lid={10: 0.35, 11: 0.04, 12: 0.04, 13: 0.35}.get(f, 0.62),
-                                                glow=0.65 + 0.3 * math.sin(2 * math.pi * f / n), sway=0.8)),
-    'portrait_speak': (12, 8, lambda f, n: Pose(t=f / n, yaw=1.0, lid=0.66, glow=0.8, sway=0.9,
-                                                 jaw=0.5 * (0.5 - 0.5 * math.cos(2 * math.pi * 2 * f / n)) * (1.0 if f < 6 else 0.7))),
+    'portrait_idle': (16, 8, lambda f, n: Pose(t=f / n, yaw=1.0, lid=slow_blink(f, 9, LID_FACE),
+                                                glow=0.6 + 0.2 * math.sin(2 * math.pi * f / n), sway=0.7,
+                                                breath=breathing(f / n), pitch=breathing(f / n, 0.6))),
+    'portrait_speak': (12, 8, lambda f, n: Pose(t=f / n, yaw=1.0, lid=LID_FACE + 0.03, glow=0.7, sway=0.7,
+                                                 jaw=0.3 * (0.5 - 0.5 * math.cos(2 * math.pi * 2 * f / n)) * (1.0 if f < 6 else 0.7))),
 }
 
 
@@ -3378,11 +3389,132 @@ def rebuild_item(out=None, log=print):
     return metas
 
 
+# ================================================================ the river school
+# a small slim schooling fish, seen from the side just under the surface, swimming right (with the
+# current): dark olive-jade back, silver-jade flank with a pale lateral stripe, pale belly, a forked
+# tail that beats (seen foreshortened as it swings toward and away from you), a soft wave running
+# down the body; once a cycle it rolls a little and its flank catches the light in a flash
+RIVER_RAMPS['school'] = [(14, 26, 30), (22, 40, 42), (32, 56, 54), (48, 78, 72), (72, 106, 96), (104, 138, 124),
+                         (146, 174, 158), (196, 214, 200), (238, 246, 236)]
+pixel.RAMPS['er_school'] = RIVER_RAMPS['school']
+for _i, _c in enumerate(RIVER_RAMPS['school']):
+    pixel.PAL[f'er_school{_i}'] = _c
+    pixel.LOOKUP.setdefault(tuple(_c), ('er_school', _i))
+
+SCH_W, SCH_H = 24, 12
+SCH_AT = (12, 6)                 # anchor: the middle of the body
+SCH_N, SCH_FPS = 10, 12
+SCH_BODY = 12.0                  # snout to the root of the tail; the tail adds ~4.5 (16-17 px in all)
+SCH_FLASH = {5: 0.35, 6: 1.0, 7: 0.6}
+
+
+def school_frame(f, n=SCH_N):
+    """One frame of the swim cycle (n frames, loops)."""
+    ph = 2 * math.pi * f / n
+    flash = SCH_FLASH.get(f, 0.0)
+    col = RIVER_RAMPS['school']
+    a = np.zeros((SCH_H, SCH_W, 4), np.uint8)
+    x0 = SCH_AT[0] - SCH_BODY / 2 - 1.5               # the tail root; the snout is at x0 + SCH_BODY
+    y0 = SCH_AT[1] + 0.5 + 0.25 * math.sin(ph + 0.6)  # a slight rise and fall
+    roll = 0.25 * flash                                  # rolled toward you: less back, more flank
+
+    def wave(s):                                        # the body wave, seen from a little above
+        amp = 0.05 + 0.55 * ((SCH_BODY - s) / (SCH_BODY + 4.5)) ** 2
+        return amp * math.sin(ph - 0.55 * (SCH_BODY - s))
+
+    def half(s):                                        # body half-height: slim, deepest behind the head
+        if s < 0 or s > SCH_BODY:
+            return 0.0
+        if s > 6.8:                                     # the head narrows to a pointed snout
+            k = (s - 6.8) / (SCH_BODY - 6.8 + 0.3)
+            return 2.35 * max(0.0, 1 - k * k) ** 0.75
+        k = (s - 6.8) / 7.6
+        return max(0.75, 2.35 * max(0.0, 1 - k * k) ** 0.55)
+
+    def put(x, y, c, al=255):
+        if 0 <= x < SCH_W and 0 <= y < SCH_H and (a[y, x, 3] == 0 or al >= a[y, x, 3]):
+            a[y, x, :3] = c
+            a[y, x, 3] = al
+
+    tail_k = 0.55 + 0.45 * abs(math.cos(ph - 1.1))     # the tail swings: foreshortened when edge-on
+    for py in range(SCH_H):
+        for px in range(SCH_W):
+            s = px + 0.5 - x0
+            yc = y0 + wave(min(max(s, 0.0), SCH_BODY))
+            # -- the tail: a forked fin behind the root
+            if -4.6 * tail_k <= s < 0.4:
+                q = -s / (4.6 * tail_k)                   # 0 at the root .. 1 at the tips
+                yt = y0 + wave(0.0) * (1 + 1.6 * q)
+                span = 0.8 + 2.0 * q
+                dy = abs(py + 0.5 - yt)
+                notch = 1.6 * max(0.0, (q - 0.45) / 0.55)
+                if dy < span and dy >= notch:
+                    put(px, py, col[3 + (dy > span - 0.9) - (q > 0.7)], 200 - int(50 * q))
+                continue
+            h = half(s)
+            if h <= 0:
+                continue
+            t = (py + 0.5 - yc) / h                        # -1 back .. +1 belly
+            # -- dorsal fin (mid-back, swept back) and a small anal fin
+            if t < -1 and 5.0 <= s <= 7.6:
+                fh = 1.7 * (s - 5.0) / 2.6 if s < 7.0 else 1.7 * (7.6 - s) / 0.6
+                if -(py + 0.5 - yc) - h < fh:
+                    put(px, py, col[2], 190)
+                continue
+            if t > 1 and 2.4 <= s <= 4.0 and (py + 0.5 - yc) - h < 1.0:
+                put(px, py, col[4], 150)
+                continue
+            if abs(t) > 1:
+                continue
+            back = -0.3 - roll                             # where the dark back meets the flank
+            if t < back:
+                c = 1 if t < -0.75 else 2
+            elif t < 0.5:
+                tf = (t - back) / (0.5 - back)               # 0 top of the flank .. 1 low
+                c = 6 if tf < 0.3 else 5                     # sky light on the upper flank
+                if abs(t - (0.05 - roll * 0.5)) < 0.17 and s < SCH_BODY - 2:
+                    c = 6 + (flash > 0.5)                    # the pale lateral stripe
+                if tf > 0.75:
+                    c = 4
+            else:
+                c = 7 if t < 0.85 else 5                     # pale belly, its lower edge in shade
+            # light falls from the upper left: the tail end of the flank a little duller
+            if s < 3.0 and c >= 5:
+                c -= 1
+            # gill line, eye
+            if abs(s - 9.2) < 0.5 and -0.4 < t < 0.7:
+                c = max(3, c - 2)
+            if flash > 0 and back <= t < 0.85:
+                sweep = abs(s - (2.0 + 9.0 * (1 - flash)))   # the flash runs down the flank from the head
+                if sweep < 4.5 * flash + 1.0:
+                    c = min(8, c + 1 + (sweep < 2.5 * flash))
+            put(px, py, col[c])
+    # the eye: a dark pupil with a glint of silver behind it, just behind the snout
+    ex, ey = int(x0 + SCH_BODY - 1.9), int(math.floor(y0 + wave(SCH_BODY - 1.9)))
+    if 0 <= ey < SCH_H and 0 < ex < SCH_W and a[ey, ex, 3]:
+        a[ey, ex, :3] = col[0]
+        if a[ey, ex - 1, 3]:
+            a[ey, ex - 1, :3] = col[7]
+    return a
+
+
+def rebuild_school(out=None, log=print):
+    out = out or os.path.join(OUT, 'river_school')
+    frames = [school_frame(f) for f in range(SCH_N)]
+    meta = save_anim(out, 'river_school', 'swim', frames, SCH_FPS, SCH_AT,
+                     extra=dict(anchor_is='the middle of the body; faces right (swims with the current)',
+                                length_px=int(round(SCH_BODY + 4.6)), flash_frames=sorted(SCH_FLASH)),
+                     water_y=2)
+    log(f'  river school swim: {SCH_N} frames')
+    return [meta]
+
+
 def overview(path):
     """One sheet with a frame of everything, at 2x, on the river backdrop."""
     tiles = []
     for folder, names in (('eel_guardian', ['eel_guardian_idle', 'eel_guardian_facing_idle', 'eel_guardian_portrait_idle_framed']),
                           ('plum_seed_fish', ['plum_seed_fish_swim', 'plum_seed_fish_present_gift', 'plum_seed_fish_jump']),
+                          ('river_school', ['river_school_swim']),
                           ('old_mossback', ['old_mossback_idle', 'old_mossback_bow']),
                           ('items', ['plum_seeds_icon64_shine', 'plum_seeds_icon32_shine'])):
         for nm in names:
@@ -3420,10 +3552,11 @@ def overview(path):
 
 
 def rebuild(log=print):
-    """Everything: the guardian (6 scene anims + portraits), the plum-seed fish (5 anims), Old
-    Mossback (2 anims), the Plum Seeds icons, and an overview sheet."""
+    """Everything: the guardian (6 scene anims + portraits), the plum-seed fish (5 anims), the river
+    school (1 anim), Old Mossback (2 anims), the Plum Seeds icons, and an overview sheet."""
     os.makedirs(OUT, exist_ok=True)
-    metas = rebuild_guardian(log=log) + rebuild_fish(log=log) + rebuild_turtle(log=log) + rebuild_item(log=log)
+    metas = (rebuild_guardian(log=log) + rebuild_fish(log=log) + rebuild_school(log=log) + rebuild_turtle(log=log)
+             + rebuild_item(log=log))
     write_index()
     overview(os.path.join(OUT, 'eel_river_creatures_overview_2x.png'))
     return metas

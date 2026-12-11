@@ -870,6 +870,11 @@ def shallows_bed(F, seed=9):
     return dk & F['wet'], lt & F['wet'] & ~dk
 
 
+def _wrapop(fn, m, st, pad=4):
+    """A morphology op on a mask that wraps round the tile's width."""
+    return fn(np.pad(m, ((0, 0), (pad, pad)), mode='wrap'), st)[:, pad:-pad]
+
+
 def water_frames(F, seed=11):
     """The river, N frames: still bands, then current lines and patches of foam that ride down the
     streamlines at the water's own speed (so they stream round the rocks), foam gathering on the
@@ -896,7 +901,7 @@ def water_frames(F, seed=11):
     dfar = yy - fy
     dnear = ny_ - yy
     white = rk * np.clip((speed - 1.6) / 1.3, 0, 1)
-    foamk = np.clip(np.maximum(foam * 1.0 * (1 - 0.6 * pk), white * 0.85), 0, 1) * wet
+    foamk = np.clip(np.maximum(foam * 1.0 * (1 - 0.6 * pk), white * 0.62), 0, 1) * wet
     rough = np.clip(white * 1.4, 0, 1)                    # where the river tears itself white
     # the foam pattern: blobs drawn out along the flow, periodic in travel time
     NA, NB = 480, N * 8
@@ -938,13 +943,13 @@ def water_frames(F, seed=11):
         rgb = WR[idx]
         fv = tex[ai, slot]
         slot2 = (((2 * tau - f) % N) * res).astype(int) % (N * res)       # churn: foam lagging at half speed
-        fv = np.where(rough > 0.3, np.maximum(fv, tex2[ai2, slot2] * (0.75 + 0.3 * rough)), fv)
-        thr = 1.0 - foamk * 0.72 - np.clip(crest, 0, 1) * 0.12
+        fv = np.where(rough > 0.3, np.maximum(fv, tex2[ai2, slot2] * (0.6 + 0.26 * rough)), fv)
+        thr = 1.0 - foamk * 0.66 - np.clip(crest, 0, 1) * 0.12
         fm = wet & (fv > thr)
-        fm = ndi.binary_opening(fm, np.ones((2, 3))) | (wet & (fv > thr + 0.16))
-        fm = ndi.binary_closing(fm, np.ones((1, 3))) & wet
+        fm = _wrapop(ndi.binary_opening, fm, np.ones((2, 3))) | (wet & (fv > thr + 0.16))
+        fm = _wrapop(ndi.binary_closing, fm, np.ones((1, 3))) & wet
         core = fm & (fv > thr + 0.1)
-        core = ndi.binary_opening(core, np.ones((1, 2)))
+        core = _wrapop(ndi.binary_opening, core, np.ones((1, 2)))
         top = core & ~np.roll(core, 1, 0)
         calm = (white < 0.15)[..., None]
         rgb = np.where(fm[..., None], np.where(calm, FR[1], FR[2]), rgb)
@@ -2030,17 +2035,152 @@ def collars(F, rocks=RIVER_ROCKS, seed=41):
                     if life < 3:
                         putw(a, round(bx) + 1, round(by), FR[3])
             # spray flicked up off the pillow
-            if fast > 0.35:
-                for d in range(int(2 + 6 * fast * big)):
+            if fast > 0.12:
+                for d in range(int(3 + 14 * fast * big)):
                     period = (8, 16)[d % 2]
                     t = ((f + d * 5 + ri * 2) % period) / period
-                    dx = (0.5 + h2(ri, d) * 1.5) * t * 10 * big
-                    dy = -(1.0 + h2(ri, d, 1) * 2.0) * 9 * big * t * (1 - t) * 2
+                    dx = (0.5 + h2(ri, d) * 2.0) * t * 12 * big
+                    dy = -(1.0 + h2(ri, d, 1) * 2.4) * 13 * big * t * (1 - t) * 2
                     X = cx + rx * 0.9 + 2 - dx * 0.4
                     Y = cy - ry * 0.2 + dy
                     if t < 0.92:
                         putw(a, round(X), round(Y), FR[4] if t < 0.5 else FR[3])
     return frames
+
+def eff_speed(F):
+    """How far the water really moves along x each frame (px), from the travel time."""
+    if 'ueff' not in F:
+        tau, wet = F['tau'], F['wet']
+        d = np.abs(np.roll(tau, 1, 1) - tau)
+        d = np.where(wet & (d > 1e-3) & (d < 60), d, np.nan)
+        s_ = 1.0 / d
+        s_ = np.where(np.isfinite(s_), s_, 0.0)
+        F['ueff'] = ndi.uniform_filter(s_, 5) * wet
+    return F['ueff']
+
+
+def wakes(frames, F, rocks=RIVER_ROCKS, seed=45):
+    """Downstream of every rock in running water: a V of broken foam lines opening from its flanks (the
+    wake), and between them a trail of foam torn off the rock, both broken into dashes that run off at
+    the water's speed. Drawn into the river frames (rows Y0..)."""
+    FR = R('erfoam')
+    tau, wet = F['tau'], F['wet']
+    ny = wet.shape[0]
+    for ri, r in enumerate(rocks):
+        cx, cy, rx = r['x'], r['y'], r['rx']
+        ry = rock_ry(r)
+        sp = local_speed(F, cx, cy, rx)
+        if sp < 0.6:
+            continue
+        fast = float(np.clip((sp - 0.6) / 2.0, 0, 1))
+        big = float(np.clip(rx / 24.0, 0.35, 1.3))
+        L = (16 + 46 * fast) * big + 8
+        for f in range(N):
+            a = frames[f]
+            for side in (-1, 1):
+                x0, y0 = cx - rx * 0.55, cy + side * ry * 0.95 + (1 if side > 0 else 0)
+                for k in range(int(L)):
+                    X = x0 - k
+                    Y = y0 + side * k * (0.2 + 0.05 * fast) + 0.6 * math.sin(k * 0.4 + ri)
+                    yi, xi = int(round(Y)) - Y0, int(round(X)) % TW
+                    if not (0 <= yi < ny) or not wet[yi, xi]:
+                        continue
+                    u = k / L
+                    if ((tau[yi, xi] - f) % 8) >= 5 - 2 * u or hgrid(xi // 2, yi, ri) < u * 0.7:
+                        continue
+                    a[yi, xi, :3] = FR[3] if u < 0.25 else (FR[2] if u < 0.6 else FR[1])
+                    if fast > 0.4 and u < 0.4 and 0 <= yi + 1 < ny and wet[yi + 1, xi]:
+                        a[yi + 1, xi, :3] = FR[1]
+            # the trail torn off the rock, down the middle of the V
+            for k in range(int(L * 1.3)):
+                X = cx - rx * 0.8 - k
+                for dy in (-1, 0, 1):
+                    Y = cy + ry * 0.2 + dy + 1.2 * math.sin(k * 0.23 + ri * 1.7)
+                    yi, xi = int(round(Y)) - Y0, int(round(X)) % TW
+                    if not (0 <= yi < ny) or not wet[yi, xi]:
+                        continue
+                    u = k / (L * 1.3)
+                    if ((tau[yi, xi] - f) % 16) >= 9 - 4 * u or hgrid(xi // 3, yi + dy, ri + 5) < 0.25 + u * 0.6:
+                        continue
+                    a[yi, xi, :3] = FR[2] if (dy == 0 and u < 0.5) else FR[1]
+    return frames
+
+
+def boils(frames, F, seed=47):
+    """Boils: domes of water welling up from below - in the rapids and where the falls drive down into
+    the pool - each a glassy light patch with a ring of foam spreading from it and drifting off on the
+    current, again and again. Drawn into the river frames (rows Y0..)."""
+    rng = random.Random(seed)
+    WRc, FR = R('erwater'), R('erfoam')
+    wet, rk = F['wet'], F['rk']
+    ue = eff_speed(F)
+    ny = wet.shape[0]
+    clear = wet & ~ndi.binary_dilation(F['rock'], np.ones((7, 13)))
+    spots = []
+    ys, xs = np.nonzero(clear & (rk > 0.4))
+    for _ in range(30):
+        i = rng.randrange(len(ys))
+        spots.append((xs[i], ys[i], rng.uniform(2.2, 4.5), rng.choice((8, 16))))
+    for _ in range(12):                                              # under the plunge
+        x = FALLS_X + rng.uniform(-70, 70)
+        y = POOL_BACK + 7 + rng.uniform(0, 16) - Y0
+        if 0 <= int(y) < ny and clear[int(y), int(x) % TW]:
+            spots.append((int(x), int(y), rng.uniform(5, 10), 16))
+    for (x, y, Rr, P) in spots:
+        ph = rng.randrange(P)
+        drift = max(0.3, float(ue[y, x % TW]))
+        for f in range(N):
+            t = ((f + ph) % P) / P
+            cx = x - drift * t * P * 0.6
+            r_ = Rr * (0.35 + 0.65 * t)
+            a = frames[f]
+            for yy_ in range(int(y - r_ * 0.5) - 1, int(y + r_ * 0.5) + 2):
+                for xx_ in range(int(cx - r_) - 1, int(cx + r_) + 2):
+                    if not (0 <= yy_ < ny):
+                        continue
+                    xi = xx_ % TW
+                    if not clear[yy_, xi]:
+                        continue
+                    d = math.hypot((xx_ - cx) / r_, (yy_ - y) / (r_ * 0.45))
+                    if d < 0.6 and t < 0.6:
+                        a[yy_, xi, :3] = WRc[8] if d < 0.35 else WRc[7]
+                    elif 0.75 <= d < 1.12 and h2(xi // 2, yy_, int(t * 4) + x) > 0.3 + t * 0.5:
+                        a[yy_, xi, :3] = FR[3] if t < 0.4 else (FR[2] if t < 0.75 else FR[1])
+    return frames
+
+
+WHIRLS = [(474, 300, 15, 1), (862, 250, 13, -1), (536, 212, 11, 1), (790, 322, 10, 1), (430, 292, 10, -1)]
+
+
+def whirlpools(frames, F, seed=49):
+    """Whirlpools turning at the pool's edges, where the torrent shears past the still water: a dark
+    funnel, and arms of foam and light coiling into it, once round each loop. Drawn into the river frames."""
+    WRc, FR = R('erwater'), R('erfoam')
+    wet = F['wet']
+    ny = wet.shape[0]
+    for wi, (x, y, Rr, sgn) in enumerate(WHIRLS):
+        for f in range(N):
+            a = frames[f]
+            rot = sgn * 2 * math.pi * f / N
+            for yy_ in range(int(y - Rr * 0.5) - 1, int(y + Rr * 0.5) + 2):
+                for xx_ in range(int(x - Rr) - 1, int(x + Rr) + 2):
+                    yi, xi = yy_ - Y0, xx_ % TW
+                    if not (0 <= yi < ny) or not wet[yi, xi]:
+                        continue
+                    dx, dy = (xx_ - x) / Rr, (yy_ - y) / (Rr * 0.46)
+                    d = math.hypot(dx, dy)
+                    if d > 1:
+                        continue
+                    ang = math.atan2(dy, dx)
+                    arm = math.cos(3 * (ang - rot) + sgn * 7.0 * math.log(d + 0.08))
+                    if d < 0.2:
+                        a[yi, xi, :3] = WRc[1] if d < 0.12 else WRc[2]
+                    elif arm > 0.72 and d < 0.92:
+                        a[yi, xi, :3] = FR[2] if d < 0.6 else FR[1]
+                    elif arm < -0.6:
+                        a[yi, xi, :3] = WRc[3] if d < 0.6 else WRc[4]
+    return frames
+
 
 
 def eddies(frames, F, rocks=RIVER_ROCKS, seed=43):
@@ -2052,7 +2192,7 @@ def eddies(frames, F, rocks=RIVER_ROCKS, seed=43):
         cx, cy, rx = r['x'], r['y'], r['rx']
         ry = rock_ry(r)
         sp = local_speed(F, cx, cy, rx)
-        if sp < 0.9 or rx < 9:
+        if sp < 0.7 or rx < 9:
             continue
         ex, ey = cx - rx * 1.05, cy + ry * 0.35
         er = rx * 0.55
@@ -2995,7 +3135,7 @@ def mid_plane(seed=95):
         put(a, xx, y, C('erfoam', 3 if y % 7 else 2))
     a = fold(a, pad)
     a[204:] = 0
-    return haze(a, 0.3)
+    return haze(a, 0.36)
 
 
 def front_plane(seed=97):
@@ -3041,24 +3181,24 @@ def haystacks(frames, F, seed=115):
     ok = wet & clear & (rk > 0.45) & (sp > 1.6)
     ys, xs = np.nonzero(ok)
     heads = []
-    for _ in range(400):
+    for _ in range(900):
         i = rng.randrange(len(ys))
-        if all(abs(xs[i] - hx) + abs(ys[i] - hy) * 2.5 > 26 for hx, hy in heads):
+        if all(abs(xs[i] - hx) + abs(ys[i] - hy) * 2.5 > 19 for hx, hy in heads):
             heads.append((xs[i], ys[i]))
-        if len(heads) >= 30:
+        if len(heads) >= 64:
             break
     fx, fy = FISH_JUMP
     heads.append((fx + 18, fy - Y0))
     humps = []
     for hx, hy in heads:
         x, y = float(hx), float(hy)
-        for k in range(rng.randint(3, 5)):
+        for k in range(rng.randint(3, 6)):
             xi, yi = int(x) % TW, int(round(y))
             if not (0 <= yi < wet.shape[0]) or not ok[yi, xi]:
                 break
             s_ = sp[yi, xi]
-            humps.append((xi, yi, int(np.clip(4 + s_ * 1.2 + rng.uniform(-1, 1.5), 4, 10)), rng.randrange(N), s_))
-            step = rng.uniform(8, 12)
+            humps.append((xi, yi, int(np.clip(5 + s_ * 1.6 + rng.uniform(-1, 2), 5, 15)), rng.randrange(N), s_))
+            step = rng.uniform(9, 14)
             x -= step
             y += step * (v[yi, xi] / (abs(u[yi, xi]) + 1e-3))
     for f in range(N):
@@ -3076,11 +3216,22 @@ def haystacks(frames, F, seed=115):
                     if br >= 6 and dx > 0:
                         cap = FR[2]
                     a[y - 1, X, :3] = cap
-            if br in (3, 4, 5) and s_ > 2.2:                       # the spill down its downstream face
-                for k in range(2 + (br - 3)):
+            if w > 8:                                              # a big wave: a second row of cap
+                for dx in range(-w // 3, w // 3):
+                    X = (x + dx + (1 if br < 4 else 0)) % TW
+                    if 0 <= y - 2 < a.shape[0] and wet[y - 2, X] and h2(X, br, 3) > 0.3:
+                        a[y - 2, X, :3] = FR[4] if br < 5 else FR[3]
+            if br in (3, 4, 5) and s_ > 2.0:                       # the spill down its downstream face
+                for k in range(2 + (br - 3) * 2):
                     X = (x - w // 2 - k) % TW
                     if wet[y, X]:
                         a[y, X, :3] = FR[3]
+            if br in (4, 5, 6) and s_ > 2.4:                       # and spray tossed off the crest
+                for d in range(2 + w // 4):
+                    X = (x + int((h2(x, d, 1) - 0.5) * w) - (br - 4)) % TW
+                    Y = y - 2 - int(h2(x, d, 2) * 3) - (br - 4)
+                    if 0 <= Y < a.shape[0] and wet[min(a.shape[0] - 1, Y + 3), X]:
+                        a[Y, X, :3] = FR[4] if br == 4 else FR[2]
     return frames
 
 
@@ -3089,20 +3240,25 @@ def falls_spray(frames, seed=99):
     texture climbs through it once a loop), and spray arcing out of the plunge, into the spray frames."""
     rng = random.Random(seed)
     mr = R('ermist')
-    x0, x1, y0, y1 = FALLS_X - 110, FALLS_X + 110, POOL_BACK - 70, POOL_BACK + 22
+    x0, x1, y0, y1 = FALLS_X - 140, FALLS_X + 140, POOL_BACK - 112, POOL_BACK + 24
     hh, ww = y1 - y0, x1 - x0
     P = 64
-    tex = ploop_noise(ww, P, 14, 6, seed, octaves=((1.0, 1), (0.5, 2)))
+    tex = ploop_noise(ww, P, 18, 6, seed, octaves=((1.0, 1), (0.5, 2)))
     yy, xx = np.mgrid[y0:y1, x0:x1]
-    up = (POOL_BACK + 6 - yy) / 70.0                                    # 0 at the plunge .. 1 at the top
-    spread = 34 + 70 * np.clip(up, 0, 1)
-    env = np.exp(-((xx - FALLS_X) / spread) ** 2) * np.clip(1.15 - up, 0, 1) * np.clip((POOL_BACK + 20 - yy) / 12.0, 0, 1)
-    drops = [(rng.uniform(-50, 50), rng.uniform(0, 1), rng.uniform(4, 12), rng.uniform(-1.5, 1.5)) for _ in range(40)]
+    up = (POOL_BACK + 6 - yy) / 108.0                                   # 0 at the plunge .. 1 at the top
+    spread = 40 + 90 * np.clip(up, 0, 1)
+    env = np.exp(-((xx - FALLS_X) / spread) ** 2) * np.clip(1.2 - up, 0, 1) * np.clip((POOL_BACK + 22 - yy) / 12.0, 0, 1)
+    env = np.maximum(env, 0.8 * np.exp(-((xx - FALLS_X) / 44.0) ** 2 - ((yy - FALLS_LEDGE + 4) / 12.0) ** 2))  # the shelf
+    drops = [(rng.uniform(-64, 64), rng.uniform(0, 1), rng.uniform(5, 16), rng.uniform(-2.0, 2.0)) for _ in range(96)]
+    # a rainbow standing in the mist, the sun behind you and to the left
+    rb = [C('ermaple', 3), C('eramber', 3), C('eryellow', 2), C('erleaf', 5), C('erdfly', 3), C('erviolet', 2)]
+    rcx, rcy, rr0 = FALLS_X + 34, POOL_BACK + 30, 64.0
+    rdist = np.hypot(xx - rcx, (yy - rcy) * 1.15)
     for f in range(N):
         a = frames[f]
         n = tex[(xx - x0), ((yy - y0) + f * P // N) % P]
-        dens = np.clip(env * (0.35 + 0.9 * n) - 0.18, 0, 1) * 0.75
-        q = np.floor(dens * 3 + 0.4) / 3
+        dens = np.clip(env * (0.4 + 0.9 * n) - 0.16, 0, 1) * 0.9
+        q = np.floor(dens * 3 + 0.25 + BAYER[yy % 4, xx % 4] * 0.5) / 3
         on = q > 0
         col = np.where((n > 0.55)[..., None], mr[4], mr[3])
         Y, X = yy[on], xx[on] % TW
@@ -3110,11 +3266,19 @@ def falls_spray(frames, seed=99):
         keep = a[Y, X, 3] < al
         a[Y[keep], X[keep], :3] = col[on][keep]
         a[Y[keep], X[keep], 3] = al[keep]
+        # the bow: six bands, only where the mist is thick enough to hold it, shimmering as it thins
+        band = ((rdist - rr0) / 1.6).astype(int)
+        bow = (band >= 0) & (band < 6) & (yy < rcy - 6) & (dens > 0.12) & (BAYER[yy % 4, xx % 4] < 0.25 + dens * 0.9)
+        Y, X = yy[bow], xx[bow] % TW
+        a[Y, X, :3] = np.array(rb, np.uint8)[band[bow]]
+        a[Y, X, 3] = np.clip(70 + dens[bow] * 120, 0, 170).astype(np.uint8)
         for (dx, ph, vy, vx) in drops:
             t = (f / N * 2 + ph) % 1.0
-            x = FALLS_X + dx + vx * t * 14
+            x = FALLS_X + dx + vx * t * 16
             y = POOL_BACK + 2 - vy * 6 * t * (1 - t) * 4 + t * 4
             putw(a, x, y, C('erfoam', 4 if t < 0.6 else 3))
+            if vy > 11 and t < 0.5:
+                putw(a, x, y + 1, C('erfoam', 3))
 
 
 def wet_twinkles(frames, rocks=RIVER_ROCKS, seed=101):
@@ -3313,6 +3477,113 @@ def floaters(F, bank, rocks, seed=109):
     return frames
 
 
+SCHOOL_BOX = (340, 276, 624, 64)        # the school's sprite: x, y, w, h in the river's plane
+SCHOOL_T = 192                          # its loop: 12 s, one frame per tick
+SCHOOL_PSI = 0.9                        # the streamline it follows, along the pool's near side
+
+
+def school_plane(F, n=19, seed=117):
+    """A school of small river fish running downstream with the current along the pool's near side:
+    under the surface (half-seen through the water, tinted by it, wavering), loose and shifting - each
+    fish weaving in and out of its place, beating its tail on its own clock, flashing silver as it turns -
+    parting round the rocks, and fading down into the deep at either end of its run. None if the
+    creature agent's sprite isn't there."""
+    try:
+        swim, m = _anim('river_school', 'swim')
+    except (FileNotFoundError, OSError):
+        return None
+    if str(m.get('faces', m.get('facing', 'left'))).lower().startswith('r'):
+        swim = [f[:, ::-1].copy() for f in swim]
+    rng = random.Random(seed)
+    bx, by, bw, bh = SCHOOL_BOX
+    T = SCHOOL_T
+    fh, fw = swim[0].shape[:2]
+    ax, ay = m.get('anchor', [fw // 2, fh // 2])
+    nf = len(swim)
+    cyc = max(1, round(T * m.get('fps', 8) / FPS / nf))           # whole tail-beat cycles per loop
+    psi, wet = F['psi'], F['wet']
+    lane = np.array([Y0 + int(np.argmax(psi[:, x % TW] >= SCHOOL_PSI)) for x in range(TW)], float)
+    lane = ndi.uniform_filter1d(lane, 31, mode='wrap')
+    rocks = [r for r in RIVER_ROCKS if bx - 30 < r['x'] < bx + bw + 30 and r['y'] > by - 30]
+
+    def part(x, y):                                                # swerve round the rocks
+        d = 0.0
+        for r in rocks:
+            ry = rock_ry(r)
+            k = math.exp(-((x - r['x']) / (r['rx'] + 10.0)) ** 2)
+            side = 1.0 if y >= r['y'] else -1.0
+            d += side * k * max(0.0, ry + 9 - abs(y - r['y']))
+        return d
+
+    WRc = R('erwater')
+    teal = WRc[4].astype(np.float32)
+    flash_c = np.array(RAMPS['erlight'][1], np.float32)
+    own = np.unique(np.concatenate([f[f[..., 3] > 0, :3] for f in swim]), axis=0)
+    pal = np.concatenate([own, WRc, R('erfoam'), np.array(RAMPS['erlight'], np.uint8)])
+    looks = {}
+
+    def look_(i, kind):
+        key = (i, kind)
+        if key not in looks:
+            fr = swim[i]
+            al = fr[..., 3] > 0
+            rgb = fr[..., :3].astype(np.float32)
+            if kind == 'flash':
+                rgb = rgb * 0.45 + flash_c * 0.55
+                alpha = 235
+            else:
+                k = 0.3 if kind == 'near' else 0.48
+                rgb = rgb * (1 - k) + teal * k
+                alpha = 190 if kind == 'near' else 140
+            out = np.zeros_like(fr)
+            out[..., :3] = quant_pal(rgb, pal)
+            out[..., 3] = np.where(al, alpha, 0)
+            looks[key] = out
+        return looks[key]
+
+    fish = []
+    for i in range(n):
+        fish.append(dict(ph=rng.uniform(0, 0.24), dy=rng.gauss(0, 6.0), dx=rng.uniform(-6, 6),
+                         kw=rng.choice((2, 3, 4, 6)), pw=rng.random(), aw=rng.uniform(1.5, 3.5),
+                         off=rng.random(), deep=rng.random() < 0.35))
+    x_hi, x_lo = bx + bw + fw, bx - fw
+    frames = [blank(bh, bw) for _ in range(T)]
+    for t in range(T):
+        a = frames[t]
+        for fi in sorted(fish, key=lambda q: q['dy']):
+            sfr = (t / T + fi['ph']) % 1.0
+            th = 2 * math.pi * (fi['kw'] * t / T + fi['pw'])
+            x = x_hi - sfr * (x_hi - x_lo) + fi['dx'] + 3 * math.sin(th * 0.5)
+            y = lane[int(x) % TW] + fi['dy'] * 0.8 + fi['aw'] * math.sin(th)
+            y += part(x, y)
+            turning = abs(math.cos(th)) < 0.1 and math.sin(th) * (1 if fi['dy'] > 0 else -1) > 0
+            kind = 'flash' if turning else ('deep' if fi['deep'] else 'near')
+            i = int(nf * ((cyc * t / T + fi['off']) % 1.0))
+            spr = look_(i, kind)
+            fade = min(sfr, 1 - sfr) / 0.07                         # into the deep at either end
+            X, Y = int(round(x - ax - bx)), int(round(y - ay - by))
+            if fade < 1:
+                spr = spr.copy()
+                yy_, xx_ = np.mgrid[0:fh, 0:fw]
+                spr[BAYER[(yy_ + Y) % 4, (xx_ + X) % 4] >= fade] = 0
+            # under the surface: rows waver a pixel as the ripples pass over
+            for r_ in range(fh):
+                sh = int(round(0.6 * math.sin((Y + r_) * 0.9 + 2 * math.pi * 8 * t / T)))
+                row = spr[r_:r_ + 1]
+                yw = Y + r_
+                if not (0 <= yw < bh):
+                    continue
+                xs0 = X + sh
+                xa, xb = max(0, xs0), min(bw, xs0 + fw)
+                if xa >= xb:
+                    continue
+                src = row[0, xa - xs0:xb - xs0]
+                okw = wet[min(wet.shape[0] - 1, max(0, yw + by - Y0)), (np.arange(xa, xb) + bx) % TW]
+                msk = (src[:, 3] > 0) & okw
+                a[yw, xa:xb][msk] = src[msk]
+    return frames
+
+
 def shafts():
     """Screen-fixed sunbeams slanting down from the upper left through the mist, softly breathing."""
     frames = []
@@ -3321,17 +3592,25 @@ def shafts():
     dist = np.hypot(xx - SUN[0], yy - SUN[1])
     beams = [(0.62, 0.035, 0.9), (0.78, 0.05, 0.7), (0.92, 0.03, 1.0), (1.05, 0.045, 0.6), (0.5, 0.025, 0.5),
              (1.18, 0.03, 0.5)]
-    col = np.array(RAMPS['erlight'][1], np.uint8)
+    warm, pale = np.array(RAMPS['erlight'][0], np.uint8), np.array(RAMPS['erlight'][1], np.uint8)
+    rng = random.Random(7)
+    motes = [(rng.uniform(0, W), rng.uniform(60, H), rng.uniform(0.6, 1.6), rng.random()) for _ in range(90)]
     for f in range(N):
         v = np.zeros((H, W))
         for i, (a0, wd, k) in enumerate(beams):
             br = k * (0.75 + 0.25 * math.sin(2 * math.pi * f / N + i * 1.7))
             v += br * np.clip(1 - np.abs(ang - a0) / wd, 0, 1) ** 1.5
-        v *= np.clip(1 - dist / 600.0, 0, 1) ** 0.7 * np.clip((yy - 70) / 90.0, 0, 1)
-        q = np.floor(np.clip(v, 0, 1) * 3.2) / 3
+        v *= np.clip(1 - dist / 620.0, 0, 1) ** 0.7 * np.clip((yy - 64) / 90.0, 0, 1)
+        q = np.floor(np.clip(v, 0, 1) * 3.2 + BAYER[yy % 4, xx % 4] * 0.6) / 3
         a = blank(H, W)
-        a[..., :3] = col
-        a[..., 3] = np.clip(q * 255 * 0.2, 0, 255).astype(np.uint8)
+        a[..., :3] = np.where((q > 0.5)[..., None], pale, warm)
+        a[..., 3] = np.clip(q * 255 * 0.24, 0, 255).astype(np.uint8)
+        for (mx, my, sz, ph) in motes:                          # dust and spray drifting through the light
+            t = (f / N + ph) % 1.0
+            X, Y = int(mx + 6 * math.sin(2 * math.pi * t)) % W, int(my + 4 * math.cos(2 * math.pi * (t + ph)))
+            if 0 <= Y < H and v[Y, X] > 0.25 and (f + int(ph * 8)) % 8 < 6:
+                a[Y, X, :3] = pale
+                a[Y, X, 3] = 150 if sz > 1.2 else 100
         frames.append(a)
     return frames
 
@@ -3489,6 +3768,9 @@ def build_planes(verbose=True):
     log('bank')
     water = water_frames(F)
     eddies(water, F)
+    wakes(water, F)
+    boils(water, F)
+    whirlpools(water, F)
     haystacks(water, F)
     falls = falls_frames()
     pool_fx(water, F, bank, falls)
@@ -3504,12 +3786,14 @@ def build_planes(verbose=True):
     log('rocks')
     floats = floaters(F, bank, rocks)
     log('floaters')
+    school = school_plane(F)
+    log('school' if school else 'school: no sprite yet')
     spray = spray_plane(F)
     log('spray')
     planes = dict(
         sky=dict(frames=[sky()], screen=True),
-        far=dict(frames=[haze(mountains(), 0.08)]),
-        ridges=dict(frames=[haze(ridges(), 0.12)]),
+        far=dict(frames=[haze(mountains(), 0.14)]),
+        ridges=dict(frames=[haze(ridges(), 0.2)]),
         mist_far=dict(frames=[mist_band(168, 16, 7, alpha=0.75)]),
         mid=dict(frames=[mid_plane()]),
         mist_mid=dict(frames=[mist_band(196, 10, 9, alpha=0.8, ramp_lo=2, ramp_hi=4)]),
@@ -3524,6 +3808,9 @@ def build_planes(verbose=True):
         leaves=dict(frames=leaves_plane()),
         shafts=dict(frames=shafts(), screen=True),
     )
+    if school:
+        assert 5760 % (len(school) * 1) == 0
+        planes['school'] = dict(frames=school, sprite=SCHOOL_BOX[:2], step=1)
     planes.update(creature_planes())
     for k, p in planes.items():
         p['rate'] = RATE.get(k, RATE['river'])
@@ -3560,11 +3847,25 @@ def _silhouette(frames):
         edge.append(f[e, :3])
     cols = np.concatenate(edge)
     dark = cols[np.argmin(cols.astype(int) @ np.array([30, 59, 11]))]
+    own = np.unique(np.concatenate([f[f[..., 3] == 255, :3] for f in frames[::8]]), axis=0)
+    pal = np.concatenate([own, np.array(RAMPS['erlight'], np.uint8), np.array(RAMPS['ermist'][2:], np.uint8)])
+    sun = np.array(RAMPS['erlight'][0], np.float32)
     out = []
     for f in frames:
         f = f.copy()
-        r = ndi.binary_dilation(f[..., 3] == 255) & (f[..., 3] == 0)
+        op = f[..., 3] == 255
+        r = ndi.binary_dilation(op) & (f[..., 3] == 0)
         r[ylim:] = False
+        # a soft rim of sunlight on the edges that face the sun (up and to the left), two pixels deep
+        open_ul = ~np.pad(op, ((1, 0), (1, 0)))[:-1, :-1] | ~np.pad(op, ((1, 0), (0, 0)))[:-1] | \
+            ~np.pad(op, ((0, 0), (1, 0)))[:, :-1]
+        rim1 = op & open_ul
+        rim2 = op & ~rim1 & (np.pad(rim1, ((1, 0), (1, 0)))[:-1, :-1] | np.pad(rim1, ((1, 0), (0, 0)))[:-1])
+        for m, k in ((rim1, 0.42), (rim2, 0.2)):
+            m[ylim:] = False
+            if m.any():
+                mix = f[m, :3].astype(np.float32) * (1 - k) + sun * k
+                f[m, :3] = quant_pal(mix[None], pal)[0]
         f[r, :3] = dark
         f[r, 3] = 255
         out.append(f)
@@ -3596,8 +3897,8 @@ def creature_planes():
         fish=dict(frames=fish, sprite=(fx, fy), step=1))
 
 
-ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'floaters', 'rocks', 'fish', 'spray',
-         'guardian', 'life', 'mist_low', 'front', 'leaves', 'shafts']
+ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'school', 'floaters', 'rocks', 'fish',
+         'spray', 'guardian', 'life', 'mist_low', 'front', 'leaves', 'shafts']
 LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
             light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
 
@@ -3609,7 +3910,9 @@ def compose(planes, order, f, cam, t=None):
     skym = np.zeros((H, W), bool)
     tick = int(math.floor(t * FPS))
     for name in order:
-        p = planes[name]
+        p = planes.get(name)
+        if p is None:                   # a creature layer whose sprite hasn't been drawn yet
+            continue
         if p.get('sprite'):
             a = p['frames'][(tick // p['step']) % len(p['frames'])]
             ox = int(math.floor(cam * p['rate'])) % TW
@@ -3666,6 +3969,7 @@ def export(planes, out_dir, order=ORDER):
     """layers/<name>/<name>_sheet.png + <name>.json for every plane (cropped to the rows it holds; frames
     left to right, row by row), and scene.json with the spots for the river's creatures."""
     recs = {}
+    order = [k for k in order if k in planes]
     for name in order:
         p = planes[name]
         fr = p['frames']
@@ -3702,8 +4006,8 @@ def export(planes, out_dir, order=ORDER):
         eel_pool=list(EEL_POOL),
         water_line_y=EEL_POOL[1],
         fish_jump=list(FISH_JUMP),
-        creatures_draw_after='rocks (fish), spray (guardian)',
-        creatures=['guardian', 'fish'],
+        creatures_draw_after='river (school), rocks (fish), spray (guardian)',
+        creatures=[k for k in ('school', 'guardian', 'fish') if k in planes],
         river=dict(flows='right to left', far_bank_y=[round(float(far_y(x)), 1) for x in xs],
                    near_bank_y=[round(float(near_y(x)), 1) for x in xs], sample_x=xs,
                    falls=dict(x=FALLS_X, lip_y=FALLS_TOP, shelf_y=FALLS_LEDGE, plunge_y=POOL_BACK),

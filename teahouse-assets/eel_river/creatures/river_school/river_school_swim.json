@@ -1,0 +1,17 @@
+{
+ "name": "river_school",
+ "anim": "swim",
+ "frames": 10,
+ "fps": 12,
+ "w": 24,
+ "h": 12,
+ "sheet_cols": 10,
+ "anchor": [12, 6],
+ "anchor_is": "the middle of the body; faces right (swims with the current)",
+ "length_px": 17,
+ "flash_frames": [
+  5,
+  6,
+  7
+ ]
+}

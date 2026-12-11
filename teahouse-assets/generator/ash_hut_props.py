@@ -97,10 +97,10 @@ def room1():
     ty = LY.TABLE_Y
     hb = HP.half_bowl(62, 1)
     add('half_carved_bowl', R, 'counter', 330, on(ty, hb), hb, 'A bowl half carved out of a split round of ash', item='carved_bowl')
-    kn = HP.carving_knife(28)
-    add('carving_knife', R, 'counter', 404, on(ty, kn), kn, 'A hooked carving knife, its handle dark with use')
-    pl = HP.plane_tool(40)
-    add('smoothing_plane', R, 'counter', 450, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
+    kn = HP.carving_knife(40)
+    add('carving_knife', R, 'counter', 400, on(ty, kn), kn, 'A hooked carving knife, its handle dark with use')
+    pl = HP.plane_tool(56)
+    add('smoothing_plane', R, 'counter', 452, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
     cd = [HP.candle(18, 0.85 + 0.15 * math.sin(2 * math.pi * f / 8 * 3), f) for f in range(8)]
     add('candle', R, 'counter', 548, on(ty, cd), cd, 'A tallow candle on a clay dish (8 frames)', fps=8)
 
@@ -161,7 +161,7 @@ def room2():
     fw = Canvas(60, 44)
     fw.blit(PR.firewood_bundle(56, 24, seed=1), 2, 20)
     fw.blit(PR.firewood_bundle(48, 22, seed=2), 6, 2)
-    add('firewood_display', R, 'front', ox + 560, 312, fw, 'Firewood, split and tied in bundles', item='firewood_bundle')
+    add('firewood_display', R, 'front', ox + 524, 312, fw, 'Firewood, split and tied in bundles', item='firewood_bundle')
 
 
 def HP_scale(w):
@@ -184,7 +184,7 @@ def room3():
             f'An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with '
             f'{nm}; spores drift off the ripe caps and the lantern caps glow (24 frames)', fps=6, item=item)
     ld = HP.ladder(212, 22, 10)
-    add('loft_ladder', R, 'ceiling', ox + 330, 268 - ld.h, ld, 'A ladder of ash poles leant up into the roof beams',
+    add('loft_ladder', R, 'ceiling', ox + 356, 268 - ld.h, ld, 'A ladder of ash poles leant up into the roof beams',
         draggable=False)
     add('red_lantern', R, 'ceiling', ox + 318, 46,
         [HP.paper_lantern(24, 0.86 + 0.14 * math.sin(2 * math.pi * f / 8 + 2.2)) for f in range(8)],
