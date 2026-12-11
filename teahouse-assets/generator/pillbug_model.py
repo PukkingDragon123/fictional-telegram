@@ -217,7 +217,7 @@ def body_nodes(design, pose):
             sw, tk = 0.0, 0.0
             if pose.legs is not None:
                 sw, tk = pose.legs(li) if callable(pose.legs) else pose.legs.get(li, (0.0, 0.0))
-            hip = (Pj @ np.array((*design.hip_local(j, s), 1.0)))[:3]
+            hip = (Pj @ np.array((*design.hip_local(j, s, pose.curl), 1.0)))[:3]
             fold_l = smooth(pose.curl * 1.3)
             # walking: upright in the world, splayed by its place along the body; curled: flat to the belly
             splay = (j - 3) * 0.16

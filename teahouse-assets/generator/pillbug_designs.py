@@ -285,13 +285,13 @@ class Design:
             W = W + (full - W) * self.cu()
         return W
 
-    def hip_local(self, j, s):
-        """Where leg pair j hangs, under its pereon plate (plate frame)."""
+    def hip_local(self, j, s, curl=0.0):
+        """Where leg pair j hangs, under its pereon plate (plate frame), for a curl."""
         yc, tilt = self.cuts[j]
         b = self.body
         c0 = self.curl
-        self.curl = 0.0
-        x = b.xc[j] * self.stretch + (0.03 if j == 0 else 0.0)
+        self.curl = curl
+        x = b.xc[j] * self.sx() + (0.03 if j == 0 else 0.0)
         x = x * self.kx(x)
         self.curl = c0
         return rot_z(tilt) @ np.array((x, yc + 0.02, 0)) + np.array((0, 0, s * 0.3 * b.W[j]))

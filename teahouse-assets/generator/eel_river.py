@@ -23,12 +23,16 @@ also drift on their own). Back to front:
   bank      .6    the far bank: earth, boulders at the waterline, reeds, the turfed brow with ferns,
                   bushes, flowers and trailing roots, a tree of each kind along it (pine, broadleaf,
                   green and red maple, willow, bamboo); the waterfall's cliff of stacked ledges
-  river     .6    the water, 32 frames (below)
+  river     .6    the water, 32 frames (below): a torrent - streaked current lines, white water churning
+                  and boiling, standing waves, V-wakes and foam trails behind every rock, whirlpools at
+                  the pool's edges - round a calm deep pool
+  school    .6    a school of small fish running downstream under the surface along the pool's near side,
+                  parting round the rocks, flashing as they turn (a sprite, SCHOOL_T = 192 frames)
   floaters  .6    willow leaves letting go of the strands, landing with a ring and riding the current
                   down their streamline (a sprite, FLOAT_T = 192 frames, one per tick)
   rocks     .6    rocks standing in the river, the sacred pair and their rope, the stepping stones, the
                   near shingle with its plants, the shrine on its rock with cairns, two old pines, the maple
-  spray     .6    foam collars and pillows at every rock, spray, the falls' mist, glints winking on wet
+  spray     .6    foam collars and pillows at every rock, spray, the falls' mist and its rainbow, glints on wet
                   stone, the streamers and beads stirring (32 frames)
   life      .6    dragonflies (32 frames)
   mist_low  .6    wisps of mist over the water (drifts)
