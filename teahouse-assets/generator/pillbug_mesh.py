@@ -164,17 +164,19 @@ def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0, poses=None):
 def target_verts(c):
     """How many vertices each kind of piece gets (the whole toy lands near 45k)."""
     if c.name.endswith('_shell'):
-        return 5200 if c.node == 't1' else 3600
+        return 4200 if c.node == 't1' else 3400
     if c.mat == 'eye':
         return 1400
     if c.mat == 'belly' or c.name == 'hub':
         return 380
     if c.name == 'head':
-        return 1600
+        return 1400
+    if c.name == 'telson':
+        return 700
     if c.mat == 'leg':
-        return 220
+        return 380
     if c.mat == 'ant':
-        return 240
+        return 460
     if c.name == 'chain':
         return 3200
     if c.mat == 'root':

@@ -118,7 +118,7 @@ body.still .stage { position: fixed; inset: 0; border: 0; border-radius: 0; aspe
   <header>
     <div>
       <h1>Pill Bug Battle Toys</h1>
-      <p class="sub">Six collectible roly-polies from the tea shop counter. Turn them in your hands, roll one into a ball, or set two of them bumping.</p>
+      <p class="sub">Six collectible pill bug miniatures from the tea shop counter, each a real colour morph in painted resin or metal. Turn them in your hands, roll one into a ball, or set two of them bumping.</p>
     </div>
   </header>
   <div class="stage" id="stage">
@@ -138,7 +138,7 @@ body.still .stage { position: fixed; inset: 0; border: 0; border-radius: 0; aspe
     <select id="rival" aria-label="Rival toy"></select>
     <button class="btn primary" id="battle">Battle on the counter</button>
   </div>
-  <p class="foot">Each toy is an articulated model: seven armour bands (the first its head shield), a face, two antennae and fourteen legs, curling on their own hinges.</p>
+  <p class="foot">Each bug is an articulated model: ten overlapping tergites (seven pereon plates and three pleon segments, then the telson), a head with jointed antennae and fourteen jointed legs, conglobating on their own hinges.</p>
 </div>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

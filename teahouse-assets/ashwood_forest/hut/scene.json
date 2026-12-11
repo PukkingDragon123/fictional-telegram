@@ -398,17 +398,43 @@
    "sheet": "props/room1/paper_lantern_a_sheet.png"
   },
   {
+   "name": "crosscut_saw_shadow",
+   "room": 1,
+   "layer": "wall",
+   "x": 329,
+   "y": 145,
+   "w": 238,
+   "h": 29,
+   "draggable": false,
+   "desc": "The saw's shadow on the logs",
+   "placed_by_default": true,
+   "file": "props/room1/crosscut_saw_shadow.png"
+  },
+  {
    "name": "crosscut_saw",
    "room": 1,
    "layer": "wall",
    "x": 329,
-   "y": 149,
+   "y": 145,
    "w": 234,
-   "h": 16,
+   "h": 24,
    "draggable": true,
    "desc": "The long crosscut saw on two pegs, its teeth set and filed, for the felling crew",
    "placed_by_default": true,
    "file": "props/room1/crosscut_saw.png"
+  },
+  {
+   "name": "hearth_soot",
+   "room": 1,
+   "layer": "wall",
+   "x": 91,
+   "y": 217,
+   "w": 98,
+   "h": 46,
+   "draggable": false,
+   "desc": "Soot over the hearth mouth, darkest just over the arch",
+   "placed_by_default": true,
+   "file": "props/room1/hearth_soot.png"
   },
   {
    "name": "half_carved_bowl",
@@ -419,10 +445,23 @@
    "w": 64,
    "h": 33,
    "draggable": true,
-   "desc": "A bowl half carved out of a split round of ash",
+   "desc": "A bowl half carved out of a split round of ash, knife facets on its outside, bark still on its underside",
    "placed_by_default": true,
    "item": "carved_bowl",
    "file": "props/room1/half_carved_bowl.png"
+  },
+  {
+   "name": "bench_shavings",
+   "room": 1,
+   "layer": "counter",
+   "x": 295,
+   "y": 277,
+   "w": 30,
+   "h": 10,
+   "draggable": false,
+   "desc": "Curls of shaving beside the bowl",
+   "placed_by_default": true,
+   "file": "props/room1/bench_shavings.png"
   },
   {
    "name": "felling_axe",

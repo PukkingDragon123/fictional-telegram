@@ -3487,10 +3487,10 @@ def floaters(F, bank, rocks, seed=109):
 
 SCHOOL_BOX = (340, 276, 624, 64)        # the school's sprite: x, y, w, h in the river's plane
 SCHOOL_T = 192                          # its loop: 12 s, one frame per tick
-SCHOOL_PSI = 0.9                        # the streamline it follows, along the pool's near side
+SCHOOL_PSI = 0.8                        # the streamline it follows: open water between the guardian and you
 
 
-def school_plane(F, n=19, seed=117):
+def school_plane(F, n=23, seed=117):
     """A school of small river fish running downstream with the current along the pool's near side:
     under the surface (half-seen through the water, tinted by it, wavering), loose and shifting - each
     fish weaving in and out of its place, beating its tail on its own clock, flashing silver as it turns -
@@ -3505,6 +3505,8 @@ def school_plane(F, n=19, seed=117):
         swim = [f[:, ::-1].copy() for f in swim]
         if 'anchor' in m:
             m = dict(m, anchor=[m['w'] - 1 - m['anchor'][0], m['anchor'][1]])
+    swim = [_grow(f) for f in swim]                                 # 1.5x, so they read as fish at 1x
+    m = dict(m, anchor=[int(m['anchor'][0] * 1.5), int(m['anchor'][1] * 1.5)]) if 'anchor' in m else m
     flashes = [swim[i] for i in m.get('flash_frames', [])]
     swim = [f for i, f in enumerate(swim) if i not in set(m.get('flash_frames', []))]
     rng = random.Random(seed)
@@ -3545,9 +3547,9 @@ def school_plane(F, n=19, seed=117):
                 rgb = rgb if flashes else rgb * 0.45 + flash_c * 0.55
                 alpha = 235
             else:
-                k = 0.16 if kind == 'near' else 0.32
+                k = 0.1 if kind == 'near' else 0.2
                 rgb = rgb * (1 - k) + teal * k
-                alpha = 225 if kind == 'near' else 175
+                alpha = 218 if kind == 'near' else 190
             out = np.zeros_like(fr)
             out[..., :3] = quant_pal(rgb, pal)
             out[..., 3] = np.where(al, alpha, 0)
@@ -3556,15 +3558,19 @@ def school_plane(F, n=19, seed=117):
 
     fish = []
     for i in range(n):
-        fish.append(dict(ph=rng.uniform(0, 0.24), dy=rng.gauss(0, 6.0), dx=rng.uniform(-6, 6),
-                         kw=rng.choice((2, 3, 4, 6)), pw=rng.random(), aw=rng.uniform(1.5, 3.5),
-                         off=rng.random(), deep=rng.random() < 0.35))
+        col, row = i // 3, i % 3                                       # a staggered pack, three abreast
+        fish.append(dict(ph=(col * 26 + (row % 2) * 13 + rng.uniform(-4, 4)) / (bw + 2 * fw), dy=(row - 1) * 8.5 +
+                         rng.uniform(-1.5, 1.5), dx=0.0,
+                         kw=rng.choice((2, 4, 6)), pw=rng.random(), aw=rng.uniform(0.8, 2.0),
+                         off=rng.random(), deep=rng.random() < 0.2))
+    lead = min(fish, key=lambda q: -q['ph'])                        # furthest downstream
     x_hi, x_lo = bx + bw + fw, bx - fw
     frames = [blank(bh, bw) for _ in range(T)]
     for t in range(T):
         a = frames[t]
+        squeeze = 1.0 + 0.45 * math.sin(2 * math.pi * 2 * t / T)       # the school stretches and bunches
         for fi in sorted(fish, key=lambda q: q['dy']):
-            sfr = (t / T + fi['ph']) % 1.0
+            sfr = (t / T + 0.05 + (fi['ph'] - 0.05) * squeeze) % 1.0
             th = 2 * math.pi * (fi['kw'] * t / T + fi['pw'])
             x = x_hi - sfr * (x_hi - x_lo) + fi['dx'] + 3 * math.sin(th * 0.5)
             y = lane[int(x) % TW] + fi['dy'] * 0.8 + fi['aw'] * math.sin(th)
@@ -3582,8 +3588,9 @@ def school_plane(F, n=19, seed=117):
                 yy_, xx_ = np.mgrid[0:fh, 0:fw]
                 spr[BAYER[(yy_ + Y) % 4, (xx_ + X) % 4] >= fade] = 0
             # under the surface: rows waver a pixel as the ripples pass over
+            wav = int(round(0.6 * math.sin(Y * 0.7 + 2 * math.pi * 8 * t / T)))   # the whole fish wavers
             for r_ in range(fh):
-                sh = int(round(0.6 * math.sin((Y + r_) * 0.9 + 2 * math.pi * 8 * t / T)))
+                sh = wav
                 row = spr[r_:r_ + 1]
                 yw = Y + r_
                 if not (0 <= yw < bh):
@@ -3596,7 +3603,35 @@ def school_plane(F, n=19, seed=117):
                 okw = wet[min(wet.shape[0] - 1, max(0, yw + by - Y0)), (np.arange(xa, xb) + bx) % TW]
                 msk = (src[:, 3] > 0) & okw
                 a[yw, xa:xb][msk] = src[msk]
+            if fi is lead and fade >= 1:                            # a V of ripples on the surface over the lead
+                hx, hy = X + int(fw * 0.15), Y + int(fh * 0.25)
+                for k in range(2, 11):
+                    for sd in (-1, 1):
+                        xx_, yy_ = hx + k, hy + sd * int(k * 0.45)
+                        if 0 <= yy_ < bh and 0 <= xx_ < bw and ((k + t) % 4) < 3:
+                            a[yy_, xx_, :3] = WRc[8] if k < 6 else WRc[7]
+                            a[yy_, xx_, 3] = 200 if k < 6 else 140
     return frames
+
+
+def _grow(fr):
+    """A sprite at 1.5x: scale2x (EPX, so diagonals stay clean), then every fourth row and column dropped."""
+    h, w = fr.shape[:2]
+    key = fr.astype(np.int64)
+    key = (key[..., 0] << 24) | (key[..., 1] << 16) | (key[..., 2] << 8) | key[..., 3]
+    pad = np.pad(key, 1, mode='edge')
+    A, B, Cc, D = pad[:-2, 1:-1], pad[1:-1, 2:], pad[1:-1, :-2], pad[2:, 1:-1]
+    big = np.zeros((h * 2, w * 2, 4), np.uint8)
+    src = np.pad(fr, ((1, 1), (1, 1), (0, 0)), mode='edge')
+    P = fr
+    for (oy, ox, c1, c2, sh) in ((0, 0, A, Cc, (0, 1)), (0, 1, A, B, (0, 2)), (1, 0, D, Cc, (2, 1)), (1, 1, D, B, (2, 2))):
+        take = (c1 == c2)
+        n1 = src[0:-2, 1:-1] if c1 is A else src[2:, 1:-1]
+        out = np.where(take[..., None], n1, P)
+        big[oy::2, ox::2] = out
+    keep_r = [i for i in range(h * 2) if i % 4 != 3]
+    keep_c = [i for i in range(w * 2) if i % 4 != 3]
+    return big[keep_r][:, keep_c].copy()
 
 
 def shafts():
@@ -3912,8 +3947,8 @@ def creature_planes():
         fish=dict(frames=fish, sprite=(fx, fy), step=1))
 
 
-ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'school', 'floaters', 'rocks', 'fish',
-         'spray', 'guardian', 'life', 'mist_low', 'front', 'leaves', 'shafts']
+ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'floaters', 'rocks', 'fish',
+         'spray', 'guardian', 'school', 'life', 'mist_low', 'front', 'leaves', 'shafts']
 LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
             light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
 
@@ -4021,7 +4056,7 @@ def export(planes, out_dir, order=ORDER):
         eel_pool=list(EEL_POOL),
         water_line_y=EEL_POOL[1],
         fish_jump=list(FISH_JUMP),
-        creatures_draw_after='river (school), rocks (fish), spray (guardian)',
+        creatures_draw_after='rocks (fish), spray (guardian), guardian (school: it swims in front of the coils)',
         creatures=[k for k in ('school', 'guardian', 'fish') if k in planes],
         river=dict(flows='right to left', far_bank_y=[round(float(far_y(x)), 1) for x in xs],
                    near_bank_y=[round(float(near_y(x)), 1) for x in xs], sample_x=xs,
