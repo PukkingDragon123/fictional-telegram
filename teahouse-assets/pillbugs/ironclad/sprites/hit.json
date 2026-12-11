@@ -1,11 +1,11 @@
 {
  "name": "ironclad",
  "anim": "hit",
- "frames": 8,
+ "frames": 10,
  "fps": 12,
  "w": 80,
  "h": 56,
- "sheet_cols": 8,
+ "sheet_cols": 10,
  "anchor": [
   40,
   41

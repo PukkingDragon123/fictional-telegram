@@ -1,4 +1,4 @@
-"""A battle on the tea shop counter: Amanita vs Ironclad, about 7.5 s at
+"""A battle on the tea shop counter: Amanita vs Ironclad, about 10.8 s at
 12 fps, in the remade room art (teahouse-assets/remake, room 3, the tea
 ritual room), lit the way the remake is lit.
 
@@ -15,15 +15,26 @@ median over the counter top, column by column) before the grade.
 
 The toys are drawn every frame straight from their 3D sculpts in the same pixel
 style as their sprites (pillbug_sprites.style), each with a soft contact shadow
-on the counter; dust motes drift in the window light.
+on the counter; dust motes settle slowly in the window light.
 
-  0.0 s  face-off, antennae twitching; dust motes drift in the window light
-  1.0 s  taunts: Amanita wiggles, Ironclad stamps
-  2.0 s  Ironclad charges and rams
-  3.0 s  Amanita curls into a ball as it is hit and is knocked back rolling,
-         bounces off and comes rolling back: the clash
-  4.4 s  Ironclad is bowled over onto its back, legs waving
-  5.0 s  Amanita uncurls and hops for joy
+Nothing is keyframed: the fight is one simulation (Fight, pillbug_physics) at a
+fixed 120 Hz, sampled at 12 fps. Walkers drive off their legs (the walk clip's
+gait, feet planted); a curled toy is a Ball (gravity, restitution, sliding
+friction that spins it up to w = v/r, rolling resistance, a rocking settle);
+a toy turned over is a Body2D (its outline's points against the counter, with
+restitution and friction). Hits are momentum exchanges and hold a frame
+(hit-stop); grit and dust are thrown from the contacts and fall; the victory
+sparkles are thrown up and fall too.
+
+  0.0 s  face-off, antennae on springs; Ironclad stamps, Amanita sways
+  2.0 s  Ironclad backs a step, then charges off its legs
+  3.2 s  the ram: momentum passes to Amanita, which curls as it is hit and is
+         knocked away as a ball: it slides, spins up, rolls and rocks to rest
+  4.3 s  Amanita opens (a rock to a stop, plates front first, legs scrabbling,
+         then it plants and lifts), and charges back
+  6.1 s  its head shield gets under Ironclad's chin and heaves: Ironclad goes
+         over backwards and lands on its back, legs kicking (rocking on its dome)
+  7.7 s  Amanita hops twice for joy, landing squashed
 
     build(out_dir) -> frames sheet, a 1080p mp4 (nearest, crf 22), a gif"""
 import json

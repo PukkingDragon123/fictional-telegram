@@ -4,10 +4,18 @@ like a product photo or on the wooden tea shop counter.
 
 three.js r160 comes from jsDelivr (an import map); the toys' .glb files are
 embedded as base64. Orbit with the mouse or a finger; pick a toy; roll it up
-(the articulated plates curl into a ball, the model's own 'roll_up' clip);
-press Battle to have it bump a rival on the counter: a charge, the rival
-rolling into a ball and bouncing back, a rolling clash, a toy knocked onto its
-back, a victory hop.
+(the model's own 'roll_up' clip, from the same simulation as the sprites:
+a tuck, a fast curl and a clack of plates); walk it (the metachronal gait,
+feet planted); press Battle to set it against a rival on the counter.
+
+Everything that moves in space is simulated, at a fixed step, with the
+sprites' models (pillbug_physics.py) at the toys' real size and gravity:
+speeds, forces and times scale by Froude similarity. The battle: the rival
+charges and rams (a momentum exchange, a hit-stop, grit); the toy curls as
+it is hit and is knocked away as a ball (slides, spins up to rolling, rocks
+to rest), opens out, charges back, gets its head shield under the rival's
+chin and heaves it over onto its back; it hops twice (ballistic, sparkles
+thrown up that fall), and the rival kicks itself back onto its feet.
 
     write_viewer(glb_dir, out_html)"""
 import base64
@@ -145,7 +153,7 @@ body.still .stage { position: fixed; inset: 0; border: 0; border-radius: 0; aspe
     <select id="rival" aria-label="Rival toy"></select>
     <button class="btn primary" id="battle">Battle on the counter</button>
   </div>
-  <p class="foot">Each bug is an articulated model: ten overlapping tergites (seven pereon plates and three pleon segments, then the telson), a head with jointed antennae and fourteen jointed legs, conglobating on their own hinges.</p>
+  <p class="foot">Each bug is an articulated model: ten overlapping tergites (seven pereon plates and three pleon segments, then the telson), a head with jointed antennae and fourteen jointed legs, conglobating on their own hinges. The motion is simulated: gravity, bounces, rolling friction and momentum.</p>
 </div>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

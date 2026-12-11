@@ -29,15 +29,22 @@ into a closed ball with the head and tail tucked in (pillbug_model.py). They
 are sculpted as distance fields (pillbug_sdf.py, pillbug_designs.py) and
 that one sculpt feeds everything:
 
-  pillbugs/<toy>/model/    <toy>.glb (articulated: roll_up, walk, idle and
-                           ko_wiggle clips; the plates' rolled-up shapes as
-                           morph targets), <toy>_ball.glb (the rolled-up pose)
+  pillbugs/<toy>/model/    <toy>.glb (articulated, each leg in two nodes,
+                           leg_* and its knee child legd_*: roll_up, unroll,
+                           walk, idle and ko_wiggle clips at 24 fps; the
+                           plates' rolled-up shapes as morph targets),
+                           <toy>_ball.glb (the rolled-up pose)
                                                            -> pillbug_mesh.py
   pillbugs/<toy>/sprites/  pixel-art sheets 80x56 per frame: turn 24, idle 12,
-                           walk 8, roll_up 10, unroll 10, roll 8, ram 10, hit 8,
-                           ko 12, victory 10; frame 0s, per-animation JSON
-                           {name, anim, frames, fps, w, h, sheet_cols, anchor},
+                           walk 8, roll_up 10, unroll 14, roll 8, ram 12, hit 10,
+                           ko 12, victory 12; frame 0s, per-animation JSON
+                           {name, anim, frames, fps, w, h, sheet_cols, anchor;
+                           walk and roll also speed_px_s, the ground speed the
+                           feet and the rolling plates are drawn for},
                            4x sheets, 4x gifs              -> pillbug_sprites.py
+                           The motion is simulated, not keyframed: fixed
+                           120 Hz physics sampled at 12 fps (pillbug_anims.py,
+                           pillbug_physics.py).
   pillbugs/viewer/index.html   one page: the six bugs in 3D on a light grey
                            studio sweep or the wooden counter, all six lined
                            up (three.js r160, the glbs inlined)

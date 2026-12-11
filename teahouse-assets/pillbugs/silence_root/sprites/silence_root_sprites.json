@@ -52,7 +52,8 @@
     41
    ],
    "sheet": "walk_sheet.png",
-   "loop": true
+   "loop": true,
+   "speed_px_s": 5.29
   },
   "roll_up": {
    "name": "silence_root",
@@ -72,11 +73,11 @@
   "unroll": {
    "name": "silence_root",
    "anim": "unroll",
-   "frames": 10,
+   "frames": 14,
    "fps": 12,
    "w": 80,
    "h": 56,
-   "sheet_cols": 10,
+   "sheet_cols": 14,
    "anchor": [
     40,
     41
@@ -97,16 +98,17 @@
     41
    ],
    "sheet": "roll_sheet.png",
-   "loop": true
+   "loop": true,
+   "speed_px_s": 95.08
   },
   "ram": {
    "name": "silence_root",
    "anim": "ram",
-   "frames": 10,
+   "frames": 12,
    "fps": 12,
    "w": 80,
    "h": 56,
-   "sheet_cols": 10,
+   "sheet_cols": 12,
    "anchor": [
     40,
     41
@@ -117,11 +119,11 @@
   "hit": {
    "name": "silence_root",
    "anim": "hit",
-   "frames": 8,
+   "frames": 10,
    "fps": 12,
    "w": 80,
    "h": 56,
-   "sheet_cols": 8,
+   "sheet_cols": 10,
    "anchor": [
     40,
     41
@@ -147,11 +149,11 @@
   "victory": {
    "name": "silence_root",
    "anim": "victory",
-   "frames": 10,
+   "frames": 12,
    "fps": 12,
    "w": 80,
    "h": 56,
-   "sheet_cols": 10,
+   "sheet_cols": 12,
    "anchor": [
     40,
     41

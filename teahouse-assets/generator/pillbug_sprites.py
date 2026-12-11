@@ -13,7 +13,9 @@
     plate, leg or antenna crosses a farther one; then lone specks cleared
 
 render(design, pose, view) -> RGBA frame. anims(design) gives every
-animation as a list of poses; export() writes the sheets."""
+animation as a list of poses, simulated in pillbug_anims.py (fixed-step
+physics, pillbug_physics.py; a landing's squash is drawn about the contact);
+export() writes the sheets."""
 import math
 import numpy as np
 import pillbug_sdf as S

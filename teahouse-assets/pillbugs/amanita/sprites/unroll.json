@@ -1,11 +1,11 @@
 {
  "name": "amanita",
  "anim": "unroll",
- "frames": 10,
+ "frames": 14,
  "fps": 12,
  "w": 80,
  "h": 56,
- "sheet_cols": 10,
+ "sheet_cols": 14,
  "anchor": [
   40,
   41

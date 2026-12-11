@@ -11,5 +11,6 @@
   41
  ],
  "sheet": "roll_sheet.png",
- "loop": true
+ "loop": true,
+ "speed_px_s": 95.08
 }
