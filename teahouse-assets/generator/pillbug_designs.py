@@ -537,7 +537,7 @@ class Design:
                 for s in (-1, 1):
                     d = np.linalg.norm((L - np.array((0.012, 0.024, s * self.head_r[2] * 0.86))) / (0.02, 0.016, 0.03),
                                        axis=1)
-                    base = _mix(base, M['shell2']['base'] * 0.55, (1 - smoothstep(0.6, 1.0, d)) * 0.6)
+                    base = _mix(base, np.asarray(M['shell2']['base']) * 0.55, (1 - smoothstep(0.6, 1.0, d)) * 0.6)
         elif comp.mat in ('leg', 'ant'):             # the joints a shade darker
             base = base * (0.9 + 0.1 * _noise(L, 40.0, 1.0))[:, None]
         base = base * (0.93 + 0.14 * _noise(L, 85.0, 2.0))[:, None]   # micro mottling of the cuticle

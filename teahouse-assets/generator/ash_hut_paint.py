@@ -1162,3 +1162,91 @@ def mistberry_bundle(h, seed=0):
     for x in range(tie[0] - 2, tie[0] + 3):
         cv.px(x, 5, 'spirit3' if x % 2 else 'spirit2'); cv.px(x, 6, 'spirit2')
     return cv
+
+
+def bench_plane(w=40):
+    """A wooden smoothing plane seen from the side: the body with its grain, the tote at the back, the
+    front knob, the iron and its wedge set at a slant, a shaving curling out of the mouth."""
+    h = 22
+    cv = Canvas(w, h)
+    top, bot = 10, h - 2
+    for x in range(w):
+        y0 = top + (2 if x < 2 or x > w - 3 else 0)
+        for y in range(y0, bot + 1):
+            if y == bot:
+                c = 'char1'
+            elif y == y0:
+                c = 'ashsoil6' if x < w * 0.6 else 'ashsoil5'
+            elif y == y0 + 1:
+                c = 'ashsoil5'
+            else:
+                c = 'ashsoil4' if (y + x // 9) % 4 else 'ashsoil3'
+            if x == 0 or x == w - 1:
+                c = 'ashsoil2'
+            cv.px(x, y, c)
+    for x in range(3, 13):                                          # the tote, an open loop
+        for y in range(2, top):
+            edge = y == 2 or x in (3, 4, 11, 12)
+            if edge:
+                cv.px(x, y, 'ashsoil5' if (y == 2 or x == 3) else 'ashsoil3')
+    for (x, y) in ((4, 3), (5, 2)):
+        cv.px(x, y, 'ashsoil6')
+    for x in range(w - 10, w - 4):                                  # the front knob
+        for y in range(5, top):
+            d = ((x - (w - 7)) / 3.2) ** 2 + ((y - 7.5) / 2.6) ** 2
+            if d <= 1.0:
+                cv.px(x, y, 'ashsoil6' if (x < w - 7 and y < 7) else ('ashsoil4' if d < 0.6 else 'ashsoil3'))
+    mx = int(w * 0.5)
+    for k in range(0, bot - 4):                                     # the iron, slanted back, and the wedge
+        x = mx - 4 + k // 2
+        y = 4 + k
+        cv.px(x, y, 'ash6'); cv.px(x + 1, y, 'ash4')
+        if y < top + 3:
+            cv.px(x - 1, y, 'ashsoil5'); cv.px(x - 2, y, 'ashsoil4')
+    for (dx, dy, c) in ((4, top - 1, 'paper4'), (5, top - 2, 'paper4'), (6, top - 3, 'paper3'), (7, top - 3, 'paper3'),
+                        (8, top - 2, 'paper2'), (7, top - 1, 'paper2'), (6, top - 1, 'paper3')):
+        cv.px(mx + dx, dy, c)                                       # a shaving curling out of the mouth
+    return cv
+
+
+def felling_axe_lying(w=72):
+    """The felling axe laid on the bench: the haft from its swelled knob up to the head, the head
+    standing with its bit resting on the boards, the edge honed pale."""
+    h = 24
+    cv = Canvas(w, h)
+    hx = w - 15
+    for x in range(0, hx + 2):                                      # the haft, a slight S
+        t = x / hx
+        yc = 19 - 10 * t + 1.2 * math.sin(t * math.pi * 2)
+        th = 3 if x > 4 else 4
+        for k in range(th):
+            y = int(round(yc)) + k - 1
+            c = ('ashsoil6', 'ashsoil5', 'ashsoil3', 'ashsoil2')[k]
+            if 0.35 < t < 0.55 and k == 1:
+                c = 'ashsoil4'                                      # worn pale where the hands go - darker with grime
+            cv.px(x, y, c)
+    for y in range(17, 23):                                         # the knob
+        cv.px(0, y, 'ashsoil4'); cv.px(1, y, 'ashsoil3')
+    for y in range(0, h):                                           # the head: poll on top, bit flaring down
+        if y < 5:
+            x0, x1 = hx + 2, hx + 9
+        elif y < 11:
+            x0, x1 = hx + 1, hx + 10
+        else:
+            f = (y - 11) / (h - 12)
+            x0, x1 = int(hx + 2 - 3 * f), int(hx + 9 + 4 * f)
+        for x in range(x0, x1 + 1):
+            c = 'ash4'
+            if x == x0 or y == 0:
+                c = 'ash5'
+            if x == x1:
+                c = 'ash2'
+            if y >= h - 3:
+                c = 'ash7' if y == h - 1 else 'ash6'              # the honed edge
+            elif y > 13 and x < x0 + 3:
+                c = 'ash5'
+            cv.px(x, y, c)
+    for y in (7, 8, 9):                                             # the eye, the haft wedged through it
+        cv.px(hx + 4, y, 'ashsoil3'); cv.px(hx + 5, y, 'ashsoil4')
+    cv.px(hx + 4, 3, 'ash6'); cv.px(hx + 5, 2, 'ash6')
+    return cv

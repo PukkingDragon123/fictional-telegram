@@ -3252,13 +3252,14 @@ def falls_spray(frames, seed=99):
     drops = [(rng.uniform(-64, 64), rng.uniform(0, 1), rng.uniform(5, 16), rng.uniform(-2.0, 2.0)) for _ in range(96)]
     # a rainbow standing in the mist, the sun behind you and to the left
     rb = [C('ermaple', 3), C('eramber', 3), C('eryellow', 2), C('erleaf', 5), C('erdfly', 3), C('erviolet', 2)]
-    rcx, rcy, rr0 = FALLS_X + 34, POOL_BACK + 30, 64.0
-    rdist = np.hypot(xx - rcx, (yy - rcy) * 1.15)
+    rcx, rcy, rr0 = FALLS_X + 52, POOL_BACK + 40, 84.0
+    rdist = np.hypot(xx - rcx, (yy - rcy) * 1.1)
+    bow_env = np.clip(env * 2.2, 0, 1) * np.clip((rcy - 14 - yy) / 30.0, 0, 1)
     for f in range(N):
         a = frames[f]
         n = tex[(xx - x0), ((yy - y0) + f * P // N) % P]
         dens = np.clip(env * (0.4 + 0.9 * n) - 0.16, 0, 1) * 0.9
-        q = np.floor(dens * 3 + 0.25 + BAYER[yy % 4, xx % 4] * 0.5) / 3
+        q = np.floor(dens * 3 + 0.4) / 3
         on = q > 0
         col = np.where((n > 0.55)[..., None], mr[4], mr[3])
         Y, X = yy[on], xx[on] % TW
@@ -3268,10 +3269,11 @@ def falls_spray(frames, seed=99):
         a[Y[keep], X[keep], 3] = al[keep]
         # the bow: six bands, only where the mist is thick enough to hold it, shimmering as it thins
         band = ((rdist - rr0) / 1.6).astype(int)
-        bow = (band >= 0) & (band < 6) & (yy < rcy - 6) & (dens > 0.12) & (BAYER[yy % 4, xx % 4] < 0.25 + dens * 0.9)
+        shim = bow_env * (0.8 + 0.2 * n)
+        bow = (band >= 0) & (band < 6) & (shim > 0.12)
         Y, X = yy[bow], xx[bow] % TW
         a[Y, X, :3] = np.array(rb, np.uint8)[band[bow]]
-        a[Y, X, 3] = np.clip(70 + dens[bow] * 120, 0, 170).astype(np.uint8)
+        a[Y, X, 3] = (np.floor(np.clip(shim[bow], 0, 1) * 3 + 0.5) / 3 * 120 + 30).astype(np.uint8)
         for (dx, ph, vy, vx) in drops:
             t = (f / N * 2 + ph) % 1.0
             x = FALLS_X + dx + vx * t * 16

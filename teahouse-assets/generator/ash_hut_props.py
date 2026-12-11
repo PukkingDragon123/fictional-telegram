@@ -97,10 +97,11 @@ def room1():
     ty = LY.TABLE_Y
     hb = HP.half_bowl(62, 1)
     add('half_carved_bowl', R, 'counter', 330, on(ty, hb), hb, 'A bowl half carved out of a split round of ash', item='carved_bowl')
-    kn = HP.carving_knife(40)
-    add('carving_knife', R, 'counter', 400, on(ty, kn), kn, 'A hooked carving knife, its handle dark with use')
-    pl = HP.plane_tool(56)
-    add('smoothing_plane', R, 'counter', 452, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
+    ax = HP.felling_axe_lying(76)
+    add('felling_axe', R, 'counter', 404, on(ty, ax), ax, 'The felling axe laid on the bench, its haft dark where his hands go, '
+        'the edge freshly honed')
+    pl = HP.bench_plane(44)
+    add('smoothing_plane', R, 'counter', 488, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
     cd = [HP.candle(18, 0.85 + 0.15 * math.sin(2 * math.pi * f / 8 * 3), f) for f in range(8)]
     add('candle', R, 'counter', 548, on(ty, cd), cd, 'A tallow candle on a clay dish (8 frames)', fps=8)
 
