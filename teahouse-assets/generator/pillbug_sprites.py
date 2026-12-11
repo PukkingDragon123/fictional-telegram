@@ -26,8 +26,8 @@ KEY = np.array((-0.55, 0.7, 0.6))
 KEY = KEY / np.linalg.norm(KEY)
 
 FRAME = (80, 56)            # every sprite frame
-ANCHOR = (40, 46)           # where the ground under the toy's middle lands
-SCALE = 34.0                # px per model unit: the walking bug fills ~56 x 24 px of the frame
+ANCHOR = (40, 41)           # where the ground under the toy's middle lands
+SCALE = 31.0                # px per model unit: the walking bug fills ~56 x 24 px of the frame
 YAW, PITCH = 0.78, 0.3     # the three-quarter view, facing right, looking down onto the counter
 EMIT = ('glow', 'flame', 'lens')
 GLOSSY_MIN = 0.45           # materials rougher than this get no specular glint

@@ -329,7 +329,7 @@ class Toy {
       if (n === 'roll_up') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     }
     this.act.idle.play();
-    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.07),
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.04),
       new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.5 }));
     this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.0004;
     this.rolled = false; this.walking = false;

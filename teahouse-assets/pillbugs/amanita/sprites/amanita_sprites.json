@@ -6,7 +6,7 @@
  "frame_h": 56,
  "anchor": [
   40,
-  46
+  41
  ],
  "animations": {
   "turn": {
@@ -19,7 +19,7 @@
    "sheet_cols": 24,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "turn_sheet.png",
    "loop": true
@@ -34,7 +34,7 @@
    "sheet_cols": 12,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "idle_sheet.png",
    "loop": true
@@ -49,7 +49,7 @@
    "sheet_cols": 8,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "walk_sheet.png",
    "loop": true
@@ -64,7 +64,7 @@
    "sheet_cols": 10,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "roll_up_sheet.png",
    "loop": false
@@ -79,7 +79,7 @@
    "sheet_cols": 10,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "unroll_sheet.png",
    "loop": false
@@ -94,7 +94,7 @@
    "sheet_cols": 8,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "roll_sheet.png",
    "loop": true
@@ -109,7 +109,7 @@
    "sheet_cols": 10,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "ram_sheet.png",
    "loop": false
@@ -124,7 +124,7 @@
    "sheet_cols": 8,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "hit_sheet.png",
    "loop": false
@@ -139,7 +139,7 @@
    "sheet_cols": 12,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "ko_sheet.png",
    "loop": true
@@ -154,7 +154,7 @@
    "sheet_cols": 10,
    "anchor": [
     40,
-    46
+    41
    ],
    "sheet": "victory_sheet.png",
    "loop": false
