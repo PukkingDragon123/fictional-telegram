@@ -2,69 +2,69 @@
  "name": "lumber_hut",
  "frames": 96,
  "fps": 12,
- "w": 317,
+ "w": 310,
  "h": 290,
- "sheet_cols": 12,
+ "sheet_cols": 13,
  "sheet_rows": 8,
  "sheet": "lumber_hut_sheet.png",
  "frame0": "lumber_hut.png",
  "anchor": [
-  162,
+  155,
   264
  ],
  "loops": true,
  "ground_centre": [
-  162,
+  155,
   264
  ],
  "door": [
-  141,
+  134,
   242
  ],
  "porch": [
   [
-   86,
+   79,
    245
   ],
   [
-   112,
+   105,
    245
   ],
   [
-   182,
+   175,
    245
   ],
   [
-   222,
+   215,
    245
   ],
   [
-   262,
+   255,
    245
   ]
  ],
  "steps": [
   [
-   148,
+   141,
    253
   ],
   [
-   166,
+   159,
    253
   ],
   [
-   152,
+   145,
    259
   ],
   [
-   170,
+   163,
    259
   ]
  ],
  "climb_wall": [
-  161,
+  154,
   184,
-  185,
+  178,
   239
  ],
  "note": "The woodcutter's cabin seen from the clearing (oblique 3/4 like the teahouse): a sagging bark-shingle roof, ragged, grown over with grey-violet moss and lichen; firewood stacked against the side wall, sap buckets, mushrooms at the foundation, a worn path to the steps. Smoke, the swinging lanterns and their light on the porch, the carved sign (an axe and an ash leaf), the bark strips drying on the rack under the eave and the windows' light move. The ground shadow is see-through (ink at alpha 90). anchor = ground_centre: the foot of the steps. climb_wall: the planked stretch [x0, y0, x1, y1] where a salamander can climb."

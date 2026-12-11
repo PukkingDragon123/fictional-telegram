@@ -339,14 +339,12 @@ def exterior():
     sx, sy = AH.P(-36.0, 0.0, 5.0)
     sc.sprite(K.outlined(fr_), int(sx) - 1, int(sy) - fr_.h - 1, 5.0, PT_DRESS)
     sc.sprite(K.outlined(sd_), int(sx) - sd_.w - 1, int(sy) - fr_.h - 1 - int(round(sd_.w * 0.5)), 14.0, PT_DRESS)
-    for (wx, wz, y0) in ((212.0, -15.0, AH.FLOOR), (203.0, -19.0, AH.FLOOR), (-31.0, -4.0, 0.0)):   # sap buckets
+    for (wx, wz, y0) in ((210.0, -16.0, AH.FLOOR),):   # sap buckets
         bk = K.outlined(PR.bucket(11, 11, 'syrup', seed=int(wx)))
         bx, by = AH.P(wx, y0, wz)
         sc.sprite(bk, int(bx) - bk.w // 2, int(by) - bk.h + 1, wz - 0.5, PT_DRESS)
     # mushrooms and moss tufts at the foundation: the porch's foot, the chimney's, the woodpile's
-    foot = [(8, 'lantern_cap', 11), (22, 'tuft_b', 0), (36, 'ashpuff', 9), (46, 'violet_ear', 11), (104, 'ghostgill', 10),
-            (116, 'tuft_a', 0), (134, 'lantern_cap', 12), (150, 'ashpuff', 8), (172, 'violet_ear', 12), (190, 'tuft_c', 0),
-            (206, 'ghostgill', 11), (222, 'lantern_cap', 10)]
+    foot = [(20, 'tuft_b', 0), (40, 'lantern_cap', 12), (134, 'violet_ear', 12), (196, 'tuft_c', 0), (214, 'ghostgill', 11)]
     for j, (wx, kind, hh) in enumerate(foot):
         if kind.startswith('tuft'):
             spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1))
@@ -354,9 +352,7 @@ def exterior():
             spr = K.outlined(PR.mushroom(hh, kind, seed=50 + j).trim()[0])
         bx, by = AH.P(float(wx), 0.0, AH.VZ0 - 1.0)
         sc.sprite(spr, int(bx) - spr.w // 2, int(by) - spr.h + 2, AH.VZ0 - 1.5, PT_DRESS)
-    for j, (wx, wz, kind, hh) in enumerate(((-46.0, 24.0, 'ashpuff', 9), (-42.0, 18.0, 'tuft_b', 0),
-                                              (-20.0, 1.0, 'violet_ear', 12), (-9.0, 2.0, 'lantern_cap', 10),
-                                              (-24.0, 0.0, 'tuft_a', 0))):
+    for j, (wx, wz, kind, hh) in enumerate(((-42.0, 18.0, 'tuft_b', 0), (-12.0, 2.0, 'ashpuff', 10))):
         spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1)) if kind.startswith('tuft') else \
             K.outlined(PR.mushroom(hh, kind, seed=70 + j).trim()[0])
         bx, by = AH.P(wx, 0.0, wz)

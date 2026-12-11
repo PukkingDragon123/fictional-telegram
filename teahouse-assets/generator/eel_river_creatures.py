@@ -71,15 +71,18 @@ OUT = os.path.join(ROOT, 'eel_river', 'creatures')
 # ---------------------------------------------------------------- colours (dark -> light, hue-shifted)
 RIVER_RAMPS = {
     # the guardian's old hide: blue-black in the deep shadow, mossy olive, dull khaki in the light
-    'eelhide':  [(13, 17, 24), (21, 28, 35), (31, 41, 46), (44, 56, 57), (60, 73, 66), (80, 92, 77),
-                 (104, 112, 88), (132, 134, 104), (166, 162, 128)],
+    'eelhide':  [(13, 19, 23), (20, 30, 33), (29, 43, 44), (40, 58, 55), (54, 75, 66), (71, 93, 78),
+                 (92, 112, 92), (118, 134, 110), (150, 162, 134)],
     # throat, lips, belly plates: old ivory and ochre, stained
     'eelbelly': [(38, 32, 34), (62, 54, 50), (92, 82, 68), (124, 112, 88), (156, 144, 108), (188, 176, 134),
                  (218, 208, 168)],
     # the trailing fins: dusky teal membrane going violet at the tips
-    'eelfin':   [(16, 22, 34), (26, 38, 52), (40, 56, 68), (58, 78, 86), (82, 104, 104), (112, 134, 124),
-                 (150, 168, 150)],
-    'finedge':  [(40, 32, 52), (62, 52, 74), (88, 78, 98), (118, 108, 124), (152, 144, 152)],
+    'eelfin':   [(16, 26, 32), (25, 40, 46), (37, 57, 60), (53, 77, 75), (74, 100, 92), (100, 124, 110),
+                 (132, 152, 132)],
+    'finedge':  [(36, 52, 54), (52, 72, 70), (72, 96, 88), (98, 122, 108), (128, 148, 128)],
+    # the guardian's weeds: quiet olive-jade
+    'galgae':   [(16, 28, 24), (24, 42, 32), (35, 58, 40), (50, 76, 48), (70, 96, 58), (96, 118, 74),
+                 (128, 144, 96)],
     # weeds: hair algae and brown kelp
     'algae':    [(14, 28, 20), (22, 44, 26), (36, 66, 32), (58, 90, 38), (88, 116, 46), (124, 144, 60),
                  (166, 176, 84)],
@@ -493,9 +496,9 @@ BODY = (P_NECK, P_COIL, P_TAIL)
 H_TOP = prof([(-30, 11), (-22, 15), (-12, 18), (-2, 19.5), (5, 19.6), (11, 18.2), (16, 15.2), (23, 12.5), (31, 10.8),
               (39, 9.4), (46, 8), (53, 6)])
 H_MOUTH = prof([(-30, -7.5), (-11, -9), (-2, -8), (10, -6), (22, -4), (34, -2.4), (45, -1.2), (53, -0.6)])
-H_BOT = prof([(-30, -26), (-16, -27.5), (-4, -26), (8, -22), (20, -16.5), (31, -12), (39, -9.6), (46, -7.4),
+H_BOT = prof([(-30, -22), (-16, -23), (-4, -22), (8, -19), (20, -14.5), (31, -11), (39, -8.8), (46, -6.8),
               (53, -3.8)])
-H_W = prof([(-30, 23), (-20, 27), (-10, 29), (0, 28.5), (7, 26.5), (13, 23), (19, 18.8), (25, 15.4), (31, 13.4),
+H_W = prof([(-30, 21), (-20, 24.5), (-10, 26), (0, 25.8), (7, 24.4), (13, 21.6), (19, 18.2), (25, 15.4), (31, 13.4),
             (37, 12.4), (43, 11.8), (49, 10.9), (53, 9.0)])
 EYE_X = 16.5
 EYE_DIR = (0.74, 0.42, 0.53)           # the eyes look forward and out, from under the brow
@@ -582,7 +585,7 @@ def head_bumps(x, y, z, upper):
         for kx, kz, ka in ((2.5, 18.5, 1.7), (-4.5, 19.5, 1.5), (-11, 18, 1.2)):
             amp += top * ka * np.exp(-((x - kx) ** 2 + (az - kz) ** 2) / 5.5)                    # bony knobs
         amp += top * 1.8 * np.exp(-(z / 4.5) ** 2) * smooth01((x + 24) / 8) * smooth01((0 - x) / 8)   # crown crest
-        amp += top * 1.8 * np.exp(-((x - 46) ** 2 + (az - 7) ** 2) / 8.0)                        # nostril swellings
+        amp += top * 1.3 * np.exp(-((x - 47) ** 2 + (az - 6.5) ** 2) / 8.0)                      # low nostril swellings
     else:
         amp += 1.4 * np.exp(-((x - 42) / 5) ** 2) * np.exp(-(z / 6) ** 2)                        # chin knob
         amp += 2.2 * np.exp(-((x + 4) / 9) ** 2) * np.exp(-((az - 22) / 6) ** 2)                 # jowls
@@ -630,15 +633,34 @@ def head_frame(p):
 HS = 1.22                       # head units -> scene pixels
 
 
+# the skull is lofted short and broad, then drawn out ahead of the eyes into a long tapered dragon
+# snout: lengthened by SNOUT_K, narrowing and flattening toward the tip (everything riding on the
+# head - nostrils, barbel roots, lips - goes through this, so it all follows)
+SNOUT_X0, SNOUT_K = 19.0, 0.17
+SNOUT_W, SNOUT_H = 0.42, 0.1
+
+
+def _snout_taper(x):
+    q = smooth01((x - SNOUT_X0) / (SNOUT - SNOUT_X0))
+    return 1 - SNOUT_W * q, 1 - SNOUT_H * q
+
+
 def to_world(fr, x, y, z):
     O, F, U, L = fr
-    return O + HS * (x[..., None] * F + y[..., None] * U + z[..., None] * L)
+    x = np.asarray(x, float)
+    wz, hy_ = _snout_taper(x)
+    xs = np.where(x > SNOUT_X0, SNOUT_X0 + (x - SNOUT_X0) * (1 + SNOUT_K), x)
+    y, z = np.asarray(y, float) * hy_, np.asarray(z, float) * wz
+    return O + HS * (xs[..., None] * F + y[..., None] * U + z[..., None] * L)
 
 
 def to_local(fr, P):
     O, F, U, L = fr
     d = P - O
-    return d @ F / HS, d @ U / HS, d @ L / HS
+    xs, y, z = d @ F / HS, d @ U / HS, d @ L / HS
+    x = np.where(xs > SNOUT_X0, SNOUT_X0 + (xs - SNOUT_X0) / (1 + SNOUT_K), xs)
+    wz, hy_ = _snout_taper(x)
+    return x, y / hy_, z / wz
 
 
 def build_head(cl, fr, p, zoom, dens=1.6):
@@ -690,11 +712,6 @@ def build_head(cl, fr, p, zoom, dens=1.6):
         t = np.linspace(0, 1, len(C))
         R_ = np.interp(t, np.linspace(0, 1, len(BROW_R)), BROW_R) * HS
         tube(cl, C, R_, np.tile(fr[2], (len(C), 1)), P_BROW, zoom, flat=np.full(len(C), 0.8), dens=dens)
-    # tubular nostrils, pointing forward and up
-    for side in (1, -1):
-        base = to_world(fr, np.array([46.5]), np.array([8.4]), np.array([6.6 * side]))[0]
-        tip = base + 3.4 * fr[1] + 2.2 * fr[2] + 0.8 * side * fr[3]
-        strand(cl, [base - 1.0 * fr[2], base, tip], 2.5, 2.1, P_NOSE, zoom)
 
 
 def neck_curve(p, fr):
@@ -756,11 +773,14 @@ def ragged(seed, teeth=5, depth=0.22, notch=0.3):
     return f
 
 
+CALM = 0.6                     # how far the soft parts drift: an old, unhurried creature
+
+
 def build_soft(cl, p, fr, neck, zoom):
     """Crest, mane, barbels, weeds - everything that drifts in the current."""
     O, F, U, L = fr
     T = 2 * math.pi * p['t']
-    sw = p['sway']
+    sw = p['sway'] * CALM                              # everything drifts slowly, a little
     down = np.array([0, -1.0, 0])
     cur = np.array([1.0, 0, -0.25])                    # the river runs left to right, a little away
     # -- the crest along the back of the neck, swept back
@@ -772,7 +792,7 @@ def build_soft(cl, p, fr, neck, zoom):
     out = _norm(dors[i0:i1] - 0.75 * Tn[i0:i1])
     ln = 9 + 7 * np.linspace(0, 1, len(base)) ** 1.5
     wave = lambda s, t, P: (np.sin(T + s * 9.0)[..., None] * (1.2 * sw * t ** 1.5)[..., None] * L[None, None, :])
-    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(3, teeth=9, depth=0.3, notch=0.45))
+    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(3, teeth=4, depth=0.08, notch=0.12))
     # -- the crest over the back of the skull, streaming back
     xs = np.linspace(-6, -28, 10)
     base = to_world(fr, xs, H_TOP(xs) + 0.5, np.zeros_like(xs))
@@ -780,20 +800,21 @@ def build_soft(cl, p, fr, neck, zoom):
     out = _norm(np.cos(ang)[:, None] * -F + np.sin(ang)[:, None] * U)
     ln = np.interp(xs, [-28, -18, -6], [26, 30, 14])
     wave = lambda s, t, P: ((np.sin(T + 1.3 + s * 6.0) * 2.0 * sw * t ** 1.6)[..., None] * L[None, None, :]
-                            + (5.0 * t ** 2)[..., None] * down[None, None, :])
-    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(7, teeth=5, depth=0.3, notch=0.45), a_tag=1.0)
-    # -- brow fins: a pair of swept-back fin-horns rising from the brow ridges
+                            + (8.0 * t ** 2)[..., None] * down[None, None, :])
+    sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(7, teeth=3, depth=0.08, notch=0.1), a_tag=1.0)
+    # -- brow fins: a pair of soft swept-back fins from the brow ridges, lying back and trailing
     for side in (1, -1):
         xs = np.linspace(9, -8, 8)
         zs = side * np.interp(xs, [-8, 9], [17.5, 14.5])
         base = to_world(fr, xs, H_TOP(xs) + 1.5, zs)
         f = np.linspace(0, 1, len(xs))[:, None]
-        out = _norm(-(0.5 + 0.3 * f) * F + (0.75 - 0.25 * f) * U + side * 0.5 * L)
-        ln = np.interp(xs, [-8, 0, 9], [38, 32, 14])
+        out = _norm(-(0.8 + 0.2 * f) * F + (0.4 - 0.2 * f) * U + side * 0.45 * L)
+        ln = np.interp(xs, [-8, 0, 9], [34, 28, 12])
         ph = T + 0.6 + side * 0.8
         wave = (lambda ph: lambda s, t, P: ((np.sin(ph + s * 4.0) * 1.6 * sw * t ** 1.5)[..., None] * L[None, None, :]
-                                           + (3.0 * t ** 2)[..., None] * (-F)[None, None, :]))(ph)
-        sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(17 + (side > 0), teeth=3, depth=0.42, notch=0.3),
+                                           + (3.0 * t ** 2)[..., None] * (-F)[None, None, :]
+                                           + (5.0 * t ** 2)[..., None] * down[None, None, :]))(ph)
+        sheet(cl, base, out, ln, P_CREST, zoom, wave=wave, edge=ragged(17 + (side > 0), teeth=2, depth=0.08, notch=0.1),
               a_tag=0.8)
     # -- the mane: three broad tattered lobes behind each cheek, fanning back and out, trailing
     for side in (1, -1):
@@ -810,15 +831,14 @@ def build_soft(cl, p, fr, neck, zoom):
                                                + (6.0 * t ** 2)[..., None] * down[None, None, :]
                                                + (3.0 * t ** 2 * p['drift'])[..., None] * cur[None, None, :]))(ph)
             sheet(cl, base, out, np.full(n, lnk) * (1 - 0.18 * np.abs(f[:, 0]) ** 2), P_MANE, zoom, wave=wave,
-                  edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=3, depth=0.2, notch=0.35), a_tag=k)
-    # -- barbels: the long pair from the upper lip, the shorter pair from the mouth corners, a chin pair
-    # they grow from the upper lip beside the nostrils, sweep out and back past the cheeks, sag,
-    # and curl at the tips; heavy and slow, they swing with the head and drift a little downstream
+                  edge=ragged(11 + k * 5 + (side > 0) * 31, teeth=3, depth=0.07, notch=0.1), a_tag=k)
+    # -- barbels: the long pair from the upper lip, a short fine pair from the mouth corners; long
+    # and thin, they stream out and back past the cheeks like silk ribbons, a slow wave running
+    # down them, sagging gently and turning up at the tips, drifting a little downstream
     for side in (1, -1):
         sd = side
-        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-1.0, -6.0, 4.5), 9, 11.0, 1.4),
-                                              ('corner', (-6.0, -9.0, 27.0), (1, -3, 6), 4, 9.0, 1.35),
-                                              ('chin', (42.0, -8.0, 4.4), (1.5, -4, 1.0), 3, 7.0, 1.1)):
+        for kind, root, first, n, seg, r0 in (('long', (45.0, -0.4, 9.6), (-1.5, -4.5, 4.5), 13, 9.0, 0.9),
+                                              ('corner', (-6.0, -9.0, 24.0), (1, -3, 5), 5, 7.5, 0.75)):
             x, y, z = root
             P0 = to_world(fr, np.array([x]), np.array([y]), np.array([z * sd]))[0]
             P1 = to_world(fr, np.array([x + first[0]]), np.array([y + first[1]]), np.array([(z + first[2]) * sd]))[0]
@@ -830,16 +850,15 @@ def build_soft(cl, p, fr, neck, zoom):
                 ph = T + sd * 1.1 + j * 0.55 + (kind == 'corner') * 2.0
                 swing = np.array([math.sin(ph) * 1.3, 0.0, math.cos(ph * 0.9) * 1.0]) * sw * (0.3 + f)
                 if kind == 'long':
-                    g = 0.24 + 0.2 * f                                     # sags more as it goes
-                    s_curve = out_ * 0.26 * math.cos(math.pi * f * 1.6) - F * 0.1
+                    g = 0.13 + 0.1 * f                                     # sags gently as it goes
+                    s_curve = out_ * 0.3 * math.cos(math.pi * f * 1.6) - F * 0.35
                     curl = (-out_ * 0.55 + U * 0.25 + F * 0.3) * float(smooth01((f - 0.62) / 0.38))
-                    d = _norm(d * (1 - g) + down * g + s_curve * 0.35 + curl * 0.5 + cur * 0.06 * p['drift'] + swing * 0.04)
+                    d = _norm(d * (1 - g) + down * g + s_curve * 0.35 + curl * 0.4 + cur * 0.1 * p['drift'] + swing * 0.05)
                 else:
                     d = _norm(d * (1 - 0.4) + down * 0.4 + cur * 0.08 * p['drift'] + swing * 0.05)
                 pts.append(pts[-1] + d * seg * (1 - 0.25 * f * (kind == 'long')) + swing)
-            strand(cl, pts, r0, 0.42, P_BARBEL, zoom, tag={'long': 0, 'corner': 1, 'chin': 2}[kind])
-            if kind != 'chin':
-                DRIPS.append(pts[-1])
+            strand(cl, pts, r0, 0.3, P_BARBEL, zoom, tag={'long': 0, 'corner': 1}[kind])
+            DRIPS.append(pts[-1])
     # -- weeds hanging off the jaw like an old beard: clumps of strands that curl and drift
     rng = random.Random(5)
     for j, (x, zz, tag) in enumerate(((38, 0.05, 0.6), (29, -0.3, 0.75), (26, 0.35, 0.15), (16, -0.1, 0.55),
@@ -1191,7 +1210,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     st = np.sin(arc * 1.9 + 0.7 * np.sin(b.u * 0.3)) * 0.06
     alg = hide & (film + st > 0.72)
     ai = np.clip(quant(vcell, 7, 1, 5) - 1 * rim - 2 * shadow - np.round(1.4 * ao).astype(int), 0, 6)
-    img.ramp(alg, 'algae', ai)
+    img.ramp(alg, 'galgae', ai)
     # belly plates: broad, ivory, stained, dark seams
     pu = b.u * detail / 6.6
     pa = pu - np.floor(pu)
@@ -1203,7 +1222,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     seam = belly & (av < math.pi - belly_w + 0.13)
     img.ramp(seam, 'eelhide', np.clip(quant(v, 9, 1, 6) - 2, 0, 8) - shadow)
     # wet highlights broken along the scale lips
-    wet = body & (sp > 0.55) & ~shadow & (lip | belly) & ~missing
+    wet = body & (sp > 0.72) & ~shadow & (lip | belly) & ~missing
     img.ramp(wet & hide, 'eelhide', np.where(sp > 0.8, 8, 7))
     img.ramp(wet & belly & (pa > 0.2), 'eelbelly', 6)
     # ------------------------------------------------ the head
@@ -1233,7 +1252,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     hh = hash2(gx, gy, 12.0)
     cx_, cy_ = (gx + 0.3 + 0.4 * hash2(gx, gy, 3.0)) * 4.5, (gy + 0.3 + 0.4 * hash2(gx, gy, 4.0)) * 4.5
     spot = (head | jaw) & (np.hypot(hx - cx_, harc - cy_) < 1.25) & (hx < 36) & (hx > -16)
-    hi = hi + 1 * (spot & (hh > 0.88)) - 1 * (spot & (hh < 0.08))
+    hi = hi - 1 * (spot & (hh < 0.04))                                  # only a few faint ones
     # wrinkles across the snout and round the eye; heavy folds along the jowls
     wr = np.zeros_like(hx, dtype=bool)
     wl = np.zeros_like(wr)
@@ -1242,7 +1261,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
         wr |= head & (rel > 6) & (np.abs(hx - w) < 0.38) & (np.abs(hz) < 11.5 - (xk - 25) * 0.3)
         wl |= head & (rel > 6) & (hx - w >= 0.38) & (hx - w < 0.95) & (np.abs(hz) < 11.5 - (xk - 25) * 0.3)
     hi = hi - 2 * wr + 1 * wl
-    lipband = head & (rel < 2.4)
+    lipband = head & (rel < 1.3)
     hi = hi - 2 * shadow - np.round(1.6 * ao).astype(int)
     # rim light along the top of the skull where it turns away from you (the facing pose)
     Vh = view_at(b.P)
@@ -1251,7 +1270,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     hi = hi + 2 * hrim
     img.ramp(head & ~lipband, 'eelhide', hi)
     # an old scar from the left brow down across the snout
-    for (x0, z0, x1, z1) in ((4.0, -17.0, 40.0, 3.0), (10.0, 14.0, 20.0, 19.5)):
+    for (x0, z0, x1, z1) in ((10.0, 14.0, 20.0, 19.5),):
         dx_, dz_ = x1 - x0, z1 - z0
         L2 = dx_ * dx_ + dz_ * dz_
         tt = np.clip(((hx - x0) * dx_ + (hz - z0) * dz_) / L2, 0, 1)
@@ -1265,13 +1284,12 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
              - 0.35 * smooth01((hx - 2) / 10))                       # the crown, not the brow and forehead
     hst = np.sin(harc * 1.3 + 0.8 * np.sin(hx * 0.5)) * 0.06
     halg = head & (hfilm + hst > 0.76) & (rel > 9)
-    img.ramp(halg, 'algae', np.clip(quant(vh, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
+    img.ramp(halg, 'galgae', np.clip(quant(vh, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
     # bony brow knobs and the brow ridge: old ivory bone showing through
-    bone = head & (bump > 3.4)
+    bone = head & (bump > 4.4)
     img.ramp(bone, 'eelhide', quant(vh, 9, 2, 8, 0.3 * face_st) - 2 * shadow)
     img.ramp(head & (bump > 2.4) & (bump <= 3.4), 'eelhide', hi + 1 - 2 * shadow)
-    img.ramp(lipband & ~shadow, 'eelbelly', quant(v, 7, 1, 5) - 1 * (rel < 0.9) - np.round(1.4 * ao).astype(int))
-    img.ramp(lipband & shadow, 'eelhide', np.clip(hi + 1, 1, 6) - 2 * (rel < 0.9))      # a lip in shade stays a lip
+    img.ramp(lipband, 'eelhide', np.clip(hi - 1, 1, 6) - 1 * (rel < 0.7))              # a quiet, closed mouth line
     # the brow shelves: old bone under worn hide, ridged with growth lines, ivory where the light
     # catches the top, a crust of algae along the back
     bro = part == P_BROW
@@ -1283,7 +1301,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
         img.ramp(bro & (vbr > 0.66) & ~shadow & ~ring, 'eelbelly', quant(vbr, 7, 2, 5))
         img.ramp(bro & (vbr > 0.86) & ~shadow & ~ring & (np.abs(b.v) < 0.8), 'eelbelly', 6)
         balg = bro & (b.N @ fr[2] > 0.55) & (fbm(b.u * 0.25, b.v * 1.3, 21.0) > 0.6)
-        img.ramp(balg, 'algae', np.clip(quant(vbr, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
+        img.ramp(balg, 'galgae', np.clip(quant(vbr, 7, 1, 5) - 1 - 2 * shadow, 0, 6))
     # the lower jaw: hide on the sides, a pale chin and throat with plates, folds along the jowls
     jw = jaw
     wj = H_W(hx) * 0.93
@@ -1301,14 +1319,21 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     tv = cell_mean(tkey, vj, under_j)
     img.ramp(under_j, 'eelbelly', quant(tv, 7, 1, 5) - 2 * (ta < 0.18) + 1 * ((ta > 0.18) & (ta < 0.4))
              - 1 * jsh - np.round(1.2 * ao).astype(int))
-    img.ramp(jw & (rel > -1.6) & (rel < -0.5), 'eelbelly', quant(vj, 7, 2, 5) - 1 * jsh)          # the lower lip
+    img.ramp(jw & (rel > -1.4) & (rel < -0.6) & ~jsh, 'eelhide', np.clip(ji + 1, 2, 7))          # the lower lip
     # wet glints on the snout and brow
-    hw = (head | jw) & (sp > 0.62) & ~shadow & (face_st > -0.2)
+    hw = (head | jw) & (sp > 0.78) & ~shadow & (face_st > 0.2)
     img.ramp(hw & ~lipband & ~bone, 'eelhide', np.where(sp > 0.85, 8, 7))
     # inside the mouth
     maw = part == P_MAW
     img.ramp(maw, 'maw', np.clip(1 + np.round((hx + 6) / 16).astype(int) + (b.a > 0.5), 0, 4) - shadow)
-    # nostrils: tubes with a dark opening
+    # nostrils: two narrow slits near the tip of the snout, angled back
+    for side in (1, -1):
+        dz_ = hz - side * (6.4 - 0.35 * (hx - 47))
+        sl = head & (rel > 3) & (((hx - 47.0) / 2.4) ** 2 + (dz_ / 0.9) ** 2 < 1)
+        img.ramp(sl, 'eelhide', 1, keep=True)
+        img.ramp(head & (rel > 3) & ~sl & (((hx - 47.0) / 3.0) ** 2 + ((dz_ + side * 0.9) / 1.0) ** 2 < 1), 'eelhide',
+                 np.clip(hi + 1, 2, 8))
+    # (old tubular nostrils: kept for completeness, no longer built)
     nose = part == P_NOSE
     img.ramp(nose, 'eelhide', quant(v, 9, 4, 8) - shadow)
     nv_ = (b.N * view_at(b.P)).sum(-1)
@@ -1321,7 +1346,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     img.ramp(bar & (b.u > 0.8), 'eelbelly', quant(v, 7, 2, 5) - shadow)
     alg_s = part == P_ALGAE
     agi = quant(v, 7, 1, 4) + (b.u > 0.6) - shadow
-    img.ramp(alg_s & (b.b >= 0.3), 'algae', agi)
+    img.ramp(alg_s & (b.b >= 0.3), 'galgae', agi)
     img.ramp(alg_s & (b.b < 0.3), 'kelp', agi)
     kelp = part == P_KELP
     ki = quant(v, 6, 1, 4) - 1 * (np.abs(b.u - 0.5) < 0.14) + 1 * (np.abs(b.u - 0.5) > 0.38) - shadow
@@ -1333,7 +1358,7 @@ def paint_guardian(b, p, info, zoom=1.0, detail=1.0):
     ray = np.abs(rp - np.round(rp)) < 0.08 + 0.05 * (1 - b.v)
     vf = 0.42 + 0.55 * np.clip(b.N @ LIGHT * 0.5 + 0.5, 0, 1) - 0.1 * b.v
     fi = quant(vf, 7, 1, 6, 0.25 * np.sin(rp * 6.283 + b.v * 3))
-    fi = fi - 1 * ray - 1 * (ray & (b.v < 0.5)) - 1 * shadow - np.round(1.2 * ao).astype(int)
+    fi = fi - 1 * (ray & (b.v < 0.7)) - 1 * shadow - np.round(1.2 * ao).astype(int)
     low = (part == P_CREST) & ((b.a > 1.5) | (b.a < 0.5)) | (part == P_TAILFIN)
     fi = fi - 1 * low
     tip = b.v > 0.8 + 0.08 * np.sin(rp * 3.1)
@@ -1450,14 +1475,9 @@ def stamp_barnacle(img, x, y, r, rng):
             img.keep[Y, X] = True
 
 
-HEAD_BARNACLES = [(2, 25.5, 12, 3), (-3, 25.2, 15, 2), (6, 25, 9, 2), (-1, 24.5, 9.5, 2),
-                  (-12, 21.5, 9, 3), (-16, 20.5, 12, 2), (-14, 21, 5, 2),
-                  (-6, 24.5, -12, 3), (-1, 25, -15, 2), (-10, 23, -9, 2), (-20, 19.5, -6, 2), (-22, 18.5, -11, 3),
-                  ]
-BODY_BARNACLES = [(P_NECK, 150, 0.2, 3), (P_NECK, 156, -0.3, 2), (P_NECK, 120, 0.5, 3), (P_NECK, 126, 0.9, 2),
-                  (P_NECK, 70, 0.6, 3), (P_NECK, 76, 0.2, 2), (P_NECK, 40, -0.4, 2), (P_COIL, 40, 0.1, 3),
-                  (P_COIL, 48, 0.5, 2), (P_COIL, 70, -0.3, 3), (P_COIL, 76, 0.2, 2), (P_COIL, 100, 0.4, 2),
-                  (P_COIL, 28, -0.5, 2), (P_TAIL, 30, 0.4, 2)]
+HEAD_BARNACLES = [(-12, 21.5, 9, 2), (-16, 20.5, 12, 1), (-20, 19.5, -6, 2)]
+BODY_BARNACLES = [(P_NECK, 120, 0.5, 2), (P_NECK, 70, 0.6, 2), (P_COIL, 40, 0.1, 2), (P_COIL, 70, -0.3, 2),
+                  (P_COIL, 100, 0.4, 1)]
 
 
 def paint_barnacles(img, b, hx, hy, hz, zoom=1.0):
@@ -1468,7 +1488,7 @@ def paint_barnacles(img, b, hx, hy, hz, zoom=1.0):
         if d.flat[i] < 4.0:
             Y, X = np.unravel_index(i, d.shape)
             rng = random.Random(k)
-            for j in range(r + 1):
+            for j in range(1 + (r > 1)):
                 ox, oy = (0, 0) if j == 0 else (rng.randint(-3, 3), rng.randint(-2, 2))
                 stamp_barnacle(img, X + int(ox * zoom), Y + int(oy * zoom), ((r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.8)) * zoom, rng)
     for k, (prt, u, v, r) in enumerate(BODY_BARNACLES):
@@ -1478,7 +1498,7 @@ def paint_barnacles(img, b, hx, hy, hz, zoom=1.0):
         if d.flat[i] < 3.0:
             Y, X = np.unravel_index(i, d.shape)
             rng = random.Random(100 + k)
-            for j in range(r + 2):
+            for j in range(1 + (r > 1)):
                 ox, oy = (0, 0) if j == 0 else (rng.randint(-4, 4), rng.randint(-3, 3))
                 stamp_barnacle(img, X + int(ox * zoom), Y + int(oy * zoom), ((r * 0.75 + 0.3) if j == 0 else rng.uniform(1.0, 1.9)) * zoom, rng)
 
@@ -1487,7 +1507,7 @@ def paint_glow(img, b, p):
     """Soft glowing spots along the lateral line, breathing with p['glow']."""
     body = np.isin(b.part, BODY)
     av = np.abs(b.v)
-    step = np.where(b.part == P_TAIL, 9.0, 15.0)
+    step = np.where(b.part == P_TAIL, 14.0, 24.0)
     du = b.u - np.round(b.u / step) * step
     side = np.where(b.v > 0, 1, -1)
     dv = (av - 1.5) * b.a
@@ -1495,10 +1515,9 @@ def paint_glow(img, b, p):
     rr = np.where(b.part == P_TAIL, 0.75, 1.0)
     vis = body & (b.part != P_COIL) | (body & (side < 0))
     core = vis & (d < 0.95 * rr)
-    halo = vis & (d >= 0.95 * rr) & (d < 1.9 * rr)
     g = p['glow']
-    img.ramp(halo, 'glow', 0 + (g > 0.5), keep=True)
-    img.ramp(core, 'glow', 2 + (g > 0.35) + (g > 0.8), keep=True)
+    img.ramp(core & ~(d < 0.5 * rr), 'glow', 0 + (g > 0.6), keep=True)
+    img.ramp(core & (d < 0.5 * rr), 'glow', 1 + (g > 0.5), keep=True)
 
 
 def pixel_eye(img, X, Y, rx, ry, lid, look, inner, allow, glow=0.5, hide_idx=4, kind='guardian'):
@@ -1602,7 +1621,7 @@ def guardian_eyes(img, b, p, info, zoom):
         Xa, Ya, _ = project(Pw + np.array([1.0, 0, 0]), zoom, info['ox'], info['oy'])
         lens_k = math.hypot(Xa - X, Ya - Y) / zoom
         k = max(0.45, face) ** 0.6
-        rx, ry = 6.6 * zoom * k * lens_k ** 0.8, 4.6 * zoom * lens_k ** 0.8
+        rx, ry = 5.6 * zoom * k * lens_k ** 0.8, 3.8 * zoom * lens_k ** 0.8
         look = p['look']
         if s > 0.02:
             # the pupils turn toward the camera: the pupil sits where the eyeball faces the eye
@@ -1765,7 +1784,7 @@ def draw_guardian(p, zoom=1.0, W=GW, H=GH, ox=GOX, oy=GOY, detail=1.0, water=Tru
         LENS[0] = None
 
 
-LENS_AT = dict(shift=np.zeros(3), dist=145.0, y0=70.0, y1=150.0, tilt=20.0, mag=0.2)
+LENS_AT = dict(shift=np.zeros(3), dist=175.0, y0=70.0, y1=150.0, tilt=20.0, mag=0.2)
 
 
 def _draw_guardian(p, cl, info, zoom, W, H, ox, oy, detail, water, splash, seed, calm):

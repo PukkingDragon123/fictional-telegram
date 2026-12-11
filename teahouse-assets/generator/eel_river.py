@@ -563,6 +563,7 @@ POOL = (440, 872)         # the deep pool's extent along the river
 EEL_POOL = (522, 270, 260)          # clear water for the guardian: x, waterline y, width
 FISH_JUMP = (1112, 252)             # a gap in the right-hand rapids for a leaping fish
 Y0, Y1 = 170, 346                    # rows the flow is solved over
+RUSH = 2.6                           # how much faster than its solved speed the river runs: a torrent
 KY = 2.4                             # one screen row of water is KY px of depth (the view looks down at ~25 deg)
 
 
@@ -662,7 +663,7 @@ def solve_flow():
     q = np.clip((yy - fy) / (nyl - fy), 0, 1)
     rk = rapids(np.arange(TW))[None, :]
     pk = pool_k(np.arange(TW))[None, :]
-    depth = (0.3 + 0.7 * np.sin(np.pi * q) ** 0.7) * (1.0 - 0.45 * rk + 3.2 * pk)
+    depth = (0.3 + 0.7 * np.sin(np.pi * q) ** 0.7) * (1.0 - 0.6 * rk + 8.0 * pk)
     depth = np.maximum(depth, 0.12)
     rockm = np.zeros_like(water)
     rock_ids = np.full(water.shape, -1)
@@ -766,7 +767,7 @@ def travel_time(F, loop=N):
             else:
                 foam_l[x] = np.maximum(foam_l[x], fo)
     total = tau_l[0]
-    T0 = max(1, round(np.median(total) / loop)) * loop
+    T0 = max(1, round(np.median(total) / loop / RUSH)) * loop
     tau_l = tau_l * (T0 / total)[None, :]
     pi = np.clip((psi * nl).astype(int), 0, nl - 1)
     xs = np.broadcast_to(np.arange(TW)[None, :], psi.shape)
@@ -810,15 +811,15 @@ def lane_tables(lanes, seed=5, loop=N, res=8):
     L = loop * res
     lut = np.zeros((lanes, L), np.int16)
     for j in range(lanes):
-        if rng.random() < 0.35:
+        if rng.random() < 0.12:
             continue
         p = rng.randrange(L)
-        for _ in range(rng.choice((1, 1, 2))):
-            ln = rng.randint(int(res * 2.5), int(res * 7.0))
-            code = 1 if rng.random() < 0.72 else 2
+        for _ in range(rng.choice((1, 2, 2, 3))):
+            ln = rng.randint(int(res * 3), int(res * 9))
+            code = 1 if rng.random() < 0.62 else 2
             for k in range(ln):
                 lut[j, (p + k) % L] = code
-            p += ln + rng.randint(res * 4, res * 10)
+            p += ln + rng.randint(res * 2, res * 7)
     return lut
 
 
@@ -877,7 +878,7 @@ def water_frames(F, seed=11):
     psi, tau, speed, foam = F['psi'], F['tau'], F['speed'], F['foam']
     wet, rk, pk = F['wet'], F['rk'], F['pk']
     yy, xx = F['yy'], F['xx']
-    lanes = 64
+    lanes = 110
     res = 8
     lut = lane_tables(lanes, seed, res=res)
     WR = R('erwater').astype(np.int32)
@@ -894,12 +895,15 @@ def water_frames(F, seed=11):
     ny_ = near_y(np.arange(TW))[None, :]
     dfar = yy - fy
     dnear = ny_ - yy
-    white = rk * np.clip((speed - 1.9) / 1.4, 0, 1)
-    foamk = np.clip(np.maximum(foam * 1.0 * (1 - 0.6 * pk), white * 0.6), 0, 1) * wet
+    white = rk * np.clip((speed - 1.6) / 1.3, 0, 1)
+    foamk = np.clip(np.maximum(foam * 1.0 * (1 - 0.6 * pk), white * 0.85), 0, 1) * wet
+    rough = np.clip(white * 1.4, 0, 1)                    # where the river tears itself white
     # the foam pattern: blobs drawn out along the flow, periodic in travel time
     NA, NB = 480, N * 8
     tex = ploop_noise(NA, NB, 24, 6, seed + 3, octaves=((1.0, 1), (0.5, 2), (0.2, 4)))
+    tex2 = ploop_noise(NA, NB, 40, 10, seed + 4, octaves=((1.0, 1), (0.6, 2)))
     ai = np.clip((psi * NA).astype(int), 0, NA - 1)
+    ai2 = (ai + 137) % NA
     # standing waves: foam gathers on crests fixed in space, in staggered trains across the rapids
     grp = np.clip((psi * 14).astype(int), 0, 13)
     off = np.array([h2(seed, g) for g in range(14)])[grp]
@@ -907,7 +911,8 @@ def water_frames(F, seed=11):
     crest = np.cos(2 * np.pi * (tau / Sw + off)) * np.clip(white * 1.3, 0, 1)
     trough = wet & (crest < -0.55) & (white > 0.3)
     glint_zone = wet & (((psi > 0.03) & (psi < 0.32) & (pk < 0.5)) | (white > 0.35) |
-                        ((pk > 0.5) & (hgrid(xx // 8, yy // 4, 21) > 0.9) & (base >= 4))) & (dfar > 3)
+                        ((pk > 0.5) & (hgrid(xx // 8, yy // 4, 21) > 0.82) & (base >= 3))) & (dfar > 3)
+    pool_edge = wet & (pk > 0.3) & ((dnear < 30) | ((dfar > 3) & (dfar < 14)))
     frames = []
     for f in range(N):
         idx = base.copy()
@@ -915,8 +920,10 @@ def water_frames(F, seed=11):
         slot = (((tau - f) % N) * res).astype(int) % (N * res)
         code = lut[lane, slot]
         moving = speed > 0.5
-        idx = np.where(thin & moving & (code == 1), np.minimum(idx + 1, 9), idx)
-        idx = np.where(thin & moving & (code == 2), np.minimum(idx + 2, 9), idx)
+        fastl = rough > 0.25
+        idx = np.where(thin & moving & (code == 1), np.minimum(idx + np.where(fastl, 2, 1), 9), idx)
+        idx = np.where(thin & moving & (code == 2), np.minimum(idx + np.where(fastl, 3, 2), 9), idx)
+        streak = thin & fastl & (code == 2)                       # white streaks torn along the current
         # caustics: a net of light shimmering over the shallow bed by the near shore
         ph = 2 * np.pi * f / N
         cz = (dnear < 14) & (dnear > 1.5) & wet
@@ -924,10 +931,15 @@ def water_frames(F, seed=11):
         cv = np.abs(np.sin(xx * kx * 43 + yy * KY * 0.13 + ph) + np.sin(xx * kx * -35 + yy * KY * 0.19 - 2 * ph) +
                     np.sin(xx * kx * 14 - yy * KY * 0.23 + ph * 3))
         caus = cz & (cv < 0.22) & (hgrid(xx // 3, yy, 5) < 0.85 - dnear / 20.0)
+        cv2 = np.abs(np.sin(xx * kx * 61 + yy * KY * 0.17 - ph) + np.sin(xx * kx * -47 + yy * KY * 0.25 + 2 * ph) +
+                     np.sin(xx * kx * 23 - yy * KY * 0.31 - ph * 3))
+        caus |= pool_edge & (cv2 < 0.2)                           # the sun's net on the pool's shelving edges
         idx = np.where(caus, np.minimum(idx + 1, 8), idx)
         rgb = WR[idx]
         fv = tex[ai, slot]
-        thr = 1.0 - foamk * 0.6 - np.clip(crest, 0, 1) * 0.1
+        slot2 = (((2 * tau - f) % N) * res).astype(int) % (N * res)       # churn: foam lagging at half speed
+        fv = np.where(rough > 0.3, np.maximum(fv, tex2[ai2, slot2] * (0.75 + 0.3 * rough)), fv)
+        thr = 1.0 - foamk * 0.72 - np.clip(crest, 0, 1) * 0.12
         fm = wet & (fv > thr)
         fm = ndi.binary_opening(fm, np.ones((2, 3))) | (wet & (fv > thr + 0.16))
         fm = ndi.binary_closing(fm, np.ones((1, 3))) & wet
@@ -940,6 +952,7 @@ def water_frames(F, seed=11):
         rgb = np.where(top[..., None], np.where(calm, FR[3], FR[4]), rgb)
         under = np.roll(fm, 1, 0) & ~fm & wet
         rgb = np.where(under[..., None], WR[np.maximum(idx - 1, 1)], rgb)
+        rgb = np.where((streak & ~fm)[..., None], FR[2], rgb)
         # lapping lines along the banks
         lap_f = (dfar >= 2.5) & (dfar < 3.5) & (((tau - f) % 8) < 5)
         lap_n = (dnear >= 0) & (dnear < 1.2) & (((tau - f) % 8) < 4.6)
@@ -3521,8 +3534,6 @@ def build_planes(verbose=True):
 
 # ---------------------------------------------------------------- the river's creatures (eel_river_creatures.py)
 CREATURES = os.path.join(os.path.dirname(ROOT), 'creatures')
-MOSSBACK_AT = (740, 312)            # the old turtle's waterline: the pool's near water, in front of the
-                                    # guardian's coil, clear of its neck, tail and the rocks
 FISH_LEAP = (1000, 285)             # where the plum-seed fish breaks the surface (it lands ~96 px upstream)
 
 
@@ -3564,7 +3575,6 @@ def creature_planes():
     """Sprite-sized planes on the river's floor (parallax 0.6), each looping on its own clock: `step` page
     ticks per frame, every loop a divisor of the page's 5760-tick cycle.
       guardian  calm in the pool, then turns to you, holds your eye, turns back (8 fps, 18 s)
-      mossback  the old turtle bobbing at the pool's near edge (8 fps)
       fish      the plum-seed fish leaps the rapids upstream every 6 s"""
     idle, m = _anim('eel_guardian', 'idle')
     turn, _ = _anim('eel_guardian', 'turn_to_you')
@@ -3572,8 +3582,6 @@ def creature_planes():
     seq = _silhouette(idle * 2 + turn + face * 2 + turn[::-1])
     ax, ay = m['anchor']
     gx, gy = EEL_POOL[0] + EEL_POOL[2] // 2 - ax, EEL_POOL[1] - ay
-    moss, mm = _anim('old_mossback', 'idle')
-    mx, my = MOSSBACK_AT[0] - mm['anchor'][0], MOSSBACK_AT[1] - mm['water_y']
     jump, jm = _anim('plum_seed_fish', 'jump')
     T = 96                                          # 6 s at 16 fps
     leap = [jump[min(len(jump) - 1, k * jm['fps'] // FPS)] for k in range(len(jump) * FPS // jm['fps'])]
@@ -3581,16 +3589,15 @@ def creature_planes():
     fish = leap + [blank_f] * (T - len(leap))
     fx = FISH_LEAP[0] - jm['path'][2][0]
     fy = FISH_LEAP[1] - jm['water_y']
-    for n, fr, st in (('guardian', seq, 2), ('mossback', moss, 2), ('fish', fish, 1)):
+    for n, fr, st in (('guardian', seq, 2), ('fish', fish, 1)):
         assert 5760 % (len(fr) * st) == 0, (n, len(fr), st)
     return dict(
         guardian=dict(frames=seq, sprite=(gx, gy), step=2),
-        mossback=dict(frames=moss, sprite=(mx, my), step=2),
         fish=dict(frames=fish, sprite=(fx, fy), step=1))
 
 
 ORDER = ['sky', 'far', 'ridges', 'mist_far', 'mid', 'mist_mid', 'bank', 'river', 'floaters', 'rocks', 'fish', 'spray',
-         'guardian', 'mossback', 'life', 'mist_low', 'front', 'leaves', 'shafts']
+         'guardian', 'life', 'mist_low', 'front', 'leaves', 'shafts']
 LOOK = dict(ray_div=36, ray_gain=1.35, ray_dist=640, ray_t=226, glow_t=214, sky_glow_t=244, light=(255, 242, 208),
             light_k=0.34, vig=(12, 30, 40), vig_k=0.42, tint=(0.9, 0.95, 1.0))
 
@@ -3695,8 +3702,8 @@ def export(planes, out_dir, order=ORDER):
         eel_pool=list(EEL_POOL),
         water_line_y=EEL_POOL[1],
         fish_jump=list(FISH_JUMP),
-        creatures_draw_after='rocks (fish), spray (guardian, mossback)',
-        creatures=['guardian', 'mossback', 'fish'],
+        creatures_draw_after='rocks (fish), spray (guardian)',
+        creatures=['guardian', 'fish'],
         river=dict(flows='right to left', far_bank_y=[round(float(far_y(x)), 1) for x in xs],
                    near_bank_y=[round(float(near_y(x)), 1) for x in xs], sample_x=xs,
                    falls=dict(x=FALLS_X, lip_y=FALLS_TOP, shelf_y=FALLS_LEDGE, plunge_y=POOL_BACK),
@@ -3705,10 +3712,10 @@ def export(planes, out_dir, order=ORDER):
                "from x to x + w with its surface at y, nothing standing in it; the guardian rises there, in "
                "front of the waterfall. water_line_y is that surface. fish_jump is [x, y] in the same plane: a "
                "gap in the right-hand rapids, white water round it, room to leap (the river runs right to "
-               "left, so a leap downstream goes toward smaller x). The creature layers (guardian, mossback, fish) "
+               "left, so a leap downstream goes toward smaller x). The creature layers (guardian, fish) "
                "are sprite-sized tiling layers on that plane; a layer's `step` is page ticks per frame "
-               "(frame = floor(tick / step) mod frames). The fish leaps before 'spray'; the guardian and the "
-               "turtle draw after it so the falls' mist stays behind them."),
+               "(frame = floor(tick / step) mod frames). The fish leaps before 'spray'; the guardian "
+               "draws after it so the falls' mist stays behind them."),
         how=("Each layer's screen x = x - floor(cam * parallax + t * drift) mod tile_w (also drawn one tile_w to the "
              "right); a layer with tile_w 0 is fixed to the screen. Frame = floor(t * fps) mod frames. Then the light "
              "pass (main_menu_wide/wide_shader.glsl with `look`) with the open-sky mask."))

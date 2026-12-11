@@ -38,8 +38,7 @@ ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter'}
 # the clearing outside: (sprite, anchor x, anchor y, item or None)
 YARD = [('sap_tree_1', 600, 292, 'ash_syrup_bottle'), ('woodpile', 82, 300, 'firewood_bundle'),
         ('sap_tree_0', 516, 304, 'ash_syrup_bottle'), ('exterior', 300, 318, None),
-        ('plank_stack', 218, 334, 'ash_planks'), ('sawhorse', 40, 336, None), ('syrup_kettle', 446, 340, 'ash_syrup_jar'),
-        ('chopping_block', 152, 348, None)]
+        ('syrup_kettle', 446, 340, 'ash_syrup_jar'), ('chopping_block', 152, 348, None)]
 
 
 def _png_uri(a):
@@ -151,10 +150,17 @@ def build(hut_dir):
     for (vid, title, x0) in ROOMS:
         hs = []
         for p in scene['props']:
-            if p.get('item') and x0 <= p['x'] + p['w'] / 2 < x0 + 640:
+            if not (x0 <= p['x'] + p['w'] / 2 < x0 + 640):
+                continue
+            if p.get('item'):
                 g = goods[p['item']]
                 hs.append(dict(id=p['name'], item=p['item'], name=g['name'], desc=g['desc'], price=g['price'],
                                rect=[p['x'] - x0, p['y'], p['w'], p['h']], icon=g['icon'], layer=p['layer']))
+            for i, row in enumerate(p.get('item_rows', [])):    # the price slate: each chalked row sells its good
+                g = goods[row['item']]
+                hs.append(dict(id=f"{p['name']}_{row['item']}", item=row['item'], name=g['name'], desc=g['desc'],
+                               price=g['price'], rect=[p['x'] - x0, p['y'] + 1 + row['y'], p['w'], row['h']],
+                               icon=g['icon'], layer=p['layer']))
         order = ['wall', 'ceiling', 'npc', 'floor', 'counter', 'front']
         hs.sort(key=lambda h_: order.index(h_['layer']))
         doors = []
