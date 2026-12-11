@@ -1,0 +1,15 @@
+{
+ "name": "school",
+ "sheet": "school_sheet.png",
+ "frames": 192,
+ "fps": 16,
+ "w": 624,
+ "h": 64,
+ "sheet_cols": 6,
+ "x": 340,
+ "y": 276,
+ "parallax": 0.6,
+ "drift": 0.0,
+ "tile_w": 1280,
+ "step": 1
+}
