@@ -2626,3 +2626,356 @@ def firewood_bundle2(w=34, seed=0):
         cv.px(kx + dx, ky + dy, c)
     contact(cv, 2, w - 2, w - 1)
     return cv
+
+
+# ================================================================ second pass: antlers, pelts, kettle
+BONE = ['ashsoil1', 'ashsoil2', 'ashsoil3', 'ashsoil4', 'paper1', 'paper2', 'paper3', 'paper4']
+
+
+def cast_shadow(cv, dx=2, dy=3, alpha=86):
+    """Add a soft cast shadow on the wall behind a painted (already outlined) sprite: its silhouette
+    offset down and right, translucent, only where the sprite is not. The canvas grows by dx, dy."""
+    out = Canvas(cv.w + dx, cv.h + dy)
+    out.a[:cv.h, :cv.w] = cv.a
+    m = np.zeros((out.h, out.w), bool)
+    m[dy:dy + cv.h, dx:dx + cv.w] = cv.a[..., 3] > 200
+    put = m & (out.a[..., 3] == 0)
+    out.a[put] = (22, 18, 26, alpha)
+    return out
+
+
+def _bez(pts, t):
+    while len(pts) > 1:
+        pts = [((1 - t) * p[0] + t * q[0], (1 - t) * p[1] + t * q[1]) for p, q in zip(pts, pts[1:])]
+    return pts[0]
+
+
+def _tube(cv, path, r0, r1, v0, v1, seed=0, pearl=0.0, shade=0.0, n=None):
+    """Paint a tapering bone/horn tube along a Bezier path as overlapping discs, each lit from the upper
+    left; the value runs v0 at the base to v1 at the tip on the BONE ramp; pearling roughens the base."""
+    L = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(path, path[1:]))
+    n = n or max(8, int(L * 2.2))
+    for i in range(n + 1):
+        t = i / n
+        x, y = _bez(path, t)
+        r = r0 + (r1 - r0) * t
+        for yy in range(int(y - r - 1), int(y + r + 2)):
+            for xx in range(int(x - r - 1), int(x + r + 2)):
+                dx, dy = xx + 0.5 - x, yy + 0.5 - y
+                d = math.hypot(dx, dy)
+                if d > r:
+                    continue
+                lit = -(dx + dy) / (1.414 * max(r, 0.6))
+                v = v0 + (v1 - v0) * t + 0.3 * lit + shade
+                if d > r - 0.7 and lit < -0.2:
+                    v -= 0.18                                       # the turned-away edge
+                if t < pearl and K.hsh(xx, yy, seed) < 0.2 and d > r * 0.35:
+                    v -= 0.14                                       # pearling: the rough knobs near the base
+                elif r > 1.4 and abs(abs(dx * (-math.sin(0)) + dy) - r * 0.4) < 0.3 and K.hsh(int(t * 12), 0, seed + 3) < 0.5:
+                    v -= 0.08                                       # grooves along the beam
+                cv.px(xx, yy, _pick(BONE, max(0.0, min(1.0, v))))
+
+
+def _antler(cv, beam, r0, tines, seed=0, shade=0.0):
+    """One antler: the burr (coronet) at its base, a beam along `beam` tapering, tines (t, dx, dy) budding
+    off the beam's upper side and tapering to polished pale tips."""
+    bx, by = beam[0]
+    for k in range(18):                                             # the burr: knobbed ring round the base
+        a = k / 18 * 2 * math.pi
+        rr = r0 + 1.1 + 0.6 * K.hsh(k, 1, seed)
+        x, y = bx + rr * math.cos(a), by + rr * 0.8 * math.sin(a)
+        lit = -(math.cos(a) + math.sin(a))
+        cv.px(int(x), int(y), 'paper1' if lit > 0.4 else ('ashsoil4' if lit > -0.5 else 'ashsoil2'))
+    _tube(cv, beam, r0, 0.9, 0.22, 0.95, seed=seed, pearl=0.45, shade=shade)
+    for (t, dx, dy) in tines:
+        x0, y0 = _bez(beam, t)
+        r = r0 + (0.9 - r0) * t
+        path = [(x0, y0), (x0 + dx * 0.4, y0 + dy * 0.6), (x0 + dx, y0 + dy)]
+        _tube(cv, path, max(1.0, r * 0.95), 0.55, 0.3 + 0.5 * t, 1.08, seed=seed + int(t * 10), pearl=0.25, shade=shade)
+    for k in range(18):                                             # burr in front of the beam's root
+        a = k / 18 * 2 * math.pi
+        if math.sin(a) > -0.2:
+            rr = r0 + 1.0 + 0.6 * K.hsh(k, 2, seed)
+            x, y = bx + rr * math.cos(a), by + rr * 0.8 * math.sin(a)
+            cv.px(int(x), int(y), 'ashsoil4' if math.cos(a) < 0.3 else 'ashsoil2')
+            if K.hsh(k, 3, seed) < 0.4:
+                cv.px(int(x), int(y) - 1, 'paper1')
+
+
+def antler_mount(w=72, h=58, seed=0):
+    """A shed-pair skull-cap mount on a carved shield plaque, turned three-quarters: the near antler
+    larger and lower, its beam sweeping out and forward, the far one smaller and in shade; burrs knobbed
+    at the bases, pearling on the lower beams, the tines tapering to polished cream tips. The plaque is
+    carved ash: bevelled, grained, held to the logs by two pegs. A cast shadow falls on the wall."""
+    cv = Canvas(w, h)
+    cx = w / 2
+    top, bot = 32, h - 3
+    for y in range(top, bot + 1):                                   # the shield plaque
+        t = (y - top) / (bot - top)
+        hw = 10.5 * (1 - max(0, t - 0.45) ** 1.6 * 2.4) if t > 0.45 else 10.5
+        hw = max(0.8, hw)
+        for x in range(int(cx - hw), int(math.ceil(cx + hw))):
+            lx, rx = x + 0.5 - (cx - hw), (cx + hw) - (x + 0.5)
+            ty = y - top
+            if y == top and (x // 3) % 2:
+                continue                                            # the scalloped top edge
+            if lx < 1.6 or ty < 1:
+                c = 'wood6' if ty < 1 or lx < 1 else 'wood5'        # bevel catching the light
+            elif rx < 1.6 or y >= bot - 1 + (0 if t < 0.9 else 0):
+                c = 'wood2' if rx < 1 else 'wood3'                  # bevel in shade
+            else:
+                c = 'wood4'
+                q = x + 1.2 * math.sin(y * 0.35 + x * 0.2)
+                if abs((q - cx) % 4 - 2) < 0.45:
+                    c = 'wood3'                                     # grain
+                if K.hsh(x, y, seed + 21) < 0.05:
+                    c = 'wood5'
+            cv.px(x, y, c)
+    for (px_, py_) in ((cx - 6, bot - 9), (cx + 5, bot - 9)):       # the two pegs
+        for (dx, dy, c) in ((0, 0, 'wood6'), (1, 0, 'wood4'), (0, 1, 'wood3'), (1, 1, 'wood1')):
+            cv.px(int(px_) + dx, int(py_) + dy, c)
+    for y in range(top - 3, top + 6):                               # the skull cap, bone, turned a little right
+        for x in range(int(cx - 7), int(cx + 8)):
+            d = ((x + 0.5 - cx - 0.5) / 6.5) ** 2 + ((y + 0.5 - top - 1.5) / 4.0) ** 2
+            if d <= 1:
+                lit = -((x - cx) / 6.5 + (y - top - 1.5) / 4.0)
+                v = 0.55 + 0.28 * lit
+                if abs(x + 0.5 - cx - 1) < 0.6 and y > top - 2:
+                    v = 0.3                                         # the suture
+                cv.px(x, y, _pick(BONE, max(0.0, min(1.0, v))))
+    # the far antler (left, smaller, in shade), then the near one over it
+    _antler(cv, [(cx - 3.5, top - 2), (cx - 19, top - 4), (cx - 30, top - 11), (cx - 27, top - 28)], 2.1,
+            [(0.14, 3, -8), (0.42, 5, -11), (0.64, 5, -10), (0.86, 3, -5)], seed=seed + 1, shade=-0.1)
+    _antler(cv, [(cx + 4, top - 1), (cx + 21, top - 3), (cx + 33, top - 11), (cx + 29, top - 30)], 2.7,
+            [(0.12, -6, -8), (0.38, -4, -13), (0.6, -5, -12), (0.84, -4, -6)], seed=seed + 2)
+    return cast_shadow(K.outlined(cv), 2, 3)
+
+
+def sill_antlers(w=52, h=24, seed=0):
+    """A loose pair of shed antlers lying on the sill as they were dropped: the far one lying behind with
+    its tines up, the near one turned the other way and crossing in front of its butt; burrs at the
+    butts, pearled lower beams, polished cream tips; contact shadow."""
+    cv = Canvas(w, h)
+    _antler(cv, [(w - 7, h - 9), (w - 22, h - 12), (18, h - 12), (8, h - 17)], 1.8,
+            [(0.3, 0, -7), (0.6, -1, -7), (0.85, -2, -4)], seed=seed + 4, shade=-0.14)
+    _antler(cv, [(6, h - 4), (18, h - 3), (34, h - 5), (w - 6, h - 11)], 2.3,
+            [(0.22, 1, -9), (0.5, 2, -10), (0.76, 2, -6)], seed=seed + 5)
+    contact(cv, 2, w - 2, h - 1)
+    return cv
+
+
+def hoop_pelt(w=52, h=70, kind='grey', seed=0):
+    """A hide stretched to dry on a bent-sapling hoop: the hoop an uneven oval of peeled sapling, its two
+    ends overlapped and lashed at the top; the hide inside it laced to the hoop with rawhide in a zigzag;
+    the hide's outline ragged and uneven - leg flaps of different lengths, a tail flap, the neck flap at
+    the top - its edges curling to show the pale flesh side; the fur in directional clumps flowing out
+    from the spine, a darker dorsal stripe with lit guard hairs, paler belly fur at the edges. No head.
+    A cast shadow on the wall."""
+    rng = random.Random(seed)
+    FUR = {'grey': ['char1', 'ash1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6'],
+           'brown': ['char1', 'ashsoil1', 'wood2', 'wood3', 'ashsoil4', 'ashsoil5', 'paper1']}[kind]
+    BELLY = {'grey': 'paper2', 'brown': 'paper1'}[kind]
+    cv = Canvas(w, h)
+    cx, cy = w / 2, h / 2 + 1
+    Rx, Ry = w / 2 - 2, h / 2 - 3
+    # the hide: a ragged radial outline with flaps
+    flaps = [(-2.45, 0.24, 1.06), (-0.72, 0.2, 1.0), (2.5, 0.23, 1.06), (0.62, 0.2, 1.03),   # legs (angle, width, reach)
+             (-1.57, 0.26, 0.9), (1.64, 0.11, 1.08)]                                         # neck flap, tail
+    flaps = [(a + rng.uniform(-0.12, 0.12), wd, re * rng.uniform(0.92, 1.04)) for (a, wd, re) in flaps]
+
+    def hide_r(a):
+        r = 0.68 + 0.04 * math.sin(a * 3 + seed) + 0.025 * math.sin(a * 7 + 1.3 * seed)
+        for (fa, wd, re) in flaps:
+            da = math.atan2(math.sin(a - fa), math.cos(a - fa))
+            r = max(r, re * math.exp(-(da / wd) ** 2 * 2.2) + (0.02 * math.sin(a * 23 + seed)))
+        return r
+    yy, xx = np.mgrid[0:h, 0:w]
+    nx, ny = (xx + 0.5 - cx) / Rx, (yy + 0.5 - cy) / Ry
+    ang = np.arctan2(ny, nx)
+    rad = np.hypot(nx, ny)
+    hr = np.vectorize(hide_r)(ang) * 0.86
+    hide = rad <= hr
+    edge_d = (hr - rad) * min(Rx, Ry)                               # px from the hide's edge
+    for y, x in zip(*np.nonzero(hide)):
+        sx = (x + 0.5 - cx) / Rx                                    # -1..1 across
+        ed = edge_d[y, x]
+        v = 0.62 - 0.22 * sx - 0.12 * (y / h)
+        spine = abs(x + 0.5 - cx - 0.6 * math.sin(y * 0.15)) < 2.2 and 8 < y < h - 10
+        if spine:
+            v -= 0.28                                               # the dark dorsal stripe
+        # fur clumps: strokes flowing out from the spine and down
+        fx = abs(x + 0.5 - cx)
+        flow = (y * 0.7 - fx * 0.45)
+        ph = (flow + 1.6 * K.hsh(int(fx // 3), 0, seed) * 3) % 3.0
+        k = K.hsh(int(fx // 2), int(flow // 3.0), seed)
+        if ph < 0.8 and k < 0.6:
+            v -= 0.13                                               # the shadow under a clump
+        elif ph > 2.3 and k > 0.35:
+            v += 0.1                                                # the clump's lit tip
+        if spine and ph > 2.3 and (x + y) % 2 == 0:
+            v += 0.24                                               # guard hairs catching light on the spine
+        c = _pick(FUR, max(0.0, min(1.0, v)))
+        if ed < 2.2 and not spine:
+            c = BELLY if v > 0.45 else FUR[4]                       # pale belly fur toward the edges
+        if ed < 1.0:
+            a = ang[y, x]
+            if math.sin(a * 5 + seed) > 0.2:
+                c = 'paper3' if math.cos(a) + math.sin(a) < 0 else 'paper1'   # the edge curling, flesh side out
+            else:
+                c = FUR[1]
+        cv.px(x, y, c)
+    # the hoop: a bent sapling, peeled, uneven, the ends lashed at the top
+    for i in range(260):
+        a = i / 260 * 2 * math.pi
+        wob = 1 + 0.025 * math.sin(a * 3 + seed) + 0.015 * math.sin(a * 5)
+        x, y = cx + Rx * wob * math.cos(a), cy + Ry * wob * math.sin(a)
+        lit = -(math.cos(a) + math.sin(a)) / 1.414
+        for (dx, dy, dv) in ((0, 0, 0.0), (math.cos(a) * 0.9, math.sin(a) * 0.9, -0.25), (-math.cos(a) * 0.9, -math.sin(a) * 0.9, 0.1)):
+            v = 0.55 + 0.3 * lit + dv
+            if K.hsh(i // 9, 0, seed + 5) < 0.25:
+                v -= 0.2                                            # a knot or bark left on
+            cv.px(x + dx, y + dy, _pick(WOOD[1:], max(0, min(1, v))))
+    for k in range(6):                                              # the overlapped ends, lashed
+        x = cx - 3 + k
+        for dy in (-1, 0, 1):
+            cv.px(x, cy - Ry + dy, 'paper3' if (k + dy) % 2 else 'paper1')
+    for (dx, dy, c) in ((-4, -2, 'wood4'), (-5, -3, 'wood3'), (4, -2, 'wood4'), (5, -3, 'wood3')):
+        cv.px(cx + dx, cy - Ry + dy, c)                             # the sapling ends sticking past the lashing
+    for y in range(0, int(cy - Ry)):                                # the thong to the nail
+        cv.px(cx, y, 'copper2' if y % 2 else 'copper1')
+    oc = K.outlined(cv)
+    # the rawhide lacing: zigzag from hide edge to hoop
+    nl = 12
+    pts_h, pts_o = [], []
+    for i in range(nl):
+        a = -math.pi + (i + 0.5) / nl * 2 * math.pi
+        r = hide_r(a) * 0.86 - 0.03
+        pts_h.append((cx + Rx * r * math.cos(a), cy + Ry * r * math.sin(a)))
+        a2 = a + math.pi / nl
+        pts_o.append((cx + (Rx - 0.5) * math.cos(a2), cy + (Ry - 0.5) * math.sin(a2)))
+    for i in range(nl):
+        for (p0, p1) in ((pts_h[i], pts_o[i]), (pts_o[i], pts_h[(i + 1) % nl])):
+            L = max(1, int(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 1.3))
+            for j in range(L + 1):
+                t = j / L
+                x, y = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
+                if not hide[min(h - 1, max(0, int(y))), min(w - 1, max(0, int(x)))] and oc.get(x + 1, y + 1)[3] == 0:
+                    oc.px(x + 1, y + 1, 'ashsoil5' if t < 0.5 else 'ashsoil4')
+        hx, hy = pts_h[i]
+        oc.px(hx + 1, hy + 1, 'char1')                                      # the hole cut in the hide
+    return cast_shadow(oc, 2, 3)
+
+
+def kettle2(seed=0):
+    """A cast-iron kettle in three-quarter view, sitting on three short feet: a squat belly swelling
+    from the shoulder, the casting flange round its widest part; a lid with a turned rim seated in the
+    mouth and a knob; a spout with real thickness rising from the belly to a dark opening; the bail
+    standing up from two cast ears with a turned wooden grip; the iron lit by a bright specular band on
+    the upper left, a warm rim light from the fire below, soot dulling the lower half, pitting in the
+    casting, rust at the lid seat and the spout root; a contact shadow on the mantel. Returns the
+    canvas with .spout = (x, y) of the spout opening."""
+    W, H = 50, 44
+    cv = Canvas(W, H)
+    cx, cy = 21.0, 29.0
+    Rx, Rt, Rb = 15.0, 13.0, 10.0                                   # belly half-width, height above / below the flange
+    IR = ['char0', 'char1', 'char2', 'ash1', 'ash2', 'ash3', 'ash4', 'ash5', 'ash6']
+
+    def hw(y):
+        if y <= cy:
+            t = (cy - y) / Rt
+            return Rx * math.sqrt(max(0.0, 1 - t ** 2.2)) if t <= 1 else -1
+        t = (y - cy) / Rb
+        return (Rx * math.sqrt(max(0.0, 1 - t ** 2.6)) if t <= 1 else -1)
+    # the bail first (it stands behind the lid, in front of nothing)
+    ex0, ex1, ey = cx - 11.5, cx + 11.5, cy - 9
+    for i in range(90):
+        a = i / 89 * math.pi
+        x = cx - 11.5 * math.cos(a) - 2.5 * math.sin(a)
+        y = ey - 17 * math.sin(a)
+        if abs(a - math.pi / 2) < 0.28:
+            continue
+        cv.px(x, y, 'ash4' if a < 1.4 else ('ash2' if a < 2.2 else 'ash1'))
+        cv.px(x + 1, y, 'char1')
+    rod(cv, cx - 7, ey - 17, cx + 3, ey - 17, 1.7, WOOD, grain=2, seed=4)   # the wooden grip
+    # the body
+    for y in range(int(cy - Rt), int(cy + Rb) + 1):
+        h_ = hw(y + 0.5)
+        if h_ <= 0:
+            continue
+        for x in range(int(cx - h_), int(math.ceil(cx + h_))):
+            u = (x + 0.5 - cx) / h_
+            vy = (y + 0.5 - cy) / (Rt if y < cy else Rb)
+            nz = math.sqrt(max(0.0, 1 - u * u * 0.85))
+            lit = (-0.62 * u - 0.55 * vy + 0.55 * nz)
+            v = 0.32 + 0.38 * lit
+            if -0.66 < u < -0.34 and -0.8 < vy < 0.2:
+                v = 0.97 if -0.56 < u < -0.46 and -0.65 < vy < -0.05 else max(v, 0.68)   # the specular band
+            if y > cy + 1:
+                v -= 0.14                                           # soot on the lower half
+                if K.hsh(x, y, seed + 9) < 0.25:
+                    v -= 0.08
+            elif K.hsh(x, y, seed + 7) < 0.07:
+                v -= 0.18                                           # pitting in the casting
+            if u > 0.86 and 0.05 < vy < 0.8 and x + 1 >= int(math.ceil(cx + h_)) - 1:
+                cv.px(x, y, 'copper1' if vy < 0.5 else 'lamp0'); continue   # a thin warm rim light from the fire
+            if abs(u) > 0.93:
+                v -= 0.2
+            cv.px(x, y, _pick(IR, max(0.0, min(1.0, v))))
+    for x in range(int(cx - Rx) - 1, int(cx + Rx) + 2):             # the casting flange at the widest part
+        u = (x + 0.5 - cx) / Rx
+        if abs(u) <= 1.05:
+            cv.px(x, int(cy), 'ash3' if u < -0.2 else ('ash1' if u < 0.6 else 'char1'))
+            cv.px(x, int(cy) + 1, 'char0')
+    # the mouth and the lid
+    my = cy - Rt + 2.2
+    for y in range(int(my - 3), int(my + 3)):
+        for x in range(int(cx - 9), int(cx + 10)):
+            d = ((x + 0.5 - cx) / 8.8) ** 2 + ((y + 0.5 - my) / 2.6) ** 2
+            if d <= 1:
+                lit = -((x + 0.5 - cx) / 8.8 + (y + 0.5 - my) / 2.6)
+                c = 'ash4' if lit > 0.5 else ('ash3' if lit > -0.2 else 'ash1')
+                if d > 0.72:
+                    c = 'ash5' if (y < my and x < cx) else ('char1' if y >= my else 'ash2')   # the lid's turned rim
+                cv.px(x, y, c)
+    for x in range(int(cx - 9), int(cx + 10)):                      # the seat line under the rim
+        cv.px(x, int(my + 2.4 * math.sqrt(max(0, 1 - ((x + 0.5 - cx) / 8.8) ** 2))) + 1, 'char0')
+    for (dx, dy, c) in ((-1, -3, 'ash5'), (0, -3, 'ash4'), (1, -3, 'ash2'), (-1, -2, 'ash3'), (0, -2, 'ash2'),
+                        (1, -2, 'char1'), (0, -1, 'char1'), (-2, -2, 'ash2'), (2, -2, 'char1')):
+        cv.px(int(cx) + dx, int(my) + dy, c)                        # the knob
+    # the ears for the bail
+    for ex in (ex0, ex1):
+        for (dx, dy, c) in ((0, 0, 'ash3'), (1, 0, 'ash1'), (0, 1, 'ash2'), (1, 1, 'char1'), (0, -1, 'ash4')):
+            cv.px(int(ex) + dx, int(ey) + dy, c)
+    # the spout: a tapering tube from the belly up and out, with an opening
+    sp = [(cx + 11, cy - 2), (cx + 18, cy - 4), (cx + 22, cy - 10), (cx + 26, cy - 16)]
+    _sp_pal = ['char0', 'char1', 'ash1', 'ash2', 'ash3', 'ash4', 'ash5']
+    n = 40
+    for i in range(n + 1):
+        t = i / n
+        x, y = _bez(sp, t)
+        r = 3.2 - 1.6 * t
+        for yy in range(int(y - r - 1), int(y + r + 2)):
+            for xx in range(int(x - r - 1), int(x + r + 2)):
+                dx, dy = xx + 0.5 - x, yy + 0.5 - y
+                if dx * dx + dy * dy > r * r:
+                    continue
+                lit = -(dx + dy) / (1.414 * r)
+                v = 0.45 + 0.4 * lit
+                if lit < -0.6:
+                    v = 0.05
+                cv.px(xx, yy, _pick(_sp_pal, max(0, min(1, v))))
+    tx, ty = _bez(sp, 1.0)
+    for (dx, dy, c) in ((-1, -1, 'ash5'), (0, -2, 'ash4'), (1, -2, 'ash3'), (0, -1, 'char0'), (1, -1, 'char0'), (2, -1, 'ash2')):
+        cv.px(int(tx) + dx, int(ty) + dy, c)                        # the opening, its lit lip
+    for (dx, dy) in ((0, 0), (0, 1)):
+        cv.px(int(cx + 10) + dx, int(cy - 1) + dy, 'copper0')      # a little rust where the spout joins
+    # three short feet and the contact shadow
+    fy = int(cy + Rb)
+    for fx in (cx - 9, cx + 8, cx - 1):
+        for (dx, dy, c) in ((0, 0, 'ash1'), (1, 0, 'char1'), (0, 1, 'char1'), (1, 1, 'char0'), (0, 2, 'char0'), (1, 2, 'char0')):
+            cv.px(int(fx) + dx, fy + dy, c)
+    for x in range(int(cx - 14), int(cx + 15)):
+        if cv.get(x, fy + 3)[3] == 0:
+            cv.px(x, fy + 3, 'char1')
+    cv.spout = (int(tx), int(ty) - 2)
+    return cv

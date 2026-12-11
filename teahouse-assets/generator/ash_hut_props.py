@@ -122,10 +122,11 @@ def room1():
         'brass knobs, twisted shanks, rust where the heat has been')
     sk = CR.skillet(40)
     add('skillet', R, 'wall', 186, 118, sk, 'A cast-iron skillet hung by its handle on a nail in the chimney stones')
-    kt = CR.iron_kettle(34)
-    add('iron_kettle', R, 'counter', 100, on(210, kt), kt, 'A cast-iron kettle on the warm end of the mantel: bail, lid, '
-        'spout, three stub legs, rust at the rim')
-    add('kettle_steam', R, 'counter', 135, on(210, kt) - 23, HP.steam_frames(18, 30, n=24, seed=2),
+    kt = CR.kettle2()
+    kx, ky = 94, on(210, kt) + 1
+    add('iron_kettle', R, 'counter', kx, ky, kt, 'A cast-iron kettle on the warm end of the mantel: the bail up with its '
+        'wooden grip, the lid seated in the mouth, the spout, three short feet; soot on the belly, the fire lighting its edge')
+    add('kettle_steam', R, 'counter', kx + kt.spout[0] - 5, ky + kt.spout[1] - 27, HP.steam_frames(18, 30, n=24, seed=2),
         'Steam off the kettle: puffs thrown off the spout, slowed by the air, carried up by their warmth (24 frames)',
         fps=12, draggable=False, outline=False)
     kb = CR.bark_bundle2(40, 14, 'char', 31)
@@ -143,7 +144,8 @@ def room1():
                                ('auger', CR.auger(), 412, 80, 'A T-handled auger, the twist of its bit bright'),
                                ('burl_mallet', CR.mallet(), 452, 84, 'A mallet of knotted burl, its faces bruised')):
         add(nm, R, 'wall', x, y, spr, d)
-    add('antlers', R, 'wall', 504, 56, CR.antlers(), 'A shed antler pair on a bark-edged plaque')
+    add('antlers', R, 'wall', 504, 42, CR.antler_mount(), 'A shed antler pair on a skull cap, mounted on a carved ash '
+        'shield pegged to the logs: knobbed burrs, pearled beams, polished tips', outline=False)
     add('wall_shelf_r', R, 'wall', 478, 110, CR.wall_shelf(100, seed=3), 'A thick shelf on forged brackets', draggable=False)
     for (nm, spr, x, d) in (('shelf_books', CR.books(), 484, 'Three old books leant together, the gilt worn brown'),
                             ('shelf_bark', CR.bark_bundle2(40, 12, 'ash', 33), 524, 'Ash bark, tied and kept dry on the shelf')):
@@ -216,7 +218,8 @@ def room2():
     add('grey_blankets', R, 'wall', ox + 60, on(170, gb), gb, 'Grey herringbone wool blankets folded on the lower shelf')
     stand('shelf_keg', R, 'wall', ox + 112, 170, CR.wax_keg(20, 24, seed=5), 'A small keg of ash syrup, its bung sealed '
           'with violet wax', item='ash_syrup_jar')
-    add('grey_pelt', R, 'wall', ox + 86, 184, CR.fur_pelt(72, 'grey', seed=3), 'A grey pelt stretched and hung by its nose')
+    add('grey_pelt', R, 'wall', ox + 80, 175, CR.hoop_pelt(52, 70, 'grey', 3), 'A grey wolf hide laced into a bent-sapling '
+        'hoop with rawhide to dry, its edges curling', outline=False)
     # the right wall: the slate, the rule, the coat and hat
     sh = SLATE_Y0 + SLATE_DY * len(SLATE) + 4
     sl = HP.price_slate(72, sh, [t for _, t in SLATE])
@@ -240,7 +243,7 @@ def room2():
     # the sill (y 212)
     stand('sill_berries', R, 'wall', ox + 176, 212, CR.woven_basket(34, 14, CR.fill_berries, handle=False, seed=4),
           'A flat basket of mistberries on the sill', item='mistberry')
-    ant = CR.antlers(40)
+    ant = CR.sill_antlers()
     add('sill_antler', R, 'wall', ox + 420, on(212, ant), ant, 'A shed antler pair propped on the sill')
     # on the counter (COUNTER_Y 292)
     cy = LY.COUNTER_Y
@@ -312,7 +315,8 @@ def room3():
         add(f'mushroom_log_{i}', R, 'wall', ox + cx - lg[0].w // 2, 268 - lg[0].h, lg,
             f'An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with '
             f'{nm}; spores puff off the ripe caps and fall, and the lantern caps glow (24 frames)', fps=6, item=item)
-    add('brown_pelt', R, 'wall', ox + 274, 64, CR.fur_pelt(72, 'brown', seed=5), 'A brown pelt hung by its nose to dry')
+    add('brown_pelt', R, 'wall', ox + 262, 60, CR.hoop_pelt(48, 70, 'brown', 5), 'A brown hide laced into a bent-sapling '
+        'hoop to dry, the rawhide zigzagging to the hoop', outline=False)
     hang('block_tackle', R, 'ceiling', ox + 330, 44, CR.hang_set(CR.block_tackle(74), seed=31, strength=2.0, amp=0.16),
          'The block and tackle hung from the beam, its rope reeved and the fall coiled (24 frames); click it and it swings',
          click=True)
