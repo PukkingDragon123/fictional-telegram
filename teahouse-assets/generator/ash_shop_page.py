@@ -34,11 +34,14 @@ THANKS = [
     "Bark's best brewed slow. Don't let anyone tell you otherwise.",
     "Thank you kindly. The spirits are gone, but the wood remembers them.",
 ]
-ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter'}
+ACTION_LABELS = {'service_bell': 'Ring the bell for the woodcutter', 'paper_lantern_a': 'Nudge the lantern',
+                 'paper_lantern_b': 'Nudge the lantern', 'red_lantern': 'Nudge the lantern',
+                 'block_tackle': 'Give the block and tackle a push'}
 # the clearing outside: (sprite, anchor x, anchor y, item or None)
 YARD = [('sap_tree_1', 600, 292, 'ash_syrup_bottle'), ('woodpile', 82, 300, 'firewood_bundle'),
         ('sap_tree_0', 516, 304, 'ash_syrup_bottle'), ('exterior', 300, 318, None),
-        ('syrup_kettle', 446, 340, 'ash_syrup_jar'), ('chopping_block', 152, 348, None)]
+        ('plank_stack', 218, 334, 'ash_planks'), ('sawhorse', 40, 336, None), ('syrup_kettle', 446, 340, 'ash_syrup_jar'),
+        ('chopping_block', 152, 348, None)]
 
 
 def _png_uri(a):
@@ -307,7 +310,7 @@ footer { margin-top: 12px; color: var(--ink-dim); font-size: 13px; }
       <div class="thanks" id="thanks"></div>
     </aside>
   </div>
-  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing. Ring the bell on the counter if nobody comes.</footer>
+  <footer>The arrows at the edges lead between the workshop, the shop and the storage; the shop's door opens on the clearing. Ring the bell on the counter if nobody comes; nudge a lantern and it swings.</footer>
 </main>
 <script>
 const SHOP = __SHOP__;
@@ -444,7 +447,7 @@ function showTip(h, touch) {
     const g = goods[h.item];
     tip.innerHTML = `<div class="row"><img alt="" src="${IMGS['icon:' + g.id].uri}"><div><b>${g.name}</b><span class="price">${g.price} coins</span></div></div>` +
       `<div class="desc">${g.desc}</div>` + (touch ? `<button type="button" id="tipadd">Add to basket</button>` : `<div class="hint">Click to add to your basket</div>`);
-    if (touch) document.getElementById('tipadd').onclick = ev => { ev.stopPropagation(); add(h.item); };
+    if (touch) document.getElementById('tipadd').onclick = ev => { ev.stopPropagation(); add(h.item); poke(h); };
   }
   const r = cv.getBoundingClientRect(), s = r.width / W;
   const [x, y, w, hh] = h.rect;
@@ -459,6 +462,10 @@ function act(a) {
   const t = (performance.now() - t0) / 1000;
   for (const c of a.on_click) playing[c.prop] = { play: c.play, t0: t };
   if (reduce) { draw(); setTimeout(() => { for (const c of a.on_click) delete playing[c.prop]; draw(); }, 1200); }
+}
+function poke(h) {           // a bought good reacts: it hops (or swings) and settles - its anims.react
+  const p = DRAW.props.find(q => q.name === h.id);
+  if (p && p.anims && p.anims.react) playing[p.name] = { play: 'react', t0: (performance.now() - t0) / 1000 };
 }
 function go(to) { view = to; hover = selected = null; showTip(null); setTabs(); draw(); }
 function add(id) { basket.set(id, (basket.get(id) || 0) + 1); document.getElementById('thanks').classList.remove('on'); renderBasket(); }
@@ -506,10 +513,10 @@ cv.addEventListener('pointerup', e => {
   if (!h) { selected = null; showTip(null); draw(); return; }
   if (h.kind === 'action') { act(h); return; }
   if (touchMode) {
-    if (selected && selected.id === h.id) { if (h.kind === 'door') go(h.to); else add(h.item); return; }
+    if (selected && selected.id === h.id) { if (h.kind === 'door') go(h.to); else { add(h.item); poke(h); } return; }
     selected = h; showTip(h, true); draw(); return;
   }
-  if (h.kind === 'door') go(h.to); else add(h.item);
+  if (h.kind === 'door') go(h.to); else { add(h.item); poke(h); }
 });
 window.addEventListener('resize', () => { fitCanvas(); showTip(null); });
 (async () => { await loadAll(); setTabs(); fitCanvas(); renderBasket(); draw(); tick(); })();

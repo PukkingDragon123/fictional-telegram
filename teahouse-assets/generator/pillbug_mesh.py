@@ -26,6 +26,7 @@ from skimage.measure import marching_cubes
 import fast_simplification
 import pillbug_sdf as S
 import pillbug_model as PM
+from pillbug_physics import HZ as PH_HZ
 import pillbug_designs as D
 
 UNIT = 0.034           # metres per model unit: the toy is ~6 cm long
@@ -174,7 +175,7 @@ def target_verts(c):
     if c.name == 'telson':
         return 700
     if c.mat == 'leg':
-        return 380
+        return 160 if c.name.startswith('leg_') else 260
     if c.mat == 'ant':
         return 460
     if c.name == 'chain':
@@ -200,6 +201,7 @@ def hierarchy(design):
     for j in range(7):
         for s in (0, 1):
             par[f'leg_{j * 2 + s}'] = design.body.names[j]
+            par[f'legd_{j * 2 + s}'] = f'leg_{j * 2 + s}'
     return par
 
 
@@ -409,7 +411,8 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
     nodes0 = PM.body_nodes(design, PM.Pose(curl=pose_curl))
     trs = local_trs(design, nodes0)
     par = hierarchy(design)
-    order = list(design.body.names) + ['head', 'ant_l', 'antf_l', 'ant_r', 'antf_r'] + [f'leg_{i}' for i in range(14)]
+    order = list(design.body.names) + ['head', 'ant_l', 'antf_l', 'ant_r', 'antf_r'] + \
+        [f'{k}_{i}' for i in range(14) for k in ('leg', 'legd')]
     idx = {}
     morph_nodes = {}
     # meshes first (nodes reference them)
@@ -451,20 +454,7 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
     root = g.node(design.name, children=[idx[nm] for nm in order if par.get(nm) is None])
     g.g['scenes'][0]['nodes'] = [root]
     if animate:
-        import pillbug_sprites as SP
-        clips = {}
-        # roll up: walking -> ball, 1 s
-        ks = 25
-        clips['roll_up'] = ([k / (ks - 1) * 1.0 for k in range(ks)],
-                            [PM.Pose(curl=SP._ease(k / (ks - 1))) for k in range(ks)])
-        A = SP.anims(design)
-        clips['walk'] = ([k / 12 for k in range(9)], [A['walk'][k % 8]['pose'] for k in range(9)])
-        clips['idle'] = ([k / 12 for k in range(13)], [A['idle'][k % 12]['pose'] for k in range(13)])
-        ko = []
-        for k in range(13):                     # legs and antennae only: the page flips the whole toy itself
-            p = A['ko'][k % 12]['pose']
-            ko.append(PM.Pose(legs=p.legs, ant=p.ant))
-        clips['ko_wiggle'] = ([k / 12 for k in range(13)], ko)
+        clips = clip_poses(design)
         for cname, (times, poses) in clips.items():
             tracks = {nm: ([], []) for nm in order}
             for p in poses:
@@ -473,11 +463,43 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
                     tracks[nm][0].append(L[nm][0] * UNIT)
                     tracks[nm][1].append(L[nm][1])
             weights = None
-            if cname == 'roll_up':                   # the bands' rolled-up shapes blend in as they close
+            if cname in ('roll_up', 'unroll'):       # the bands' rolled-up shapes blend in as they close
                 weights = {mn: [min(1.0, max(0.0, (p.curl - 0.45) / 0.45)) for p in poses] for mn in morph_nodes.values()}
             g.animation(cname, times, {idx[nm]: (np.array(tr), _canon_q(rq)) for nm, (tr, rq) in tracks.items()},
                         weights)
     return g.write(path)
+
+
+CLIP_FPS = 24
+
+
+def clip_poses(design):
+    """The 3D clips, from the same 120 Hz simulations as the sprites, sampled at 24 fps:
+    roll_up (tuck, curl, the plates clacking shut past the ball, a rock), unroll (rock to a
+    stop, the plates opening front to back, legs scrabbling, onto its feet), walk (in place:
+    the page moves the toy on at WALK_SPEED; stance feet planted), idle, and ko_wiggle (legs
+    and antennae only: the page turns the toy over itself)."""
+    import pillbug_anims as PA
+    fps0, sub0 = PA.FPS, PA.SUB
+    PA.FPS, PA.SUB = CLIP_FPS, PH_HZ // CLIP_FPS
+    try:
+        c = PA.ctx(design)
+        k = CLIP_FPS // 12
+        out = {}
+        for name, frames, loop in (('roll_up', PA.roll_up(c, 10 * k), False), ('unroll', PA.unroll(c, 14 * k), False),
+                                   ('walk', PA.walk(c, 8 * k), True), ('idle', PA.idle(c, 1.0, 12 * k), True),
+                                   ('ko_wiggle', PA.ko(c, 12 * k), True)):
+            poses = [f['pose'] for f in frames]
+            if name == 'ko_wiggle':
+                poses = [PM.Pose(legs=p.legs, ant=p.ant) for p in poses]
+            for p in poses:
+                p.squash = 0.0
+            if loop:
+                poses = poses + [poses[0]]
+            out[name] = ([i / CLIP_FPS for i in range(len(poses))], poses)
+        return out
+    finally:
+        PA.FPS, PA.SUB = fps0, sub0
 
 
 def write_obj(design, meshes, path, curl=0.0):

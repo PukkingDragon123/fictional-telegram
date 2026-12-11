@@ -371,12 +371,12 @@ def eval_points(T, P):
 
 @njit(cache=True, fastmath=True, parallel=True)
 def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R, E, cs, ce, cb, cr,
-           hit, nrm, comp, prim, pos, ao, zb):
+           hit, nrm, comp, prim, pos, ao, zb, sx, sy, cxp, cyp):
     eps = 0.25 / scale
     for py in prange(h):
         for px in range(w):
-            vx = (px + 0.5 - ox) / scale
-            vy = -(py + 0.5 - oy) / scale
+            vx = ((px + 0.5 - cxp) / sx + cxp - ox) / scale     # a squash about (cxp, cyp), drawn
+            vy = -((py + 0.5 - cyp) / sy + cyp - oy) / scale
             if vx * vx + vy * vy > bound * bound:
                 continue
             zs = math.sqrt(bound * bound - vx * vx - vy * vy)
@@ -429,7 +429,7 @@ def _trace(w, h, scale, ox, oy, V, bound, steps, th, kinds, ops, ks, Mi, A, B, R
             zb[py, px] = zs - t
 
 
-def trace(T, w, h, scale, origin, V, bound, steps=160, thick=0.34):
+def trace(T, w, h, scale, origin, V, bound, steps=160, thick=0.34, squash=None):
     """Orthographic render (view: x right, y up, z toward the viewer).
     Returns buffers: hit, n (view space), comp, prim, p (world), local (node
     frame of the owner), ao, z (view depth, pixels... in units)."""
@@ -437,7 +437,8 @@ def trace(T, w, h, scale, origin, V, bound, steps=160, thick=0.34):
              prim=np.full((h, w), -1, np.int64), p=np.zeros((h, w, 3)), ao=np.ones((h, w)), z=np.full((h, w), -1e9))
     _trace(w, h, float(scale), float(origin[0]), float(origin[1]), np.asarray(V, np.float64), float(bound), steps,
            thick / scale, T['kinds'], T['ops'], T['ks'], T['Mi'], T['A'], T['B'], T['R'], T['E'], T['cs'], T['ce'], T['cb'],
-           T['cr'], g['hit'], g['n'], g['comp'], g['prim'], g['p'], g['ao'], g['z'])
+           T['cr'], g['hit'], g['n'], g['comp'], g['prim'], g['p'], g['ao'], g['z'],
+           *(squash if squash is not None else (1.0, 1.0, 0.0, 0.0)))
     # the point in its node's own frame (the paint is fixed there)
     loc = np.zeros_like(g['p'])
     hit = g['hit']

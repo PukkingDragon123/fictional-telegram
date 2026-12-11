@@ -21,8 +21,8 @@ GOODS = [
     ('ash_bark', 'Ashwood Bark', 4, 'Silver bark off the dead ash, curled as it dried. Brews pale and calming.', 'ingredient'),
     ('charred_bark', 'Charred Bark', 6, 'Bark from the burnt stand, black right through. Smoky in a pot.', 'bark'),
     ('heartbark', 'Violet Heartbark', 18, 'Cut close to the heart, where the old violet still shows. Rare.', 'bark'),
-    ('ash_syrup_bottle', 'Ash Syrup', 9, 'Sap of the ashen trees, boiled down slow. Amber, with a violet glow.', 'syrup'),
-    ('ash_syrup_jar', 'Jar of Ash Syrup', 14, 'A whole jar of it, thick enough to stand a spoon in.', 'syrup'),
+    ('ash_syrup_bottle', 'Ash Syrup', 9, 'Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow.', 'syrup'),
+    ('ash_syrup_jar', 'Keg of Ash Syrup', 14, 'A whole wax-sealed keg of it, thick enough to stand a spoon in.', 'syrup'),
     ('firewood_bundle', 'Firewood Bundle', 3, 'Split ash rounds, dry and tied. Burns long, smells of smoke and rain.', 'wood'),
     ('ash_planks', 'Ash Planks', 7, 'Sawn and stacked a season to dry. Silver grain, straight and true.', 'wood'),
     ('carved_bowl', 'Carved Ash Bowl', 12, 'Turned on the pole lathe, the spirit marks inlaid by hand.', 'carved'),
@@ -52,18 +52,21 @@ def _draw(gid, S):
             small = PR.bark_curl(int(w * 0.5), int(h * 0.62), kind, seed=3)
             cv.blit(K.outlined(small), int(S * 0.4), int(cv.h * 0.38))
         return cv
-    if gid == 'ash_syrup_bottle':
-        return PR.syrup_bottle(int(S * 0.86), seed=1)
-    if gid == 'ash_syrup_jar':
-        return PR.syrup_jar(int(S * 0.72), seed=1)
+    if gid == 'ash_syrup_bottle':                                   # no glass: a birch-bark sap pail
+        import ash_hut_craft as CR
+        return CR.sap_bucket(int(S * 0.62), int(S * 0.56), seed=1)
+    if gid == 'ash_syrup_jar':                                      # a wax-sealed keg
+        import ash_hut_craft as CR
+        return CR.wax_keg(int(S * 0.6), int(S * 0.8), seed=1)
     if gid == 'firewood_bundle':
         return PR.firewood_bundle(int(S * 0.88), int(S * 0.66), seed=1)
     if gid == 'ash_planks':
         return PR.plank_stack(int(S * 0.9), int(S * 0.5), seed=1)
     if gid == 'carved_bowl':
         return PR.carved_bowl(int(S * 0.86), seed=1)
-    if gid == 'spirit_charm':
-        return PR.spirit_charm(int(S * 0.86), seed=1)
+    if gid == 'spirit_charm':                                       # whittled from dark heartwood
+        import ash_hut_craft as CR
+        return CR.carved_charm(int(S * 0.86), seed=1)
     if gid in ('lantern_cap', 'ghostgill', 'ashpuff', 'violet_ear'):
         return PR.mushroom(int(S * 0.74), gid, seed=1)
     if gid == 'silence_root':

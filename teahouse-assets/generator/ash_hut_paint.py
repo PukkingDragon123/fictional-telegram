@@ -447,25 +447,38 @@ def service_bell(w=10):
 
 
 def service_bell_states(w=12):
-    """The counter bell as the engine's states: 'idle' (one frame) and 'ring' (10 frames): struck, it
-    rocks on its foot and rings out, a pair of arcs of sound either side of it, fading as they spread."""
+    """The counter bell as the engine's states: 'idle' (one frame) and 'ring' (14 frames at 12 fps):
+    the hand comes down - it dips away (anticipation), is struck and throws over (impact), rocks back
+    past rest (overshoot) and settles on its foot (a damped spring, ash_phys.ring_angles). Arcs of sound
+    leave it at the impact and spread and fade with the ringing's energy."""
+    import ash_phys as P
     b = service_bell(w)
-    W_, H_ = w + 10, w + 5
+    W_, H_ = w + 12, w + 6
+    n = 14
+    th = P.ring_angles(n, 12, peak=0.2, freq=4.0)
 
-    def frame(dx=0):
+    def frame(theta):
         cv = Canvas(W_, H_)
-        cv.blit(b, 5 + dx, 5)
+        s_ = math.sin(theta)
+        for y in range(b.h):                                        # rock on the foot: rows above it slide
+            dx = int(round((b.h - 1 - y) * s_))
+            row = b.a[y]
+            xs = np.nonzero(row[:, 3] > 0)[0]
+            if len(xs):
+                cv.a[5 + y + 1, xs + 6 + dx] = row[xs]
         return cv
-    idle = [frame()]
+    idle = [frame(0.0)]
     ring = []
-    shake = (0, -1, 1, -1, 1, 0, -1, 0, 0, 0)
-    for f in range(10):
-        cv = frame(shake[f])
-        if 1 <= f <= 8:
-            sp = (f - 1) // 2                                       # the arcs spread out and fade
-            c = ('paper4', 'paper3', 'paper2', 'paper1')[sp]
+    hit = int(np.argmax(np.abs(th) > 0.5 * np.abs(th).max()))       # the frame the strike lands
+    for f in range(n):
+        cv = frame(float(th[f]))
+        age = f - hit
+        energy = float(np.abs(th[f:]).max()) / (np.abs(th).max() or 1.0)
+        if 0 <= age < 8 and energy > 0.08:
+            sp = min(3, age // 2)                                   # the arcs spread out and fade
+            c = ('paper4', 'paper3', 'paper2', 'paper1')[sp if energy > 0.35 else min(3, sp + 1)]
             y0 = 4 - sp // 2
-            xl, xr = 3 - sp, 5 + w + sp
+            xl, xr = 4 - sp, 6 + w + sp
             for (x, y) in ((xl + 1, y0), (xl, y0 + 1), (xl, y0 + 2), (xl + 1, y0 + 3)):
                 cv.px(x, y, c)
             for (x, y) in ((xr - 1, y0), (xr, y0 + 1), (xr, y0 + 2), (xr - 1, y0 + 3)):
@@ -536,18 +549,21 @@ def paper_lantern(h, lit=1.0):
     return cv
 
 
-def swing(frames_or_canvas, n=8, amp=1.5, phase=0.0, pivot='top'):
-    """Hang a sprite and let it swing: each frame shears its rows round the pivot (the shapes stay as
-    drawn)."""
+def swing(frames_or_canvas, n=8, amp=1.5, phase=0.0, pivot='top', fps=12):
+    """Hang a sprite and let it swing as a damped pendulum (ash_phys): the draughts in the loop push it,
+    it swings and settles (no constant sine). Each frame rotates its rows round the top pivot; amp is
+    the largest sideways travel at the bottom in px. The phase picks the draughts (a seed)."""
+    import ash_phys as P
     base = frames_or_canvas
+    L = max(12.0, base.h * 1.2)
+    th = P.pendulum(n, fps, L, seed=int(phase * 1000) + base.h, strength=2.0)
+    pk = float(np.abs(th).max()) or 1.0
+    th = th / pk * math.asin(min(0.9, amp / max(1.0, base.h - 1)))      # a linear system: scaling stays physical
     out = []
-    for f in range(n):
-        s = math.sin(2 * math.pi * f / n + phase)
+    for t in th:
+        r = P.swing_render(base, float(t), pad=3)
         cv = Canvas(base.w + 6, base.h)
-        for y in range(base.h):
-            t = (y / max(1, base.h - 1)) if pivot == 'top' else (1 - y / max(1, base.h - 1))
-            dx = int(round(s * amp * t ** 1.2))
-            cv.a[y, 3 + dx:3 + dx + base.w] = np.where(base.a[y, :, 3:4] > 0, base.a[y], cv.a[y, 3 + dx:3 + dx + base.w])
+        cv.a[:, :] = r.a[:base.h, :base.w + 6]
         out.append(cv)
     return out
 
@@ -727,21 +743,28 @@ def drip_barrel_frames(n=12):
     return out
 
 
-def steam_frames(w=16, h=26, n=8, seed=0):
-    """A thread of steam off a kettle's spout, stepped alpha."""
+def steam_frames(w=16, h=26, n=24, seed=0, fps=12):
+    """Steam off a kettle's spout as particles (ash_phys): each puff leaves the spout fast, is slowed by
+    the air (drag), carried up by its own warmth (buoyancy) and nudged by eddies; it swells as it cools.
+    The puffs are summed into one soft density and cut into two stepped-alpha levels: a plume, not
+    blots. Seamless over n frames."""
+    import ash_phys as P
+
+    def spawn(r):
+        return (w * 0.28 + r.uniform(-0.5, 0.5), h - 2.5, r.uniform(8, 16), r.uniform(-14, -6))
+    parts = P.particles(n, fps, rate=12.0, life=2.0, spawn=spawn, accel=(3.0, -42.0), drag=2.4, turb=5.0, seed=seed)
+    yy, xx = np.mgrid[0:h, 0:w]
     out = []
     for f in range(n):
+        D = np.zeros((h, w))
+        for (x, y, age, k) in parts[f]:
+            r = 0.9 + age * 2.4
+            D += (1.0 - age) ** 0.8 * np.exp(-((xx + 0.5 - x) ** 2 + (yy + 0.5 - y) ** 2) / (r * r))
         cv = Canvas(w, h)
-        for j in range(4):
-            age = ((f / n) + j / 4) % 1.0
-            x = w * 0.35 + math.sin(age * 5 + j) * 2 + age * 3
-            y = h - 2 - age * (h - 4)
-            r = 1.2 + age * 3
-            for yy in range(int(y - r), int(y + r) + 1):
-                for xx in range(int(x - r), int(x + r) + 1):
-                    if (xx - x) ** 2 + (yy - y) ** 2 <= r * r and 0 <= xx < w and 0 <= yy < h:
-                        cv.a[yy, xx, :3] = PAL['mist6'] if age < 0.5 else PAL['mist5']
-                        cv.a[yy, xx, 3] = 190 if age < 0.5 else 120
+        for th, c, al in ((1.3, "mist6", 190), (0.55, "mist5", 110)):
+            m = (D > th) & (cv.a[..., 3] == 0)
+            cv.a[m, :3] = PAL[c]
+            cv.a[m, 3] = al
         out.append(cv)
     return out
 
@@ -1034,27 +1057,28 @@ def mushroom_log_frames(h, r=11.0, lean=-4, kinds=('lantern_cap', 'ashpuff'), se
         cv.blit(o, x, y)
         if kind in ('ghostgill', 'lantern_cap', 'violet_ear'):
             spores.append((x + o.w // 2, y + 1, j, kind))
+    import ash_phys as P
+    sp_rng = random.Random(seed * 7 + 3)
+
+    def spawn(r):                                                   # a ripe cap lets go: a puff up and out
+        sx, sy, j, kind = spores[r.randrange(len(spores))] if spores else (0, 0, 0, 'ghostgill')
+        return (sx + r.uniform(-1.5, 1.5), sy, r.uniform(-14, 14), r.uniform(-30, -14))
+    spore_parts = P.particles(n, 6, rate=2.2, life=2.2, spawn=spawn, accel=(0.0, 9.0), drag=2.2, turb=6.0,
+                              seed=seed) if spores else [[] for _ in range(n)]
+    glow = P.spring_noise(n, 6, freq=0.7, zeta=0.4, kicks=4, seed=seed + 11)
     frames = []
     for f in range(n):
         fr = cv.copy()
-        pulse = math.sin(2 * math.pi * f / n) > 0
+        pulse = glow[f] > -0.25
         if not pulse:                                                # the lantern caps' spots dim and come up
             m = np.all(fr.a[..., :3] == PAL['lamp5'], -1) & (fr.a[..., 3] > 0)
             fr.a[m, :3] = PAL['lamp4']
-        for (sx, sy, j, kind) in spores:
-            ph = (f + j * 7) % n
-            if ph >= 14:
-                continue
-            for q in range(2):
-                age = ph - q * 5
-                if age < 0:
-                    continue
-                x = sx + int(round(math.sin(age * 0.45 + j) * 1.5 + age * 0.25 * (1 if j % 2 else -1)))
-                y = sy - 1 - age
-                c = {'lantern_cap': 'lamp4', 'violet_ear': 'spirit4'}.get(kind, 'mist5')
-                if age > 8:
-                    c = {'lantern_cap': 'lamp2', 'violet_ear': 'spirit2'}.get(kind, 'ash5')
-                fr.px(x, y, c)
+        for (x, y, age, kslot) in spore_parts[f]:                     # spores: ejected, then gravity and drag
+            kind = spores[kslot % len(spores)][3]
+            c = {'lantern_cap': 'lamp4', 'violet_ear': 'spirit4'}.get(kind, 'mist5')
+            if age > 0.6:
+                c = {'lantern_cap': 'lamp2', 'violet_ear': 'spirit2'}.get(kind, 'ash5')
+            fr.px(int(x), int(y), c)
         frames.append(fr)
     return frames
 

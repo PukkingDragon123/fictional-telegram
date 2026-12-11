@@ -85,7 +85,7 @@
    "id": "ash_syrup_bottle",
    "name": "Ash Syrup",
    "price": 9,
-   "desc": "Sap of the ashen trees, boiled down slow. Amber, with a violet glow.",
+   "desc": "Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow.",
    "kind": "syrup",
    "sizes": {
     "32": {
@@ -110,9 +110,9 @@
   },
   {
    "id": "ash_syrup_jar",
-   "name": "Jar of Ash Syrup",
+   "name": "Keg of Ash Syrup",
    "price": 14,
-   "desc": "A whole jar of it, thick enough to stand a spoon in.",
+   "desc": "A whole wax-sealed keg of it, thick enough to stand a spoon in.",
    "kind": "syrup",
    "sizes": {
     "32": {

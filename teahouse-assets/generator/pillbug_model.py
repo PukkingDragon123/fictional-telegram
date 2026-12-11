@@ -103,20 +103,27 @@ def _rot_about(p, ang):
 
 class Pose:
     def __init__(self, curl=0.0, head=None, legs=None, ant=None, yaw=0.0, roll=0.0, flip=0.0, lift=0.0, x=0.0,
-                 tilt=0.0, sway=0.0, rock=0.0, fan_extra=0.0):
+                 tilt=0.0, sway=0.0, rock=0.0, fan_extra=0.0, z=0.0, snap=0.0, seq=0.0, squash=0.0, roll_axis=None,
+                 feet=None):
         self.curl = curl            # 0 walking .. 1 ball
         self.head = head            # extra head pitch (+ up)
-        self.legs = legs            # {leg index 0..13: (swing, tuck)} or a function
-        self.ant = ant              # (left raise, left spread, right raise, right spread, bend)
+        self.legs = legs            # {leg index 0..13: (swing, tuck[, knee])} or a function
+        self.ant = ant              # (left raise, left spread, right raise, right spread, bend[, left bend, right bend])
         self.yaw = yaw              # turn about the vertical
-        self.roll = roll            # ball rolling angle (about z)
+        self.roll = roll            # ball rolling angle (about z, or about roll_axis)
         self.flip = flip            # 0 upright .. 1 on its back
         self.lift = lift            # up off the ground
         self.x = x                  # along the ground
+        self.z = z                  # across the ground
         self.tilt = tilt            # pitch nose up (+) / down
         self.sway = sway            # bank side to side (about x)
         self.rock = rock            # rocking on its back when flipped
         self.fan_extra = fan_extra  # arch the back more (+) or flatten (-)
+        self.snap = snap            # the plates closing past the ball (the snap's overshoot), 0..~0.1
+        self.seq = seq              # how much the plates open one after another, front first (0..0.6)
+        self.squash = squash        # volume-preserving squash on a landing (+ flatter, - taller); drawn, not posed
+        self.roll_axis = roll_axis  # world axis the ball rolls about (None: its own z)
+        self.feet = feet            # {leg index: foot target (x, y, z) in the ground frame under it}: planted feet
 
 
 def smooth(x):
@@ -124,26 +131,32 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def plate_angles(body, curl, fan_extra=0.0):
+def plate_angles(body, curl, fan_extra=0.0, snap=0.0, seq=0.0):
     """Each band's turn about the roll axis (+ forward and down) for a curl:
-    the head end tucks first, then the tail. fan_extra arches the back."""
+    the head end tucks first, then the tail. fan_extra arches the back; snap
+    carries the bands on past the ball (the overshoot as they clack shut);
+    seq opens them one after another, front first."""
     n = len(body.names)
     out = np.zeros(n)
     for j in range(n):
+        c = curl
+        if seq:
+            rank = j / (n - 1)
+            c = min(1.0, max(0.0, (curl - seq * (1 - rank)) / (1 - seq)))
         if j < ROOT:
-            cj = smooth(curl * 1.15 - 0.15 * (ROOT - 1 - j) / ROOT)
+            cj = smooth(c * 1.15 - 0.15 * (ROOT - 1 - j) / ROOT)
         elif j > ROOT:
-            cj = smooth(curl * 1.1 - 0.1 * (j - ROOT - 1) / (n - ROOT - 1))
+            cj = smooth(c * 1.1 - 0.1 * (j - ROOT - 1) / (n - ROOT - 1))
         else:
-            cj = smooth(curl)
+            cj = smooth(c)
         walk = body.beta[j] + fan_extra * (j - ROOT)
-        out[j] = walk + (body.alpha[j] - walk) * cj
+        out[j] = walk + (body.alpha[j] - walk) * cj + snap * (body.alpha[j] - body.alpha[ROOT])
     return out
 
 
-def plate_chain(body, curl, fan_extra=0.0):
+def plate_chain(body, curl, fan_extra=0.0, snap=0.0, seq=0.0):
     """Plate transforms (plate frame -> body frame), all about the roll axis."""
-    return [affine(rot_z(-a)) for a in plate_angles(body, curl, fan_extra)]
+    return [affine(rot_z(-a)) for a in plate_angles(body, curl, fan_extra, snap, seq)]
 
 
 def walk_plates(body, fan_extra=0.0):
@@ -179,7 +192,7 @@ def body_nodes(design, pose):
     """Every node's 4x4 transform (node -> world) for a pose."""
     body = design.body
     n = len(body.names)
-    P = plate_chain(body, pose.curl, pose.fan_extra)
+    P = plate_chain(body, pose.curl, pose.fan_extra, pose.snap, pose.seq)
     nodes = {body.names[j]: P[j] for j in range(n)}
     # head: hangs under the front of T1
     hp = design.head_pivot                         # in T1's frame
@@ -206,28 +219,71 @@ def body_nodes(design, pose):
         pitch_ = design.ant_raise + raise_ - 2.0 * fold
         Rb = rot_y(yaw_) @ rot_z(pitch_)
         nodes[f'ant_{side}'] = H @ affine(Rb, base)
-        bend = design.ant_bend + ant[4] + 0.6 * fold
+        bend = design.ant_bend + ant[4] + 0.6 * fold + (ant[5 if s > 0 else 6] if len(ant) > 6 else 0.0)
         nodes[f'antf_{side}'] = nodes[f'ant_{side}'] @ affine(rot_y(-s * 0.35 * (1 - fold)) @ rot_z(-bend),
                                                               (design.ant_len0, 0, 0))
-    # legs
+    # place in the world: on the ground, turned, rolled, flipped
+    world = _placement(design, nodes, pose)
+    out = {k: world @ v for k, v in nodes.items()}
+    # legs: hip and knee; planted feet are found by inverse kinematics in the world
+    fold_l = smooth(pose.curl * 1.3)
+    G = affine(rot_y(pose.yaw), (pose.x, 0.0, pose.z))
     for j, nm in enumerate(LEGGED):
         Pj = P[j]
         for s, side in ((1, 'l'), (-1, 'r')):
             li = j * 2 + (0 if s > 0 else 1)
-            sw, tk = 0.0, 0.0
-            if pose.legs is not None:
-                sw, tk = pose.legs(li) if callable(pose.legs) else pose.legs.get(li, (0.0, 0.0))
             hip = (Pj @ np.array((*design.hip_local(j, s, pose.curl), 1.0)))[:3]
-            fold_l = smooth(pose.curl * 1.3)
-            # walking: upright in the world, splayed by its place along the body; curled: flat to the belly
-            splay = (j - 3) * 0.16
-            Rw = rot_y(s * 0.0 + splay * s * -1 + sw * s) @ rot_x(-s * tk)
-            Rp = Pj[:3, :3] @ rot_x(-s * 1.2) @ rot_y(-splay * s)
-            Rl = _slerp(Rw, Rp, fold_l)
-            nodes[f'leg_{li}'] = affine(Rl, hip)              # the right legs are built mirrored
-    # place in the world: on the ground, turned, rolled, flipped
-    world = _placement(design, nodes, pose)
-    return {k: world @ v for k, v in nodes.items()}
+            q = (0.0, 0.0, 0.0)
+            if pose.legs is not None:
+                q = pose.legs(li) if callable(pose.legs) else pose.legs.get(li, (0.0, 0.0))
+            q = tuple(q) + (0.0,) * (3 - len(q))
+            tgt = pose.feet.get(li) if pose.feet else None
+            if tgt is not None and fold_l < 1:
+                q = _leg_ik(design, world, Pj, hip, j, s, fold_l, (G @ np.array((*tgt, 1.0)))[:3], q)
+            L, K = _leg(design, Pj, hip, j, s, fold_l, q)
+            out[f'leg_{li}'] = world @ L
+            out[f'legd_{li}'] = world @ L @ K
+    return out
+
+
+def _leg(design, Pj, hip, j, s, fold_l, q):
+    """A leg's hip transform and its knee (relative to the hip) for (swing, tuck, knee)."""
+    sw, tk, kn = q
+    # walking: upright in the world, splayed by its place along the body; curled: flat to the belly
+    splay = (j - 3) * 0.16
+    Rw = rot_y(-splay * s + sw * s) @ rot_x(-s * tk)
+    Rp = Pj[:3, :3] @ rot_x(-s * 1.2) @ rot_y(-splay * s)
+    Rl = _slerp(Rw, Rp, fold_l)
+    knee = design.knee_local(j, s)
+    return affine(Rl, hip), affine(rot_x(s * kn * (1 - fold_l)), knee)
+
+
+def _foot(design, world, Pj, hip, j, s, fold_l, q):
+    L, K = _leg(design, Pj, hip, j, s, fold_l, q)
+    return (world @ L @ K @ np.array((*design.foot_local(j, s), 1.0)))[:3]
+
+
+LEG_LO = np.array((-0.95, -0.9, -1.6))
+LEG_HI = np.array((0.95, 1.3, 1.1))
+
+
+def _leg_ik(design, world, Pj, hip, j, s, fold_l, target, q0):
+    """(swing, tuck, knee) putting the foot on a world target: damped least squares."""
+    q = np.clip(np.array(q0, float), LEG_LO, LEG_HI)
+    lam = 1e-3
+    for _ in range(8):
+        f = _foot(design, world, Pj, hip, j, s, fold_l, q)
+        err = target - f
+        if err @ err < 1e-9:
+            break
+        J = np.zeros((3, 3))
+        for k in range(3):
+            dq = q.copy()
+            dq[k] += 1e-4
+            J[:, k] = (_foot(design, world, Pj, hip, j, s, fold_l, dq) - f) / 1e-4
+        step = np.linalg.solve(J.T @ J + lam * np.eye(3) + np.diag((0.0, 0.02, 0.0)) * 0, J.T @ err)
+        q = np.clip(q + step, LEG_LO, LEG_HI)
+    return tuple(q)
 
 
 def _slerp(A, B, t):
@@ -261,25 +317,42 @@ def _placement(design, nodes, pose):
     if pose.flip > 0:
         clear = 0.0
     W = affine(None, (0, -lo + clear, 0))
-    # balls roll about their own centre
+    # balls roll about their own centre, and rest on whatever part of them is lowest
     if pose.roll:
         cen = W @ np.array((0, 0, 0, 1.0))
-        W = _rot_about(cen[:3], -pose.roll) @ W
+        if pose.roll_axis is None:
+            W = _rot_about(cen[:3], -pose.roll) @ W
+        else:
+            Rr = _axis_angle(pose.roll_axis, pose.roll)
+            W = affine(None, cen[:3]) @ affine(Rr) @ affine(None, -cen[:3]) @ W
+        if c > 0.5:
+            W = affine(None, (0, -_lowest(body, nodes, W) + clear, 0)) @ W
     if pose.flip > 0:                               # over onto its back, about the long axis
         ang = math.pi * smooth(pose.flip) + pose.rock
         top = design.body.R0 + design.clearance
         piv = np.array((0, top * 0.5, 0))
         F = affine(None, piv) @ affine(rot_x(ang)) @ affine(None, -piv)
         W = F @ W                                   # then it rests on its dome (below)
-        lo2 = 1e9
-        for j, nm in enumerate(body.names):
-            pts = _shell_points(body, j)
-            M = W @ nodes[nm]
-            y = (pts @ M[:3, :3].T + M[:3, 3])[:, 1]
-            lo2 = min(lo2, y.min())
-        W = affine(None, (0, -lo2, 0)) @ W
+        W = affine(None, (0, -_lowest(body, nodes, W), 0)) @ W
     if pose.tilt or pose.sway:
         cen = W @ np.array((0, 0, 0, 1.0))
         W = affine(None, cen[:3]) @ affine(rot_x(pose.sway) @ rot_z(pose.tilt)) @ affine(None, -cen[:3]) @ W
-    W = affine(rot_y(pose.yaw), (pose.x, pose.lift, 0)) @ W
+    W = affine(rot_y(pose.yaw), (pose.x, pose.lift, pose.z)) @ W
     return W
+
+
+def _lowest(body, nodes, W):
+    lo = 1e9
+    for j, nm in enumerate(body.names):
+        pts = _shell_points(body, j)
+        M = W @ nodes[nm]
+        lo = min(lo, (pts @ M[1, :3] + M[1, 3]).min())
+    return lo
+
+
+def _axis_angle(axis, ang):
+    """Rotation by ang about a unit axis (right-handed)."""
+    a = np.asarray(axis, float)
+    a = a / np.linalg.norm(a)
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K

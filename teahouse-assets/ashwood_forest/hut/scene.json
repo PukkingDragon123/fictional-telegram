@@ -329,7 +329,7 @@
    "w": 180,
    "h": 125,
    "draggable": false,
-   "desc": "The fire in the stone hearth: two split ash logs burning on a bed of coal, flames licking up, sparks, smoke curling out under the mantel (12 frames)",
+   "desc": "The fire in the stone hearth: two split ash logs burning on a bed of coal, the flames leaning in the draught (12 frames)",
    "placed_by_default": true,
    "frames": 12,
    "fps": 10,
@@ -353,62 +353,20 @@
    "sheet": "props/room1/furnace_coals_sheet.png"
   },
   {
-   "name": "iron_kettle",
+   "name": "hearth_sparks",
    "room": 1,
    "layer": "counter",
-   "x": 111,
-   "y": 183,
-   "w": 36,
-   "h": 29,
-   "draggable": true,
-   "desc": "A black iron kettle on the warm end of the mantel",
-   "placed_by_default": true,
-   "file": "props/room1/iron_kettle.png"
-  },
-  {
-   "name": "kettle_steam",
-   "room": 1,
-   "layer": "counter",
-   "x": 118,
-   "y": 156,
-   "w": 18,
-   "h": 30,
+   "x": 80,
+   "y": 236,
+   "w": 120,
+   "h": 80,
    "draggable": false,
-   "desc": "Steam off the kettle (8 frames)",
+   "desc": "Sparks thrown up off the logs, slowed by the air and falling back as they cool (24 frames)",
    "placed_by_default": true,
-   "frames": 8,
-   "fps": 8,
-   "file": "props/room1/kettle_steam.png",
-   "sheet": "props/room1/kettle_steam_sheet.png"
-  },
-  {
-   "name": "paper_lantern_a",
-   "room": 1,
-   "layer": "ceiling",
-   "x": 299,
-   "y": 39,
-   "w": 21,
-   "h": 28,
-   "draggable": true,
-   "desc": "An ash-paper lantern over the workbench, the candle in it flickering (8 frames)",
-   "placed_by_default": true,
-   "frames": 8,
-   "fps": 6,
-   "file": "props/room1/paper_lantern_a.png",
-   "sheet": "props/room1/paper_lantern_a_sheet.png"
-  },
-  {
-   "name": "crosscut_saw",
-   "room": 1,
-   "layer": "wall",
-   "x": 329,
-   "y": 145,
-   "w": 234,
-   "h": 24,
-   "draggable": true,
-   "desc": "The long crosscut saw on two pegs, its teeth set and filed, for the felling crew",
-   "placed_by_default": true,
-   "file": "props/room1/crosscut_saw.png"
+   "frames": 24,
+   "fps": 12,
+   "file": "props/room1/hearth_sparks.png",
+   "sheet": "props/room1/hearth_sparks_sheet.png"
   },
   {
    "name": "hearth_soot",
@@ -424,24 +382,475 @@
    "file": "props/room1/hearth_soot.png"
   },
   {
-   "name": "half_carved_bowl",
+   "name": "drying_herbs_0",
+   "room": 1,
+   "layer": "ceiling",
+   "x": 57,
+   "y": 41,
+   "w": 42,
+   "h": 39,
+   "draggable": true,
+   "desc": "A bunch of silence root hung over the chimney to dry, swaying in the warm draught (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "silence_root",
+   "file": "props/room1/drying_herbs_0.png",
+   "sheet": "props/room1/drying_herbs_0_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/drying_herbs_0_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "drying_herbs_1",
+   "room": 1,
+   "layer": "ceiling",
+   "x": 100,
+   "y": 41,
+   "w": 44,
+   "h": 45,
+   "draggable": true,
+   "desc": "A bunch of mistberry sprigs hung over the chimney to dry, swaying in the warm draught (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "mistberry",
+   "file": "props/room1/drying_herbs_1.png",
+   "sheet": "props/room1/drying_herbs_1_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/drying_herbs_1_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "drying_herbs_2",
+   "room": 1,
+   "layer": "ceiling",
+   "x": 147,
+   "y": 41,
+   "w": 42,
+   "h": 39,
+   "draggable": true,
+   "desc": "A bunch of silence root hung over the chimney to dry, swaying in the warm draught (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "silence_root",
+   "file": "props/room1/drying_herbs_2.png",
+   "sheet": "props/room1/drying_herbs_2_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/drying_herbs_2_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "drying_herbs_3",
+   "room": 1,
+   "layer": "ceiling",
+   "x": 184,
+   "y": 41,
+   "w": 44,
+   "h": 45,
+   "draggable": true,
+   "desc": "A bunch of mistberry sprigs hung over the chimney to dry, swaying in the warm draught (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "mistberry",
+   "file": "props/room1/drying_herbs_3.png",
+   "sheet": "props/room1/drying_herbs_3_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/drying_herbs_3_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "skillet",
+   "room": 1,
+   "layer": "wall",
+   "x": 185,
+   "y": 117,
+   "w": 42,
+   "h": 50,
+   "draggable": true,
+   "desc": "A cast-iron skillet hung by its handle on a nail in the chimney stones",
+   "placed_by_default": true,
+   "file": "props/room1/skillet.png"
+  },
+  {
+   "name": "iron_kettle",
    "room": 1,
    "layer": "counter",
-   "x": 329,
-   "y": 253,
-   "w": 64,
-   "h": 33,
+   "x": 99,
+   "y": 176,
+   "w": 44,
+   "h": 36,
    "draggable": true,
-   "desc": "A bowl half carved out of a split round of ash, knife facets on its outside, bark still on its underside",
+   "desc": "A cast-iron kettle on the warm end of the mantel: bail, lid, spout, three stub legs, rust at the rim",
    "placed_by_default": true,
-   "item": "carved_bowl",
-   "file": "props/room1/half_carved_bowl.png"
+   "file": "props/room1/iron_kettle.png"
+  },
+  {
+   "name": "kettle_steam",
+   "room": 1,
+   "layer": "counter",
+   "x": 135,
+   "y": 154,
+   "w": 18,
+   "h": 30,
+   "draggable": false,
+   "desc": "Steam off the kettle: puffs thrown off the spout, slowed by the air, carried up by their warmth (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "file": "props/room1/kettle_steam.png",
+   "sheet": "props/room1/kettle_steam_sheet.png"
+  },
+  {
+   "name": "mantel_kuksa",
+   "room": 1,
+   "layer": "counter",
+   "x": 51,
+   "y": 198,
+   "w": 24,
+   "h": 14,
+   "draggable": true,
+   "desc": "A kuksa carved from a birch burl, its rim smooth from lips",
+   "placed_by_default": true,
+   "file": "props/room1/mantel_kuksa.png"
+  },
+  {
+   "name": "mantel_bird",
+   "room": 1,
+   "layer": "counter",
+   "x": 149,
+   "y": 194,
+   "w": 20,
+   "h": 18,
+   "draggable": true,
+   "desc": "A whittled bird on a twig, its knife facets catching the fire",
+   "placed_by_default": true,
+   "file": "props/room1/mantel_bird.png"
+  },
+  {
+   "name": "mantel_bark",
+   "room": 1,
+   "layer": "counter",
+   "x": 191,
+   "y": 194,
+   "w": 42,
+   "h": 18,
+   "draggable": true,
+   "desc": "A bundle of charred bark kept dry by the chimney for kindling",
+   "placed_by_default": true,
+   "file": "props/room1/mantel_bark.png"
+  },
+  {
+   "name": "snowshoes",
+   "room": 1,
+   "layer": "wall",
+   "x": 243,
+   "y": 59,
+   "w": 46,
+   "h": 72,
+   "draggable": true,
+   "desc": "A pair of snowshoes on one nail: bent-ash frames, rawhide lacing, the bindings",
+   "placed_by_default": true,
+   "file": "props/room1/snowshoes.png"
+  },
+  {
+   "name": "paper_lantern_a",
+   "room": 1,
+   "layer": "ceiling",
+   "x": 280,
+   "y": 39,
+   "w": 48,
+   "h": 47,
+   "draggable": true,
+   "desc": "An oil lantern on its chain over the workbench: it sways in the draughts, its flame leaning and guttering (24 frames); click it and it swings",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "on_click": [
+    {
+     "prop": "paper_lantern_a",
+     "play": "react",
+     "then": "idle"
+    }
+   ],
+   "file": "props/room1/paper_lantern_a.png",
+   "sheet": "props/room1/paper_lantern_a_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/paper_lantern_a_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "tool_rail",
+   "room": 1,
+   "layer": "wall",
+   "x": 325,
+   "y": 77,
+   "w": 148,
+   "h": 12,
+   "draggable": false,
+   "desc": "A peg rail for the hand tools",
+   "placed_by_default": true,
+   "file": "props/room1/tool_rail.png"
+  },
+  {
+   "name": "froe",
+   "room": 1,
+   "layer": "wall",
+   "x": 329,
+   "y": 91,
+   "w": 42,
+   "h": 50,
+   "draggable": true,
+   "desc": "The froe for riving shingles, its haft worn pale",
+   "placed_by_default": true,
+   "file": "props/room1/froe.png"
+  },
+  {
+   "name": "broad_axe",
+   "room": 1,
+   "layer": "wall",
+   "x": 367,
+   "y": 81,
+   "w": 40,
+   "h": 60,
+   "draggable": true,
+   "desc": "The broad axe for hewing beams, the bit chisel-edged",
+   "placed_by_default": true,
+   "file": "props/room1/broad_axe.png"
+  },
+  {
+   "name": "auger",
+   "room": 1,
+   "layer": "wall",
+   "x": 411,
+   "y": 79,
+   "w": 36,
+   "h": 64,
+   "draggable": true,
+   "desc": "A T-handled auger, the twist of its bit bright",
+   "placed_by_default": true,
+   "file": "props/room1/auger.png"
+  },
+  {
+   "name": "burl_mallet",
+   "room": 1,
+   "layer": "wall",
+   "x": 451,
+   "y": 83,
+   "w": 28,
+   "h": 38,
+   "draggable": true,
+   "desc": "A mallet of knotted burl, its faces bruised",
+   "placed_by_default": true,
+   "file": "props/room1/burl_mallet.png"
+  },
+  {
+   "name": "antlers",
+   "room": 1,
+   "layer": "wall",
+   "x": 503,
+   "y": 55,
+   "w": 48,
+   "h": 32,
+   "draggable": true,
+   "desc": "A shed antler pair on a bark-edged plaque",
+   "placed_by_default": true,
+   "file": "props/room1/antlers.png"
+  },
+  {
+   "name": "wall_shelf_r",
+   "room": 1,
+   "layer": "wall",
+   "x": 477,
+   "y": 109,
+   "w": 102,
+   "h": 16,
+   "draggable": false,
+   "desc": "A thick shelf on forged brackets",
+   "placed_by_default": true,
+   "file": "props/room1/wall_shelf_r.png"
+  },
+  {
+   "name": "shelf_books",
+   "room": 1,
+   "layer": "wall",
+   "x": 483,
+   "y": 86,
+   "w": 32,
+   "h": 26,
+   "draggable": true,
+   "desc": "Three old books leant together, the gilt worn brown",
+   "placed_by_default": true,
+   "file": "props/room1/shelf_books.png"
+  },
+  {
+   "name": "hook_knife",
+   "room": 1,
+   "layer": "wall",
+   "x": 515,
+   "y": 106,
+   "w": 26,
+   "h": 6,
+   "draggable": true,
+   "desc": "A hook knife for hollowing spoons, its handle bound in cord",
+   "placed_by_default": true,
+   "file": "props/room1/hook_knife.png"
+  },
+  {
+   "name": "shelf_whetstone",
+   "room": 1,
+   "layer": "wall",
+   "x": 545,
+   "y": 103,
+   "w": 24,
+   "h": 9,
+   "draggable": true,
+   "desc": "A whetstone in its wooden box",
+   "placed_by_default": true,
+   "file": "props/room1/shelf_whetstone.png"
+  },
+  {
+   "name": "spokeshave",
+   "room": 1,
+   "layer": "wall",
+   "x": 491,
+   "y": 127,
+   "w": 42,
+   "h": 14,
+   "draggable": true,
+   "desc": "The spokeshave hung on two nails, its sole worn bright",
+   "placed_by_default": true,
+   "file": "props/room1/spokeshave.png"
+  },
+  {
+   "name": "crosscut_saw",
+   "room": 1,
+   "layer": "wall",
+   "x": 329,
+   "y": 145,
+   "w": 234,
+   "h": 24,
+   "draggable": true,
+   "desc": "The long crosscut saw on two pegs, its teeth set and filed, for the felling crew",
+   "placed_by_default": true,
+   "file": "props/room1/crosscut_saw.png"
+  },
+  {
+   "name": "log_rule",
+   "room": 1,
+   "layer": "wall",
+   "x": 565,
+   "y": 165,
+   "w": 14,
+   "h": 94,
+   "draggable": true,
+   "desc": "The log rule on its leather loop, ruled with tally cuts",
+   "placed_by_default": true,
+   "file": "props/room1/log_rule.png"
+  },
+  {
+   "name": "tool_rail_low",
+   "room": 1,
+   "layer": "wall",
+   "x": 351,
+   "y": 179,
+   "w": 120,
+   "h": 12,
+   "draggable": false,
+   "desc": "A second peg rail under the saw",
+   "placed_by_default": true,
+   "file": "props/room1/tool_rail_low.png"
+  },
+  {
+   "name": "drawknife",
+   "room": 1,
+   "layer": "wall",
+   "x": 357,
+   "y": 185,
+   "w": 50,
+   "h": 22,
+   "draggable": true,
+   "desc": "A drawknife for peeling bark off the logs, its handles worn",
+   "placed_by_default": true,
+   "file": "props/room1/drawknife.png"
+  },
+  {
+   "name": "adze",
+   "room": 1,
+   "layer": "wall",
+   "x": 413,
+   "y": 185,
+   "w": 30,
+   "h": 42,
+   "draggable": true,
+   "desc": "An adze for hollowing bowls and troughs",
+   "placed_by_default": true,
+   "file": "props/room1/adze.png"
+  },
+  {
+   "name": "bark_strips_drying",
+   "room": 1,
+   "layer": "wall",
+   "x": 443,
+   "y": 185,
+   "w": 54,
+   "h": 59,
+   "draggable": true,
+   "desc": "Strips of bark hung from the rail to dry, stirring in the draught (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "ash_bark",
+   "file": "props/room1/bark_strips_drying.png",
+   "sheet": "props/room1/bark_strips_drying_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room1/bark_strips_drying_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "rope_hank",
+   "room": 1,
+   "layer": "wall",
+   "x": 257,
+   "y": 159,
+   "w": 32,
+   "h": 44,
+   "draggable": true,
+   "desc": "A hank of hemp rope on a peg, two wraps round its neck",
+   "placed_by_default": true,
+   "file": "props/room1/rope_hank.png"
   },
   {
    "name": "bench_shavings",
    "room": 1,
    "layer": "counter",
-   "x": 295,
+   "x": 277,
    "y": 277,
    "w": 30,
    "h": 10,
@@ -451,23 +860,57 @@
    "file": "props/room1/bench_shavings.png"
   },
   {
+   "name": "half_carved_bowl",
+   "room": 1,
+   "layer": "counter",
+   "x": 298,
+   "y": 248,
+   "w": 66,
+   "h": 38,
+   "draggable": true,
+   "desc": "A bowl half carved out of a split round of ash, knife facets on its outside, bark still on its underside",
+   "placed_by_default": true,
+   "item": "carved_bowl",
+   "file": "props/room1/half_carved_bowl.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room1/half_carved_bowl_react_sheet.png"
+    }
+   }
+  },
+  {
    "name": "felling_axe",
    "room": 1,
    "layer": "counter",
-   "x": 403,
+   "x": 365,
    "y": 260,
    "w": 78,
    "h": 26,
    "draggable": true,
-   "desc": "The felling axe laid on the bench, its haft dark where his hands go, the edge freshly honed",
+   "desc": "The felling axe laid on the bench, its haft dark where his hands go",
    "placed_by_default": true,
    "file": "props/room1/felling_axe.png"
+  },
+  {
+   "name": "tool_roll",
+   "room": 1,
+   "layer": "counter",
+   "x": 443,
+   "y": 266,
+   "w": 62,
+   "h": 20,
+   "draggable": true,
+   "desc": "His leather tool roll, the chisels and gouges standing in their stitched pockets",
+   "placed_by_default": true,
+   "file": "props/room1/tool_roll.png"
   },
   {
    "name": "smoothing_plane",
    "room": 1,
    "layer": "counter",
-   "x": 487,
+   "x": 505,
    "y": 262,
    "w": 46,
    "h": 24,
@@ -480,58 +923,210 @@
    "name": "candle",
    "room": 1,
    "layer": "counter",
-   "x": 547,
-   "y": 266,
-   "w": 12,
-   "h": 20,
+   "x": 555,
+   "y": 262,
+   "w": 16,
+   "h": 24,
    "draggable": true,
-   "desc": "A tallow candle on a clay dish (8 frames)",
+   "desc": "A tallow candle in an iron pricket, its flame leaning in the draughts (24 frames)",
    "placed_by_default": true,
-   "frames": 8,
-   "fps": 8,
+   "frames": 24,
+   "fps": 12,
    "file": "props/room1/candle.png",
    "sheet": "props/room1/candle_sheet.png"
   },
   {
-   "name": "shelf_left",
-   "room": 2,
-   "layer": "wall",
-   "x": 679,
-   "y": 149,
-   "w": 106,
-   "h": 18,
-   "draggable": false,
-   "desc": "A shelf of the woodcutter's carving",
+   "name": "boots",
+   "room": 1,
+   "layer": "counter",
+   "x": 289,
+   "y": 302,
+   "w": 46,
+   "h": 36,
+   "draggable": true,
+   "desc": "His boots, one stood, one slumped against it, laces loose",
    "placed_by_default": true,
-   "file": "props/room2/shelf_left.png"
+   "file": "props/room1/boots.png"
   },
   {
-   "name": "carved_bowl_shelf",
+   "name": "kindling_basket",
+   "room": 1,
+   "layer": "counter",
+   "x": 342,
+   "y": 302,
+   "w": 34,
+   "h": 36,
+   "draggable": true,
+   "desc": "A woven basket of kindling",
+   "placed_by_default": true,
+   "item": "firewood_bundle",
+   "file": "props/room1/kindling_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room1/kindling_basket_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "split_wood",
+   "room": 1,
+   "layer": "counter",
+   "x": 384,
+   "y": 297,
+   "w": 56,
+   "h": 41,
+   "draggable": true,
+   "desc": "Split ash stacked under the bench, bark on, drying",
+   "placed_by_default": true,
+   "item": "firewood_bundle",
+   "file": "props/room1/split_wood.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room1/split_wood_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "peavey",
+   "room": 1,
+   "layer": "counter",
+   "x": 603,
+   "y": 140,
+   "w": 28,
+   "h": 162,
+   "draggable": true,
+   "desc": "The peavey leant in the corner, its hooked dog hanging from the hinge",
+   "placed_by_default": true,
+   "file": "props/room1/peavey.png"
+  },
+  {
+   "name": "spoon_rack",
    "room": 2,
    "layer": "wall",
-   "x": 693,
-   "y": 131,
+   "x": 701,
+   "y": 57,
+   "w": 66,
+   "h": 42,
+   "draggable": true,
+   "desc": "A rack of carved spoons and two kuksas on pegs",
+   "placed_by_default": true,
+   "file": "props/room2/spoon_rack.png"
+  },
+  {
+   "name": "shelf_upper",
+   "room": 2,
+   "layer": "wall",
+   "x": 695,
+   "y": 119,
+   "w": 100,
+   "h": 16,
+   "draggable": false,
+   "desc": "A shelf on forged brackets",
+   "placed_by_default": true,
+   "file": "props/room2/shelf_upper.png"
+  },
+  {
+   "name": "folded_blankets",
+   "room": 2,
+   "layer": "wall",
+   "x": 699,
+   "y": 100,
    "w": 40,
    "h": 22,
    "draggable": true,
-   "desc": "A carved ash bowl, oiled to a soft shine",
+   "desc": "Two folded wool blankets, a striped trade blanket on a grey one",
    "placed_by_default": true,
-   "item": "carved_bowl",
-   "file": "props/room2/carved_bowl_shelf.png"
+   "file": "props/room2/folded_blankets.png"
+  },
+  {
+   "name": "shelf_books",
+   "room": 2,
+   "layer": "wall",
+   "x": 743,
+   "y": 96,
+   "w": 32,
+   "h": 26,
+   "draggable": true,
+   "desc": "Old books, cracked spines with raised bands",
+   "placed_by_default": true,
+   "file": "props/room2/shelf_books.png"
+  },
+  {
+   "name": "shelf_lower",
+   "room": 2,
+   "layer": "wall",
+   "x": 695,
+   "y": 169,
+   "w": 100,
+   "h": 16,
+   "draggable": false,
+   "desc": "A second shelf",
+   "placed_by_default": true,
+   "file": "props/room2/shelf_lower.png"
   },
   {
    "name": "spirit_charm_shelf",
    "room": 2,
    "layer": "wall",
-   "x": 745,
-   "y": 121,
-   "w": 20,
-   "h": 32,
+   "x": 704,
+   "y": 136,
+   "w": 21,
+   "h": 36,
    "draggable": true,
    "desc": "A spirit charm carved from the heartwood",
    "placed_by_default": true,
    "item": "spirit_charm",
-   "file": "props/room2/spirit_charm_shelf.png"
+   "file": "props/room2/spirit_charm_shelf.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/spirit_charm_shelf_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "shelf_bird",
+   "room": 2,
+   "layer": "wall",
+   "x": 735,
+   "y": 154,
+   "w": 20,
+   "h": 18,
+   "draggable": true,
+   "desc": "A whittled bird on a twig",
+   "placed_by_default": true,
+   "file": "props/room2/shelf_bird.png"
+  },
+  {
+   "name": "shelf_kuksa",
+   "room": 2,
+   "layer": "wall",
+   "x": 761,
+   "y": 156,
+   "w": 26,
+   "h": 16,
+   "draggable": true,
+   "desc": "A burl kuksa, the grain swirling",
+   "placed_by_default": true,
+   "file": "props/room2/shelf_kuksa.png"
+  },
+  {
+   "name": "grey_pelt",
+   "room": 2,
+   "layer": "wall",
+   "x": 725,
+   "y": 183,
+   "w": 42,
+   "h": 74,
+   "draggable": true,
+   "desc": "A grey pelt stretched and hung by its nose",
+   "placed_by_default": true,
+   "file": "props/room2/grey_pelt.png"
   },
   {
    "name": "price_slate",
@@ -624,26 +1219,222 @@
    "file": "props/room2/price_slate.png"
   },
   {
+   "name": "log_rule",
+   "room": 2,
+   "layer": "wall",
+   "x": 1135,
+   "y": 71,
+   "w": 14,
+   "h": 98,
+   "draggable": true,
+   "desc": "A log rule on its loop, for the planks",
+   "placed_by_default": true,
+   "file": "props/room2/log_rule.png"
+  },
+  {
+   "name": "coat_rail",
+   "room": 2,
+   "layer": "wall",
+   "x": 1139,
+   "y": 179,
+   "w": 82,
+   "h": 12,
+   "draggable": false,
+   "desc": "A peg rail by the door",
+   "placed_by_default": true,
+   "file": "props/room2/coat_rail.png"
+  },
+  {
+   "name": "check_coat",
+   "room": 2,
+   "layer": "wall",
+   "x": 1133,
+   "y": 183,
+   "w": 48,
+   "h": 86,
+   "draggable": true,
+   "desc": "His red and black check coat, a grey patch at the elbow",
+   "placed_by_default": true,
+   "file": "props/room2/check_coat.png"
+  },
+  {
+   "name": "cord_coil",
+   "room": 2,
+   "layer": "wall",
+   "x": 1187,
+   "y": 189,
+   "w": 32,
+   "h": 36,
+   "draggable": true,
+   "desc": "A coil of cord on the second peg",
+   "placed_by_default": true,
+   "file": "props/room2/cord_coil.png"
+  },
+  {
    "name": "paper_lantern_b",
    "room": 2,
    "layer": "ceiling",
-   "x": 949,
-   "y": 45,
-   "w": 21,
-   "h": 30,
+   "x": 935,
+   "y": 43,
+   "w": 50,
+   "h": 51,
    "draggable": true,
-   "desc": "An ash-paper lantern hung in the shop window (8 frames)",
+   "desc": "An oil lantern hung in the shop window, swaying, its flame leaning (24 frames); click it and it swings",
    "placed_by_default": true,
-   "frames": 8,
-   "fps": 6,
+   "frames": 24,
+   "fps": 12,
+   "on_click": [
+    {
+     "prop": "paper_lantern_b",
+     "play": "react",
+     "then": "idle"
+    }
+   ],
    "file": "props/room2/paper_lantern_b.png",
-   "sheet": "props/room2/paper_lantern_b_sheet.png"
+   "sheet": "props/room2/paper_lantern_b_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room2/paper_lantern_b_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "beam_herbs_0",
+   "room": 2,
+   "layer": "ceiling",
+   "x": 815,
+   "y": 41,
+   "w": 42,
+   "h": 43,
+   "draggable": true,
+   "desc": "Silence root drying from the beam, swaying (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "silence_root",
+   "file": "props/room2/beam_herbs_0.png",
+   "sheet": "props/room2/beam_herbs_0_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room2/beam_herbs_0_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "beam_herbs_1",
+   "room": 2,
+   "layer": "ceiling",
+   "x": 868,
+   "y": 41,
+   "w": 44,
+   "h": 47,
+   "draggable": true,
+   "desc": "Mistberry sprigs drying from the beam, swaying (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "mistberry",
+   "file": "props/room2/beam_herbs_1.png",
+   "sheet": "props/room2/beam_herbs_1_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room2/beam_herbs_1_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "beam_herbs_2",
+   "room": 2,
+   "layer": "ceiling",
+   "x": 1015,
+   "y": 41,
+   "w": 42,
+   "h": 43,
+   "draggable": true,
+   "desc": "Silence root drying from the beam, swaying (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "silence_root",
+   "file": "props/room2/beam_herbs_2.png",
+   "sheet": "props/room2/beam_herbs_2_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room2/beam_herbs_2_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "beam_herbs_3",
+   "room": 2,
+   "layer": "ceiling",
+   "x": 1064,
+   "y": 41,
+   "w": 44,
+   "h": 47,
+   "draggable": true,
+   "desc": "Mistberry sprigs drying from the beam, swaying (24 frames)",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "item": "mistberry",
+   "file": "props/room2/beam_herbs_3.png",
+   "sheet": "props/room2/beam_herbs_3_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room2/beam_herbs_3_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "sill_berries",
+   "room": 2,
+   "layer": "wall",
+   "x": 814,
+   "y": 192,
+   "w": 38,
+   "h": 22,
+   "draggable": true,
+   "desc": "A flat basket of mistberries on the sill",
+   "placed_by_default": true,
+   "item": "mistberry",
+   "file": "props/room2/sill_berries.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/sill_berries_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "sill_antler",
+   "room": 2,
+   "layer": "wall",
+   "x": 1059,
+   "y": 182,
+   "w": 42,
+   "h": 32,
+   "draggable": true,
+   "desc": "A shed antler pair propped on the sill",
+   "placed_by_default": true,
+   "file": "props/room2/sill_antler.png"
   },
   {
    "name": "balance_scale",
    "room": 2,
    "layer": "counter",
-   "x": 699,
+   "x": 697,
    "y": 247,
    "w": 56,
    "h": 47,
@@ -657,67 +1448,172 @@
    "name": "ledger_quill",
    "room": 2,
    "layer": "counter",
-   "x": 789,
+   "x": 755,
    "y": 252,
    "w": 82,
    "h": 42,
    "draggable": true,
-   "desc": "The open ledger with a quill in its ink pot",
+   "desc": "The open ledger and his quill",
    "placed_by_default": true,
    "file": "props/room2/ledger_quill.png"
   },
   {
-   "name": "syrup_bottle_display",
+   "name": "sap_pail",
    "room": 2,
    "layer": "counter",
-   "x": 939,
-   "y": 256,
-   "w": 19,
-   "h": 38,
+   "x": 834,
+   "y": 258,
+   "w": 28,
+   "h": 36,
    "draggable": true,
-   "desc": "A bottle of ash syrup, the amber catching the window",
+   "desc": "A birch-bark pail of ash syrup, the bark stitched with root, a wire bail",
    "placed_by_default": true,
    "item": "ash_syrup_bottle",
-   "file": "props/room2/syrup_bottle_display.png"
+   "file": "props/room2/sap_pail.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/sap_pail_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "syrup_keg",
+   "room": 2,
+   "layer": "counter",
+   "x": 864,
+   "y": 254,
+   "w": 30,
+   "h": 40,
+   "draggable": true,
+   "desc": "A small keg of ash syrup, its bung sealed with violet wax",
+   "placed_by_default": true,
+   "item": "ash_syrup_jar",
+   "file": "props/room2/syrup_keg.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/syrup_keg_react_sheet.png"
+    }
+   }
   },
   {
    "name": "bark_bundle_display",
    "room": 2,
    "layer": "counter",
-   "x": 979,
-   "y": 268,
-   "w": 50,
-   "h": 26,
+   "x": 898,
+   "y": 263,
+   "w": 52,
+   "h": 31,
    "draggable": true,
    "desc": "A bundle of ashwood bark, stripped and tied",
    "placed_by_default": true,
    "item": "ash_bark",
-   "file": "props/room2/bark_bundle_display.png"
+   "file": "props/room2/bark_bundle_display.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/bark_bundle_display_react_sheet.png"
+    }
+   }
   },
   {
-   "name": "mushroom_basket_display",
+   "name": "charred_bark_display",
    "room": 2,
    "layer": "counter",
-   "x": 1043,
-   "y": 266,
-   "w": 58,
-   "h": 28,
+   "x": 950,
+   "y": 267,
+   "w": 44,
+   "h": 27,
    "draggable": true,
-   "desc": "A basket of lantern caps, glowing faintly",
+   "desc": "Charred bark from the burnt stand, tied",
+   "placed_by_default": true,
+   "item": "charred_bark",
+   "file": "props/room2/charred_bark_display.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/charred_bark_display_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "lantern_cap_basket",
+   "room": 2,
+   "layer": "counter",
+   "x": 994,
+   "y": 258,
+   "w": 44,
+   "h": 36,
+   "draggable": true,
+   "desc": "A woven basket of lantern caps, glowing faintly",
    "placed_by_default": true,
    "item": "lantern_cap",
-   "file": "props/room2/mushroom_basket_display.png"
+   "file": "props/room2/lantern_cap_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/lantern_cap_basket_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "violet_ear_basket",
+   "room": 2,
+   "layer": "counter",
+   "x": 1040,
+   "y": 268,
+   "w": 40,
+   "h": 26,
+   "draggable": true,
+   "desc": "A basket of violet ears",
+   "placed_by_default": true,
+   "item": "violet_ear",
+   "file": "props/room2/violet_ear_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/violet_ear_basket_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "heartbark_display",
+   "room": 2,
+   "layer": "counter",
+   "x": 1082,
+   "y": 269,
+   "w": 40,
+   "h": 25,
+   "draggable": true,
+   "desc": "Violet heartbark, tied in a small bundle: rare",
+   "placed_by_default": true,
+   "item": "heartbark",
+   "file": "props/room2/heartbark_display.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/heartbark_display_react_sheet.png"
+    }
+   }
   },
   {
    "name": "service_bell",
    "room": 2,
    "layer": "counter",
-   "x": 1134,
-   "y": 275,
-   "w": 24,
-   "h": 19,
+   "x": 1133,
+   "y": 274,
+   "w": 26,
+   "h": 20,
    "draggable": true,
-   "desc": "A brass bell to ring for the woodcutter; click it and it rings (anims idle / ring)",
+   "desc": "A brass bell to ring for the woodcutter; click it and it is struck, rocks on its foot and settles (anims idle / ring)",
    "placed_by_default": true,
    "on_click": [
     {
@@ -734,9 +1630,123 @@
      "sheet": "props/room2/service_bell_idle_sheet.png"
     },
     "ring": {
-     "frames": 10,
+     "frames": 14,
      "fps": 12,
      "sheet": "props/room2/service_bell_ring_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "counter_charm",
+   "room": 2,
+   "layer": "counter",
+   "x": 1174,
+   "y": 264,
+   "w": 17,
+   "h": 30,
+   "draggable": true,
+   "desc": "A second charm, smaller, for the road",
+   "placed_by_default": true,
+   "item": "spirit_charm",
+   "file": "props/room2/counter_charm.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/counter_charm_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "felt_hat",
+   "room": 2,
+   "layer": "counter",
+   "x": 1205,
+   "y": 276,
+   "w": 32,
+   "h": 18,
+   "draggable": true,
+   "desc": "His battered felt hat left on the counter, a plaited bark band and a feather in it",
+   "placed_by_default": true,
+   "file": "props/room2/felt_hat.png"
+  },
+  {
+   "name": "syrup_cask",
+   "room": 2,
+   "layer": "front",
+   "x": 647,
+   "y": 289,
+   "w": 66,
+   "h": 64,
+   "draggable": true,
+   "desc": "A tapped cask of ash syrup on its cradle, a drop swelling on the spigot and falling into the tin cup (12 frames)",
+   "placed_by_default": true,
+   "frames": 12,
+   "fps": 12,
+   "item": "ash_syrup_bottle",
+   "file": "props/room2/syrup_cask.png",
+   "sheet": "props/room2/syrup_cask_sheet.png"
+  },
+  {
+   "name": "plank_stack",
+   "room": 2,
+   "layer": "front",
+   "x": 758,
+   "y": 317,
+   "w": 80,
+   "h": 35,
+   "draggable": true,
+   "desc": "Sawn ash planks, stacked to dry",
+   "placed_by_default": true,
+   "item": "ash_planks",
+   "file": "props/room2/plank_stack.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/plank_stack_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "ghostgill_basket",
+   "room": 2,
+   "layer": "front",
+   "x": 852,
+   "y": 316,
+   "w": 46,
+   "h": 38,
+   "draggable": true,
+   "desc": "A woven basket of ghostgills, pale as mist",
+   "placed_by_default": true,
+   "item": "ghostgill",
+   "file": "props/room2/ghostgill_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/ghostgill_basket_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "ashpuff_basket",
+   "room": 2,
+   "layer": "front",
+   "x": 1030,
+   "y": 318,
+   "w": 42,
+   "h": 36,
+   "draggable": true,
+   "desc": "A basket of ashpuffs",
+   "placed_by_default": true,
+   "item": "ashpuff",
+   "file": "props/room2/ashpuff_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/ashpuff_basket_react_sheet.png"
     }
    }
   },
@@ -744,15 +1754,22 @@
    "name": "firewood_display",
    "room": 2,
    "layer": "front",
-   "x": 1163,
-   "y": 311,
-   "w": 62,
-   "h": 46,
+   "x": 1162,
+   "y": 307,
+   "w": 64,
+   "h": 51,
    "draggable": true,
    "desc": "Firewood, split and tied in bundles",
    "placed_by_default": true,
    "item": "firewood_bundle",
-   "file": "props/room2/firewood_display.png"
+   "file": "props/room2/firewood_display.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room2/firewood_display_react_sheet.png"
+    }
+   }
   },
   {
    "name": "mushroom_log_0",
@@ -763,7 +1780,7 @@
    "w": 70,
    "h": 204,
    "draggable": true,
-   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Lantern Caps and Ashpuffs; spores drift off the ripe caps and the lantern caps glow (24 frames)",
+   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Lantern Caps and Ashpuffs; spores puff off the ripe caps and fall, and the lantern caps glow (24 frames)",
    "placed_by_default": true,
    "frames": 24,
    "fps": 6,
@@ -780,7 +1797,7 @@
    "w": 71,
    "h": 214,
    "draggable": true,
-   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Ghostgills and Violet Ears; spores drift off the ripe caps and the lantern caps glow (24 frames)",
+   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Ghostgills and Violet Ears; spores puff off the ripe caps and fall, and the lantern caps glow (24 frames)",
    "placed_by_default": true,
    "frames": 24,
    "fps": 6,
@@ -797,7 +1814,7 @@
    "w": 69,
    "h": 196,
    "draggable": true,
-   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Violet Ears and Ashpuffs; spores drift off the ripe caps and the lantern caps glow (24 frames)",
+   "desc": "An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with Violet Ears and Ashpuffs; spores puff off the ripe caps and fall, and the lantern caps glow (24 frames)",
    "placed_by_default": true,
    "frames": 24,
    "fps": 6,
@@ -806,10 +1823,109 @@
    "sheet": "props/room3/mushroom_log_2_sheet.png"
   },
   {
+   "name": "brown_pelt",
+   "room": 3,
+   "layer": "wall",
+   "x": 1553,
+   "y": 63,
+   "w": 42,
+   "h": 74,
+   "draggable": true,
+   "desc": "A brown pelt hung by its nose to dry",
+   "placed_by_default": true,
+   "file": "props/room3/brown_pelt.png"
+  },
+  {
+   "name": "block_tackle",
+   "room": 3,
+   "layer": "ceiling",
+   "x": 1580,
+   "y": 43,
+   "w": 60,
+   "h": 77,
+   "draggable": true,
+   "desc": "The block and tackle hung from the beam, its rope reeved and the fall coiled (24 frames); click it and it swings",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "on_click": [
+    {
+     "prop": "block_tackle",
+     "play": "react",
+     "then": "idle"
+    }
+   ],
+   "file": "props/room3/block_tackle.png",
+   "sheet": "props/room3/block_tackle_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room3/block_tackle_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "rope_hank",
+   "room": 3,
+   "layer": "wall",
+   "x": 1579,
+   "y": 145,
+   "w": 32,
+   "h": 42,
+   "draggable": true,
+   "desc": "A hank of hemp rope on a peg, two wraps round its neck",
+   "placed_by_default": true,
+   "file": "props/room3/rope_hank.png"
+  },
+  {
+   "name": "sawhorse_log",
+   "room": 3,
+   "layer": "counter",
+   "x": 1549,
+   "y": 218,
+   "w": 98,
+   "h": 52,
+   "draggable": true,
+   "desc": "A sawhorse of lashed poles, a log on it half sawn through, sawdust heaped beneath",
+   "placed_by_default": true,
+   "file": "props/room3/sawhorse_log.png"
+  },
+  {
+   "name": "red_lantern",
+   "room": 3,
+   "layer": "ceiling",
+   "x": 1624,
+   "y": 43,
+   "w": 48,
+   "h": 49,
+   "draggable": true,
+   "desc": "An oil lantern in the storage, swaying on its chain (24 frames); click it and it swings",
+   "placed_by_default": true,
+   "frames": 24,
+   "fps": 12,
+   "on_click": [
+    {
+     "prop": "red_lantern",
+     "play": "react",
+     "then": "idle"
+    }
+   ],
+   "file": "props/room3/red_lantern.png",
+   "sheet": "props/room3/red_lantern_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room3/red_lantern_react_sheet.png"
+    }
+   }
+  },
+  {
    "name": "loft_ladder",
    "room": 3,
    "layer": "ceiling",
-   "x": 1635,
+   "x": 1671,
    "y": 55,
    "w": 36,
    "h": 214,
@@ -819,48 +1935,210 @@
    "file": "props/room3/loft_ladder.png"
   },
   {
-   "name": "red_lantern",
+   "name": "sill_ashpuffs",
+   "room": 3,
+   "layer": "wall",
+   "x": 1724,
+   "y": 176,
+   "w": 38,
+   "h": 22,
+   "draggable": true,
+   "desc": "A flat basket of ashpuffs on the sill",
+   "placed_by_default": true,
+   "item": "ashpuff",
+   "file": "props/room3/sill_ashpuffs.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/sill_ashpuffs_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "window_roots",
    "room": 3,
    "layer": "ceiling",
-   "x": 1597,
-   "y": 45,
-   "w": 19,
-   "h": 26,
+   "x": 1820,
+   "y": 41,
+   "w": 44,
+   "h": 47,
    "draggable": true,
-   "desc": "An ash-paper lantern in the storage (8 frames)",
+   "desc": "Silence root drying by the window, swaying (24 frames)",
    "placed_by_default": true,
-   "frames": 8,
-   "fps": 6,
-   "file": "props/room3/red_lantern.png",
-   "sheet": "props/room3/red_lantern_sheet.png"
+   "frames": 24,
+   "fps": 12,
+   "item": "silence_root",
+   "file": "props/room3/window_roots.png",
+   "sheet": "props/room3/window_roots_sheet.png",
+   "anims": {
+    "react": {
+     "frames": 24,
+     "fps": 12,
+     "sheet": "props/room3/window_roots_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "grindstone",
+   "room": 3,
+   "layer": "counter",
+   "x": 1711,
+   "y": 208,
+   "w": 66,
+   "h": 62,
+   "draggable": true,
+   "desc": "A treadle grindstone: a sandstone wheel worn hollow, its trough beneath, the treadle board",
+   "placed_by_default": true,
+   "file": "props/room3/grindstone.png"
+  },
+  {
+   "name": "sap_pail_0",
+   "room": 3,
+   "layer": "counter",
+   "x": 1782,
+   "y": 232,
+   "w": 30,
+   "h": 38,
+   "draggable": true,
+   "desc": "A birch-bark sap pail, stitched with root, its wire bail up",
+   "placed_by_default": true,
+   "item": "ash_syrup_bottle",
+   "file": "props/room3/sap_pail_0.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/sap_pail_0_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "sap_pail_1",
+   "room": 3,
+   "layer": "counter",
+   "x": 1810,
+   "y": 232,
+   "w": 30,
+   "h": 38,
+   "draggable": true,
+   "desc": "A birch-bark sap pail, stitched with root, its wire bail up",
+   "placed_by_default": true,
+   "item": "ash_syrup_bottle",
+   "file": "props/room3/sap_pail_1.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/sap_pail_1_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "chopping_block",
+   "room": 3,
+   "layer": "front",
+   "x": 1293,
+   "y": 291,
+   "w": 46,
+   "h": 64,
+   "draggable": true,
+   "desc": "A round of ash for a chopping block, the hatchet sunk in it",
+   "placed_by_default": true,
+   "file": "props/room3/chopping_block.png"
+  },
+  {
+   "name": "ghostgill_basket",
+   "room": 3,
+   "layer": "front",
+   "x": 1346,
+   "y": 318,
+   "w": 46,
+   "h": 38,
+   "draggable": true,
+   "desc": "A woven basket of ghostgills",
+   "placed_by_default": true,
+   "item": "ghostgill",
+   "file": "props/room3/ghostgill_basket.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/ghostgill_basket_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "split_wood_front",
+   "room": 3,
+   "layer": "front",
+   "x": 1398,
+   "y": 315,
+   "w": 60,
+   "h": 43,
+   "draggable": true,
+   "desc": "Split ash stacked to dry",
+   "placed_by_default": true,
+   "item": "firewood_bundle",
+   "file": "props/room3/split_wood_front.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/split_wood_front_react_sheet.png"
+    }
+   }
+  },
+  {
+   "name": "crate_stack",
+   "room": 3,
+   "layer": "front",
+   "x": 1659,
+   "y": 297,
+   "w": 62,
+   "h": 58,
+   "draggable": true,
+   "desc": "Two crates stacked, the top one open with bark curls in it",
+   "placed_by_default": true,
+   "file": "props/room3/crate_stack.png"
   },
   {
    "name": "sack_silence_root",
    "room": 3,
    "layer": "front",
-   "x": 1749,
-   "y": 299,
-   "w": 68,
-   "h": 62,
+   "x": 1730,
+   "y": 297,
+   "w": 62,
+   "h": 61,
    "draggable": true,
    "desc": "A sack of Silence Root, bone-white roots over its lip",
    "placed_by_default": true,
    "item": "silence_root",
-   "file": "props/room3/sack_silence_root.png"
+   "file": "props/room3/sack_silence_root.png",
+   "anims": {
+    "react": {
+     "frames": 14,
+     "fps": 14,
+     "sheet": "props/room3/sack_silence_root_react_sheet.png"
+    }
+   }
   },
   {
-   "name": "syrup_barrel",
+   "name": "syrup_cask",
    "room": 3,
    "layer": "front",
-   "x": 1827,
-   "y": 295,
-   "w": 42,
-   "h": 54,
+   "x": 1819,
+   "y": 291,
+   "w": 66,
+   "h": 64,
    "draggable": true,
-   "desc": "A barrel of ash syrup",
+   "desc": "A tapped cask of ash syrup on its cradle, a drop swelling and falling into the tin cup (12 frames)",
    "placed_by_default": true,
+   "frames": 12,
+   "fps": 12,
    "item": "ash_syrup_jar",
-   "file": "props/room3/syrup_barrel.png"
+   "file": "props/room3/syrup_cask.png",
+   "sheet": "props/room3/syrup_cask_sheet.png"
   }
  ],
  "shop": {

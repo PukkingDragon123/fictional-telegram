@@ -51,6 +51,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pixel                                   # noqa: E402
+import physics_motion as PM                    # noqa: E402
 import ash_palette as AP                       # noqa: E402
 from pixel import PAL                          # noqa: E402
 
@@ -1371,47 +1372,112 @@ def crow_far_all():
 
     def rec(name, poses, fps, loop=True, anchor=A, note=None):
         out.append((name, [crow_far(p) for p in poses], fps, loop, anchor, note))
+    # Motion is simulated (physics_motion, 120 Hz, sampled at each animation's fps): the body sits on
+    # springy legs - a crouch before a hop, a push, a ballistic flight, a landing that squashes him
+    # (whole rows, his feet stay put) and a damped rebound; the head rides on its own spring and lags; the
+    # tail is a lever dragged by the body's acceleration; breathing, fluffing and nods are springs too.
+    def body(n_, fps, loop=True, launches=(), crouches=(), kicks=(), g=520.0, freq=4.0, zeta=0.34,
+             head_kicks=(), head_x_kicks=(), head_target=0.0, head_x_target=0.0, head=(5.0, 0.4),
+             tail_gain=0.0009, tail0=0.0, stretch_k=0.022):
+        tr = PM.Track(n_, fps, loop)
+        y, v = PM.hop(tr, launches, crouches, g=g, freq=freq, zeta=zeta, kicks=kicks)
+        ay = tr.accel(y)
+        hy = PM.spring(tr, head_target, head[0], head[1], kicks=head_kicks, force=-0.4 * ay)
+        hx = PM.spring(tr, head_x_target, head[0] * 0.8, head[1], kicks=head_x_kicks)
+        tl = PM.spring(tr, 0.0, 3.2, 0.3, force=-ay)
+        out_ = []
+        for f in range(n_):
+            s_ = f * tr.spf
+            yy, vv = y[s_], v[s_]
+            low = PM.window_peak(tr, y, f)
+            if yy < 1.0 and low < min(yy, -0.4):
+                yy, vv = low, 0.0                       # the landing falls between frames: show it
+            sq = int(round(-yy)) if yy < 0 else -min(2, int(abs(vv) * stretch_k))
+            out_.append(dict(dy=-int(round(max(0.0, yy))), squash=max(-2, min(4, sq)),
+                             hdy=-int(round(hy[s_])), hdx=int(round(hx[s_])),
+                             tail=max(-0.1, min(0.25, tail0 - tail_gain * tl[s_] * 30))))
+        return out_, tr
+
+    def spring_frames(n_, fps, target=0.0, freq=3.0, zeta=0.5, kicks=(), loop=True, x0=None):
+        tr = PM.Track(n_, fps, loop)
+        return [float(x) for x in tr.frames(PM.spring(tr, target, freq, zeta, kicks=kicks, x0=x0))]
+
     n = 24
-    flick = {20: (0.12, 0.25), 21: (0.2, 0.45), 22: (0.06, 0.2)}           # the tail: (raise, spread)
-    rec('idle', [dict(eye={9: 'half', 10: 'closed', 11: 'half'}.get(f, 'open'), breath=1 if (f // 6) % 2 else 0,
-                      smoke=f / n, ember=f in (3, 4, 5), fluff={16: 0.6, 17: 1.0, 18: 1.0, 19: 0.6}.get(f, 0.0),
-                      hdy=1 if f in (17, 18) else 0, tail=flick.get(f, (0, 0))[0], tspread=flick.get(f, (0, 0))[1])
+    T_ = n / 8
+    br = spring_frames(n, 8, lambda t: 1.0 if (t % 1.5) < 0.6 else 0.0, 1.2, 0.8)     # breathing, twice a loop
+    fl = spring_frames(n, 8, lambda t: 1.0 if 1.95 <= t < 2.3 else 0.0, 2.6, 0.32)   # a shake: the collar fluffs
+    tk = spring_frames(n, 8, 0.0, 3.0, 0.28, kicks=[(2.45, 5.0)])                    # the tail flicks and swings
+    M, _ = body(n, 8, head_kicks=[(2.02, -8.0)], head=(3.0, 0.5))
+    rec('idle', [dict(eye={9: 'half', 10: 'closed', 11: 'half'}.get(f, 'open'), breath=1 if br[f] > 0.5 else 0,
+                      smoke=f / n, ember=f in (3, 4, 5), fluff=max(0.0, min(1.2, fl[f])),
+                      hdy=max(0, M[f]['hdy']) + (1 if fl[f] > 0.6 else 0),
+                      tail=max(-0.06, min(0.22, tk[f])), tspread=max(0.0, min(0.45, 1.6 * tk[f])))
                  for f in range(n)], 8,
         note='breathing, a blink, a draw on the pipe, the collar fluffing up and settling')
     beak = [0, 1, 2, 1, 0, 2, 3, 2, 1, 0, 1, 2, 2, 1, 0, 0]
-    bob = [0, 0, -1, -1, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 0, 0]
-    rec('talk', [dict(beak=min(beak[f], 2), hdy=bob[f], hdx=1 if beak[f] == 3 else 0, pipe='none', breath=(f // 4) % 2,
+    # each stressed word nods his head down and back up on its spring; the loudest thrusts it forward
+    accents = [(f - 0.4) / 12 for f in range(16) if beak[f] - beak[f - 1] >= 2]
+    Mt, _ = body(16, 12, head_kicks=[(t, -24.0) for t in accents], head_x_kicks=[(0.42, 22.0)], head=(4.5, 0.42))
+    bt = spring_frames(16, 12, lambda t: 1.0 if (t % (16 / 24)) < 0.3 else 0.0, 2.0, 0.8)
+    rec('talk', [dict(beak=min(beak[f], 2), hdy=Mt[f]['hdy'], hdx=Mt[f]['hdx'], pipe='none', breath=1 if bt[f] > 0.5 else 0,
                       eye='half' if f == 14 else 'open') for f in range(16)], 12, note='pipe set aside while he talks')
-    rec('talk_pipe', [dict(beak=[0, 1, 0, 1, 1, 0, 0, 1][f % 8], hdy=bob[f], smoke=f / 16, breath=(f // 4) % 2)
+    pb = [0, 1, 0, 1, 1, 0, 0, 1]
+    Mp, _ = body(16, 12, head_kicks=[((f - 0.4) / 12, -16.0) for f in range(16) if pb[f % 8] and not pb[(f - 1) % 8]],
+                 head=(4.5, 0.45))
+    rec('talk_pipe', [dict(beak=pb[f % 8], hdy=Mp[f]['hdy'], smoke=f / 16, breath=1 if bt[f] > 0.5 else 0)
                       for f in range(16)], 12, note='mumbling round the pipe stem')
     rec('smoke_ring', [dict(), dict(ember=True, breath=1), dict(ember=True, breath=1, fluff=0.4),
                        dict(ember=True, breath=1, fluff=0.6), dict(beak=1, ring=0), dict(beak=1, ring=1), dict(ring=2),
                        dict(ring=3, eye='smug'), dict(ring=4, eye='smug'), dict(ring=5, eye='smug'), dict(ring=6),
                        dict()], 8)
     rec('smug', [dict(eye='smug', hdy=-1, breath=1, fluff=0.4, ember=f in (2, 3), smoke=f / 8) for f in range(8)], 8)
-    rec('surprised', [dict(eye='wide', squash=-2 if f < 2 else -1, fluff=1.2, beak=2 if f < 3 else 1, pipe='none',
-                           hdy=-1) for f in range(8)], 8)
-    rec('laugh', [dict(eye='happy', beak=[3, 2, 3, 1, 3, 2, 3, 1][f], hdy=-1 + (f % 2), squash=f % 2, pipe='none',
-                       fluff=0.5) for f in range(8)], 10)
+    # a start: he jumps on the spot (stretched), drops back squashed, bounces and stays stretched up tall,
+    # his collar flaring out past full and settling
+    Ms, _ = body(8, 8, loop=False, launches=[(0.03, 62.0)], g=700.0, freq=3.2, zeta=0.4, tail0=0.05,
+                 stretch_k=0.045)
+    fs = spring_frames(8, 8, lambda t: 1.2 if t > 0.03 else 0.0, 3.0, 0.35, loop=False, x0=0.0)
+    rec('surprised', [dict(eye='wide', squash=Ms[f]['squash'] if f < 3 else min(Ms[f]['squash'], 0) - 1,
+                           dy=Ms[f]['dy'], fluff=max(0.0, min(1.6, fs[f])), beak=2 if f < 3 else 1, pipe='none',
+                           hdy=Ms[f]['hdy'] - 1, tail=Ms[f]['tail'], tspread=0.3 if Ms[f]['dy'] else 0.0)
+                      for f in range(8)], 8)
+    # laughing: each 'ha' is a pump of the chest that bounces him on his legs; his head bobs behind
+    has = [0.14, 0.34, 0.54, 0.74]
+    Ml, _ = body(8, 10, kicks=[(t, -40.0) for t in has], freq=4.2, zeta=0.3, head=(4.0, 0.35),
+                 head_kicks=[(t + 0.02, -14.0) for t in has])
+    rec('laugh', [dict(eye='happy', beak=[3, 2, 3, 1, 3, 2, 3, 1][f], hdy=Ml[f]['hdy'] - 1, squash=max(0, Ml[f]['squash']),
+                       pipe='none', fluff=0.5, tail=Ml[f]['tail'] + 0.04) for f in range(8)], 10)
     rec('annoyed', [dict(eye='annoyed', hdy=1, squash=1, fluff=0.8, ember=f in (3, 4), smoke=f / 8) for f in range(8)], 8)
+    # nodding off: the head sinks under its own weight, faster and faster, then he catches it
+    def sag(t):
+        return -2.4 * min(1.0, t / 0.55) ** 2 if t < 0.75 else 0.0
+    Mz, _ = body(8, 6, head_target=sag, head_kicks=[(0.95, 10.0)], head=(2.2, 0.55))
     rec('sleepy', [dict(eye=['sleepy', 'sleepy', 'sleepy', 'closed', 'closed', 'closed', 'half', 'sleepy'][f],
-                        hdy=[1, 1, 1, 2, 2, 2, 1, 1][f], fluff=0.6, breath=f // 4, smoke=f / 8) for f in range(8)], 6)
-    rec('head_tilt', [dict(hdy=h, hdx=x, eye='wide' if h < -1 else 'open', smoke=i / 10)
-                      for i, (x, h) in enumerate([(0, 0), (1, -1), (1, -2), (1, -2), (1, -2), (1, -1), (0, 0), (0, 1),
-                                                  (0, 1), (0, 0)])], 8)
-    hop = [dict(squash=2, tail=-0.05), dict(squash=-2, dy=-2, tail=0.18, tspread=0.3),
-           dict(dy=-6, air=True, tail=0.12, tspread=0.5), dict(dy=-8, air=True, wing='half', tail=0.05, tspread=0.7),
-           dict(dy=-6, air=True, tail=0.1, tspread=0.6), dict(dy=-2, squash=-1, tail=0.16, tspread=0.4),
-           dict(squash=3, tail=-0.06, tspread=0.15), dict(squash=1)]
-    for k_, p_ in enumerate(hop):
-        p_['smoke'] = k_ / 8
+                        hdy=1 + max(0, Mz[f]['hdy']), fluff=0.6, breath=f // 4, smoke=f / 8) for f in range(8)], 6)
+    # a curious tilt: the head darts up and forward, overshoots a hair and holds, then drops back and dips
+    tx = spring_frames(10, 8, lambda t: 1.0 if 0.08 <= t < 0.7 else 0.0, 3.0, 0.5)
+    ty = spring_frames(10, 8, lambda t: -2.0 if 0.08 <= t < 0.7 else (1.0 if 0.8 <= t < 1.1 else 0.0), 3.2, 0.42)
+    rec('head_tilt', [dict(hdy=int(round(ty[i])), hdx=int(round(tx[i])), eye='wide' if ty[i] < -1.5 else 'open',
+                           smoke=i / 10) for i in range(10)], 8)
+    # the hop: crouch, push, a parabola under gravity (tail fanned for balance, wings half open at the
+    # top), a landing that squashes him, a small rebound
+    Mh, _ = body(8, 10, launches=[(0.1, 82.0)], crouches=[(0.0, 0.08, 2.4, 0.1)], g=420.0, freq=3.4, zeta=0.36,
+                 tail0=0.05, head=(5.0, 0.35))
+    hop = []
+    for f in range(8):
+        m = Mh[f]
+        air = m['dy'] <= -3
+        hop.append(dict(squash=m['squash'], dy=m['dy'], air=air, wing='half' if m['dy'] <= -7 else 'fold',
+                        tail=m['tail'], tspread=0.6 if air else (0.3 if m['dy'] < 0 else 0.1), hdy=m['hdy'],
+                        smoke=f / 8))
     rec('hop_right', hop, 10, note='move him about 10 px right over the loop')
     W_ = out[-1][1][0].shape[1]
     out.append(('hop_left', [flip(f) for f in out[-1][1]], 10, True, (W_ - 1 - A[0], A[1]),
                 'move him about 10 px left over the loop'))
+    # the waddle: each foot plant jolts the body down into the leg, which springs it back up
     st = [1, 1, 0, -1, -1, -1, 0, 1]
-    rec('walk', [dict(step=st[f], lift=1 if f in (2, 6) else 0, dy=[0, -1, 0, 0, 0, -1, 0, 0][f],
-                      hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8, tail=[0, 0.05, 0.03, 0, 0, 0.05, 0.03, 0][f])
+    Mw, _ = body(8, 10, kicks=[(0.05, -32.0), (0.45, -32.0)], freq=4.5, zeta=0.45, head=(5.0, 0.5))
+    rec('walk', [dict(step=st[f], lift=1 if f in (2, 6) else 0, dy=Mw[f]['dy'], squash=max(0, Mw[f]['squash']),
+                      hdx=[1, 1, 0, -1, 1, 1, 0, -1][f], smoke=f / 8, tail=0.02 + Mw[f]['tail'])
                  for f in range(8)], 10,
         note='a waddle; move him about 6 px per loop')
     wings = ['fold', 'half', 'lift', 'lift', 'up', 'mid', 'downmid', 'up', 'mid', 'downmid', 'half', 'fold']
@@ -1432,31 +1498,75 @@ def crow_far_all():
     rec('preen', [dict(pipe='none')] + [dict(pipe='none', face=-1, hdx=-9, hdy=4 + (f % 2), beak_down=True, fluff=0.6,
                                              eye='half') for f in range(8)] + [dict(pipe='none', fluff=1.2),
                                                                                 dict(pipe='none', fluff=0.4)], 8)
-    rec('caw', [dict(pipe='none'), dict(pipe='none', squash=-1, hdy=-1), dict(pipe='none', squash=-2, hdy=-2, beak=1),
-                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.2, tail=0.18, tspread=0.5),
-                dict(pipe='none', squash=3, hdx=2, beak=3, eye='wide', fluff=1.3, tail=0.2, tspread=0.6),
-                dict(pipe='none', squash=2, hdx=2, beak=3, eye='wide', fluff=1.1, tail=0.08, tspread=0.3),
-                dict(pipe='none', squash=1, hdx=1, beak=2, fluff=0.5), dict(pipe='none', beak=1), dict(pipe='none'),
-                dict(pipe='none')], 10, note='the big call: beak wide, body squashed down, collar out')
-    rec('sleep', [dict(tuck=True, fluff=1.3, pipe='none', breath=(f // 4) % 2, squash=1) for f in range(16)], 6)
+    # the caw: he draws himself up (stretched), then throws it out - the recoil slams him down into his
+    # legs (squashed), head thrust forward, collar flared; he rebounds and settles
+    Mc, _ = body(10, 10, loop=False, kicks=[(0.08, 26.0), (0.27, -95.0)], freq=3.4, zeta=0.38, stretch_k=0.05,
+                 head_x_kicks=[(0.25, 75.0)], head_kicks=[(0.1, 12.0)], head=(4.0, 0.45), tail0=0.04)
+    fc = spring_frames(10, 10, lambda t: 1.2 if 0.27 <= t < 0.6 else 0.3, 3.0, 0.4, loop=False, x0=0.0)
+    beaks = [0, 0, 1, 3, 3, 3, 2, 1, 0, 0]
+    rec('caw', [dict(pipe='none', squash=Mc[f]['squash'], dy=Mc[f]['dy'], hdx=max(0, min(3, Mc[f]['hdx'])),
+                     hdy=Mc[f]['hdy'], beak=beaks[f], eye='wide' if 3 <= f <= 5 else 'open',
+                     fluff=max(0.0, min(1.4, fc[f])), tail=Mc[f]['tail'] + (0.12 if 3 <= f <= 5 else 0.0),
+                     tspread=0.5 if 3 <= f <= 5 else 0.0) for f in range(10)], 10,
+        note='the big call: beak wide, body squashed down, collar out')
+    bs = spring_frames(16, 6, lambda t: 1.0 if (t % (16 / 12)) < 0.55 else 0.0, 0.9, 0.8)
+    rec('sleep', [dict(tuck=True, fluff=1.3, pipe='none', breath=1 if bs[f] > 0.5 else 0, squash=1) for f in range(16)], 6)
     P = 22
     cyc = ['up', 'upmid', 'mid', 'downmid', 'down', 'downmid', 'mid', 'upmid']
-    rec('fly', [dict(wing=w, air=True, pad=P, dy=-14 + (1 if w in ('down', 'downmid') else 0), smoke=f / 8,
-                     tail=0.1 + (0.04 if w in ('down', 'downmid') else 0), tspread=1.0)
+    # in flight the downstroke heaves the body up and the upstroke lets it sink: a spring driven by the
+    # wing's lift (it lags the stroke), not a fixed offset per wing pose
+    tr_f = PM.Track(8, 12)
+    lift = tr_f.arr(lambda t: 170.0 if 0.12 <= (t % (8 / 12)) < 0.42 else -130.0)
+    bob = tr_f.frames(PM.spring(tr_f, 0.0, 2.5, 0.5, force=lift))
+    bob = bob - bob.mean()
+    rec('fly', [dict(wing=w, air=True, pad=P, dy=-14 - int(round(bob[f])), smoke=f / 8,
+                     tail=0.1 + 0.03 * float(np.clip(bob[f], -1, 1)), tspread=1.0)
                 for f, w in enumerate(cyc)], 12, anchor=(A[0], A[1] + P - 14 - 18),
         note='flight loop in place; anchor = the body centre')
-    take = [dict(squash=3), dict(squash=-2, wing='lift', dy=-2, tail=0.15, tspread=0.5),
-            dict(wing='down', air=True, dy=-4, tail=0.12, tspread=0.8),
-            dict(wing='up', air=True, dy=-7, tail=0.1, tspread=1.0), dict(wing='mid', air=True, dy=-9, tail=0.1, tspread=1.0),
-            dict(wing='down', air=True, dy=-11, tail=0.14, tspread=1.0),
-            dict(wing='up', air=True, dy=-13, tail=0.1, tspread=1.0), dict(wing='mid', air=True, dy=-14, tail=0.1, tspread=1.0)]
+    # takeoff: a deep crouch, a jump (stretched), then each downstroke pumps him up against gravity -
+    # he surges on the downstroke and slows on the upstroke, ending where the fly loop holds him
+    wk = ['fold', 'lift', 'down', 'up', 'mid', 'down', 'up', 'mid']
+    tr_t = PM.Track(8, 12, loop=False)
+    yt, vt = PM.hop(tr_t, [(0.075, 105.0)], [(0.0, 0.05, 3.0, 0.075)], g=520.0, freq=4.0, zeta=0.4,
+                    kicks=[(0.2, 62.0), (0.45, 60.0)])
+    yt = tr_t.frames(yt)
+    vt = tr_t.frames(vt)
+    yt = yt + (14.0 - yt[-1]) * np.clip((np.arange(8) - 1) / 6.0, 0, 1) ** 2      # arrive exactly at fly height
+    take = []
+    for f in range(8):
+        sq = int(round(-yt[f])) if yt[f] < 0 else -min(2, int(abs(vt[f]) * 0.02))
+        if f == 0:
+            sq = 3                                         # gathered deep for the jump
+        take.append(dict(squash=max(-2, min(3, sq)), wing=wk[f], air=f >= 2, dy=-int(round(max(0.0, yt[f]))),
+                         tail=0.15 if f == 1 else (0.12 if wk[f] == 'down' else 0.1),
+                         tspread=[0.0, 0.5, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0][f]))
     rec('takeoff', [dict(d, pad=P) for d in take], 12, loop=False, anchor=(A[0], A[1] + P),
         note='one-shot: rises 14 px in the frame and ends where the fly loop holds him')
-    land = [dict(wing='up', air=True, dy=-14, tail=0.1, tspread=1.0),
-            dict(wing='brake', air=True, dy=-11, tail=-0.05, tspread=1.0), dict(wing='brake', dy=-7, tail=-0.08, tspread=1.0),
-            dict(wing='brake', dy=-3, tail=-0.08, tspread=0.9), dict(wing='lift', dy=-1, tail=0.15, tspread=0.7),
-            dict(squash=3, wing='half', tail=0.2, tspread=0.5), dict(squash=1, wing='half', fluff=0.8, tail=0.06, tspread=0.2),
-            dict(fluff=0.4), dict()]
+    # landing: he brakes with his wings spread (drag), drops the last bit, his legs take the impact
+    # (squashed, a frame held), rebound, and he fluffs and settles
+    tr_l = PM.Track(9, 12, loop=False)
+    yl = np.zeros(tr_l.N)
+    vl = np.zeros(tr_l.N)
+    y_, v_ = 14.0, -40.0
+    w_ = 2 * math.pi * 3.4
+    for s_ in range(tr_l.N):
+        yl[s_], vl[s_] = y_, v_
+        a_ = (-300.0 - 3.8 * v_) if y_ > 0 else (w_ * w_ * (0.0 - y_) - 2 * 0.36 * w_ * v_)
+        v_ += a_ / 120.0
+        y_ += v_ / 120.0
+    lw = ['up', 'brake', 'brake', 'brake', 'lift', 'half', 'half', 'fold', 'fold']
+    land = []
+    for f in range(9):
+        s_ = f * tr_l.spf
+        yy = yl[s_]
+        low = PM.window_peak(tr_l, yl, f)
+        if yy < 1.0 and low < min(yy, -0.4):
+            yy = low
+        air = yy > 0.5
+        land.append(dict(wing=lw[f], air=air and f < 2, dy=-int(round(max(0.0, yy))),
+                         squash=max(0, min(4, int(round(-yy)))) if yy < 0 else 0,
+                         tail=-0.06 if air else 0.12, tspread=1.0 if air else max(0.0, 0.6 - 0.15 * (f - 4)),
+                         fluff=0.8 if f == 6 else (0.4 if f == 7 else 0.0)))
     rec('land', [dict(d, pad=P) for d in land], 12, loop=False, anchor=(A[0], A[1] + P),
         note='one-shot: starts at the fly loop height')
     for name, frames, fps, loop, anchor, note in out:
@@ -1981,13 +2091,24 @@ def crow_close_all():
     pipe), a talk loop for every expression, and a smoke ring."""
     out = []
     n = 16
-    frames = [crow_close('neutral', breath=1.0 + math.sin(2 * math.pi * f / n), blink=f in (10, 11), smoke=f / n,
-                            fluff=0.15 + 0.15 * math.sin(2 * math.pi * f / n), ember=f in (3, 4, 5)) for f in range(n)]
+    # breathing as a damped spring pulled by the lungs (quick in, slow out); the collar's feathers ride on
+    # the chest a beat behind it
+    tr = PM.Track(n, 8)
+    br = PM.spring(tr, lambda t: 2.0 if t < 0.75 else 0.0, 0.9, 0.75)
+    flc = PM.spring(tr, 0.0, 1.4, 0.4, force=-0.25 * tr.accel(br))
+    brf, flf = tr.frames(br), tr.frames(flc)
+    frames = [crow_close('neutral', breath=float(brf[f]), blink=f in (10, 11), smoke=f / n,
+                            fluff=float(np.clip(0.15 + 0.08 * brf[f] + flf[f], 0.0, 0.5)), ember=f in (3, 4, 5))
+              for f in range(n)]
     out.append(('idle', frames, 8, 'close-up facing the viewer, perched; anchor = the perch under the feet'))
+    beaks = [0.0, 0.6, 1.0, 0.5, 0.0, 0.4, 0.0, 0.0]
+    tr = PM.Track(8, 10)
+    tb = tr.frames(PM.spring(tr, lambda t: 1.0 if 0.05 <= t < 0.35 else 0.0, 2.2, 0.6))   # a breath per phrase
+    # laughing: each 'ha' kicks his head sideways; it swings back on its spring, overshooting
+    sh = tr.frames(PM.spring(tr, 0.0, 3.6, 0.3, kicks=[(0.07, 26.0), (0.47, -22.0)]))
     for expr in CLOSE_EXPR:
-        beaks = [0.0, 0.6, 1.0, 0.5, 0.0, 0.4, 0.0, 0.0]
         frames = [crow_close(expr, beak=b, blink=(i == 7 and expr not in ('laugh',)), smoke=i / 8,
-                                shake=(i % 2) if expr == 'laugh' else 0, breath=0.5 * (i % 4 in (1, 2)),
+                                shake=int(round(sh[i])) if expr == 'laugh' else 0, breath=0.5 * float(tb[i]),
                                 ember=(expr == 'annoyed' and i in (4, 5))) for i, b in enumerate(beaks)]
         out.append(('talk_' + expr, frames, 10, None))
     frames = []

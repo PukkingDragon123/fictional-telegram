@@ -71,6 +71,7 @@ from scipy import ndimage as ndi
 
 import pixel
 import ash_palette as AP
+import physics_motion as PM
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -466,7 +467,11 @@ def pose(**kw):
              sniff=0, burst=-1.0, embers=0.25, motes=1.0, stick=None, crumbs=-1.0,
              huff=-1.0, sweat=-1.0, sparkle=-1.0, curl=False, tongue=0.0, swell=0,
              arm_l='rest', arm_r='rest', foot_l=0.0, foot_r=0.0, tremble=0, steam=-1.0, bug=None,
-             jet=0.0, jet_t=0.0, jet_to=(24.0, -5.0), jet_w=1.0, burnt_puff=-1.0)
+             jet=0.0, jet_t=0.0, jet_to=(24.0, -5.0), jet_w=1.0, burnt_puff=-1.0,
+             # the physics layer (see Rig): squash/stretch about her seat, flames and bow tails dragged
+             # along, the clock for the particles, and the moments things are thrown off
+             sx=1.0, sy=1.0, fl_lean=0.0, fl_stretch=0.0, bow_up=0.0, sec=0.0, period=1.6, loop=True,
+             burst_at=(), crumb_at=(), steam_at=(), huff_at=(), smoke_at=(), bugsmoke_at=())
     p.update(kw)
     return p
 
@@ -485,6 +490,7 @@ class Hog:
                                dict(L=6.6 * s, w0=1.3 * s, row=2.3 * s, gap=1.45 * s))
         self.env = env                    # top row the flames may reach, per column (the arch)
         self._ears, self._halos = {}, {}
+        self._bits = {}                   # bouncing crumbs, integrated once
         g = self.g = dict(Q=(0.0, -22.0), halo=(0.0, -29.0, 28.0, 29.0), face_c=(0.0, -34.0),
                           eye=9.5, eye_y=-35.5, nose=(0.0, -30.6), mouth_y=-27.6,
                           ear=(18.6, -45.0, 5.4, 6.6, 0.5), knot=(2.0, -54.0), chest=(0.0, -13.0, 15.5, 12.0))
@@ -1411,6 +1417,7 @@ class Hog:
         """Two frayed, singed tails hanging from under the knot over the crown, swaying."""
         kx, ky = self.g['knot']
         sw = q['bow']
+        bu = q.get('bow_up', 0.0)
         s = self.s
         for sgn, ph in ((-1, 0.0), (1, 1.7)):
             ex, ey = kx + sgn * 3.6, ky + 8.6
@@ -1418,7 +1425,8 @@ class Hog:
             for i in range(n + 1):
                 t = i / n
                 x = kx + sgn * 1.2 + (ex - kx - sgn * 1.2) * t ** 0.7 + sw * t * t * 1.0 * math.cos(ph)
-                y = ky + 2.0 + (ey - ky - 2.0) * t ** 1.05 + sw * t * t * 0.3 * math.sin(ph)
+                y = ky + 2.0 + (ey - ky - 2.0) * t ** 1.05 + sw * t * t * 0.3 * math.sin(ph) - bu * t * t * 2.0
+                x += bu * t * t * 0.8 * sgn                                     # lifting, the tails spread
                 wd = 1.5 + 0.5 * t
                 for j in np.arange(-wd, wd + 0.01, 0.5 / s):
                     xx, yy = x + j * 0.75 * sgn, y - j * 0.6
@@ -1506,8 +1514,8 @@ class Hog:
             Yb = QY - er * rad_k * math.cos(a) - b
             if front:
                 Yb += 1.0
-            hgt = h0 * s * fl * (0.8 + 0.2 * math.sin(k * ph + p))
-            lean = math.sin(a) * (0.32 if not front else 0.5)
+            hgt = h0 * s * fl * (0.8 + 0.2 * math.sin(k * ph + p)) * (1 + q.get('fl_stretch', 0.0))
+            lean = math.sin(a) * (0.32 if not front else 0.5) + q.get('fl_lean', 0.0)
             if self.env is not None and not front:
                 xt = int(min(self.w - 1, max(0, Xb + lean * hgt)))
                 hgt = min(hgt, Yb - self.env[xt] - 2)
@@ -1604,6 +1612,8 @@ class Hog:
         F.over(self.L_bow, hx, hy)
         if cmap:
             self._flush_head(F, q, hx, hy, cmap)
+        if abs(q['sx'] - 1) > 1e-3 or abs(q['sy'] - 1) > 1e-3:
+            self.squash(F, q['sx'], q['sy'])
         self.wrists(F, q, bx, by)
         self.stick(pb, q)
         F.over(self.coal_rim(q['t']))
@@ -1612,12 +1622,32 @@ class Hog:
             self.sweat(pen, q)
         if q['bug']:
             b = q['bug']
-            self.bug(Pen(F, self.anchor, s), dict(b, y=self.mound_top(b['x']) + 0.6))
+            self.bug(Pen(F, self.anchor, s), dict(b, y=self.mound_top(b['x']) + 0.6 - b.get('lift', 0.0)))
         if q['jet'] > 0:
             F.over(self.jet(q, hx, hy))
         a = finish(F.a, F.keep)
         self.post(a, q, bx, by, hx, hy)
         return a
+
+    SEAT = 2.0          # the squash pivots on her seat in the heap (local y), hidden under the coals
+
+    def squash(self, F, sx, sy):
+        """Squash and stretch her (everything drawn so far: flames, body, quills, face, bow) about her
+        seat, nearest-neighbour so the pixels stay whole; what a stretch pushes above the furnace's
+        arch is cut off like the flames."""
+        h, w = F.keep.shape
+        px, py = self.anchor[0], self.anchor[1] + self.SEAT * self.s
+        yy, xx = np.mgrid[0:h, 0:w]
+        X = np.floor(px + (xx + 0.5 - px) / sx).astype(int)
+        Y = np.floor(py + (yy + 0.5 - py) / sy).astype(int)
+        ok = (X >= 0) & (X < w) & (Y >= 0) & (Y < h)
+        a = np.zeros_like(F.a)
+        k = np.zeros_like(F.keep)
+        a[ok] = F.a[Y[ok], X[ok]]
+        k[ok] = F.keep[Y[ok], X[ok]]
+        if self.env is not None:
+            a[yy <= np.array(self.env)[None, :]] = 0
+        F.a, F.keep = a, k
 
     def _flush_head(self, F, q, hx, hy, cmap):
         """Her face and ears flush: fur tones swapped one for one into a dull red, then a red-hot
@@ -1755,53 +1785,74 @@ class Hog:
                     for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)):
                         put(X + dx, Y + dy, c1)
 
-        # ember motes drifting round her
-        rng = random.Random(5)
-        nm = int(round(8 * q['motes']))
-        for i in range(10):
-            x0 = rng.uniform(-36, 36)
-            ph, wob = rng.random(), rng.uniform(0, 6.28)
-            if i >= nm:
-                continue
-            age = (t + ph) % 1.0
-            x = x0 + 3.0 * math.sin(2 * math.pi * age + wob)
-            y = -8 - age * 70
-            X, Y = A[0] + s * x + bx, A[1] + s * y + by
-            tw = (int(t * 16) + i) % 3 == 0
-            c = LAMP[4] if tw else (LAMP[3] if age < 0.6 else LAMP[2])
-            if s >= 1.5:
-                star(X, Y, tw, LAMP[5] if tw else c, LAMP[3])
-            else:
-                put(X, Y, c)
-        # sparks rising off the flames, some twinkling as stars
+        # Everything thrown off her is ballistic (physics_motion): launched with a speed, pulled by gravity
+        # (or lifted by the heat), slowed by the air, cooling as it ages. Spawns repeat every loop, so a
+        # particle born near the end of a loop carries on over the seam.
+        sec, T, loop = q['sec'], q['period'], q['loop']
+        ev_T = T if loop else None
+
+        def L2P(x, y):
+            return A[0] + s * x, A[1] + s * y
+
+        # ember motes lifted off the coal heap by the heat: a quick start, slowing to a drift, turbulent
+        if q['motes'] > 0:
+            k = max(1, int(round(5 * T)))
+            for j in range(k):
+                rng = random.Random(500 + j)
+                x0 = rng.uniform(-36, 36)
+                vx, vy = rng.uniform(-7, 7), -rng.uniform(34, 46)
+                life = rng.uniform(1.8, 2.6)
+                show = rng.random() < 0.55 * q['motes']
+                t0 = (j + rng.uniform(-0.35, 0.35)) / k * T
+                if not show:
+                    continue
+                for _, age in PM.emitted(sec, [t0], life, T):
+                    (x, y), _ = PM.drag_motion(age, (x0, self.mound_top(x0) - 1.0), (vx, vy), (0.0, -20.0), 1.25)
+                    x += PM.turbulent(700 + j, age, 5.0, 1.4)
+                    X, Y = L2P(x, y)
+                    fa = age / life
+                    tw = (int(sec * 16) + j) % 5 == 0
+                    c = LAMP[4] if (tw and fa < 0.7) else (LAMP[3] if fa < 0.55 else LAMP[2])
+                    if s >= 1.5:
+                        star(X, Y, tw, LAMP[5] if tw else c, LAMP[3])
+                    else:
+                        put(X, Y, c)
+        # sparks spat up off the flames: fast, slowing hard in the air, arcing over and falling as they die
         if q['sparks'] > 0 and self.ridge:
-            rng = random.Random(21)
-            n = int(16 * q['sparks'])
-            for i in range(16):
+            k = max(1, int(round(11 * T)))
+            for j in range(k):
+                rng = random.Random(900 + j)
                 x0 = rng.uniform(-30, 30)
-                ph, sp, wob = rng.random(), rng.choice((1, 1, 2)), rng.uniform(0, 6.28)
-                if i >= n:
+                vx, vy = x0 * 0.7 + rng.uniform(-14, 14), -rng.uniform(46, 84)
+                life = rng.uniform(0.5, 0.95)
+                t0 = (j + rng.uniform(-0.4, 0.4)) / k * T
+                if rng.random() >= q['sparks'] * 0.75:
                     continue
-                age = (t * sp + ph) % 1.0
-                x = x0 + 3.0 * math.sin(2 * math.pi * age * 2 + wob) + x0 * 0.25 * age
-                y = -67 + abs(x0) * 0.6 - age * 34
-                X, Y = A[0] + s * x + bx, A[1] + s * y + by
-                c = FIRE[5] if age < 0.3 else (FIRE[4] if age < 0.6 else (FIRE[3] if age < 0.85 else FIRE[2]))
-                star(X, Y, i % 4 == 0 and ((int(t * 16) + i) % 2 == 0), c, FIRE[3])
-        # a burst of star sparks (happy, swallowing, surprise)
-        if q['burst'] >= 0:
-            rng = random.Random(8)
-            for i in range(10):
-                age = q['burst'] - rng.uniform(0, 0.12)
-                if not 0 <= age < 1:
-                    continue
-                ang = rng.uniform(-math.pi * 0.85, -math.pi * 0.15)
-                dist = (10 + 22 * age) * rng.uniform(0.7, 1.2)
-                x = math.cos(ang) * dist * 1.2
-                y = -57 + math.sin(ang) * dist + 14 * age * age
-                X, Y = A[0] + s * x + bx, A[1] + s * y + by
-                c = FIRE[5] if age < 0.4 else (FIRE[4] if age < 0.75 else LAMP[3])
-                star(X, Y, age < 0.55 and i % 2 == 0, c, FIRE[4] if age < 0.4 else FIRE[3])
+                for _, age in PM.emitted(sec, [t0], life, T):
+                    (x, y), _ = PM.drag_motion(age, (x0, -65 + abs(x0) * 0.6), (vx, vy), (0.0, 70.0), 1.7)
+                    x += PM.turbulent(1300 + j, age, 2.0, 3.0)
+                    X, Y = L2P(x, y)
+                    X, Y = X + bx, Y + by
+                    fa = age / life
+                    c = FIRE[5] if fa < 0.3 else (FIRE[4] if fa < 0.6 else (FIRE[3] if fa < 0.85 else FIRE[2]))
+                    star(X, Y, j % 4 == 0 and fa < 0.5 and (int(sec * 20) + j) % 2 == 0, c, FIRE[3])
+        # a burst of star sparks (happy, swallowing, surprise, igniting): thrown up and out, falling back
+        for ti, te in enumerate(q['burst_at']):
+            for _, age in PM.emitted(sec, [te], 0.8, ev_T):
+                rng = random.Random(8 + ti)
+                for i in range(10):
+                    ang = rng.uniform(-math.pi * 0.88, -math.pi * 0.12)
+                    sp = rng.uniform(80, 130)
+                    life = rng.uniform(0.55, 0.8)
+                    if age >= life:
+                        continue
+                    (x, y), _ = PM.drag_motion(age, (0.0, -57.0), (math.cos(ang) * sp * 1.15, math.sin(ang) * sp),
+                                               (0.0, 240.0), 2.2)
+                    X, Y = L2P(x, y)
+                    X, Y = X + bx, Y + by
+                    fa = age / life
+                    c = FIRE[5] if fa < 0.35 else (FIRE[4] if fa < 0.7 else LAMP[3])
+                    star(X, Y, fa < 0.5 and i % 2 == 0, c, FIRE[4] if fa < 0.35 else FIRE[3])
         # a sparkle beside her (proud)
         if q['sparkle'] >= 0:
             k = q['sparkle']
@@ -1812,78 +1863,81 @@ class Hog:
                 c = LAMP[4] if d < r else LAMP[3]
                 for dx, dy in ((d, 0), (-d, 0), (0, d), (0, -d)):
                     put(X + dx, Y + dy, c)
-        # crumbs of wood and ember falling from her snack
-        if q['crumbs'] >= 0 and q['stick']:
+        # crumbs of wood and ember knocked off her snack by each bite: they fall, bounce down the coals
+        # and lie there, the embers among them dimming
+        if q['crumb_at'] and q['stick']:
             st = q['stick']
-            tx = st['x'] + math.sin(st.get('ang', 0)) * st['len']
-            ty = st['y'] - math.cos(st.get('ang', 0)) * st['len']
-            rng = random.Random(12)
-            for i in range(5):
-                age = (q['crumbs'] + rng.random()) % 1.0
-                x = tx + rng.uniform(-3, 3) + (rng.random() - 0.5) * 4 * age
-                y = ty + 1 + age * (24 + 8 * rng.random())
-                X, Y = A[0] + s * x + bx, A[1] + s * y + by
-                c = (WOOD[2], WOOD[4], FIRE[3], WOOD[3], FIRE[4])[i]
-                put(X, Y, c)
-        if q['smoke'] >= 0:
-            self._smoke(put, q, hx, hy)
-        if q['steam'] >= 0:                                   # steam huffing out of her ears
+            tx = st['x'] + math.sin(st.get('ang', 0)) * st['len'] + bx / s
+            ty = st['y'] - math.cos(st.get('ang', 0)) * st['len'] + by / s
+            for ti, te in enumerate(q['crumb_at']):
+                for _, age in PM.emitted(sec, [te], 1.0, ev_T):
+                    for i in range(5):
+                        key = ('crumb', ti, i, round(tx, 1), round(ty, 1))
+                        b = self._bits.get(key)
+                        if b is None:
+                            rng = random.Random(1200 + 17 * ti + i)
+                            b = PM.Bouncer((tx + rng.uniform(-1.5, 1.5), ty + 1.0),
+                                           (rng.uniform(-24, 24), rng.uniform(-22, 4)), g=360.0, drag=0.6,
+                                           floor=lambda x: self.mound_top(x) - 0.6, rest=0.38, fric=0.5, life=1.0)
+                            self._bits[key] = b
+                        (x, y), down = b.at(age)
+                        hot = i in (2, 4)
+                        c = (WOOD[2], WOOD[4], FIRE[3], WOOD[3], FIRE[4])[i]
+                        if hot and age > 0.55:
+                            c = FIRE[2] if age < 0.8 else FIRE[1]
+                        X, Y = L2P(x, y)
+                        put(X, Y, c)
+        # smoke off the singed bow (settle): buoyant puffs that rise, slow, swell and thin out
+        if q['smoke_at']:
+            _, (cx, cy), rx, ry, ang = self.bow_info['loops'][1]
+            x0, y0 = cx + rx * 0.75 + hx / s, cy - ry * 0.35 + hy / s
+            for ti, te in enumerate(q['smoke_at']):
+                for _, age in PM.emitted(sec, [te], 1.1, ev_T):
+                    (x, y), _ = PM.drag_motion(age, (x0, y0), (6.0, -16.0), (5.0, -14.0), 1.1)
+                    x += PM.turbulent(40 + ti, age, 3.5, 1.8)
+                    self._blob(put, x, y, (0.8 + 2.0 * age / 1.1) * s, age / 1.1,
+                               ASH[7] if age < 0.3 else (ASH[6] if age < 0.7 else ASH[5]), ASH[5])
+        # steam blasting out of her ears (angry): fast at first, braked by the air, rising as it cools
+        if q['steam_at']:
             ex, ey = self.g['ear'][0], self.g['ear'][1]
-            pts = [(-ex - 2.5 + hx / s, ey - 5.0 + hy / s, -0.5, -0.4), (ex + 2.5 + hx / s, ey - 5.0 + hy / s, 0.5, -0.4)]
-            self._puffs(put, pts, q['steam'])
-        if q['burnt_puff'] >= 0 and q['bug']:                 # the singed beetle smokes
-            b = q['bug']
-            self._puffs(put, [(b['x'], b['y'] - 5.0, 0.15 * b['dir'], -0.6)], q['burnt_puff'], ASH[6])
-        if q['huff'] >= 0:
-            k = q['huff']
+            mist = ramp('mist')
+            for te in q['steam_at']:
+                for sgn in (-1, 1):
+                    for j in range(3):
+                        for _, age in PM.emitted(sec, [te + 0.06 * j], 0.75, ev_T):
+                            (x, y), _ = PM.drag_motion(age, (sgn * (ex + 2.5) + hx / s, ey - 4.0 + hy / s),
+                                                       (sgn * (26.0 - 5 * j), -22.0 + 4 * j), (0.0, -16.0), 2.6)
+                            fa = age / 0.75
+                            self._blob(put, x, y, (0.7 + 1.6 * fa) * s, fa, mist[6] if fa < 0.4 else mist[4])
+        # the singed beetle smokes
+        for (te, x0, y0) in q['bugsmoke_at']:
+            if not q['bug']:
+                break
+            for _, age in PM.emitted(sec, [te], 0.9, None):
+                (x, y), _ = PM.drag_motion(age, (x0, self.mound_top(x0) - 4.0), (0.0, -12.0), (2.0, -10.0), 1.0)
+                x += PM.turbulent(int(te * 10), age, 2.0, 2.0)
+                fa = age / 0.9
+                self._blob(put, x, y, (0.7 + 1.4 * fa) * s, fa, ASH[6])
+        # huffs out of her nostrils: shot out sideways, stopped dead by the air, drifting up
+        for te in q['huff_at']:
             for sgn in (-1, 1):
                 for j in range(3):
-                    x = sgn * (2.0 + 4.0 * k + j * 1.2)
-                    y = -29.5 + 3.0 * k + j * 0.6
-                    if k + j * 0.15 > 1:
-                        continue
-                    X, Y = A[0] + s * x + hx, A[1] + s * y + hy
-                    put(X, Y, ASH[7] if j == 0 else ASH[6])
-                    if s >= 1.5:
-                        put(X + sgn, Y, ASH[6])
+                    for _, age in PM.emitted(sec, [te + 0.035 * j], 0.5, ev_T):
+                        (x, y), _ = PM.drag_motion(age, (sgn * 1.6 + hx / s, -29.5 + hy / s),
+                                                   (sgn * (62.0 - 10 * j), 16.0 - 3 * j), (0.0, -14.0), 5.5)
+                        X, Y = L2P(x, y)
+                        put(X, Y, ASH[7] if j == 0 and age < 0.25 else ASH[6])
+                        if s >= 1.5:
+                            put(X + sgn, Y, ASH[6])
 
-    def _smoke(self, put, q, hx, hy):
-        """A curl of smoke rising from the singed bow in little puffs that grow and thin out."""
-        s = self.s
-        sm = q['smoke']
-        _, (cx, cy), rx, ry, ang = self.bow_info['loops'][1]
-        x0, y0 = cx + rx * 0.75, cy - ry * 0.35
-        for k in range(7):
-            tt = (sm * 1.25 - k * 0.11)
-            if not 0 <= tt <= 1:
-                continue
-            x = x0 + 3.5 * math.sin(tt * 6.5 + k * 0.7) * tt + 4.0 * tt
-            y = y0 - tt * 30
-            r = (0.8 + 1.8 * tt) * s
-            c = ASH[7] if tt < 0.3 else (ASH[6] if tt < 0.65 else ASH[5])
-            X0, Y0 = self.anchor[0] + s * x + hx, self.anchor[1] + s * y + hy
-            for dy in range(-int(r) - 1, int(r) + 2):
-                for dx in range(-int(r) - 1, int(r) + 2):
-                    d = math.hypot(dx, dy) / max(r, 0.6)
-                    if d <= 1 and not (tt > 0.6 and (dx + dy) % 2):
-                        put(X0 + dx, Y0 + dy, c if d < 0.7 else ASH[5])
-
-    def _puffs(self, put, pts, k, col=None):
-        """Little steam or smoke puffs: pts = [(x, y, dx, dy)], k = 0..1 their age."""
-        s = self.s
-        for (x, y, dx, dy) in pts:
-            for j in range(3):
-                a = k - j * 0.18
-                if not 0 <= a <= 1:
-                    continue
-                px_, py_ = x + dx * a * 6, y + dy * a * 6 - a * 4
-                r = (0.7 + 1.4 * a) * s
-                c = col if col is not None else (ramp('mist')[6] if a < 0.4 else ramp('mist')[4])
-                X0, Y0 = self.anchor[0] + s * px_, self.anchor[1] + s * py_
-                for yy in range(-int(r) - 1, int(r) + 2):
-                    for xx in range(-int(r) - 1, int(r) + 2):
-                        if math.hypot(xx, yy) <= r and not (a > 0.6 and (xx + yy) % 2):
-                            put(X0 + xx, Y0 + yy, c)
+    def _blob(self, put, x, y, r, age, col, edge=None):
+        """A round puff at local (x, y), radius r px; thinned to a dither as it ages."""
+        X0, Y0 = self.anchor[0] + self.s * x, self.anchor[1] + self.s * y
+        for dy in range(-int(r) - 1, int(r) + 2):
+            for dx in range(-int(r) - 1, int(r) + 2):
+                d = math.hypot(dx, dy) / max(r, 0.6)
+                if d <= 1 and not (age > 0.6 and (dx + dy) % 2):
+                    put(X0 + dx, Y0 + dy, col if (edge is None or d < 0.7) else edge)
 
     # ---------------------------------------------------------- ducked down, asleep
     def curl_frame(self, q):
@@ -1962,6 +2016,12 @@ def lift_rows(L, ycut, b):
 
 
 # ---------------------------------------------------------------- the animations
+# Every animation is a little physics simulation (physics_motion, 120 Hz, sampled at 10 fps): her body
+# sits on the coal heap on a springy contact - she crouches before a hop, pushes off (stretched), flies a
+# parabola under gravity, lands (squashed, volume kept), rebounds a little and settles; her head rides on
+# the body on its own spring and lags, overshoots and settles; her ears, the bow's tails and the flames
+# are dragged along by the head's acceleration (follow-through), never waved by their own sine waves.
+# Looping animations run the simulation for several loops until it repeats exactly.
 def _clip(v, lo=0.0, hi=1.0):
     return max(lo, min(hi, v))
 
@@ -1970,121 +2030,354 @@ def _cyc(f, n, k=1, ph=0.0):
     return math.sin(2 * math.pi * (k * f / n + ph))
 
 
-def _idle(f, n=16):
-    lid, eyes = 0.0, 'open'
-    if f == 13:
-        lid = 0.55
-    elif f == 14:
-        eyes = 'closed'
-    elif f == 15:
-        lid = 0.3
-    return pose(breath=1 if 4 <= f <= 11 else 0, eyes=eyes, lid=lid, sniff=1 if f in (2, 3) else 0,
-                ear_r=(-0.28 if f == 6 else (0.08 if f == 7 else 0.0)), ear_l=(-0.18 if f == 9 else 0.0),
-                bow=0.8 * _cyc(f, n), t=f / n, arm_r=('rest', 'pat', 0.6) if f in (8, 9) else 'rest')
+def _r(x):
+    return int(math.floor(x + 0.5))
 
 
-def _talk(f, n=12):
-    o = [0.0, 0.55, 1.0, 0.45, 0.1, 0.7, 0.3, 0.9, 0.5, 0.0, 0.6, 0.25][f]
-    g = [0.0, 0.3, 0.7, 1.0, 1.0, 0.8, 0.8, 1.0, 0.7, 0.4, 0.2, 0.0][f]
-    return pose(mouth='talk', talk=o, head_dy=-1 if o > 0.5 else 0, ear_l=-0.08 * (o > 0.5),
-                ear_r=0.06 * (o > 0.5), bow=0.7 * _cyc(f, n, 2), t=f / n, embers=0.3,
-                lid=0.55 if f == 9 else 0.0, arm_r=('rest', 'tap', g))
+HB = 62.0                       # her height above the coals (px): squash is measured against it
+GRAV = 420.0                    # gravity for her hops (px/s^2): a 4 px hop takes about 0.28 s
+CONTACT = dict(freq=3.6, zeta=0.34)   # the coal heap under her: soft enough that a landing squashes for a frame
 
 
-def _happy(f, n=12):
-    """Delighted: she bobs, squints, grins and kneads the coals with her paws, one then the other."""
-    dy = [0, -1, -1, -1, 0, 0, 0, -1, -1, -1, 0, 0][f]
-    kl = (f // 3) % 2 == 0
-    return pose(eyes='squint', mouth='grin', dy=dy, bow=1.2 * _cyc(f, n, 2),
-                ear_l=-0.15, ear_r=-0.15, burst=(f - 1) / 8 if 1 <= f <= 9 else -1.0, embers=0.6,
-                glow=0.25 if 1 <= f <= 4 else 0.0, t=f / n, arm_l='knead' if kl else 'rest',
-                arm_r='rest' if kl else 'knead', foot_l=float(dy), foot_r=float(dy))
+class Rig:
+    """Her body, head and the parts dragged along by them over one animation."""
+
+    def __init__(self, n, loop=True):
+        self.tr = PM.Track(n, FPS, loop)
+        self.n, self.loop = n, loop
+        N = self.tr.N
+        self.y = np.zeros(N)            # body height above rest (px, up +; below 0 = squashed into the heap)
+        self.v = np.zeros(N)
+        self.bx = np.zeros(N)           # body sideways (px)
+        self.hkx, self.hky = [], []     # velocity kicks to the head (px/s; y up)
+        self.htx, self.hty = 0.0, 0.0   # head targets (px; y up): scalars, arrays or functions of time
+        self.ekl, self.ekr = [], []     # ear twitches (rad/s)
+        self.sy_mul = 1.0               # extra stretch (a swelling chest, a proud puff)
+        self.head = (5.0, 0.38)         # head spring (Hz, damping)
+
+    def hop(self, launches=(), crouches=(), kicks=(), g=GRAV):
+        self.y, self.v = PM.hop(self.tr, launches, crouches, g=g, kicks=kicks, **CONTACT)
+
+    def solve(self):
+        tr = self.tr
+        ay, ax = tr.accel(self.y), tr.accel(self.bx)
+        hf, hz = self.head
+        hy = PM.spring(tr, self.hty, hf, hz, kicks=self.hky, force=-0.45 * ay)
+        hx = PM.spring(tr, self.htx, hf * 0.8, hz, kicks=self.hkx, force=-0.45 * ax)
+        a_head, ax_head = ay + tr.accel(hy), ax + tr.accel(hx)
+        ear = PM.spring(tr, 0.0, 4.0, 0.22, force=-a_head)
+        el = PM.spring(tr, 0.0, 4.5, 0.3, kicks=self.ekl)
+        er = PM.spring(tr, 0.0, 4.5, 0.3, kicks=self.ekr)
+        bw = PM.spring(tr, 0.0, 2.2, 0.16, force=-ax_head)
+        bu = PM.spring(tr, 0.0, 2.6, 0.2, force=-a_head)
+        fe = PM.spring(tr, 0.0, 3.0, 0.4, force=-a_head)
+        fx = PM.spring(tr, 0.0, 3.0, 0.4, force=-ax_head)
+        sym = tr.arr(self.sy_mul)
+        self.hx_f, self.hy_f = hx, hy
+        out = []
+        for f in range(self.n):
+            s = f * tr.spf
+            y, v = self.y[s], self.v[s]
+            low = PM.window_peak(tr, self.y, f)
+            if y < 1.0 and low < min(y, -0.4):           # the impact falls between frames: show it
+                y, v = low, 0.0
+            sx, sy = PM.squash_scale(y, v, HB)
+            sy *= sym[s]
+            sx /= sym[s]
+            dx = _r(self.bx[s])
+            e = -0.06 * ear[s]
+            out.append(dict(dx=dx, dy=-_r(max(0.0, y)), sx=sx, sy=sy, head_dx=_r(self.bx[s] + hx[s]) - dx,
+                            head_dy=-_r(hy[s]), ear_l=_clip(e + el[s], -0.45, 0.45),
+                            ear_r=_clip(e + er[s], -0.45, 0.45), bow=_clip(0.6 * bw[s], -1.8, 1.8),
+                            bow_up=_clip(0.2 * bu[s], -1.6, 1.6), fl_stretch=_clip(0.05 * fe[s], -0.45, 0.3),
+                            fl_lean=_clip(0.04 * fx[s], -0.5, 0.5), sec=f / FPS, period=tr.T, loop=self.loop,
+                            t=f / self.n))
+        return out
 
 
-def _ignite(f, n=16):
-    glow = _clip((f + 1) / 7)
-    flame = _clip((f - 5) / 8) ** 1.1
-    if f <= 4:
-        eyes, lid, mouth, brow = 'wide', 0.0, 'o', 'up'
-    elif f <= 9:
-        eyes, lid, mouth, brow = 'fierce', 0.0, 'shout', 'fierce'
-    else:
-        eyes, lid, mouth, brow = 'fierce', 0.0, 'smug', 'fierce'
-    arm = ('rest', 'up', _clip((f - 4) / 3)) if f <= 9 else ('up', 'fist', _clip((f - 9) / 4))
-    return pose(glow=glow, flame=flame, sparks=_clip((f - 6) / 8), eyes=eyes, lid=lid, mouth=mouth, talk=0.8,
-                ear_l=-0.25 if f < 10 else -0.1, ear_r=-0.25 if f < 10 else -0.1, puff=1 if 4 <= f <= 9 else 0,
-                brow=brow, flush=_clip((f - 3) / 6), t=f / n, bow=0.8 * _cyc(f, n),
-                dy=-1 if f in (5, 6) else 0, motes=1.5, arm_l=arm, arm_r=arm)
+def _P(m, **kw):
+    """A pose from the rig's motion m plus the face and paws: ears, head and body offsets add up."""
+    q = dict(m)
+    for k in ('ear_l', 'ear_r', 'head_dx', 'head_dy', 'dy', 'dx', 'bow'):
+        if k in kw:
+            q[k] = q.get(k, 0) + kw.pop(k)
+    q.update(kw)
+    return pose(**q)
 
 
-def _burn(f, n=16):
-    return pose(flame=1.0, glow=1.0, sparks=1.0, eyes='fierce', brow='fierce', mouth='smug', flush=1.0,
-                breath=1 if 4 <= f <= 11 else 0, bow=1.0 * _cyc(f, n), t=f / n, motes=1.6,
-                ear_l=-0.1, ear_r=-0.1, arm_l='fist', arm_r='fist', dy=-1 if f in (6, 7) else 0)
+def _breath(tr, inhale=(0.3, 0.75), freq=1.6, zeta=0.75):
+    """The lungs: a muscle pulls them full over the inhale window and lets go; a damped spring does the
+    rest (quick in, slow out). Returns the fine array 0..1."""
+    t0, t1 = inhale
+    T = tr.T
+    return PM.spring(tr, lambda t: 1.0 if t0 <= (t % T) < t1 else 0.0, freq, zeta)
 
 
-def _settle(f, n=12):
-    return pose(flame=_clip(1 - f / 8) ** 1.2, glow=_clip(1 - f / 11), sparks=_clip(1 - f / 6),
-                smoke=(f - 1) / 10 if f >= 1 else -1.0, eyes='fierce' if f < 3 else 'open',
-                brow='fierce' if f < 3 else None, lid=0.3 if f < 6 else (0.15 if f < 9 else 0.0),
-                mouth='smug' if f < 3 else 'smile', flush=_clip(1 - f / 7),
-                t=f / 16, bow=0.8 * _cyc(f, n), motes=1.2, arm_l=('fist', 'rest', _clip(f / 4)),
-                arm_r=('fist', 'rest', _clip(f / 4)),
-                embers=0.25 + 0.5 * _clip(1 - f / 11), look=(0.5, -0.4) if 4 <= f <= 9 else (0.0, 0.0))
+def _taps(tr, times, v=95.0, g=1100.0):
+    """A paw (or a beetle) tapping: lifted by a push at each time, dropped by gravity, bouncing on the
+    coals. Returns per-frame lift 0..1 (1 = the top of the tap)."""
+    y, _ = PM.hop(tr, [(t, v) for t in times], g=g, freq=9.0, zeta=0.5)
+    top = v * v / (2 * g)
+    return [_clip(y[f * tr.spf] / top) for f in range(tr.n)]
 
 
-def _curl(f, n=16):
-    return pose(curl=True, breath=1 if 5 <= f <= 12 else 0, embers=0.9, motes=0.6, bow=0.3 * _cyc(f, n),
-                t=f / n)
+def _fr(tr, a):
+    return [float(x) for x in tr.frames(a)]
 
 
-def _giggle(f, n=12):
-    return pose(eyes='squeeze', mouth='grin', dx=[0, 1, 0, -1][f % 4], head_dy=-(f // 2 % 2),
-                bow=1.4 * _cyc(f, n, 3), ear_l=0.12 * ((f % 2) * 2 - 1), ear_r=-0.12 * ((f % 2) * 2 - 1),
-                burst=(f % 6) / 6 if f >= 6 else -1.0, embers=0.5, t=f / n, arm_l='mouth', arm_r='pat')
+_MOTION = {}
 
 
-def _surprised(f, n=12):
-    k = _clip(f / 2)
-    return pose(eyes='wide', mouth='o', brow='up', puff=1, ear_l=-0.32 + (0.1 if f == 7 else 0.0),
-                ear_r=-0.32, dy=[0, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0][f], burst=f / 6 if f < 6 else -1.0,
-                embers=0.7, bow=1.0 * _cyc(f, n, 2), t=f / n, arm_l=('rest', 'cheek', k), arm_r=('rest', 'cheek', k))
+def _anim(name):
+    def deco(build):
+        def fn(f, n):
+            key = (name, n)
+            if key not in _MOTION:
+                _MOTION[key] = build(n)
+            return _MOTION[key][f]
+        fn.__name__ = '_' + name
+        return fn
+    return deco
 
 
-def _sleepy(f, n=16):
-    eyes, lid, mouth, o = 'open', 0.55, 'smile', 0.0
-    if f == 5:
-        lid = 0.75
-    elif 6 <= f <= 8:
-        eyes = 'closed'
-    elif f == 9:
-        lid = 0.72
-    elif 10 <= f <= 14:
-        eyes, mouth, o = 'closed', 'yawn', [0.35, 0.8, 1.0, 0.75, 0.3][f - 10]
-    arm = ('rest', 'mouth', [0.4, 0.9, 1.0, 0.9, 0.4][f - 10]) if 10 <= f <= 14 else 'rest'
-    return pose(eyes=eyes, lid=lid, mouth=mouth, talk=o, ear_drop=1.0, ear_l=0.22, ear_r=0.22,
-                head_dy=1 if 6 <= f <= 13 else 0, motes=0.5, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n),
-                breath=1 if 10 <= f <= 13 else 0, arm_l=arm)
+@_anim('idle')
+def _idle(n=16):
+    R = Rig(n)
+    R.hky = [(0.15, 40.0), (0.25, 30.0)]                       # two sniffs lift her nose a touch
+    R.ekr, R.ekl = [(0.55, -10.0)], [(0.85, -8.0)]              # an ear twitches, then the other
+    M = R.solve()
+    br = _fr(R.tr, _breath(R.tr, (0.35, 0.8)))
+    pat = _taps(R.tr, [0.78])
+    out = []
+    for f in range(n):
+        lid, eyes = 0.0, 'open'
+        if f == 13:
+            lid = 0.55
+        elif f == 14:
+            eyes = 'closed'
+        elif f == 15:
+            lid = 0.3
+        out.append(_P(M[f], breath=1 if br[f] > 0.5 else 0, eyes=eyes, lid=lid, sniff=1 if f in (2, 3) else 0,
+                      arm_r=('rest', 'pat', pat[f]) if pat[f] > 0.05 else 'rest'))
+    return out
 
 
-def _grumpy(f, n=12):
-    return pose(cheeks=1, ear_l=0.6, ear_r=0.6, ear_drop=1.5, mouth='pout', brow='grumpy', eyes='open',
-                lid=0.38, huff=(f - 5) / 4 if 5 <= f <= 9 else -1.0,
-                head_dx=[0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0][f], embers=0.9, glow=0.18, t=f / n,
-                bow=0.5 * _cyc(f, n), arm_l='cross', arm_r='cross', look=(0.6, 0.0) if f >= 8 else (0.0, 0.0))
+@_anim('talk')
+def _talk(n=12):
+    o = [0.0, 0.55, 1.0, 0.45, 0.1, 0.7, 0.3, 0.9, 0.5, 0.0, 0.6, 0.25]
+    g = [0.0, 0.3, 0.7, 1.0, 1.0, 0.8, 0.8, 1.0, 0.7, 0.4, 0.2, 0.0]
+    R = Rig(n)
+    R.head = (4.0, 0.42)
+    R.hky = [((f - 0.5) / FPS, 38.0 * o[f]) for f in range(n) if o[f] - o[f - 1] > 0.3]   # stressed syllables
+    M = R.solve()
+    return [_P(M[f], mouth='talk', talk=o[f], embers=0.3, lid=0.55 if f == 9 else 0.0, arm_r=('rest', 'tap', g[f]))
+            for f in range(n)]
 
 
-def _worried(f, n=12):
-    lx = [-0.9, -0.9, -0.9, -0.9, 0.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.0, -0.9][f]
-    return pose(eyes='open', look=(lx, 0.2), brow='worried', mouth='frown', ear_drop=1.2, ear_l=0.42,
-                ear_r=0.42, sweat=f / n, embers=0.08, motes=0.4, t=f / n, bow=0.4 * _cyc(f, n),
-                arm_l=('wring', 'wring', 0), arm_r=('wring', 'fist', 0.25 * (f % 2)))
+@_anim('happy')
+def _happy(n=12):
+    """Delighted: two little hops in the coals (crouch, spring up, land squashed, kneading the coals)."""
+    R = Rig(n)
+    R.hop(launches=[(0.12, 58.0), (0.72, 58.0)], crouches=[(0.0, 0.09, 2.2, 0.12), (0.6, 0.69, 2.2, 0.72)])
+    M = R.solve()
+    out = []
+    for f in range(n):
+        t = f / FPS
+        kl = 0.4 <= t < 1.0                                   # she kneads with the paw she landed on
+        glow = 0.3 * math.exp(-max(0.0, t - 0.12) / 0.25) if t >= 0.1 else 0.0
+        out.append(_P(M[f], eyes='squint', mouth='grin', ear_l=-0.15, ear_r=-0.15, burst_at=(0.12,), embers=0.6,
+                      glow=glow, arm_l='knead' if kl else 'rest', arm_r='rest' if kl else 'knead',
+                      foot_l=float(M[f]['dy']), foot_r=float(M[f]['dy'])))
+    return out
 
 
-def _proud(f, n=12):
-    return pose(head_dy=-1, eyes='open', lid=0.5, brow='proud', mouth='smug',
-                flame=0.42 + 0.08 * _cyc(f, n), glow=0.7, sparks=0.4, sparkle=f / n, puff=1, t=f / n,
-                ear_l=-0.2, ear_r=-0.2, bow=0.8 * _cyc(f, n), motes=1.3, arm_l='hip', arm_r='hip')
+@_anim('ignite')
+def _ignite(n=16):
+    """She draws in (crouched, wide-eyed), then fires up: a jolt out of the coals, flames bursting off
+    her back past full size and settling, paws thrown up and back down into fists."""
+    R = Rig(n, loop=False)
+    R.hop(launches=[(0.42, 66.0)], crouches=[(0.0, 0.3, 3.0, 0.42)])
+    M = R.solve()
+    tr = R.tr
+    fl = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.4 else 0.0, 1.6, 0.42))
+    gl = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.05 else 0.0, 1.4, 0.75))
+    fu = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.3 else 0.0, 1.8, 0.8))
+    up = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.4 else 0.0, 3.0, 0.4))
+    fist = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.95 else 0.0, 3.4, 0.45))
+    out = []
+    for f in range(n):
+        if f <= 4:
+            eyes, mouth, brow = 'wide', 'o', 'up'
+        elif f <= 9:
+            eyes, mouth, brow = 'fierce', 'shout', 'fierce'
+        else:
+            eyes, mouth, brow = 'fierce', 'smug', 'fierce'
+        arm = ('rest', 'up', _clip(up[f], 0, 1.3)) if f <= 9 else ('up', 'fist', _clip(fist[f], 0, 1.25))
+        flame = _clip(fl[f], 0, 1.3)
+        out.append(_P(M[f], glow=_clip(gl[f]), flame=flame, sparks=_clip(flame * 1.1), eyes=eyes, mouth=mouth,
+                      talk=0.8, ear_l=-0.25 if f < 10 else -0.1, ear_r=-0.25 if f < 10 else -0.1,
+                      puff=1 if 4 <= f <= 9 else 0, brow=brow, flush=_clip(fu[f]), motes=1.5, arm_l=arm, arm_r=arm,
+                      burst_at=(0.42,), foot_l=float(M[f]['dy']), foot_r=float(M[f]['dy'])))
+    return out
+
+
+@_anim('burn')
+def _burn(n=16):
+    """Ablaze: the fire breathes in gusts that heave her shoulders; the flames lag every move."""
+    R = Rig(n)
+    R.hop(kicks=[(0.12, 30.0), (0.92, 26.0)])
+    M = R.solve()
+    gust = _fr(R.tr, PM.spring(R.tr, 0.0, 2.2, 0.3, kicks=[(0.15, 3.2), (0.95, 2.6)]))
+    br = _fr(R.tr, _breath(R.tr, (0.4, 0.9)))
+    return [_P(M[f], flame=_clip(1.0 + 0.9 * gust[f], 0.75, 1.25), glow=1.0, sparks=_clip(0.85 + gust[f], 0, 1.3),
+               eyes='fierce', brow='fierce', mouth='smug', flush=1.0, breath=1 if br[f] > 0.5 else 0, motes=1.6,
+               ear_l=-0.1, ear_r=-0.1, arm_l='fist', arm_r='fist') for f in range(n)]
+
+
+@_anim('settle')
+def _settle(n=12):
+    """Cooling down: the flames die back (a last sputter), she slumps with a long breath out, sags into
+    the coals and rises back, smoke curling off her singed bow."""
+    R = Rig(n, loop=False)
+    R.hop(crouches=[(0.06, 0.4, 2.6, 0.7)])
+    M = R.solve()
+    tr = R.tr
+    sput = _fr(tr, PM.spring(tr, 0.0, 2.6, 0.35, kicks=[(0.42, 3.0)]))
+    rel = _fr(tr, PM.spring(tr, lambda t: 1.0 if t >= 0.12 else 0.0, 2.4, 0.5))
+    out = []
+    for f in range(n):
+        t = f / FPS
+        flame = _clip(math.exp(-t / 0.33) + max(0.0, sput[f]) * 0.9 - 0.04)
+        k = _clip(rel[f], 0, 1.2)
+        out.append(_P(M[f], flame=flame, glow=_clip(math.exp(-t / 0.5) - 0.05), sparks=_clip(flame * 1.4),
+                      smoke_at=tuple(0.1 + 0.12 * i for i in range(7)), eyes='fierce' if f < 3 else 'open',
+                      brow='fierce' if f < 3 else None, lid=0.3 if f < 6 else (0.15 if f < 9 else 0.0),
+                      mouth='smug' if f < 3 else 'smile', flush=_clip(math.exp(-t / 0.4) - 0.06), motes=1.2,
+                      arm_l=('fist', 'rest', k), arm_r=('fist', 'rest', k), embers=0.25 + 0.5 * _clip(1 - f / 11),
+                      look=(0.5, -0.4) if 4 <= f <= 9 else (0.0, 0.0), t=f / 16))
+    return out
+
+
+@_anim('curl')
+def _curl(n=16):
+    R = Rig(n)
+    br = _fr(R.tr, _breath(R.tr, (0.4, 1.0), freq=1.2))
+    M = R.solve()
+    return [_P(M[f], curl=True, breath=1 if br[f] > 0.5 else 0, embers=0.9, motes=0.6) for f in range(n)]
+
+
+@_anim('giggle')
+def _giggle(n=12):
+    """Giggling: four little hiccups of laughter bounce her up and rock her side to side, each smaller,
+    then a breath."""
+    R = Rig(n)
+    hits = [(0.0, 38.0, 22.0), (0.2, 34.0, -24.0), (0.4, 30.0, 22.0), (0.62, 26.0, -18.0)]
+    R.hop(launches=[(t, v) for t, v, _ in hits])
+    R.bx = PM.spring(R.tr, 0.0, 2.6, 0.25, kicks=[(t, k) for t, _, k in hits])
+    M = R.solve()
+    return [_P(M[f], eyes='squeeze', mouth='grin', burst_at=(0.6,), embers=0.5, arm_l='mouth', arm_r='pat')
+            for f in range(n)]
+
+
+@_anim('surprised')
+def _surprised(n=12):
+    """A start: she jolts up out of the coals (quills bristling, paws flying to her cheeks), hangs at the
+    top, drops back in with a squash and a bounce, and stays wide-eyed."""
+    R = Rig(n, loop=False)
+    R.hop(launches=[(0.07, 64.0)])
+    M = R.solve()
+    k = _fr(R.tr, PM.spring(R.tr, lambda t: 1.0 if t >= 0.07 else 0.0, 3.2, 0.35))
+    out = []
+    for f in range(n):
+        kk = _clip(k[f], 0, 1.35)
+        out.append(_P(M[f], eyes='wide' if f else 'open', mouth='o' if f else 'smile', brow='up' if f else None,
+                      puff=1 if f else 0, ear_l=-0.32 if f else 0.0, ear_r=-0.32 if f else 0.0, burst_at=(0.07,),
+                      embers=0.7, arm_l=('rest', 'cheek', kk), arm_r=('rest', 'cheek', kk),
+                      foot_l=float(M[f]['dy']), foot_r=float(M[f]['dy'])))
+    return out
+
+
+@_anim('sleepy')
+def _sleepy(n=16):
+    """Nodding off: her head sinks under its own weight (slowly, then faster), jerks back up with a start
+    and overshoots, then a big yawn tips it back."""
+    R = Rig(n)
+    R.head = (3.0, 0.5)
+
+    def tgt(t):
+        if t < 0.8:
+            return -2.2 * min(1.0, t / 0.75) ** 2               # the head falls asleep first
+        if 1.0 <= t < 1.45:
+            return 0.8                                          # the yawn tips it back
+        return 0.0
+    R.hty = tgt
+    R.hky = [(0.86, 30.0)]                                      # the jerk awake
+    M = R.solve()
+    out = []
+    for f in range(n):
+        eyes, lid, mouth, o = 'open', 0.55, 'smile', 0.0
+        if f == 5:
+            lid = 0.75
+        elif 6 <= f <= 8:
+            eyes = 'closed'
+        elif f == 9:
+            lid = 0.72
+        elif 10 <= f <= 14:
+            eyes, mouth, o = 'closed', 'yawn', [0.35, 0.8, 1.0, 0.75, 0.3][f - 10]
+        arm = ('rest', 'mouth', [0.4, 0.9, 1.0, 0.9, 0.4][f - 10]) if 10 <= f <= 14 else 'rest'
+        out.append(_P(M[f], eyes=eyes, lid=lid, mouth=mouth, talk=o, ear_drop=1.0, ear_l=0.22, ear_r=0.22,
+                      motes=0.5, embers=0.4, breath=1 if 10 <= f <= 13 else 0, arm_l=arm))
+    return out
+
+
+@_anim('grumpy')
+def _grumpy(n=12):
+    """Sulking: she draws a breath (rising a touch), then huffs it out through her nose - her body drops
+    into the coals, her head jerks aside and swings back."""
+    R = Rig(n)
+    R.hop(kicks=[(0.32, 14.0), (0.5, -50.0)])
+    R.hkx = [(0.42, -14.0), (0.5, 40.0)]
+    M = R.solve()
+    return [_P(M[f], cheeks=1, ear_l=0.6, ear_r=0.6, ear_drop=1.5, mouth='pout', brow='grumpy', eyes='open',
+               lid=0.38, huff_at=(0.5,), embers=0.9, glow=0.18, arm_l='cross', arm_r='cross',
+               look=(0.6, 0.0) if f >= 8 else (0.0, 0.0)) for f in range(n)]
+
+
+@_anim('worried')
+def _worried(n=12):
+    """Fretting: her eyes dart from side to side (quick saccades that overshoot a hair), her head
+    following more slowly; a bead of sweat slides down and drops."""
+    R = Rig(n)
+    R.head = (2.2, 0.7)
+
+    def side(t):
+        return 0.9 if 0.4 <= t < 1.05 else -0.9
+    R.htx = lambda t: 1.1 * side(t)
+    M = R.solve()
+    lx = _fr(R.tr, PM.spring(R.tr, side, 6.0, 0.5))
+    out = []
+    for f in range(n):
+        t = f / FPS
+        drop = 0.5 * 14.0 * min(t, 0.95) ** 2 + (0.5 * 420.0 * (t - 0.95) ** 2 if t > 0.95 else 0.0)
+        out.append(_P(M[f], eyes='open', look=(_clip(lx[f], -1.1, 1.1), 0.2), brow='worried', mouth='frown',
+                      ear_drop=1.2, ear_l=0.42, ear_r=0.42, sweat=drop / 3.0 if drop < 13 else -1.0, embers=0.08,
+                      motes=0.4, arm_l=('wring', 'wring', 0), arm_r=('wring', 'fist', 0.25 * (f % 2))))
+    return out
+
+
+@_anim('proud')
+def _proud(n=12):
+    """Proud: chest puffed (a deep breath in that swells her and overshoots a hair), chin up, a steady
+    flame that flickers when she breathes."""
+    R = Rig(n)
+    br = _breath(R.tr, (0.0, 0.5), freq=1.6, zeta=0.55)
+    R.sy_mul = 1.025 + 0.015 * br
+    R.hty = 1.0
+    M = R.solve()
+    flick = _fr(R.tr, PM.spring(R.tr, 0.0, 3.0, 0.3, kicks=[(0.05, 2.4), (0.65, -1.8)]))
+    return [_P(M[f], eyes='open', lid=0.5, brow='proud', mouth='smug', flame=_clip(0.42 + flick[f], 0.25, 0.6), glow=0.7,
+               sparks=0.4, sparkle=f / n, puff=1, ear_l=-0.2, ear_r=-0.2, motes=1.3, arm_l='hip', arm_r='hip')
+            for f in range(n)]
 
 
 STICK_TOP = (0.0, -16.4)
@@ -2096,114 +2389,184 @@ def _stick_at(ln, ang=0.1, glow=0.0, bob=0.0):
     return dict(x=tx - math.sin(ang) * ln, y=ty + math.cos(ang) * ln, len=ln, ang=ang, glow=glow)
 
 
-def _eat(f, n=24):
-    """She picks up a stick of firewood, nibbles it like a snack, swallows (her back flames puff
-    up happily) and licks her lips."""
-    q = dict(t=f / 12, embers=0.35, bow=0.6 * _cyc(f, n, 2))
-    if f == 0:
-        return pose(**q)
-    if f in (1, 2):
-        return pose(look=(0.0, 0.8), lid=0.25, arm_l=('rest', 'reach', f / 2), arm_r=('rest', 'reach', f / 2),
-                    head_dy=1 if f == 2 else 0, **q)
-    if f == 3:
-        return pose(look=(0.0, 0.8), lid=0.25, arm_l='reach', arm_r='reach', head_dy=1,
-                    stick=dict(x=-6.0, y=-4.6, len=12.0, ang=math.pi / 2, glow=0.0), **q)
-    if f == 4:
-        return pose(eyes='wide', arm_l=('reach', 'hold', 0.4), arm_r=('reach', 'hold', 0.4),
-                    stick=dict(x=-4.0, y=-3.0, len=10.0, ang=1.1, glow=0.0), **q)
-    if f == 5:
-        return pose(eyes='wide', arm_l=('reach', 'hold', 0.75), arm_r=('reach', 'hold', 0.75),
-                    stick=dict(x=-2.0, y=-1.6, len=10.0, ang=0.5, glow=0.0), **q)
-    lens = {6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 10, 12: 7.5, 13: 7.5, 14: 7.5, 15: 7.5, 16: 5}
-    seq = {6: ('smile', 0, 0), 7: ('bite', 0, 1), 8: ('chew', 0, 2), 9: ('chew', 1, 2), 10: ('chew', 0, 1),
-           11: ('bite', 0, 1), 12: ('chew', 0, 2), 13: ('chew', 1, 2), 14: ('chew', 0, 2), 15: ('bite', 0, 2),
-           16: ('chew', 0, 2), 17: ('chew', 1, 2), 18: ('smile', 0, 1), 19: ('smile', 0, 0), 20: ('lick', 0, 0),
-           21: ('lick', 0, 0), 22: ('smile', 0, 0), 23: ('smile', 0, 0)}
-    mouth, tk, ch = seq[f]
-    ln = lens.get(f, 0)
-    glow = 0.0 if f < 8 else 0.6 + 0.3 * _cyc(f, 4)
-    stick = _stick_at(ln, 0.1, glow, bob=-0.6 if mouth == 'bite' else 0.0) if ln else None
-    eyes = 'open' if f == 6 else ('squint' if f < 17 else ('happy' if f < 20 else ('squint' if f < 22 else 'open')))
-    arm = 'hold' if f <= 17 else ({18: 'pat', 19: 'pat', 20: 'rest', 21: 'rest'}.get(f, 'rest'))
-    flame = {18: 0.5, 19: 0.85, 20: 0.6, 21: 0.35, 22: 0.15}.get(f, 0.0)
-    return pose(mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes,
-                crumbs=(f - 8) / 5 if 8 <= f <= 17 else -1.0, flame=flame, glow=0.6 if 18 <= f <= 21 else 0.0,
-                burst=(f - 18) / 6 if f >= 18 else -1.0, tongue={20: -2.0, 21: 2.0}.get(f, 0.0),
-                sparks=0.5 if 19 <= f <= 21 else 0.19, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
-                swell=1 if f in (18, 19) else 0, **q)
+EAT_BITES = (0.68, 1.08, 1.48)
 
 
-def _chomp(f, n=10):
+@_anim('eat_firewood')
+def _eat(n=24):
+    """She picks up a stick of firewood, nibbles it like a snack (each bite nods her head and knocks
+    crumbs off that bounce down the coals), swallows with a happy little hop (her back flames puff up)
+    and licks her lips."""
+    R = Rig(n, loop=False)
+    R.hty = lambda t: -1.3 if 0.05 <= t < 0.5 else 0.0          # leaning in to pick it up
+    R.hky = [(t, -32.0) for t in EAT_BITES] + [(t, s * 9.0) for t, s in
+                                                ((0.8, 1), (0.9, -1), (1.2, 1), (1.3, -1), (1.6, 1), (1.7, -1))]
+    R.hop(launches=[(1.76, 44.0)], crouches=[(1.62, 1.72, 1.6, 1.76)])
+    M = R.solve()
+    tr = R.tr
+    pf = _fr(tr, PM.spring(tr, 0.0, 2.0, 0.45, kicks=[(1.78, 9.0)]))
+    q0 = dict(embers=0.35, crumb_at=EAT_BITES, burst_at=(1.78,))
+    out = []
+    for f in range(n):
+        m = M[f]
+        if f == 0:
+            out.append(_P(m, **q0))
+            continue
+        if f in (1, 2):
+            out.append(_P(m, look=(0.0, 0.8), lid=0.25, arm_l=('rest', 'reach', f / 2), arm_r=('rest', 'reach', f / 2),
+                          **q0))
+            continue
+        if f == 3:
+            out.append(_P(m, look=(0.0, 0.8), lid=0.25, arm_l='reach', arm_r='reach',
+                          stick=dict(x=-6.0, y=-4.6, len=12.0, ang=math.pi / 2, glow=0.0), **q0))
+            continue
+        if f == 4:
+            out.append(_P(m, eyes='wide', arm_l=('reach', 'hold', 0.4), arm_r=('reach', 'hold', 0.4),
+                          stick=dict(x=-4.0, y=-3.0, len=10.0, ang=1.1, glow=0.0), **q0))
+            continue
+        if f == 5:
+            out.append(_P(m, eyes='wide', arm_l=('reach', 'hold', 0.75), arm_r=('reach', 'hold', 0.75),
+                          stick=dict(x=-2.0, y=-1.6, len=10.0, ang=0.5, glow=0.0), **q0))
+            continue
+        lens = {6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 10, 12: 7.5, 13: 7.5, 14: 7.5, 15: 7.5, 16: 5}
+        seq = {6: ('smile', 0, 0), 7: ('bite', 0, 1), 8: ('chew', 0, 2), 9: ('chew', 1, 2), 10: ('chew', 0, 1),
+               11: ('bite', 0, 1), 12: ('chew', 0, 2), 13: ('chew', 1, 2), 14: ('chew', 0, 2), 15: ('bite', 0, 2),
+               16: ('chew', 0, 2), 17: ('chew', 1, 2), 18: ('smile', 0, 1), 19: ('smile', 0, 0), 20: ('lick', 0, 0),
+               21: ('lick', 0, 0), 22: ('smile', 0, 0), 23: ('smile', 0, 0)}
+        mouth, tk, ch = seq[f]
+        ln = lens.get(f, 0)
+        glow = 0.0 if f < 8 else 0.6 + 0.3 * _cyc(f, 4)
+        stick = _stick_at(ln, 0.1, glow, bob=-0.6 if mouth == 'bite' else 0.0) if ln else None
+        eyes = 'open' if f == 6 else ('squint' if f < 17 else ('happy' if f < 20 else ('squint' if f < 22 else 'open')))
+        arm = 'hold' if f <= 17 else ({18: 'pat', 19: 'pat', 20: 'rest', 21: 'rest'}.get(f, 'rest'))
+        flame = _clip(pf[f])
+        out.append(_P(m, mouth=mouth, talk=tk, cheeks=ch, stick=stick, eyes=eyes, flame=flame,
+                      glow=_clip(flame * 1.2), tongue={20: -2.0, 21: 2.0}.get(f, 0.0),
+                      sparks=0.19 + 0.5 * flame, arm_l=arm if arm != 'pat' else 'rest', arm_r=arm,
+                      swell=1 if f in (17, 18) else 0, **q0))
+    return out
+
+
+@_anim('chomp')
+def _chomp(n=10):
+    """Munching: two bites a loop, each nodding her head down and knocking off crumbs that bounce down
+    the coals; the chewing jiggles her head."""
     seq = [('bite', 0, 1), ('chew', 0, 2), ('chew', 1, 2), ('chew', 0, 1), ('smile', 0, 1)]
-    mouth, tk, ch = seq[f % 5]
-    glow = 0.65 + 0.25 * _cyc(f, n, 2)
-    return pose(mouth=mouth, talk=tk, cheeks=ch, arm_l='hold', arm_r='hold',
-                stick=_stick_at(8.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
-                eyes='squint', crumbs=f / n, embers=0.4, t=f / n, bow=0.5 * _cyc(f, n, 2))
+    R = Rig(n)
+    R.hky = [(0.0, -30.0), (0.5, -30.0), (0.12, 9.0), (0.22, -8.0), (0.62, 9.0), (0.72, -8.0)]
+    M = R.solve()
+    out = []
+    for f in range(n):
+        mouth, tk, ch = seq[f % 5]
+        glow = 0.65 + 0.25 * _cyc(f, n, 2)
+        out.append(_P(M[f], mouth=mouth, talk=tk, cheeks=ch, arm_l='hold', arm_r='hold',
+                      stick=_stick_at(8.0, 0.1, glow, -0.6 if mouth == 'bite' else 0.0),
+                      eyes='squint', crumb_at=(0.0, 0.5), embers=0.4))
+    return out
 
 
-def _angry(f, n=24):
-    """She wants your attention: a fierce frown, red-hot face, cheeks puffed, little hops out of
-    the coals, head shakes, paws drumming on the coals, quills bristling, steam out of her ears and
-    flames flicking up on her back."""
-    ph = f % 8
-    trem = 0
-    if f < 8:                                             # two little hops, cheeks puffed
-        dy, hdx, mouth = [0, -2, -3, -1, 0, -2, -3, -1][ph], 0, 'pout'
-    elif f < 16:                                          # shakes her head and shouts, paws gripping tight
-        dy, hdx, mouth = 0, [1, -1, 1, -1, 1, -1, 0, 0][ph], 'shout'
-        trem = 1 if ph % 2 else 0
-    else:                                                 # one more hop, then trembling with rage
-        dy, hdx, mouth = [0, -2, -3, -1, 0, 0, 0, 0][ph], 0, 'shout' if ph < 4 else 'pout'
-        trem = 1 if (ph >= 4 and ph % 2) else 0
-    return pose(eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth, talk=0.8,
-                flush=1.0, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, dy=dy, head_dx=hdx,
-                arm_l='fist', arm_r='fist', tremble=trem, foot_l=float(dy), foot_r=float(dy),
-                steam=(f % 12) / 10 if (f % 12) < 10 else -1.0,
-                flame=0.66 + 0.14 * _cyc(f, 8), glow=0.6, embers=1.0, t=f / 8, sparks=0.5, bow=1.0 * _cyc(f, 8))
+@_anim('angry')
+def _angry(n=24):
+    """She wants your attention: two stamping hops out of the coals (crouch, push, land squashed, flames
+    whipping behind), a furious head shake with her paws drumming the coals, one more big hop, then
+    trembling with rage; steam blasts out of her ears on each landing."""
+    R = Rig(n)
+    R.hop(launches=[(0.1, 60.0), (0.5, 60.0), (1.7, 64.0)],
+          crouches=[(0.0, 0.08, 2.4, 0.1), (0.42, 0.48, 2.4, 0.5), (1.6, 1.68, 2.6, 1.7)])
+    R.hkx = [(0.82 + 0.1 * k, 50.0 * (1 if k % 2 == 0 else -1)) for k in range(6)]
+    M = R.solve()
+    tr = R.tr
+    dl = _taps(tr, [0.82, 1.02, 1.22, 1.42])
+    dr = _taps(tr, [0.92, 1.12, 1.32, 1.52])
+    out = []
+    for f in range(n):
+        m = M[f]
+        if f < 8:
+            mouth, trem = 'pout', 0
+        elif f < 16:
+            mouth, trem = 'shout', 0
+        else:
+            mouth, trem = ('shout' if f < 20 else 'pout'), (1 if (f >= 20 and f % 2) else 0)
+        m = dict(m, head_dx=max(-2, min(2, m['head_dx'])))
+        out.append(_P(m, eyes='fierce', lid=0.3, brow='fierce', cheeks=1 if mouth == 'pout' else 0, mouth=mouth,
+                      talk=0.8, flush=1.0, puff=1, ear_l=0.5, ear_r=0.5, ear_drop=1.0, arm_l='fist', arm_r='fist',
+                      tremble=trem, foot_l=float(m['dy']) + 2.0 * dl[f], foot_r=float(m['dy']) + 2.0 * dr[f],
+                      steam_at=(0.4, 0.8, 2.0), flame=0.66 + 0.14 * _cyc(f, 8), glow=0.6, embers=1.0, sparks=0.5))
+    return out
 
 
-def _spit(f, n=36):
-    """A beetle wanders along the coals; she narrows her eyes, breathes in (cheeks puff, quills
-    bristle), spits a curling jet of fire, and the singed beetle smokes and scuttles off in a huff
-    while she pats her belly, satisfied."""
-    tx, ty = 33.0, -6.0
-    if f <= 9:
-        bx = 60.0 - f * 3.2
-        bug = dict(x=max(tx, bx), y=-4.6, dir=-1, state='walk' if bx > tx else 'look', step=f)
-    elif f <= 19:
-        bug = dict(x=tx, y=-4.6, dir=-1, state='look', step=0)
-    elif f <= 24:
-        bug = dict(x=tx, y=-4.6, dir=-1, state='char', step=0)
-    else:
-        bug = dict(x=tx + (f - 24) * 3.6, y=-4.6, dir=1, state='flee', step=f)
-    if bug['x'] > 62:
-        bug = None
-    q = dict(t=f / 12, bow=0.6 * _cyc(f, n, 2), bug=bug, embers=0.3)
-    if f <= 3:
-        return pose(**q)
-    if f <= 9:
-        return pose(look=(0.9, 0.8), lid=0.2 if f < 7 else 0.3, brow='fierce' if f >= 7 else None, mouth='smile'
-                    if f < 7 else 'pout', eyes='fierce' if f >= 7 else 'open', flush=0.5 if f >= 7 else 0.0, **q)
-    if f <= 13:                                           # breathes in, paws coming up
-        k = (f - 9) / 4
-        return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', cheeks=1, swell=1, puff=1, head_dy=-1,
-                    mouth='pout', glow=0.3 * (f - 9), flush=0.6 + 0.1 * (f - 9), flame=0.2 * (f - 9),
-                    arm_l=('rest', 'up', k), arm_r=('rest', 'up', k), **q)
-    if f <= 19:                                           # the jet, paws up
-        ext = [0.35, 0.75, 1.0, 1.0, 1.0, 0.7][f - 14]
-        return pose(look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', flush=1.0, mouth='spit', jet=ext,
-                    jet_t=f / 6, jet_to=(tx, ty - 2.0), flame=0.75 + 0.1 * _cyc(f, 6),
-                    jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, arm_l='up', arm_r='up', **q)
-    if f <= 24:
-        k = (f - 19) / 5
-        return pose(look=(0.9, 0.6), lid=0.3, mouth='smug', burnt_puff=(f - 20) / 5, huff=(f - 20) / 4,
-                    flush=_clip(1 - (f - 19) / 5), flame=_clip(0.6 - 0.15 * (f - 19)),
-                    arm_l=('up', 'rest', k), arm_r=('up', 'rest', k),
-                    embers=0.5, t=f / 12, bow=q['bow'], bug=bug)
-    pat = 1.0 if f % 2 else 0.6
-    return pose(eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile',
-                arm_l=('rest', 'pat', pat), arm_r='rest', burnt_puff=(f - 20) / 5 if f < 26 else -1.0, **q)
+SPIT_T = (33.0, -6.0)        # where the beetle stops
+
+
+def _bug_x(t):
+    """The beetle: walks in at a steady pace, stops; after it is singed it bolts off, accelerating."""
+    tx = SPIT_T[0]
+    if t < 2.5:
+        return max(tx, 60.0 - t * 32.0)
+    tau = t - 2.5
+    a, vmax = 150.0, 45.0
+    t1 = vmax / a
+    return tx + (0.5 * a * tau * tau if tau < t1 else 0.5 * a * t1 * t1 + vmax * (tau - t1))
+
+
+@_anim('spit_fire')
+def _spit(n=36):
+    """A beetle wanders along the coals; she narrows her eyes, breathes in (swelling, cheeks puffed,
+    quills bristling), spits a curling jet of fire (the recoil knocks her head back and squashes her
+    into the coals), the singed beetle jumps, smokes and bolts off in a huff while she pats her belly."""
+    tx, ty = SPIT_T
+    R = Rig(n, loop=False)
+    R.sy_mul = PM.spring(R.tr, lambda t: 1.035 if 0.95 <= t < 1.4 else 1.0, 2.5, 0.55)
+    R.hop(kicks=[(1.4, -42.0)])
+    R.hkx, R.hky = [(1.4, -30.0)], [(1.4, 22.0)]
+    R.htx = lambda t: -0.8 if 1.4 <= t < 1.9 else 0.0             # the jet pushes back while it lasts
+    M = R.solve()
+    tr = R.tr
+    pats = _taps(tr, [2.55, 2.85, 3.15, 3.45], v=80.0)
+    zap, _ = PM.hop(tr, [(2.0, 42.0)], g=520.0, freq=9.0, zeta=0.4)
+    zap = _fr(tr, np.maximum(zap, 0.0))
+    smokes = tuple((t, _bug_x(t), -4.6) for t in (2.02, 2.2, 2.38, 2.56))
+    out = []
+    for f in range(n):
+        t = f / FPS
+        m = M[f]
+        bx_ = _bug_x(t)
+        if f <= 9:
+            bug = dict(x=bx_, y=-4.6, dir=-1, state='walk' if bx_ > tx else 'look', step=f)
+        elif f <= 19:
+            bug = dict(x=tx, y=-4.6, dir=-1, state='look', step=0)
+        elif f <= 24:
+            bug = dict(x=tx, y=-4.6, dir=-1, state='char', step=0, lift=zap[f])
+        else:
+            bug = dict(x=bx_, y=-4.6, dir=1, state='flee', step=f)
+        if bug['x'] > 62:
+            bug = None
+        q = dict(bug=bug, embers=0.3, bugsmoke_at=smokes)
+        if f <= 3:
+            out.append(_P(m, **q))
+        elif f <= 9:
+            out.append(_P(m, look=(0.9, 0.8), lid=0.2 if f < 7 else 0.3, brow='fierce' if f >= 7 else None,
+                          mouth='smile' if f < 7 else 'pout', eyes='fierce' if f >= 7 else 'open',
+                          flush=0.5 if f >= 7 else 0.0, **q))
+        elif f <= 13:                                          # breathes in, paws coming up
+            k = (f - 9) / 4
+            out.append(_P(m, look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', cheeks=1, swell=1, puff=1,
+                          mouth='pout', glow=0.3 * (f - 9), flush=0.6 + 0.1 * (f - 9), flame=0.2 * (f - 9),
+                          arm_l=('rest', 'up', k), arm_r=('rest', 'up', k), **q))
+        elif f <= 19:                                          # the jet, paws up
+            ext = [0.35, 0.75, 1.0, 1.0, 1.0, 0.7][f - 14]
+            out.append(_P(m, look=(0.9, 0.8), lid=0.3, brow='fierce', eyes='fierce', flush=1.0, mouth='spit',
+                          jet=ext, jet_t=f / 6, jet_to=(tx, ty - 2.0), flame=0.75 + 0.1 * _cyc(f, 6),
+                          jet_w=1.0 if f < 19 else 0.6, glow=0.6, sparks=0.6, puff=1, arm_l='up', arm_r='up', **q))
+        elif f <= 24:
+            k = (f - 19) / 5
+            out.append(_P(m, look=(0.9, 0.6), lid=0.3, mouth='smug', huff_at=(2.05,),
+                          flush=_clip(math.exp(-(t - 1.9) / 0.25)), flame=_clip(0.75 * math.exp(-(t - 1.9) / 0.2)),
+                          arm_l=('up', 'rest', k), arm_r=('up', 'rest', k), **dict(q, embers=0.5)))
+        else:
+            out.append(_P(m, eyes='happy' if f < 32 else 'open', mouth='smug' if f < 32 else 'smile',
+                          arm_l=('rest', 'pat', pats[f]) if pats[f] > 0.05 else 'rest', arm_r='rest', **q))
+    return out
 
 
 ANIMS = {           # name: (frames, pose of frame f)

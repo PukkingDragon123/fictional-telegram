@@ -32,6 +32,93 @@ import ash_kit as K                                            # noqa: E402
 import ash_props as PR                                         # noqa: E402
 
 N, FPS = 96, 12
+import ash_phys as PH                                          # noqa: E402
+
+
+# ---------------------------------------------------------------- what moves, physically (ash_phys)
+def _wind_force(x, gain=1.0):
+    """The clearing's wind at screen x (the gust front sweeping across, ash_kit.wind) as a periodic
+    push about its mean - what drives the sign, the lanterns and the smoke."""
+    mean = sum(K.wind(x, f) for f in range(N)) / N
+
+    def force(t):
+        fr = t * FPS
+        i = int(fr)
+        a = fr - i
+        return gain * ((K.wind(x, i) * (1 - a) + K.wind(x, i + 1) * a) - mean)
+    return force
+
+
+def _wind_swing(x, length, peak, zeta=0.1):
+    """A pendulum hung at x pushed by the wind: angles over the loop, scaled to `peak` radians."""
+    th = PH.driven_pendulum(N, FPS, length, _wind_force(x, 40.0), zeta=zeta)
+    return th / (np.abs(th).max() or 1.0) * peak
+
+
+_PHYS = {}
+
+
+def phys(AH):
+    """Every exterior motion, simulated once: the sign's and lanterns' swings, the flames' flicker,
+    the windows' firelight, the chimney smoke."""
+    if _PHYS:
+        return _PHYS
+    _PHYS['sign'] = _wind_swing(AH.SIGN_AT[0], 14.0, 0.11)
+    lant = []
+    for i, x in enumerate(AH.LANTERN_X):
+        ax, ay = AH.P(x, AH.BEAM_Y - 2.4, AH.POSTS[0][1])
+        lant.append((ax, ay, _wind_swing(ax, 9.0, 0.15, zeta=0.08),
+                     PH.spring_noise(N, FPS, freq=3.0, zeta=0.3, kicks=24, seed=40 + i, amp=0.15)))
+    _PHYS['lanterns'] = lant
+    _PHYS['window'] = PH.spring_noise(N, FPS, freq=1.3, zeta=0.35, kicks=14, seed=77)
+    _PHYS['smoke'] = smoke_frames(AH)
+    return _PHYS
+
+
+def lantern_frames(AH, f):
+    """The porch lanterns on their cords: each a pendulum the wind pushes as the gust goes by, its
+    flame a spring kicked at random (it brightens and gutters)."""
+    cv = Canvas(AH.W, AH.H)
+    for (ax, ay, th, fl) in phys(AH)['lanterns']:
+        top = int(ay) + 7
+        dx = int(round(7 * math.sin(th[f % N])))
+        spr = AH.outlined(PR.lantern(11, lit=0.85 + float(fl[f % N])))
+        cv.line(int(ax), int(ay), int(ax) + dx, top, 'paper1')
+        cv.blit(spr, int(ax) + dx - spr.w // 2, top)
+    return cv
+
+
+def smoke_frames(AH):
+    """Wood smoke off the chimney as particles: puffs leave the flue warm and fast, are slowed by the
+    air, carried up by their heat and pushed over by the wind where they are as the gust sweeps past;
+    each swells and thins as it cools. Summed into one density, cut into three soft levels."""
+    cx0, cx1, cz0, cz1, ctop = AH.CHIM
+    cx, cy = AH.P((cx0 + cx1) / 2, ctop + 1, (cz0 + cz1) / 2)
+    w, h = 120, 150
+    ox, oy = int(cx) - 20, int(cy) - h + 4
+
+    def spawn(r):
+        return (cx - ox + r.uniform(-1.0, 1.0), cy - oy - 1, r.uniform(-1, 1), r.uniform(-16, -11))
+
+    def field(t, x, y):
+        return (20.0 * K.wind(x + ox, t * FPS) * min(1.0, (cy - oy - y) / 30.0), 0.0)    # sheltered at the flue
+    parts = PH.particles(N, FPS, rate=6.0, life=6.0, spawn=spawn, accel=(1.0, -10.0), drag=0.7, turb=2.0, seed=5,
+                         field=field)
+    yy, xx = np.mgrid[0:h, 0:w]
+    out = []
+    for f in range(N):
+        D = np.zeros((h, w))
+        for (x, y, a, k) in parts[f]:
+            r = 2.4 + 6.0 * a
+            amp = 1.0 * min(1.0, 0.35 + a / 0.05) * (1 - a) ** 1.2
+            D += amp * np.exp(-(((xx + 0.5 - x) ** 2) / (r * r * 1.6) + ((yy + 0.5 - y) ** 2) / (r * r)))
+        cv = Canvas(w, h)
+        for th, c, al in ((1.0, 'mist2', 225), (0.55, 'mist2', 170), (0.28, 'mist3', 140)):
+            m = (D > th) & (cv.a[..., 3] == 0)
+            cv.a[m, :3] = PAL[c]
+            cv.a[m, 3] = al
+        out.append((cv, ox, oy))
+    return out
 
 
 def _bbox(frames):
@@ -174,8 +261,7 @@ def carved_sign():
 def sign_frame(f, AH):
     board = K.outlined(carved_sign())
     cv = Canvas(44, 36)
-    s = K.sway(AH.SIGN_AT[0], f, amp=1.0, lag=2.0)
-    dx = int(round(s * 0.8))
+    dx = int(round(10 * math.sin(phys(AH)['sign'][f % N])))           # a pendulum the wind pushes
     cv.line(6, 0, 6 + dx, 9, 'paper1')
     cv.line(29, 0, 29 + dx, 9, 'paper1')
     cv.blit(board, 2 + dx, 9)
@@ -339,12 +425,15 @@ def exterior():
     sx, sy = AH.P(-36.0, 0.0, 5.0)
     sc.sprite(K.outlined(fr_), int(sx) - 1, int(sy) - fr_.h - 1, 5.0, PT_DRESS)
     sc.sprite(K.outlined(sd_), int(sx) - sd_.w - 1, int(sy) - fr_.h - 1 - int(round(sd_.w * 0.5)), 14.0, PT_DRESS)
-    for (wx, wz, y0) in ((210.0, -16.0, AH.FLOOR),):   # sap buckets
-        bk = K.outlined(PR.bucket(11, 11, 'syrup', seed=int(wx)))
+    import ash_hut_craft as CR
+    for i, (wx, wz, y0) in enumerate(((212.0, -15.0, AH.FLOOR), (203.0, -19.0, AH.FLOOR), (-31.0, -4.0, 0.0))):
+        bk = K.outlined(PR.bucket(11, 11, 'syrup', seed=int(wx)) if i != 1 else CR.sap_bucket(11, 9, seed=i))   # stave and birch-bark
         bx, by = AH.P(wx, y0, wz)
         sc.sprite(bk, int(bx) - bk.w // 2, int(by) - bk.h + 1, wz - 0.5, PT_DRESS)
     # mushrooms and moss tufts at the foundation: the porch's foot, the chimney's, the woodpile's
-    foot = [(20, 'tuft_b', 0), (40, 'lantern_cap', 12), (134, 'violet_ear', 12), (196, 'tuft_c', 0), (214, 'ghostgill', 11)]
+    foot = [(8, 'lantern_cap', 11), (22, 'tuft_b', 0), (36, 'ashpuff', 9), (46, 'violet_ear', 11), (104, 'ghostgill', 10),
+            (116, 'tuft_a', 0), (134, 'lantern_cap', 12), (150, 'ashpuff', 8), (172, 'violet_ear', 12), (190, 'tuft_c', 0),
+            (206, 'ghostgill', 11), (222, 'lantern_cap', 10)]
     for j, (wx, kind, hh) in enumerate(foot):
         if kind.startswith('tuft'):
             spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1))
@@ -352,11 +441,16 @@ def exterior():
             spr = K.outlined(PR.mushroom(hh, kind, seed=50 + j).trim()[0])
         bx, by = AH.P(float(wx), 0.0, AH.VZ0 - 1.0)
         sc.sprite(spr, int(bx) - spr.w // 2, int(by) - spr.h + 2, AH.VZ0 - 1.5, PT_DRESS)
-    for j, (wx, wz, kind, hh) in enumerate(((-42.0, 18.0, 'tuft_b', 0), (-12.0, 2.0, 'ashpuff', 10))):
+    for j, (wx, wz, kind, hh) in enumerate(((-46.0, 24.0, 'ashpuff', 9), (-42.0, 18.0, 'tuft_b', 0),
+                                              (-20.0, 1.0, 'violet_ear', 12), (-9.0, 2.0, 'lantern_cap', 10),
+                                              (-24.0, 0.0, 'tuft_a', 0))):
         spr = K.outlined(K.stamp_canvas(kind, 'ashleaf', 1)) if kind.startswith('tuft') else \
             K.outlined(PR.mushroom(hh, kind, seed=70 + j).trim()[0])
         bx, by = AH.P(wx, 0.0, wz)
         sc.sprite(spr, int(bx) - spr.w // 2, int(by) - spr.h + 2, wz - 2.0, PT_DRESS)
+    ssh = K.outlined(CR.snowshoes(28))                              # snowshoes leant on the wall between window and door
+    bx, by = AH.P(54.0, AH.FLOOR, 0.0)
+    sc.sprite(ssh, int(bx) - ssh.w // 2, int(by) - ssh.h + 1, -0.6, PT_DRESS)
     keep = ~np.isin(sc.part, (AH.PT_TRUNK, AH.PT_LIMB))
     part = np.where(keep, sc.part, 0)
     hut = K.to_canvas(sc)
@@ -520,15 +614,14 @@ def exterior():
     frames = []
     for f in range(N):
         cv = hut.copy()
-        k = 0.5 + 0.5 * math.sin(2 * math.pi * f * 3 / N) * math.sin(2 * math.pi * f * 5 / N + 1.0)
-        if k < 0.3:
+        if phys(AH)['window'][f] < -0.45:                           # the fire inside dips (a kicked spring)
             for (x0, y0), (x1, y1) in win_rects:
                 reg = cv.a[y0:y1, x0:x1]
                 for hi, lo in (('lamp3', 'lamp2'), ('lamp2', 'lamp1')):
                     mm = np.all(reg[..., :3] == PAL[hi], -1)
                     reg[mm, :3] = PAL[lo]
         for i, (pt, dfl, wl, dw) in enumerate(pools):               # lantern light on the boards and the logs
-            flick = 0.85 + 0.15 * math.sin(2 * math.pi * (f * 7 / N + i * 0.37)) * math.sin(2 * math.pi * f * 3 / N)
+            flick = 0.85 + float(phys(AH)['lanterns'][i][3][f])
             for (msk, d) in ((pt, dfl), (wl, dw)):
                 warm = msk & (d < flick) & (cv.a[..., 3] > 0)
                 for y_, x_ in zip(*np.nonzero(warm)):
@@ -549,8 +642,8 @@ def exterior():
         for x_ in range(int(r0x) - 1, int(r1x) + 2):
             cv.px(x_, int(r0y), 'ash6'); cv.px(x_, int(r0y) + 1, 'ash3')
         cv.blit(sign_frame(f, AH), AH.SIGN_AT[0] - 2, AH.SIGN_AT[1] - 8)
-        cv.blit(AH.lantern_frames(f, 0), 0, 0)
-        sm, ox, oy = AH.anim_smoke(f)
+        cv.blit(lantern_frames(AH, f), 0, 0)
+        sm, ox, oy = phys(AH)['smoke'][f]
         cv.blit(sm, ox, oy)
         frames.append(cv.a)
     door = AH.Pi((AH.DOOR[0] + AH.DOOR[1]) / 2, AH.FLOOR, 0)
@@ -571,6 +664,47 @@ def exterior():
                                         'shadow is see-through (ink at alpha 90). anchor = ground_centre: the foot of '
                                         'the steps. climb_wall: the planked stretch [x0, y0, x1, y1] where a salamander '
                                         'can climb.'))
+
+
+def camp_fire_frames(n=48, fps=12):
+    """The kettle fire: four tongues of flame, each a damped spring kicked at random for its height and
+    another for its lean (turbulent, never a sine); embers whose glow is a slow spring; sparks thrown up,
+    slowed by the air and falling back as they cool (particles)."""
+    import ash_house as AH
+    w, h = 26, 22
+    bx, by = w // 2, h - 3
+    hts = [PH.spring_noise(n, fps, freq=3.5 + i * 0.6, zeta=0.3, kicks=14, seed=60 + i, amp=0.35) for i in range(4)]
+    leans = [PH.spring_noise(n, fps, freq=1.8, zeta=0.35, kicks=8, seed=70 + i, amp=1.4) for i in range(4)]
+    glow = [PH.spring_noise(n, fps, freq=0.9, zeta=0.4, kicks=6, seed=80 + k) for k in range(9)]
+    sparks = PH.particles(n, fps, rate=2.0, life=0.9, spawn=lambda r: (bx + r.uniform(-4, 4), by - 6.0, r.uniform(-6, 6),
+                                                                       r.uniform(-40, -26)),
+                          accel=(0.0, 25.0), drag=2.0, turb=8.0, seed=91)
+    out = []
+    for f in range(n):
+        cv = Canvas(w, h)
+        for i, (dx, sc, ph) in enumerate(AH.FIRE_FLAMES):
+            hh = 8.5 * sc * (1.0 + hts[i][f])
+            lean = leans[i][f]
+            for k in range(int(hh)):
+                q = k / max(1.0, hh)
+                hw = (2.4 * sc) * (1 - q) ** 0.8
+                cx = bx + dx + lean * q * q * 2
+                for x in range(int(cx - hw), int(math.ceil(cx + hw)) + 1):
+                    u = abs(x + 0.5 - cx) / max(0.6, hw)
+                    if u > 1:
+                        continue
+                    c = 'lamp5' if (q < 0.45 and u < 0.45) else ('lamp4' if q < 0.7 and u < 0.75 else ('lamp3' if q < 0.85 else 'lamp2'))
+                    cv.px(x, by - k, c)
+        for k in range(9):                                          # coals
+            x = bx - 6 + k * 1.5
+            hot = glow[k][f] > -0.1
+            cv.px(int(x), by + 1, 'lamp3' if hot else 'lamp1')
+            cv.px(int(x), by + 2, 'lamp1' if hot else 'lamp0')
+        for (x, y, a, k) in sparks[f]:
+            if 0 <= y < h:
+                cv.px(int(x), int(y), 'lamp5' if a < 0.5 else 'lamp3')
+        out.append(cv)
+    return out
 
 
 # ---------------------------------------------------------------- the yard
@@ -596,19 +730,46 @@ def yard():
         recs[name] = write_sprite(d, name, frames, fps, (l + o.w // 2, t + o.h - 2),
                                   extra=dict(desc=desc + f' ({n} frames at {fps} fps)'))
 
+    dust = PH.particles(24, 8, rate=4.0, life=0.9, spawn=lambda r: (36 + r.uniform(-0.6, 0.6), 21.0, r.uniform(-3, 3), 0.0),
+                        accel=(0.0, 60.0), drag=1.2, turb=2.0, seed=12)
+
     def sawdust(cv, f, ox, oy):
-        """Sawdust still sifting out of the cut onto its heap (the log's underside is at y 20)."""
-        cx, y0, y1 = 36, 21, 30
-        for k in range(3):
-            y = y0 + (f * 9 // 8 + k * 4) % (y1 - y0 + 4)
-            if y <= y1:
-                cv.px(ox + cx + (k == 1), oy + y, 'ashsoil6' if k != 2 else 'ashsoil5')
+        """Sawdust sifting out of the cut: each grain falls under gravity (light, so the air holds it back)
+        onto its heap at y 30."""
+        for (x, y, a, k) in dust[f]:
+            if y <= 30:
+                cv.px(ox + int(x), oy + int(y), 'ashsoil6' if k % 3 else 'ashsoil5')
+
+    def _spider_drop():
+        """The spider's thread length: it lets go and drops (gravity, the silk paying out), is caught
+        and bobs on the elastic thread (a damped spring), hangs, then climbs back at its own pace."""
+        n, fps = 24, 8
+        T = n / fps
+        L, v, t, out = 0.0, 0.0, 0.0, []
+        every = int(round(1.0 / fps / PH.DT))
+        for loop in range(3):
+            for s_ in range(int(round(T / PH.DT))):
+                if loop == 2 and s_ % every == 0:
+                    out.append(L)
+                ph = t % T
+                if ph < 0.4:                                        # holding on under the eave
+                    a = -40.0 * (L - 0.0) - 12.0 * v
+                elif ph < 1.9:                                      # dropped: gravity, caught by the silk at 15
+                    a = 140.0 - (220.0 * (L - 15.0) if L > 15.0 else 0.0) - 2.5 * v
+                else:                                               # climbing back up the thread
+                    a = -30.0 * (v + 18.0)
+                    if L <= 0.5:
+                        a = -40.0 * L - 12.0 * v
+                v += a * PH.DT
+                L = max(0.0, L + v * PH.DT)
+                t += PH.DT
+        return out[:n]
+    spider_L = _spider_drop()
 
     def spider(cv, f, ox, oy):
-        """A spider letting itself down from the lean-to's eave on a thread and climbing back."""
+        """A spider letting itself down from the lean-to's eave on a thread, bobbing on it, climbing back."""
         x, top = 21, 10
-        s = math.sin(2 * math.pi * f / 24)
-        L = int(round(9 + 7 * s))
+        L = int(round(2 + spider_L[f % 24]))
         for y in range(top, top + L):
             cv.px(ox + x, oy + y, 'ash2')
         y = top + L
@@ -618,11 +779,13 @@ def yard():
                             (-1, 3, 'char1'), (0, 3, 'char0'), (1, 3, 'char1'), (-2, 4, 'ash1'), (2, 4, 'ash1'),
                             (-1, 2, 'spirit2')):
             cv.px(ox + x + dx, oy + y + dy, c)
+    tag_th = PH.pendulum(24, 8, 5.0, seed=17, strength=3.0)
+    tag_th = tag_th / (np.abs(tag_th).max() or 1.0) * 0.45
 
     def tag(cv, f, ox, oy):
         """The buyer's tag on a string at the end of the top plank, turning in the breeze."""
         x, y = 42, 2                                                # a nail in the top plank's end
-        sw = (0, 1, 1, 1, 0, -1, -1, -1)[f % 8] if f % 24 < 16 else 0
+        sw = int(round(3 * math.sin(tag_th[f % 24])))               # a short pendulum the breeze pushes
         cv.px(ox + x, oy + y, 'ash1')
         for j in range(1, 4):                                       # the string
             cv.px(ox + x + 1 + (sw * j) // 3, oy + y + j, 'paper1')
@@ -642,18 +805,18 @@ def yard():
         cv.px(tx + 2, ty + 4, 'ash3')
 
     def chopping_anim(top_x, top_y):
+        motes_p = PH.particles(24, 8, rate=1.2, life=2.2, spawn=lambda r: (top_x + r.uniform(-4, 4), top_y - 2.0,
+                                                                         r.uniform(-2, 2), r.uniform(-6, -3)),
+                               accel=(0.0, -5.0), drag=1.0, turb=3.0, seed=23)
+
         def anim(cv, f, ox, oy):
-            """Spirit motes still lifting off the old wood's rings: the forest's last breath."""
-            for k in range(2):
-                ph = (f + k * 12) % 24
-                if ph >= 16:
-                    continue
-                x = top_x + k * 5 - 3 + int(round(1.5 * math.sin(ph * 0.5 + k)))
-                y = top_y - 2 - ph
-                c = ('spirit5', 'spirit4', 'spirit4', 'spirit3', 'spirit3', 'spirit2')[min(5, ph // 3)]
-                cv.px(x, y, c)
-                if ph < 6:
-                    cv.px(x, y + 1, 'spirit2')
+            """Spirit motes lifting off the old wood's rings: light, they rise on their own lift against
+            the air's drag, eddies nudging them, fading as they go."""
+            for (x, y, a, k) in motes_p[f]:
+                c = ('spirit5', 'spirit4', 'spirit4', 'spirit3', 'spirit3', 'spirit2')[min(5, int(a * 6))]
+                cv.px(int(x), int(y), c)
+                if a < 0.3:
+                    cv.px(int(x), int(y) + 1, 'spirit2')
         return anim
     import ash_scenery as SCN
     stump = SCN.flora('stump_sawn')
@@ -723,14 +886,17 @@ def yard():
     # the syrup kettle on its tripod over the fire
     tp = K.outlined(PR.tripod_fire(44, 48, 7))
     kt = K.outlined(PR.kettle(20, 8))
+    import ash_hut_paint as HP_
+    fires = camp_fire_frames(48, 12)
+    steam = HP_.steam_frames(40, 44, n=48, seed=8, fps=12)
     frames = []
     for f in range(48):
         cv = Canvas(70, 110)
         cv.blit(tp, 13, 110 - tp.h - 2)
         cv.blit(kt, 35 - kt.w // 2, 110 - 36)
-        fire = AH.anim_fire(f * 2)
+        fire = fires[f]
         cv.blit(fire, 35 - fire.w // 2, 110 - fire.h - 4)
-        st = AH.anim_steam(f * 2, 0, 0)
+        st = steam[f]
         cv.blit(st, 25, 110 - 38 - st.h + 6)
         frames.append(cv.a)
     recs['syrup_kettle'] = write_sprite(d, 'syrup_kettle', frames, 12, (35, 107),

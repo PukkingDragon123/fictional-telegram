@@ -353,24 +353,42 @@ class Design:
         return []
 
     def legs(self):
-        """Seven pairs of thin jointed legs: basis out from under the plate,
-        a raised knee, the merus and carpus down, a fine claw at the ground."""
+        """Seven pairs of thin jointed legs: basis out from under the plate to
+        a raised knee (node leg_i), then the merus and carpus down to a fine
+        claw at the ground (node legd_i, hinged at the knee)."""
         out = []
         for j in range(7):
             for s in (1, -1):
                 li = j * 2 + (0 if s > 0 else 1)
-                c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.0024)
-                sl = 0.07 * (3 - j) / 3 + 0.01          # front legs reach forward, back legs back
-                P = [np.array(p) * np.array((1, 1, s)) for p in
-                     ((0.0, 0.0, 0.0), (0.006 + 0.2 * sl, 0.02, 0.085), (0.016 + 0.5 * sl, -0.05, 0.128),
-                      (0.02 + 0.9 * sl, -0.108, 0.142), (0.03 + 1.05 * sl, -0.128, 0.146))]
+                P = self.leg_points(j, s)
                 R = (0.017, 0.0135, 0.011, 0.0082, 0.004)
-                for i in range(4):
-                    c.cap(P[i], P[i + 1], R[i], R[i + 1] * (1.0 if i == 3 else 0.92))
-                    if 0 < i + 1 < 4:
-                        c.ell(P[i + 1], (R[i + 1] * 1.12,) * 3, k=0.003)
-                out.append(c)
+                c = Comp(f'leg_{li}', f'leg_{li}', 'leg', step=0.0024)
+                c.cap(P[0], P[1], R[0], R[1] * 0.92)
+                c.ell(P[1], (R[1] * 1.12,) * 3, k=0.003)
+                d = Comp(f'legd_{li}', f'legd_{li}', 'leg', step=0.0024)
+                Q = [p - P[1] for p in P]
+                d.ell(Q[1], (R[1] * 1.12,) * 3)
+                for i in range(1, 4):
+                    d.cap(Q[i], Q[i + 1], R[i], R[i + 1] * (1.0 if i == 3 else 0.92))
+                    if i + 1 < 4:
+                        d.ell(Q[i + 1], (R[i + 1] * 1.12,) * 3, k=0.003)
+                out += [c, d]
         return out
+
+    def leg_points(self, j, s):
+        sl = 0.07 * (3 - j) / 3 + 0.01          # front legs reach forward, back legs back
+        return [np.array(p) * np.array((1, 1, s)) for p in
+                ((0.0, 0.0, 0.0), (0.006 + 0.2 * sl, 0.02, 0.085), (0.016 + 0.5 * sl, -0.05, 0.128),
+                 (0.02 + 0.9 * sl, -0.108, 0.142), (0.03 + 1.05 * sl, -0.128, 0.146))]
+
+    def knee_local(self, j, s):
+        """The knee, in the leg's (hip) frame."""
+        return self.leg_points(j, s)[1]
+
+    def foot_local(self, j, s):
+        """The claw tip, in the knee's frame."""
+        P = self.leg_points(j, s)
+        return P[4] - P[1]
 
     def tail(self):
         """The telson, a short rounded plate at the very back, and the uropods flush beside it."""

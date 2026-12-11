@@ -63,6 +63,7 @@ from scipy import ndimage as ndi
 
 import pixel
 import ash_palette as AP
+import physics_motion as PM
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -1871,14 +1872,32 @@ def g_idle(f, n=24):
                 breath=breathing(t), sway=0.9), {}
 
 
+_G_MOT = {}
+
+
+def _g_turn_motion(n=28, fps=10):
+    """The turn as a heavy body: a muscle pulls the neck round from frame 2 (a soft, slow spring, nearly
+    critically damped - all that mass starts slowly, keeps going and comes to rest without a wobble);
+    the head hangs on the neck and lags its acceleration, so it dips into a gentle nod as the neck
+    brakes, and settles."""
+    if 'turn' not in _G_MOT:
+        tr = PM.Track(n, fps, loop=False)
+        yaw = PM.spring(tr, lambda t: 1.0 if t >= 0.2 else 0.0, 0.62, 0.92, x0=0.0)
+        nod = PM.follow(tr, tr.accel(yaw) * 100.0, 0.7, 0.7, gain=0.11)
+        yaw[-1] = 1.0 if abs(yaw[-1] - 1) < 0.02 else yaw[-1]
+        _G_MOT['turn'] = (tr.frames(yaw), tr.frames(nod))
+    return _G_MOT['turn']
+
+
 def g_turn(f, n=28):
     """One continuous turn from the side view, through three-quarter, to facing you: the neck arches
     over and the head comes down toward you, the eyes open from half-lidded and find you; a slow
-    blink part-way, a small settling nod at the end."""
+    blink part-way, a small settling nod at the end (the head's own inertia as the neck stops)."""
     t = f / n
-    s = float(smooth01((f - 2) / 21.0))
+    ys, nods = _g_turn_motion(n)
+    s = float(np.clip(ys[f], 0.0, 1.0))
     lid = slow_blink(f, 7, LID_CALM + (LID_FACE - LID_CALM) * float(smooth01((f - 12) / 10.0)))
-    nod = 1.4 * math.sin(math.pi * float(np.clip((f - 21) / 7.0, 0, 1)))
+    nod = float(nods[f])
     return Pose(t=t, tail=t, yaw=s, lid=lid, glow=0.5 + 0.2 * s, drift=1.0 + 0.35 * math.sin(math.pi * s),
                 sway=0.9 + 0.2 * math.sin(math.pi * s), pitch=nod, breath=breathing(t, 0.6)), {}
 
@@ -1900,10 +1919,15 @@ RISE_H = 300.0
 
 
 def g_rise(f, n=24):
+    """It rises out of the deep: a buoyant heavy body on a soft, well-damped spring - it starts slowly,
+    surges up, brakes as it breaks the surface and settles with one small overshoot, no wobble."""
     t = f / n
-    e = min(1.0, f / 18.0)
-    rise = RISE_H * (1 - (1 - (1 - e) ** 2.2)) if f <= 18 else {19: -3, 20: -2, 21: -1}.get(f, 0)
-    rise = RISE_H * (1 - e) ** 1.9 if f <= 18 else {19: -3, 20: -2, 21: -1}.get(f, 0)
+    if 'rise' not in _G_MOT:
+        tr = PM.Track(n, 10, loop=False)
+        _G_MOT['rise'] = tr.frames(PM.spring(tr, 0.0, 0.44, 0.8, x0=RISE_H))
+    rise = float(_G_MOT['rise'][f])
+    if rise < 0:                                   # the last of the overshoot eases out by the end
+        rise *= 1 - float(smooth01((f - 18) / 5.0))
     lid = {19: 0.1, 20: 0.2, 21: 0.3}.get(f, 0.0 if f < 19 else LID_CALM)
     splash = float(np.clip((f - 4) / 12.0, 0, 1)) if 4 <= f <= 16 else 0.0
     return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.2 + 0.03 * f, sway=1.2 - 0.015 * f), \
@@ -1914,8 +1938,11 @@ def g_rise(f, n=24):
 def g_sink(f, n=24):
     t = f / n
     lid = {0: LID_CALM, 1: 0.28, 2: 0.18, 3: 0.08}.get(f, 0.0)
-    e = float(np.clip((f - 4) / 15.0, 0, 1))
-    rise = RISE_H * e ** 1.8
+    # it lets itself go: from rest at frame 4 its weight takes it down, gathering speed against the
+    # water's drag (it never jerks: the speed builds from nothing)
+    tau = max(0.0, (f - 4) / 10.0)
+    (_, rise), _ = PM.drag_motion(tau, (0.0, 0.0), (0.0, 0.0), (0.0, 440.0), 1.1)
+    rise = min(RISE_H, rise)
     splash = float(np.clip((f - 9) / 12.0, 0, 1)) if 9 <= f <= 21 else 0.0
     return Pose(t=t, tail=t, rise=rise, lid=lid, glow=0.5 - 0.02 * f, sway=0.9 + 0.015 * f), \
         dict(splash=splash, seed=40 + f, streams=0.5 if 4 <= f < 14 else 0.0, bubbles=(f > 14))
@@ -2544,8 +2571,10 @@ def sparkle(a, x, y, size, phase):
                 a[yy, xx] = (*(gold[5] if d == 0 else (gold[4] if abs(d) < k else gold[3])), 255)
 
 
-def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14):
-    """A crown of water thrown up round an entry point, and droplets flying off it."""
+def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14, dur=None):
+    """A crown of water thrown up round an entry point (phase 0..1 over its life): the sheet rises and
+    falls back on a parabola while its rim spreads out (flung outward, slowed by the water). With dur
+    (seconds) the droplets are left to drops(), which throws them on real parabolas."""
     if not (0 < phase < 1):
         return
     H, W = a.shape[:2]
@@ -2556,9 +2585,9 @@ def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14):
         front = math.sin(ang) > 0
         if front_only and not front:
             continue
-        r = rx * (1.0 + 0.6 * phase)
+        r = rx * (1.0 + 0.6 * (1 - (1 - phase) ** 2))
         bx, by = X + math.cos(ang) * r, Y + math.sin(ang) * r * SP * 1.3
-        h = height * math.sin(math.pi * phase) * rng.uniform(0.5, 1.0)
+        h = height * 4 * phase * (1 - phase) * rng.uniform(0.5, 1.0)
         lean = 0.35 + 0.5 * phase
         for j in range(int(h)):
             xi, yi = int(bx + math.cos(ang) * j * lean), int(by - j)
@@ -2569,7 +2598,7 @@ def splash_crown(a, X, Y, rx, phase, seed, front_only=False, height=14.0, n=14):
             if 0 <= xi < W and 0 <= yi < H:
                 a[yi, xi] = (*foam[4], 255)
         # droplets
-        if rng.random() < 0.7:
+        if rng.random() < 0.7 and dur is None:
             t_ = phase * 1.3
             dx = math.cos(ang) * (r + 14 * t_ * rng.uniform(0.6, 1.2))
             dy = -(height * 1.6 * t_ - 22 * t_ * t_) * rng.uniform(0.7, 1.1)
@@ -2647,48 +2676,120 @@ FISH = {   # anim: (frames, fps, w, h, ox, oy_water)
 }
 
 
+# The fish moves by physics (physics_motion): out of the water it is a ballistic body (gravity G_FISH,
+# its nose following its velocity, spinning at a constant rate once it has left the water), in the water
+# it floats on a buoyancy spring and is braked by drag; every drop of water thrown off it falls.
+G_FISH = 900.0                   # gravity, fish units/s^2 (a ~22 px fish: a real leap's snap, not a float)
+
+
+def drops(a, X, Y, age, seed, n=10, speed=(70.0, 160.0), ang=(-2.6, -0.55), spread=6.0, g=G_FISH * CP,
+          life=0.9, keep_out=None):
+    """Droplets thrown up from a point at the water line (X, Y screen px) `age` seconds ago: each on its own
+    parabola, gone when it falls back through the surface."""
+    if age < 0:
+        return
+    H, W = a.shape[:2]
+    foam = R('foam')
+    rng = random.Random(seed)
+    for k in range(n):
+        th = rng.uniform(*ang)
+        v = rng.uniform(*speed)
+        x0 = X + rng.uniform(-spread, spread)
+        lf = life * rng.uniform(0.7, 1.0)
+        if age > lf:
+            continue
+        (x, y), (vx, vy) = PM.drag_motion(age, (x0, Y), (math.cos(th) * v, math.sin(th) * v), (0.0, g), 0.6)
+        if y > Y + 0.5 and age > 0.02:
+            continue                                         # back in the river
+        xi, yi = int(round(x)), int(round(y))
+        if 0 <= xi < W and 0 <= yi < H - 1:
+            a[yi, xi] = (*foam[4], 255)
+            if abs(vy) > 90 and 0 <= yi - int(math.copysign(1, vy)) < H:   # fast: a short streak behind it
+                a[yi - int(math.copysign(1, vy)), xi] = (*foam[3], 255)
+
+
+def fish_flight(t, t_exit, x0, vx, vy):
+    """Out of the water: position and velocity (fish units, y up) at time t after leaving at t_exit."""
+    tau = t - t_exit
+    return x0 + vx * tau, vy * tau - 0.5 * G_FISH * tau * tau, vx, vy - G_FISH * tau
+
+
 def fish_frame(anim, f):
     n, fps, W, H, ox, oy = FISH[anim]
     t = f / n
-    T = 2 * math.pi * t
+    sec = f / fps
     if anim == 'swim':
-        p = fish_pose(t=t, bob=1.0 if 3 <= f < 9 else 0.0, mouth=0.9 if f in (4, 5, 10, 11) else 0.2)
+        # a tail stroke every 0.6 s shoves it forward and lifts it a little; buoyancy settles it back
+        tr = PM.Track(n, fps)
+        bob = PM.spring(tr, 0.0, 1.5, 0.4, kicks=[(0.02, 5.5), (0.62, 5.5)])
+        b_ = float(tr.frames(bob)[f])
+        p = fish_pose(t=t, bob=b_, mouth=0.9 if f in (4, 5, 10, 11) else 0.2)
         a, b = draw_fish(p, W, H, ox, oy, water=False)
         return a, (ox, oy - p['bob'] * CP)
     if anim == 'jump':
-        if f <= 2:
-            x, y, pitch = 34 + 2 * f, -16 + 5.5 * f, 0.85
-        elif f <= 16:
-            s_ = (f - 3) / 13.0
-            x, y = 40 + 92 * s_, 2 + 280 * s_ * (1 - s_)
-            pitch = math.atan2(280 * (1 - 2 * s_), 92) * 0.8
-        else:
-            k = f - 16
-            x, y, pitch = 134 + 2.2 * k, 2 - 7.5 * k, -0.95
-        p = fish_pose(t=t, x=x, y=y, yaw=math.radians(84), pitch=pitch, roll=0.18 * math.sin(math.pi * min(1, max(0, (f - 3) / 13))),
-                      tail=1.6, fins=1.3, mouth=0.6 if 5 <= f <= 12 else 0.2)
+        # f0-1 it gathers itself deep down (body cocked, tail loaded); f2 it bursts through the surface;
+        # then a ballistic arc (apex ~62 px, range ~96 px), nose along its velocity, a spray of drops shed
+        # off it that fall on their own; it knifes in, the water brakes it, and the splash plays out
+        X0, X1, HJ = 40.0, 136.0, 62.0
+        vy0 = math.sqrt(2 * G_FISH * HJ)
+        t_air = 2 * vy0 / G_FISH
+        vx0 = (X1 - X0) / t_air
+        t_exit = 2.15 / fps
+        t_in = t_exit + t_air
+        if sec < t_exit:
+            k = sec / t_exit
+            x, y = X0 - 6.0 + 4.0 * k * k, -15.0 + 3.0 * k * k     # coiling, then the burst
+            if f == 2:
+                x, y = X0 - 1.0, -2.0
+            pitch, tail = 0.95, 2.2
+        elif sec < t_in:
+            x, y, vx, vy = fish_flight(sec, t_exit, X0, vx0, vy0)
+            pitch, tail = math.atan2(vy, vx), 1.3
+        else:                                              # in the water: drag brakes it hard
+            (x, y), (vx, vy) = PM.drag_motion(sec - t_in, (X1, 0.0), (vx0, -vy0), (0.0, -60.0), 5.5)
+            pitch, tail = max(-1.35, math.atan2(vy, vx)), 1.6
+        u = min(1.0, max(0.0, (sec - t_exit) / t_air))
+        p = fish_pose(t=t, x=x, y=y, yaw=math.radians(84), pitch=pitch, roll=0.18 * 4 * u * (1 - u), tail=tail,
+                      fins=1.3, mouth=0.6 if t_exit + 0.1 < sec < t_in - 0.15 else 0.2)
         a, b = draw_fish(p, W, H, ox, oy)
-        # take-off and entry splashes, rings, a trail of drops
-        splash_crown(a, ox + 40, oy, 7, (f - 1.5) / 7.0, 11, height=16)
-        splash_crown(a, ox + 137, oy, 8, (f - 15.5) / 8.0, 12, height=18)
-        if f >= 4:
-            surface_rings(a, ox + 40, oy, 8, (f - 4) / 20.0 * 1.0, 2, 26, 1, alpha=max(0.0, 1 - (f - 4) / 20))
-        if f >= 17:
-            surface_rings(a, ox + 137, oy, 9, (f - 17) / 7.0 * 0.7, 2, 24, 2)
-        if 4 <= f <= 15:
-            for k in range(5):
-                q = max(0.0, (f - 3 - k * 0.7) / 13.0)
-                tx, ty = 40 + 92 * q, 2 + 280 * q * (1 - q) - 3 * k * k * 0.4
-                xi, yi = int(ox + tx - 6), int(oy - ty * CP + 2)
-                if 0 <= xi < W and 0 <= yi < H and q > 0:
-                    a[yi, xi] = (*R('foam')[4 if k < 3 else 3], 255)
+        # take-off and entry: a crown of water and drops thrown up on parabolas, rings spreading out
+        splash_crown(a, ox + X0, oy, 7, (sec - t_exit + 0.04) / 0.55, 11, height=16, dur=0.55)
+        splash_crown(a, ox + X1 + 1, oy, 8, (sec - t_in + 0.02) / 0.6, 12, height=19, dur=0.6, n=16)
+        drops(a, ox + X0, oy, sec - t_exit, 13, n=9, speed=(90, 190), ang=(-2.2, -0.9))
+        drops(a, ox + X1, oy, sec - t_in, 14, n=13, speed=(80, 210), ang=(-2.7, -0.45), spread=5)
+        if sec > t_exit:
+            surface_rings(a, ox + X0, oy, 8, (sec - t_exit) / 1.7, 2, 26, 1, alpha=max(0.0, 1 - (sec - t_exit) / 1.7))
+        if sec > t_in:
+            surface_rings(a, ox + X1, oy, 9, (sec - t_in) / 1.4, 2, 24, 2, alpha=max(0.2, 1 - (sec - t_in) / 1.4))
+        # water shed off its body in flight: each drop leaves with the fish's velocity and falls away
+        foam = R('foam')
+        for k in range(7):
+            ts = t_exit + 0.03 + k * 0.07
+            if ts > min(sec, t_in - 0.1):
+                continue
+            sx_, sy_, svx, svy = fish_flight(ts, t_exit, X0, vx0, vy0)
+            rng = random.Random(70 + k)
+            (dx, dy), _ = PM.drag_motion(sec - ts, (sx_ - 5.0, sy_), (svx * 0.75 + rng.uniform(-20, 20),
+                                                                   svy * 0.6 + rng.uniform(-20, 25)),
+                                         (0.0, -G_FISH), 0.6)
+            if dy < 0:
+                continue
+            xi, yi = int(ox + dx), int(oy - dy * CP)
+            if 0 <= xi < W and 0 <= yi < H:
+                a[yi, xi] = (*foam[4 if k % 3 else 3], 255)
         cx, cy, _ = project(np.array([x, y, 0.0]), 1.0, ox, oy)
         return a, (cx, cy)
     if anim == 'present_gift':
+        # floating at the surface: a tail stroke every second lifts it, buoyancy pulls it back with a
+        # little overshoot; it rolls with the bob a moment later
+        tr = PM.Track(n, fps)
+        bb = PM.spring(tr, 0.0, 1.1, 0.3, kicks=[(0.0, 7.5), (1.0, 7.5)])
+        rl = PM.follow(tr, tr.accel(bb), 0.9, 0.3, gain=0.012)
+        bob = round(float(tr.frames(bb)[f]))
+        roll = float(tr.frames(rl)[f])
         happy = 1.0 if 7 <= f <= 12 else 0.0
-        bob = round(1.2 * math.sin(T))
         lift = 1.5 if 8 <= f <= 11 else 0.0
-        p = fish_pose(t=t, yaw=0.62, y=8.0, bob=bob, roll=0.13 * math.sin(2 * T), pec_up=1.0, fins=0.8, tail=0.7,
+        p = fish_pose(t=t, yaw=0.62, y=8.0, bob=bob, roll=roll, pec_up=1.0, fins=0.8, tail=0.7,
                       happy=happy, mouth=0.9 if f in (4, 5, 14, 15) else 0.3)
         a, b = draw_fish(p, W, H, ox, oy, gift=((F_LEN * 0.95, 17.0 + lift, 0.0), f % 8))
         surface_rings(a, ox, oy, 15, t, 2, 14, 3)
@@ -2697,33 +2798,57 @@ def fish_frame(anim, f):
             sparkle(a, int(cx + dx), int(cy + dy), 2 if k < 2 else 1, ((t * 2 + ph) % 1.0))
         return a, (cx, cy)
     if anim == 'happy':
-        up = math.sin(math.pi * min(1.0, max(0.0, (f - 1) / 13.0)))
-        y = 6 + 32 * up
-        yaw = 0.2 + 2 * math.pi * float(smooth01((f - 2) / 11.0))
-        p = fish_pose(t=t, y=y, yaw=yaw, pec_up=0.6, fins=1.2, tail=1.2, happy=1.0 if 3 <= f <= 12 else 0.0,
-                      mouth=0.9 if 4 <= f <= 10 else 0.3, pitch=0.12 * up)
+        # floating at y0, it sinks a touch to gather itself, launches straight up (apex ~30 px), spins
+        # once at a constant rate in the air, smacks back in, dips under and bobs back up on its buoyancy
+        Y0, HJ, t_l = 6.0, 30.0, 0.15
+        tr = PM.Track(n, fps)
+        vy0 = math.sqrt(2 * G_FISH * HJ)
+        hy, hv = PM.hop(tr, [(t_l, vy0)], [(0.0, 0.12, 3.0, t_l)], g=G_FISH, freq=2.4, zeta=0.85)
+        y = Y0 + float(tr.frames(hy)[f])
+        vy = float(tr.frames(hv)[f])
+        t_air = 2 * vy0 / G_FISH
+        u = min(1.0, max(0.0, (sec - t_l + 0.012) / t_air))      # one turn at a constant rate while airborne
+        yaw = 0.2 + 2 * math.pi * u
+        air = 0 < u < 1
+        p = fish_pose(t=t, y=y, yaw=yaw, pec_up=0.3 if air else 0.6, fins=0.9 if air else 1.2, tail=0.9 if air else 1.2,
+                      happy=1.0 if 2 <= f <= 12 else 0.0,
+                      mouth=0.9 if air else 0.3, pitch=max(-0.3, min(0.3, 0.3 * vy / vy0)))
         a, b = draw_fish(p, W, H, ox, oy)
-        splash_crown(a, ox, oy, 9, (f + 0.5) / 5.0, 21, height=10)
-        splash_crown(a, ox, oy, 9, (f - 12.5) / 4.0, 22, height=9)
+        t_in = t_l + t_air
+        splash_crown(a, ox, oy, 9, (sec - t_l + 0.03) / 0.45, 21, height=10, dur=0.45)
+        splash_crown(a, ox, oy, 9, (sec - t_in + 0.03) / 0.45, 22, height=11, dur=0.45)
+        drops(a, ox, oy, sec - t_l, 23, n=7, speed=(60, 140), ang=(-2.4, -0.75), spread=7)
+        drops(a, ox, oy, sec - t_in, 24, n=9, speed=(60, 150), ang=(-2.6, -0.55), spread=8)
         surface_rings(a, ox, oy, 12, t, 2, 16, 4)
         cx, cy, _ = project(np.array([0, y, 0.0]), 1.0, ox, oy)
         for k in range(5):
-            ang = T * 1.0 + k * 2 * math.pi / 5
+            ang = 2 * math.pi * t + k * 2 * math.pi / 5
             sparkle(a, int(cx + math.cos(ang) * 24), int(cy + math.sin(ang) * 16 - 4), 2 if k % 2 else 1,
-                    (t * 2 + k / 5) % 1.0 if 2 <= f <= 13 else 0)
+                    (t * 2 + k / 5) % 1.0 if air else 0)
         return a, (cx, cy)
     if anim == 'splash_down':
-        if f <= 3:
-            k = f / 3.0
-            y, yaw, pitch = 6 + 12 * math.sin(math.pi * 0.5 * k), 0.2 + 1.2 * k, -0.6 * k
+        # a little hop off the surface, it rolls over nose-first in the air and dives: in the water it keeps
+        # swimming down, braked by drag
+        Y0, v0, t_l = 6.0, 150.0, 0.05
+        t_air = (v0 + math.sqrt(v0 * v0 + 2 * G_FISH * Y0)) / G_FISH      # back down to the water line (y=0)
+        t_in = t_l + t_air
+        if sec < t_l:
+            y, vy = Y0, 0.0
+        elif sec < t_in:
+            tau = sec - t_l
+            y, vy = Y0 + v0 * tau - 0.5 * G_FISH * tau * tau, v0 - G_FISH * tau
         else:
-            k = (f - 3) / 7.0
-            y, yaw, pitch = 18 - 74 * min(1.0, k) ** 1.3, 1.4, -0.6 - 0.8 * min(1.0, k)
+            (_, y), (_, vy) = PM.drag_motion(sec - t_in, (0.0, 0.0), (0.0, v0 - G_FISH * t_air), (0.0, -260.0), 3.0)
+        k = min(1.0, max(0.0, (sec - t_l) / t_air))
+        yaw = 0.2 + 1.2 * float(smooth01(k))
+        pitch = max(-1.4, min(0.25, 0.9 * math.atan2(vy, 140.0)))
         p = fish_pose(t=t, y=y, yaw=yaw, pitch=pitch, fins=1.2, tail=1.5, mouth=0.3)
         a, b = draw_fish(p, W, H, ox, oy)
-        splash_crown(a, ox + 2, oy, 8, (f - 5.0) / 8.0, 31, height=17, n=16)
-        if f >= 7:
-            surface_rings(a, ox + 2, oy, 9, (f - 7) / 9.0 * 0.8, 3, 28, 5, alpha=max(0.2, 1 - (f - 7) / 10))
+        splash_crown(a, ox + 2, oy, 8, (sec - t_in + 0.02) / 0.65, 31, height=17, n=16, dur=0.65)
+        drops(a, ox + 2, oy, sec - t_in, 32, n=12, speed=(70, 180), ang=(-2.7, -0.45), spread=6)
+        if sec > t_in:
+            tt = sec - t_in
+            surface_rings(a, ox + 2, oy, 9, tt / 1.2, 3, 28, 5, alpha=max(0.2, 1 - tt / 1.0))
             bubbles(a, ox + 2, oy, t, 4, 33 + f, spread=6)
         cx, cy, _ = project(np.array([0, y, 0.0]), 1.0, ox, oy)
         return a, (cx, cy)

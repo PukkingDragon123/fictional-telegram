@@ -23,6 +23,7 @@ from pixel import Canvas, PAL                                       # noqa: E402
 import ash_kit as K                                                  # noqa: E402
 import ash_props as PR                                               # noqa: E402
 import ash_hut_paint as HP                                           # noqa: E402
+import ash_hut_craft as CR                                           # noqa: E402
 import layout as LY                                                  # noqa: E402
 
 PROPS = []          # (record, frames)
@@ -69,107 +70,227 @@ def on(y_bottom, spr):
     return y_bottom - (spr[0].h if isinstance(spr, list) else spr.h) + 1
 
 
+def hang(name, R, layer, px, py, sets, desc, fps=12, item=None, click=None, **kw):
+    """A hanging thing whose pivot (its chain's or cord's top) is at (px, py): sets = (loop, react) from
+    ash_phys; the react plays when it is clicked (an action) or, for a good, when it is bought."""
+    idle, react = sets
+    x = px - idle[0].w // 2
+    oc = [dict(prop=name, play='react', then='idle')] if click else None
+    return add(name, R, layer, x, py, idle, desc, fps=fps, item=item, anims={'react': (react, fps)}, on_click=oc, **kw)
+
+
+def stand(name, R, layer, x, y_bottom, spr, desc, item=None, height=3.0, **kw):
+    """A standing thing on a surface at y_bottom; a good hops (anticipation, hop, land, settle) when bought."""
+    if item:
+        rest, react = CR.hop_set(spr, height)
+        return add(name, R, layer, x - 1, on(y_bottom, rest), rest, desc, item=item, anims={'react': (react, 14)}, **kw)
+    return add(name, R, layer, x, on(y_bottom, spr), spr, desc, **kw)
+
+
 def room1():
-    """The workshop, kept calm: the hearth and its fire, the kettle on the bare mantel, the long saw on
-    the log wall, the workbench with the bowl he is carving and two tools, the lantern and the candle."""
+    """The workshop, full and worked in: the hearth with its fire, sparks and soot; on the mantel the
+    iron kettle steaming, a kuksa, a whittled bird and the felling wedges, the skillet hung on the
+    chimney stones, herbs drying over the warmth; on the log wall the snowshoes, a peg rail of tools
+    (froe, broad axe, auger, burl mallet), the long crosscut saw, a shelf of books and carvings under an
+    antler plaque, the spokeshave and the log rule; the workbench with the bowl he is carving, the
+    felling axe, his tool roll, the plane and the candle; under it his boots, a basket of kindling and
+    split wood; the peavey leant in the corner; the oil lantern over it all."""
     R = 1
     import ash_hut_rooms as HR
     fire, coals, RF = HR.fire_frames()
+    fire = CR.fire_lean(fire, fps=10, seed=3)
     for name, frs, desc in (('furnace_fire', fire, 'The fire in the stone hearth: two split ash logs burning on a bed of coal, '
-                                                    'flames licking up, sparks, smoke curling out under the mantel (12 frames)'),
+                                                    'the flames leaning in the draught (12 frames)'),
                             ('furnace_coals', coals, 'The front coals of the hearth bed and two embers on the slab (12 frames)')):
         c = [Canvas(f.shape[1], f.shape[0]) for f in frs]
         for cc, f in zip(c, frs):
             cc.a = f
         add(name, R, 'counter', RF.FX0, RF.FY0, c, desc, fps=10, draggable=False, outline=False)
-    # the mantel: one thing on it
-    kt = PR.kettle(34)
-    add('iron_kettle', R, 'counter', 112, on(210, kt), kt, 'A black iron kettle on the warm end of the mantel')
-    add('kettle_steam', R, 'counter', 118, on(210, kt) - 28, HP.steam_frames(18, 30), 'Steam off the kettle (8 frames)',
-        fps=8, draggable=False, outline=False)
-    # the lantern over the bench, the saw on the wall
-    add('paper_lantern_a', R, 'ceiling', 300, 40,
-        [HP.paper_lantern(26, 0.88 + 0.12 * math.sin(2 * math.pi * f / 8) * math.sin(4 * math.pi * f / 8 + 1)) for f in range(8)],
-        'An ash-paper lantern over the workbench, the candle in it flickering (8 frames)', fps=6)
-    cs = HP.crosscut_saw_solid(232)
-    add('crosscut_saw', R, 'wall', 330, 146, cs, 'The long crosscut saw on two pegs, its teeth set and filed, for the felling crew')
-    import ash_hut_rooms as HR_
-    soot, sx, sy = HR_.hearth_soot()
+    add('hearth_sparks', R, 'counter', 80, 236, CR.spark_frames(120, 80, 22, 98, 70, seed=4),
+        'Sparks thrown up off the logs, slowed by the air and falling back as they cool (24 frames)',
+        fps=12, draggable=False, outline=False)
+    soot, sx, sy = HR.hearth_soot()
     add('hearth_soot', R, 'wall', sx, sy, soot, 'Soot over the hearth mouth, darkest just over the arch', draggable=False,
         outline=False)
-    # on the workbench: the bowl he is carving, the hooked knife, the plane - and the candle he works by
+    # the chimney breast and the mantel (its top at y 210)
+    for i, (x, kind) in enumerate(((78, 'silence'), (122, 'berry'), (168, 'silence'), (206, 'berry'))):
+        hang(f'drying_herbs_{i}', R, 'ceiling', x, 42, CR.hang_set(CR.hanging_herbs(36 + (i % 2) * 6, kind, seed=i), seed=i + 3),
+             'A bunch of ' + ('silence root' if kind == 'silence' else 'mistberry sprigs') + ' hung over the chimney to dry, '
+             'swaying in the warm draught (24 frames)', item='silence_root' if kind == 'silence' else 'mistberry')
+    sk = CR.skillet(40)
+    add('skillet', R, 'wall', 186, 118, sk, 'A cast-iron skillet hung by its handle on a nail in the chimney stones')
+    kt = CR.iron_kettle(34)
+    add('iron_kettle', R, 'counter', 100, on(210, kt), kt, 'A cast-iron kettle on the warm end of the mantel: bail, lid, '
+        'spout, three stub legs, rust at the rim')
+    add('kettle_steam', R, 'counter', 135, on(210, kt) - 23, HP.steam_frames(18, 30, n=24, seed=2),
+        'Steam off the kettle: puffs thrown off the spout, slowed by the air, carried up by their warmth (24 frames)',
+        fps=12, draggable=False, outline=False)
+    kk = CR.kuksa(16, seed=1)
+    add('mantel_kuksa', R, 'counter', 52, on(210, kk), kk, 'A kuksa carved from a birch burl, its rim smooth from lips')
+    bd = CR.carved_bird(18)
+    add('mantel_bird', R, 'counter', 150, on(210, bd), bd, 'A whittled bird on a twig, its knife facets catching the fire')
+    kb = PR.bark_bundle(40, 16, 'char', 31)
+    add('mantel_bark', R, 'counter', 192, on(210, kb), kb, 'A bundle of charred bark kept dry by the chimney for kindling')
+    # the log wall
+    ss = CR.snowshoes(70)
+    add('snowshoes', R, 'wall', 244, 60, ss, 'A pair of snowshoes on one nail: bent-ash frames, rawhide lacing, the bindings')
+    hang('paper_lantern_a', R, 'ceiling', 304, 40, CR.lantern_set(seed=1, chain=10),
+         'An oil lantern on its chain over the workbench: it sways in the draughts, its flame leaning and guttering '
+         '(24 frames); click it and it swings', click=True)
+    add('tool_rail', R, 'wall', 326, 78, CR.peg_rail(146, [8, 48, 92, 130], seed=2), 'A peg rail for the hand tools',
+        draggable=False)
+    for (nm, spr, x, y, d) in (('froe', CR.froe(), 330, 92, 'The froe for riving shingles, its haft worn pale'),
+                               ('broad_axe', CR.broad_axe(), 368, 82, 'The broad axe for hewing beams, the bit chisel-edged'),
+                               ('auger', CR.auger(), 412, 80, 'A T-handled auger, the twist of its bit bright'),
+                               ('burl_mallet', CR.mallet(), 452, 84, 'A mallet of knotted burl, its faces bruised')):
+        add(nm, R, 'wall', x, y, spr, d)
+    add('antlers', R, 'wall', 504, 56, CR.antlers(), 'A shed antler pair on a bark-edged plaque')
+    add('wall_shelf_r', R, 'wall', 478, 110, CR.wall_shelf(100, seed=3), 'A thick shelf on forged brackets', draggable=False)
+    for (nm, spr, x, d) in (('shelf_books', CR.books(), 484, 'Three old books leant together, the gilt worn brown'),
+                            ('hook_knife', HP.carving_knife(24), 516, 'A hook knife for hollowing spoons, its handle bound in cord'),
+                            ('shelf_whetstone', HP.whetstone(22), 546, 'A whetstone in its wooden box')):
+        add(nm, R, 'wall', x, on(110, spr), spr, d)
+    add('spokeshave', R, 'wall', 492, 128, CR.spokeshave(40), 'The spokeshave hung on two nails, its sole worn bright')
+    cs = HP.crosscut_saw_solid(232)
+    add('crosscut_saw', R, 'wall', 330, 146, cs, 'The long crosscut saw on two pegs, its teeth set and filed, for the felling crew')
+    add('log_rule', R, 'wall', 566, 166, CR.log_rule(92), 'The log rule on its leather loop, ruled with tally cuts')
+    add('tool_rail_low', R, 'wall', 352, 180, CR.peg_rail(118, [10, 62, 104], seed=7), 'A second peg rail under the saw',
+        draggable=False)
+    add('drawknife', R, 'wall', 358, 186, CR.drawknife(48), 'A drawknife for peeling bark off the logs, its handles worn')
+    add('adze', R, 'wall', 414, 186, HP.adze(40, 5), 'An adze for hollowing bowls and troughs')
+    hang('bark_strips_drying', R, 'wall', 470, 186, CR.hang_set(HP.bark_strips(56, n=4, seed=3), seed=51, strength=1.5),
+         'Strips of bark hung from the rail to dry, stirring in the draught (24 frames)', item='ash_bark')
+    add('rope_hank', R, 'wall', 258, 160, CR.rope_hank(42), 'A hank of hemp rope on a peg, two wraps round its neck')
+    # the workbench (its top at TABLE_Y)
     ty = LY.TABLE_Y
-    hb = HP.carved_bowl_half(62, 1)
-    add('half_carved_bowl', R, 'counter', 330, on(ty, hb), hb, 'A bowl half carved out of a split round of ash, knife facets '
-        'on its outside, bark still on its underside', item='carved_bowl')
     sv = HP.bench_shavings(28, 3)
-    add('bench_shavings', R, 'counter', 296, on(ty + 1, sv), sv, 'Curls of shaving beside the bowl', draggable=False)
+    add('bench_shavings', R, 'counter', 278, on(ty + 1, sv), sv, 'Curls of shaving beside the bowl', draggable=False)
+    stand('half_carved_bowl', R, 'counter', 300, ty, HP.carved_bowl_half(62, 1), 'A bowl half carved out of a split round '
+          'of ash, knife facets on its outside, bark still on its underside', item='carved_bowl', height=2.0)
     ax = HP.felling_axe_lying(76)
-    add('felling_axe', R, 'counter', 404, on(ty, ax), ax, 'The felling axe laid on the bench, its haft dark where his hands go, '
-        'the edge freshly honed')
+    add('felling_axe', R, 'counter', 366, on(ty, ax), ax, 'The felling axe laid on the bench, its haft dark where his hands go')
+    tr = CR.tool_roll(60)
+    add('tool_roll', R, 'counter', 444, on(ty, tr), tr, 'His leather tool roll, the chisels and gouges standing in their '
+        'stitched pockets')
     pl = HP.bench_plane(44)
-    add('smoothing_plane', R, 'counter', 488, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
-    cd = [HP.candle(18, 0.85 + 0.15 * math.sin(2 * math.pi * f / 8 * 3), f) for f in range(8)]
-    add('candle', R, 'counter', 548, on(ty, cd), cd, 'A tallow candle on a clay dish (8 frames)', fps=8)
+    add('smoothing_plane', R, 'counter', 506, on(ty, pl), pl, 'A wooden smoothing plane, a shaving still curled in its mouth')
+    cd = CR.candle_frames(seed=5)
+    add('candle', R, 'counter', 556, on(ty, cd), cd, 'A tallow candle in an iron pricket, its flame leaning in the '
+        'draughts (24 frames)', fps=12)
+    # under the bench (its shelf at TABLE_SHELF_Y)
+    sy_ = LY.TABLE_SHELF_Y
+    bt = CR.boots(44)
+    add('boots', R, 'counter', 290, on(sy_, bt), bt, 'His boots, one stood, one slumped against it, laces loose')
+    stand('kindling_basket', R, 'counter', 344, sy_, CR.woven_basket(30, 20, CR.fill_kindling, seed=2),
+          'A woven basket of kindling', item='firewood_bundle')
+    stand('split_wood', R, 'counter', 386, sy_, CR.split_firewood(52, 34, seed=6), 'Split ash stacked under the bench, '
+          'bark on, drying', item='firewood_bundle', height=1.5)
+    pv = CR.peavey(160)
+    add('peavey', R, 'counter', 604, on(300, pv), pv, 'The peavey leant in the corner, its hooked dog hanging from the hinge')
 
 
 SLATE = [('ash_bark', 'BARK 4'), ('charred_bark', 'CHAR 6'), ('heartbark', 'HEART 18'), ('ash_syrup_bottle', 'SYRUP 9'),
-         ('ash_syrup_jar', 'JAR 14'), ('firewood_bundle', 'WOOD 3'), ('ash_planks', 'PLANK 7'), ('carved_bowl', 'BOWL 12'),
+         ('ash_syrup_jar', 'KEG 14'), ('firewood_bundle', 'WOOD 3'), ('ash_planks', 'PLANK 7'), ('carved_bowl', 'BOWL 12'),
          ('spirit_charm', 'CHARM 10'), ('lantern_cap', 'CAP 5'), ('ghostgill', 'GILL 6'), ('violet_ear', 'EAR 8'),
          ('ashpuff', 'PUFF 4'), ('silence_root', 'ROOT 5'), ('mistberry', 'BERRY 3')]
 SLATE_Y0, SLATE_DY = 5, 7
 
 
 def room2():
-    """The shop, kept calm: the counter with the scale, the ledger and the bell; a small display of the
-    goods on it (a bottle of syrup, a bundle of bark, a basket of lantern caps) and firewood stacked in
-    front; one shelf with a bowl and a charm; the window; and the price slate, every good chalked on it."""
+    """The shop, full of the woodcutter's goods and his life: a spoon rack, shelves of blankets, books
+    and carvings, a grey pelt on the left wall; the price slate, the log rule, his check coat and hat on
+    pegs on the right; herbs and berries drying from the beams over the window, carvings and a basket on
+    the sill; on the counter the scale, the ledger, a birch-bark sap pail, a wax-sealed keg, bark in three
+    kinds, baskets of mushrooms and the bell; in front the tapped cask, a plank stack, baskets and the
+    firewood."""
     R = 2
     ox = 640
-    # one shelf left of the window, two pieces on it
-    add('shelf_left', R, 'wall', ox + 40, 150, HP.wall_shelf(104, 6, 1), 'A shelf of the woodcutter\'s carving',
-        draggable=False)
-    bw = PR.carved_bowl(38, 1)
-    add('carved_bowl_shelf', R, 'wall', ox + 54, on(151, bw), bw, 'A carved ash bowl, oiled to a soft shine', item='carved_bowl')
-    chm = PR.spirit_charm(30, 2)
-    add('spirit_charm_shelf', R, 'wall', ox + 106, on(151, chm), chm, 'A spirit charm carved from the heartwood',
-        item='spirit_charm')
-    # the price slate: one chalked row per good, each row its own hotspot (shop.json)
+    # the left wall
+    add('spoon_rack', R, 'wall', ox + 62, 58, CR.spoon_rack(64, seed=2), 'A rack of carved spoons and two kuksas on pegs')
+    add('shelf_upper', R, 'wall', ox + 56, 120, CR.wall_shelf(98, seed=4), 'A shelf on forged brackets', draggable=False)
+    fb = CR.folded_blankets(38)
+    add('folded_blankets', R, 'wall', ox + 60, on(120, fb), fb, 'Two folded wool blankets, a striped trade blanket on a grey one')
+    bk = CR.books(30)
+    add('shelf_books', R, 'wall', ox + 104, on(120, bk), bk, 'Old books, cracked spines with raised bands')
+    add('shelf_lower', R, 'wall', ox + 56, 170, CR.wall_shelf(98, seed=5), 'A second shelf', draggable=False)
+    stand('spirit_charm_shelf', R, 'wall', ox + 66, 170, CR.carved_charm(28, 2), 'A spirit charm carved from the heartwood',
+          item='spirit_charm')
+    for (nm, spr, x, d) in (('shelf_bird', CR.carved_bird(18), 96, 'A whittled bird on a twig'),
+                            ('shelf_kuksa', CR.kuksa(18, seed=7), 122, 'A burl kuksa, the grain swirling')):
+        add(nm, R, 'wall', ox + x, on(170, spr), spr, d)
+    add('grey_pelt', R, 'wall', ox + 86, 184, CR.fur_pelt(72, 'grey', seed=3), 'A grey pelt stretched and hung by its nose')
+    # the right wall: the slate, the rule, the coat and hat
     sh = SLATE_Y0 + SLATE_DY * len(SLATE) + 4
     sl = HP.price_slate(72, sh, [t for _, t in SLATE])
     add('price_slate', R, 'wall', ox + 516, 62, sl, 'The slate of prices, every good the woodcutter sells chalked in runes',
         draggable=False, extra=dict(item_rows=[dict(item=it, y=SLATE_Y0 + i * SLATE_DY - 1 + 1, h=SLATE_DY)
                                                for i, (it, _) in enumerate(SLATE)]))
-    add('paper_lantern_b', R, 'ceiling', ox + 310, 46,
-        [HP.paper_lantern(28, 0.88 + 0.12 * math.sin(2 * math.pi * f / 8 + 1.3)) for f in range(8)],
-        'An ash-paper lantern hung in the shop window (8 frames)', fps=6)
+    add('log_rule', R, 'wall', ox + 496, 72, CR.log_rule(96), 'A log rule on its loop, for the planks')
+    add('coat_rail', R, 'wall', ox + 500, 180, CR.peg_rail(80, [10, 58], seed=6), 'A peg rail by the door', draggable=False)
+    add('check_coat', R, 'wall', ox + 494, 184, CR.coat_on_peg(84), 'His red and black check coat, a grey patch at the elbow')
+    add('cord_coil', R, 'wall', ox + 548, 190, CR.rope_hank(34), 'A coil of cord on the second peg')
+    # the beams over the window
+    hang('paper_lantern_b', R, 'ceiling', ox + 320, 44, CR.lantern_set(seed=2, chain=14),
+         'An oil lantern hung in the shop window, swaying, its flame leaning (24 frames); click it and it swings', click=True)
+    for i, (x, kind, item) in enumerate(((196, 'silence', 'silence_root'), (250, 'berry', 'mistberry'),
+                                         (396, 'silence', 'silence_root'), (446, 'berry', 'mistberry'))):
+        hang(f'beam_herbs_{i}', R, 'ceiling', ox + x, 42, CR.hang_set(CR.hanging_herbs(40 + (i % 2) * 4, kind, seed=10 + i),
+                                                                       seed=20 + i),
+             ('Silence root' if kind == 'silence' else 'Mistberry sprigs') + ' drying from the beam, swaying (24 frames)',
+             item=item)
+    # the sill (y 212)
+    stand('sill_berries', R, 'wall', ox + 176, 212, CR.woven_basket(34, 14, CR.fill_berries, handle=False, seed=4),
+          'A flat basket of mistberries on the sill', item='mistberry')
+    ant = CR.antlers(40)
+    add('sill_antler', R, 'wall', ox + 420, on(212, ant), ant, 'A shed antler pair propped on the sill')
     # on the counter (COUNTER_Y 292)
     cy = LY.COUNTER_Y
     sc = HP_scale(54)
-    add('balance_scale', R, 'counter', ox + 60, on(cy, sc), sc, 'A balance scale, a pinch of mistberries in one pan',
+    add('balance_scale', R, 'counter', ox + 58, on(cy, sc), sc, 'A balance scale, a pinch of mistberries in one pan',
         item='mistberry')
     lg = HP.ledger(72, 3)
-    add('ledger_quill', R, 'counter', ox + 150, on(cy, lg), lg, 'The open ledger with a quill in its ink pot')
-    bt = HP.bottle(36, 'tall', 'amber', 0.75, 'wax', 'paper', seed=3)
-    add('syrup_bottle_display', R, 'counter', ox + 300, on(cy, bt), bt, 'A bottle of ash syrup, the amber catching the window',
-        item='ash_syrup_bottle')
-    bb = PR.bark_bundle(48, 24, 'ash', 20)
-    add('bark_bundle_display', R, 'counter', ox + 340, on(cy, bb), bb, 'A bundle of ashwood bark, stripped and tied',
-        item='ash_bark')
-    bk = PR.basket(56, 26, fill=PR.fill_mushrooms('lantern_cap'))
-    add('mushroom_basket_display', R, 'counter', ox + 404, on(cy, bk), bk, 'A basket of lantern caps, glowing faintly',
-        item='lantern_cap')
+    add('ledger_quill', R, 'counter', ox + 116, on(cy, lg), lg, 'The open ledger and his quill')
+    stand('sap_pail', R, 'counter', ox + 196, cy, CR.sap_bucket(24, 22, seed=1), 'A birch-bark pail of ash syrup, the bark '
+          'stitched with root, a wire bail', item='ash_syrup_bottle')
+    stand('syrup_keg', R, 'counter', ox + 226, cy, CR.wax_keg(26, 32, seed=2), 'A small keg of ash syrup, its bung sealed '
+          'with violet wax', item='ash_syrup_jar')
+    stand('bark_bundle_display', R, 'counter', ox + 260, cy, PR.bark_bundle(48, 24, 'ash', 20), 'A bundle of ashwood bark, '
+          'stripped and tied', item='ash_bark', height=2.0)
+    stand('charred_bark_display', R, 'counter', ox + 312, cy, PR.bark_bundle(40, 20, 'char', 21), 'Charred bark from the '
+          'burnt stand, tied', item='charred_bark', height=2.0)
+    stand('lantern_cap_basket', R, 'counter', ox + 356, cy, CR.woven_basket(40, 20, CR.fill_mushroom_heap('lantern_cap'), seed=5),
+          'A woven basket of lantern caps, glowing faintly', item='lantern_cap')
+    stand('violet_ear_basket', R, 'counter', ox + 402, cy, CR.woven_basket(36, 18, CR.fill_mushroom_heap('violet_ear'),
+                                                                           handle=False, seed=6),
+          'A basket of violet ears', item='violet_ear')
+    stand('heartbark_display', R, 'counter', ox + 444, cy, PR.bark_bundle(36, 18, 'heart', 22), 'Violet heartbark, '
+          'tied in a small bundle: rare', item='heartbark', height=2.0)
     bl = HP.service_bell(12)
     bidle, bring = HP.service_bell_states(12)
-    add('service_bell', R, 'counter', ox + 500 - 5, on(cy, bl) - 5, bidle,
-        'A brass bell to ring for the woodcutter; click it and it rings (anims idle / ring)',
-        anims={'idle': (bidle, 12), 'ring': (bring, 12)},
+    add('service_bell', R, 'counter', ox + 494, on(cy, bidle), bidle,
+        'A brass bell to ring for the woodcutter; click it and it is struck, rocks on its foot and settles '
+        '(anims idle / ring)', anims={'idle': (bidle, 12), 'ring': (bring, 12)},
         on_click=[dict(prop='service_bell', play='ring', then='idle')])
-    # firewood stacked in front of the counter
+    stand('counter_charm', R, 'counter', ox + 536, cy, CR.carved_charm(22, 5), 'A second charm, smaller, for the road',
+          item='spirit_charm')
+    ht = CR.felt_hat(30)
+    add('felt_hat', R, 'counter', ox + 566, on(cy, ht), ht, 'His battered felt hat left on the counter, a plaited bark band '
+        'and a feather in it')
+    # in front of the counter
+    ck = CR.cask_frames(64, 46, n=12, seed=1)
+    add('syrup_cask', R, 'front', ox + 8, 352 - ck[0].h, ck, 'A tapped cask of ash syrup on its cradle, a drop swelling on '
+        'the spigot and falling into the tin cup (12 frames)', fps=12, item='ash_syrup_bottle')
+    stand('plank_stack', R, 'front', ox + 120, 350, PR.plank_stack(76, 28, seed=3), 'Sawn ash planks, stacked to dry',
+          item='ash_planks', height=1.5)
+    stand('ghostgill_basket', R, 'front', ox + 214, 352, CR.woven_basket(42, 22, CR.fill_mushroom_heap('ghostgill'), seed=7),
+          'A woven basket of ghostgills, pale as mist', item='ghostgill')
+    stand('ashpuff_basket', R, 'front', ox + 392, 352, CR.woven_basket(38, 20, CR.fill_mushroom_heap('ashpuff'), seed=8),
+          'A basket of ashpuffs', item='ashpuff')
     fw = Canvas(60, 44)
     fw.blit(PR.firewood_bundle(56, 24, seed=1), 2, 20)
     fw.blit(PR.firewood_bundle(48, 22, seed=2), 6, 2)
-    add('firewood_display', R, 'front', ox + 524, 312, fw, 'Firewood, split and tied in bundles', item='firewood_bundle')
+    stand('firewood_display', R, 'front', ox + 524, 356, fw, 'Firewood, split and tied in bundles', item='firewood_bundle',
+          height=1.5)
 
 
 def HP_scale(w):
@@ -179,8 +300,11 @@ def HP_scale(w):
 
 
 def room3():
-    """The storage, kept calm: the three mushroom grow logs as the hero, the ladder up into the beams, the
-    lantern, and a sack and a barrel."""
+    """The storage, stacked and hung: the three mushroom grow logs as the hero; a brown pelt, the block
+    and tackle on the beam, a hank of rope; the sawhorse with a log half sawn; the ladder; the oil
+    lantern; under the round window the treadle grindstone and two sap pails, a basket of ashpuffs on
+    the sill, silence root drying beside it; in front the chopping block, a basket of ghostgills, split
+    wood, crates, the sack of roots and the tapped cask."""
     R = 3
     ox = 1280
     for i, (cx, lean, kinds, h, item, nm) in enumerate((
@@ -190,18 +314,47 @@ def room3():
         lg = HP.mushroom_log_frames(h, r=13.0, lean=lean, kinds=kinds, seed=i + 1)
         add(f'mushroom_log_{i}', R, 'wall', ox + cx - lg[0].w // 2, 268 - lg[0].h, lg,
             f'An inoculated ash log stood on end against the wall, wax-sealed plugs in its bark, flushing with '
-            f'{nm}; spores drift off the ripe caps and the lantern caps glow (24 frames)', fps=6, item=item)
+            f'{nm}; spores puff off the ripe caps and fall, and the lantern caps glow (24 frames)', fps=6, item=item)
+    add('brown_pelt', R, 'wall', ox + 274, 64, CR.fur_pelt(72, 'brown', seed=5), 'A brown pelt hung by its nose to dry')
+    hang('block_tackle', R, 'ceiling', ox + 330, 44, CR.hang_set(CR.block_tackle(74), seed=31, strength=2.0, amp=0.16),
+         'The block and tackle hung from the beam, its rope reeved and the fall coiled (24 frames); click it and it swings',
+         click=True)
+    add('rope_hank', R, 'wall', ox + 300, 146, CR.rope_hank(40), 'A hank of hemp rope on a peg, two wraps round its neck')
+    sh_ = CR.sawhorse_log(96, 50)
+    add('sawhorse_log', R, 'counter', ox + 270, on(268, sh_), sh_, 'A sawhorse of lashed poles, a log on it half sawn '
+        'through, sawdust heaped beneath')
+    hang('red_lantern', R, 'ceiling', ox + 368, 44, CR.lantern_set(seed=3, chain=12),
+         'An oil lantern in the storage, swaying on its chain (24 frames); click it and it swings', click=True)
     ld = HP.ladder(212, 22, 10)
-    add('loft_ladder', R, 'ceiling', ox + 356, 268 - ld.h, ld, 'A ladder of ash poles leant up into the roof beams',
+    add('loft_ladder', R, 'ceiling', ox + 392, 268 - ld.h, ld, 'A ladder of ash poles leant up into the roof beams',
         draggable=False)
-    add('red_lantern', R, 'ceiling', ox + 318, 46,
-        [HP.paper_lantern(24, 0.86 + 0.14 * math.sin(2 * math.pi * f / 8 + 2.2)) for f in range(8)],
-        'An ash-paper lantern in the storage (8 frames)', fps=6)
-    s2 = HP.sack_spill(48, 56, 'root', 2)
-    add('sack_silence_root', R, 'front', ox + 470, 300, s2, 'A sack of Silence Root, bone-white roots over its lip',
-        item='silence_root')
-    b = PR.barrel(40, 52, content='syrup')
-    add('syrup_barrel', R, 'front', ox + 548, 296, b, 'A barrel of ash syrup', item='ash_syrup_jar')
+    # under and on the round window
+    stand('sill_ashpuffs', R, 'wall', ox + 446, 196, CR.woven_basket(34, 14, CR.fill_mushroom_heap('ashpuff'), handle=False,
+                                                                       seed=9),
+          'A flat basket of ashpuffs on the sill', item='ashpuff')
+    hang('window_roots', R, 'ceiling', ox + 562, 42, CR.hang_set(CR.hanging_herbs(44, 'silence', seed=40), seed=41),
+         'Silence root drying by the window, swaying (24 frames)', item='silence_root')
+    gs = CR.grindstone(64, 60)
+    add('grindstone', R, 'counter', ox + 432, on(268, gs), gs, 'A treadle grindstone: a sandstone wheel worn hollow, its '
+        'trough beneath, the treadle board')
+    for i, x in enumerate((504, 532)):
+        stand(f'sap_pail_{i}', R, 'counter', ox + x, 268, CR.sap_bucket(26, 24, seed=3 + i), 'A birch-bark sap pail, '
+              'stitched with root, its wire bail up', item='ash_syrup_bottle')
+    # in front
+    cb = CR.chopping_block(44, 40)
+    add('chopping_block', R, 'front', ox + 14, 354 - cb.h, cb, 'A round of ash for a chopping block, the hatchet sunk in it')
+    stand('ghostgill_basket', R, 'front', ox + 68, 354, CR.woven_basket(42, 22, CR.fill_mushroom_heap('ghostgill'), seed=11),
+          'A woven basket of ghostgills', item='ghostgill')
+    stand('split_wood_front', R, 'front', ox + 120, 356, CR.split_firewood(56, 36, seed=8), 'Split ash stacked to dry',
+          item='firewood_bundle', height=1.5)
+    cs_ = HP.crate_stack(60, 56, seed=2)
+    add('crate_stack', R, 'front', ox + 380, 354 - cs_.h, cs_, 'Two crates stacked, the top one open with bark curls in it')
+    s2 = CR.burlap_sack(52, 50, 'root', seed=2)
+    stand('sack_silence_root', R, 'front', ox + 452, 356, s2, 'A sack of Silence Root, bone-white roots over its lip',
+          item='silence_root', height=1.5)
+    ck = CR.cask_frames(64, 46, n=12, seed=2)
+    add('syrup_cask', R, 'front', ox + 540, 354 - ck[0].h, ck, 'A tapped cask of ash syrup on its cradle, a drop swelling '
+        'and falling into the tin cup (12 frames)', fps=12, item='ash_syrup_jar')
 
 
 def build():

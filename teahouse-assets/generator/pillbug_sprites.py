@@ -81,7 +81,13 @@ def render(design, pose, yaw=YAW, pitch=PITCH, size=FRAME, anchor=ANCHOR, scale=
     T = S.compile_model(comps, nodes)
     V = view_matrix(yaw, pitch)
     w, h = size
-    g = S.trace(T, w, h, scale, anchor, V, bound=3.6, steps=150, thick=0.34)
+    sq = None
+    if pose.squash:                                   # volume-preserving, about the contact under it
+        cen = nodes[design.body.names[PM.ROOT]][:3, 3]
+        q = V @ np.array((cen[0], max(0.0, pose.lift) if pose.curl > 0.5 else 0.0, cen[2]))
+        sy = 1.0 - pose.squash
+        sq = (1 / math.sqrt(sy), sy, anchor[0] + q[0] * scale, anchor[1] - q[1] * scale)
+    g = S.trace(T, w, h, scale, anchor, V, bound=3.6, steps=150, thick=0.34, squash=sq)
     return style(design, T, g, V, scale, outline)
 
 
@@ -243,6 +249,8 @@ def _tidy(rgba, keep=None):
 # ====================================================================== the animations
 TAU = 2 * math.pi
 FPS = 12
+KO_LEAN = 0.42                  # on its back, rocked toward the viewer so the belly and legs show
+ANIM_ORDER = ['turn', 'idle', 'walk', 'roll_up', 'unroll', 'roll', 'ram', 'hit', 'ko', 'victory']
 
 
 def _ease(t):
@@ -250,153 +258,17 @@ def _ease(t):
     return t * t * (3 - 2 * t)
 
 
-class _legs_wave:
-    """A walking wave: each pair a little behind the one in front, left and
-    right half a step apart. legs(li) -> (swing, lift); base shifts the lift
-    (negative pushes the legs out straight, as when it waves them on its back)."""
-
-    def __init__(self, t, amp=0.35, lift=0.3, speed=1.0, ripple=0.14, base=0.0):
-        self.t, self.amp, self.lift, self.speed, self.ripple, self.base = t, amp, lift, speed, ripple, base
-
-    def __call__(self, li):
-        j, side = li // 2, li % 2
-        ph = TAU * (self.t * self.speed) - j * self.ripple * TAU + side * math.pi
-        if self.base:
-            return self.amp * math.sin(ph), self.base + self.lift * math.cos(ph * 1.3 + j)
-        return self.amp * math.sin(ph), self.lift * max(0.0, math.cos(ph))
-
-
-def _ant(t, a=0.12, b=0.1, bend=0.0, speed=1.0):
-    return (a * math.sin(TAU * t * speed), b * math.sin(TAU * t * speed + 1.1),
-            a * math.sin(TAU * t * speed + 2.0), b * math.sin(TAU * t * speed + 0.4), bend)
-
-
 def anims(design):
-    """Every animation as a list of poses (pillbug_model.Pose), plus per-frame
-    extras ('fx') for the effects drawn over them."""
-    R = design.body.R0
-    A = {}
-    A['turn'] = [dict(pose=PM.Pose(ant=_ant(k / 24, 0.05, 0.05)), yaw=YAW + TAU * k / 24) for k in range(24)]
-    A['idle'] = [dict(pose=PM.Pose(ant=_ant(k / 12, 0.16, 0.14), legs=_legs_wave(k / 12, 0.08, 0.06),
-                                   fan_extra=0.012 * math.sin(TAU * k / 12), head=0.04 * math.sin(TAU * k / 12 + 0.6)))
-                 for k in range(12)]
-    A['walk'] = [dict(pose=PM.Pose(ant=_ant(k / 8, 0.1, 0.12, speed=1.0), legs=_legs_wave(k / 8, 0.55, 0.4),
-                                   lift=0.006 * abs(math.sin(TAU * k / 4)), sway=0.05 * math.sin(TAU * k / 8),
-                                   tilt=0.035 * math.sin(TAU * k / 4 + 0.8),
-                                   head=0.03 * math.sin(TAU * k / 4))) for k in range(8)]
-    ru = []
-    for k in range(10):
-        u = _ease(k / 9 * 1.05)
-        ru.append(dict(pose=PM.Pose(curl=u, ant=_ant(k / 10, 0.25 * (1 - u), 0.2 * (1 - u)),
-                                    legs=_legs_wave(k / 5, 0.3 * (1 - u), 0.3 * (1 - u)))))
-    A['roll_up'] = ru
-    un = []
-    for k in range(10):
-        u = 1 - _ease(k / 9 * 1.1)
-        pop = 0.35 * math.sin(math.pi * min(1.0, max(0.0, (k - 5) / 4.0)))        # antennae pop out, wobble
-        un.append(dict(pose=PM.Pose(curl=u, ant=(pop, 0.15 * pop, pop, 0.15 * pop, -0.2 * pop),
-                                    legs=_legs_wave(k / 4, 0.25 * (1 - u), 0.25 * (1 - u)))))
-    A['unroll'] = un
-    A['roll'] = [dict(pose=PM.Pose(curl=1.0, roll=TAU * k / 8, lift=0.015 * abs(math.sin(TAU * k / 4)))) for k in range(8)]
-    # battle: a ram (anticipation, lunge, the hit, recover)
-    ram = []
-    xs = [0.0, -0.1, -0.2, -0.24, 0.08, 0.34, 0.33, 0.27, 0.14, 0.04]
-    tl = [0.0, 0.05, 0.1, 0.12, -0.05, -0.09, -0.07, 0.02, 0.02, 0.0]
-    for k in range(10):
-        ram.append(dict(pose=PM.Pose(x=xs[k], tilt=tl[k], ant=(-0.3 if 3 < k < 8 else 0.1, -0.2, -0.3 if 3 < k < 8 else 0.1,
-                                                                -0.2, 0.0),
-                                     legs=_legs_wave(k / 3.0, 0.5 if 3 < k < 7 else 0.15, 0.3),
-                                     lift=0.04 if k in (4, 5) else 0.0), fx=('dust', k) if k in (4, 5, 6) else None))
-    A['ram'] = ram
-    hit = []
-    xs = [0.0, -0.28, -0.4, -0.43, -0.38, -0.26, -0.12, -0.03]
-    tl = [0.0, 0.3, 0.24, 0.1, 0.02, -0.04, 0.0, 0.0]
-    lf = [0.0, 0.12, 0.08, 0.02, 0.0, 0.0, 0.0, 0.0]
-    for k in range(8):
-        flail = 0.5 * math.exp(-k / 3.0)
-        hit.append(dict(pose=PM.Pose(x=xs[k], tilt=tl[k], lift=lf[k], sway=0.08 * math.sin(k * 2.1) * math.exp(-k / 3),
-                                     ant=(0.5 * flail * math.sin(k * 2.5), 0.3 * flail, 0.5 * flail * math.cos(k * 2.3),
-                                          0.3 * flail, -0.2 * flail),
-                                     legs=_legs_wave(k / 2.0, 0.6 * flail + 0.05, 0.5 * flail)),
-                        fx=('stars', k) if k < 6 else None))
-    A['hit'] = hit
-    ko = []
-    for k in range(12):
-        t = k / 12
-        ko.append(dict(pose=PM.Pose(flip=1.0, rock=KO_LEAN + 0.07 * math.sin(TAU * t), ant=_ant(t * 2, 0.45, 0.3, bend=-0.2),
-                                    legs=_legs_wave(t * 3, 0.5, 0.35, ripple=0.21, base=-0.75)), fx=('dizzy', k)))
-    A['ko'] = ko
-    vic = []
-    lifts = [0.0, -0.0, 0.0, 0.1, 0.19, 0.22, 0.19, 0.1, 0.0, 0.0]
-    for k in range(10):
-        crouch = 0.06 if k in (1, 2, 8) else 0.0
-        up = lifts[k]
-        vic.append(dict(pose=PM.Pose(lift=up, fan_extra=crouch - 0.02 * (up > 0), tilt=0.12 * (up > 0.05) - 0.04 * (k in (1, 2)),
-                                     ant=(0.5 if up > 0 else 0.2, 0.25, 0.5 if up > 0 else 0.2, 0.25, -0.3 if up > 0 else 0.0),
-                                     legs=(lambda li, up=up: (0.25 * (1 if li % 2 else -1) * (up > 0), 0.5 * (up > 0)))),
-                        fx=('sparkle', k) if 3 <= k <= 9 else ('dust', 8) if k == 8 else None))
-    A['victory'] = vic
-    return A
+    """Every animation, simulated (pillbug_anims.py): {name: [dict(pose, yaw?, parts?)]}."""
+    import pillbug_anims as PA
+    return PA.anims(design)
 
 
-KO_LEAN = 0.42                  # on its back, rocked toward the viewer so the belly and legs show
-
-ANIM_ORDER = ['turn', 'idle', 'walk', 'roll_up', 'unroll', 'roll', 'ram', 'hit', 'ko', 'victory']
-
-
-# ---------------------------------------------------------------- effects drawn over frames
-def _px(a, x, y, c, al=255):
-    h, w = a.shape[:2]
-    x, y = int(round(x)), int(round(y))
-    if 0 <= x < w and 0 <= y < h:
-        a[y, x, :3] = c
-        a[y, x, 3] = max(a[y, x, 3], al)
-
-
-DUST = ((206, 188, 160), (160, 140, 116))
-
-
-def fx(a, kind, k, design):
-    if kind is None:
-        return a
-    ax, ay = ANCHOR
-    if kind == 'dust':                              # puffs kicked up from under it
-        u = (k - 3) / 4
-        for s in (-1, 1):
-            for i in range(2):
-                x = ax + s * (14 + 6 * u + 4 * i) + 8 * (kind == 'dust')
-                y = ay - 1 - i - 2 * u
-                r = 2 - i if u < 0.7 else 1
-                for dy in range(-r, r + 1):
-                    for dx in range(-r, r + 1):
-                        if dx * dx + dy * dy <= r * r:
-                            _px(a, x + dx, y + dy, DUST[1] if dy > 0 and r > 1 else DUST[0])
-    elif kind == 'stars':                           # a ring of little stars, the hit landing
-        for i in range(3):
-            ang = TAU * i / 3 + k * 0.9
-            x = ax - 4 + 9 * math.cos(ang)
-            y = ay - 30 + 3 * math.sin(ang) - k * 0.5
-            c = (255, 232, 140) if (k + i) % 2 else (255, 250, 220)
-            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-                _px(a, x + dx, y + dy, c if (dx, dy) == (0, 0) else (236, 186, 80))
-    elif kind == 'dizzy':                           # little birds... no: spinning sparks over its belly
-        for i in range(3):
-            ang = TAU * (k / 12 + i / 3)
-            x = ax + 2 + 10 * math.cos(ang)
-            y = ay - 28 + 3 * math.sin(ang)
-            _px(a, x, y, (255, 240, 170))
-            _px(a, x + 1, y, (230, 180, 80))
-    elif kind == 'sparkle':                         # victory: sparkles round it
-        pts = [(-16, -24), (18, -27), (-22, -10), (22, -13), (2, -32)]
-        for i, (dx, dy) in enumerate(pts):
-            life = (k - 3 - i) % 6
-            if life > 3:
-                continue
-            r = (1, 2, 1, 0)[life]
-            x, y = ax + dx, ay + dy
-            for t in range(-r, r + 1):
-                _px(a, x + t, y, (255, 246, 200) if t == 0 else (246, 200, 96))
-                _px(a, x, y + t, (255, 246, 200) if t == 0 else (246, 200, 96))
+def draw_parts(a, parts, anchor=ANCHOR):
+    """The particles of a frame (grit, dust, sparkles) over it."""
+    import pillbug_physics as PH
+    if parts:
+        PH.draw(a, parts, anchor[0], anchor[1])
     return a
 
 
@@ -404,10 +276,7 @@ def render_anim(design, name, frames):
     out = []
     for f in frames:
         a = render(design, f['pose'], yaw=f.get('yaw', YAW))
-        k = f.get('fx')
-        if k:
-            a = fx(a, k[0], k[1], design)
-        out.append(a)
+        out.append(draw_parts(a, f.get('parts')))
     return out
 
 
@@ -442,10 +311,7 @@ def _job(args):
     d, A = _ACACHE[name]
     f = A[an][i]
     a = render(d, f['pose'], yaw=f.get('yaw', YAW))
-    k = f.get('fx')
-    if k:
-        a = fx(a, k[0], k[1], d)
-    return a
+    return draw_parts(a, f.get('parts'))
 
 
 def export(names, root, procs=4):
@@ -468,8 +334,10 @@ def export(names, root, procs=4):
     for nm, an, n in plan:
         out.setdefault(nm, {})[an] = frames[k:k + n]
         k += n
+    import pillbug_anims as PA
     for nm, A in out.items():
         d = D.get(nm)
+        spd = PA.speeds(d)
         od = os.path.join(root, nm, 'sprites')
         os.makedirs(od, exist_ok=True)
         index = dict(name=nm, title=d.title, fps=FPS, frame_w=FRAME[0], frame_h=FRAME[1], anchor=list(ANCHOR),
@@ -485,6 +353,8 @@ def export(names, root, procs=4):
             meta = dict(name=nm, anim=an, frames=len(frs), fps=FPS, w=w, h=h, sheet_cols=len(frs),
                         anchor=list(ANCHOR), sheet=f'{an}_sheet.png', loop=an not in ('roll_up', 'unroll', 'ram',
                                                                                      'hit', 'victory'))
+            if an in spd:                    # the in-place loops: move the sprite this fast to the right
+                meta['speed_px_s'] = spd[an]
             with open(os.path.join(od, f'{an}.json'), 'w') as fh:
                 json.dump(meta, fh, indent=1)
             index['animations'][an] = meta
