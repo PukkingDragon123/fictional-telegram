@@ -398,19 +398,6 @@
    "sheet": "props/room1/paper_lantern_a_sheet.png"
   },
   {
-   "name": "crosscut_saw_shadow",
-   "room": 1,
-   "layer": "wall",
-   "x": 329,
-   "y": 145,
-   "w": 238,
-   "h": 29,
-   "draggable": false,
-   "desc": "The saw's shadow on the logs",
-   "placed_by_default": true,
-   "file": "props/room1/crosscut_saw_shadow.png"
-  },
-  {
    "name": "crosscut_saw",
    "room": 1,
    "layer": "wall",

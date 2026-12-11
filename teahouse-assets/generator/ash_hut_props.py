@@ -92,8 +92,6 @@ def room1():
         [HP.paper_lantern(26, 0.88 + 0.12 * math.sin(2 * math.pi * f / 8) * math.sin(4 * math.pi * f / 8 + 1)) for f in range(8)],
         'An ash-paper lantern over the workbench, the candle in it flickering (8 frames)', fps=6)
     cs = HP.crosscut_saw_solid(232)
-    add('crosscut_saw_shadow', R, 'wall', 330 - 1, 146 - 1, HP.soft_shadow(K.outlined(cs), 2, 3, 70),
-        'The saw\'s shadow on the logs', draggable=False, outline=False)
     add('crosscut_saw', R, 'wall', 330, 146, cs, 'The long crosscut saw on two pegs, its teeth set and filed, for the felling crew')
     import ash_hut_rooms as HR_
     soot, sx, sy = HR_.hearth_soot()

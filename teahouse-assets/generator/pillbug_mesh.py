@@ -164,7 +164,7 @@ def toy_meshes(design, curl=0.0, hidden=True, step_scale=1.0, poses=None):
 def target_verts(c):
     """How many vertices each kind of piece gets (the whole toy lands near 45k)."""
     if c.name.endswith('_shell'):
-        return 4200 if c.node == 't1' else 3400
+        return 3600 if c.node == 't1' else 2900
     if c.mat == 'eye':
         return 1400
     if c.mat == 'belly' or c.name == 'hub':
@@ -178,11 +178,11 @@ def target_verts(c):
     if c.mat == 'ant':
         return 460
     if c.name == 'chain':
-        return 3200
+        return 2000
     if c.mat == 'root':
         return 900
     n = sum(1 for p in c.prims if p[1] != 1)
-    return int(min(4000, 120 + 90 * n))
+    return int(min(4000, 100 + 60 * n))
 
 
 # ---------------------------------------------------------------- glTF binary writer
