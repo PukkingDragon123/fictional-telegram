@@ -175,7 +175,7 @@ def target_verts(c):
     if c.name == 'telson':
         return 700
     if c.mat == 'leg':
-        return 160 if c.name.startswith('leg_') else 260
+        return 130 if c.name.startswith('leg_') else 230
     if c.mat == 'ant':
         return 460
     if c.name == 'chain':
@@ -465,8 +465,13 @@ def write_glb(design, meshes, path, pose_curl=0.0, animate=True):
             weights = None
             if cname in ('roll_up', 'unroll'):       # the bands' rolled-up shapes blend in as they close
                 weights = {mn: [min(1.0, max(0.0, (p.curl - 0.45) / 0.45)) for p in poses] for mn in morph_nodes.values()}
-            g.animation(cname, times, {idx[nm]: (np.array(tr), _canon_q(rq)) for nm, (tr, rq) in tracks.items()},
-                        weights)
+            out_tr = {}
+            for nm, (tr, rq) in tracks.items():
+                tr = np.array(tr)
+                if np.abs(tr - trs[nm][0] * UNIT).max() < 1e-7:      # a joint that only turns: no translation track
+                    tr = None
+                out_tr[idx[nm]] = (tr, _canon_q(rq))
+            g.animation(cname, times, out_tr, weights)
     return g.write(path)
 
 
