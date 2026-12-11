@@ -169,5 +169,14 @@
   "w": 84,
   "h": 60,
   "anchor": [46, 30]
+ },
+ {
+  "name": "river_school",
+  "anim": "swim",
+  "frames": 10,
+  "fps": 12,
+  "w": 24,
+  "h": 12,
+  "anchor": [12, 6]
  }
 ]

@@ -3208,7 +3208,9 @@ def haystacks(frames, F, seed=115):
             for dx in range(-w // 2, w - w // 2):
                 X = (x + dx) % TW
                 edge = abs(dx + 0.5) / (w / 2)
-                for (yy, c) in ((y + 1, WRc[3]), (y, WRc[7] if edge < 0.8 else WRc[6])):
+                rows_ = ((y + 2, WRc[3]), (y + 1, WRc[2]), (y, WRc[7] if edge < 0.8 else WRc[6])) if w > 8 else \
+                    ((y + 1, WRc[3]), (y, WRc[7] if edge < 0.8 else WRc[6]))
+                for (yy, c) in rows_:
                     if 0 <= yy < a.shape[0] and wet[yy, X]:
                         a[yy, X, :3] = c
                 if edge < 0.7 and 0 <= y - 1 < a.shape[0] and wet[y - 1, X]:
@@ -3494,8 +3496,13 @@ def school_plane(F, n=19, seed=117):
         swim, m = _anim('river_school', 'swim')
     except (FileNotFoundError, OSError):
         return None
-    if str(m.get('faces', m.get('facing', 'left'))).lower().startswith('r'):
+    facing = str(m.get('faces', m.get('facing', ''))) + ' ' + str(m.get('anchor_is', ''))
+    if 'right' in facing.lower():                                   # the river runs right to left
         swim = [f[:, ::-1].copy() for f in swim]
+        if 'anchor' in m:
+            m = dict(m, anchor=[m['w'] - 1 - m['anchor'][0], m['anchor'][1]])
+    flashes = [swim[i] for i in m.get('flash_frames', [])]
+    swim = [f for i, f in enumerate(swim) if i not in set(m.get('flash_frames', []))]
     rng = random.Random(seed)
     bx, by, bw, bh = SCHOOL_BOX
     T = SCHOOL_T
@@ -3527,11 +3534,11 @@ def school_plane(F, n=19, seed=117):
     def look_(i, kind):
         key = (i, kind)
         if key not in looks:
-            fr = swim[i]
+            fr = flashes[i] if kind == 'flash' and flashes else swim[i]
             al = fr[..., 3] > 0
             rgb = fr[..., :3].astype(np.float32)
             if kind == 'flash':
-                rgb = rgb * 0.45 + flash_c * 0.55
+                rgb = rgb if flashes else rgb * 0.45 + flash_c * 0.55
                 alpha = 235
             else:
                 k = 0.3 if kind == 'near' else 0.48
@@ -3561,6 +3568,8 @@ def school_plane(F, n=19, seed=117):
             turning = abs(math.cos(th)) < 0.1 and math.sin(th) * (1 if fi['dy'] > 0 else -1) > 0
             kind = 'flash' if turning else ('deep' if fi['deep'] else 'near')
             i = int(nf * ((cyc * t / T + fi['off']) % 1.0))
+            if kind == 'flash' and flashes:
+                i = (t + int(fi['off'] * 7)) % len(flashes)
             spr = look_(i, kind)
             fade = min(sfr, 1 - sfr) / 0.07                         # into the deep at either end
             X, Y = int(round(x - ax - bx)), int(round(y - ay - by))
