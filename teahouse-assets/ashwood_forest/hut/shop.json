@@ -154,9 +154,9 @@
      "desc": "Silver bark off the dead ash, curled as it dried. Brews pale and calming.",
      "price": 4,
      "rect": [
-      443,
+      434,
       185,
-      54,
+      72,
       59
      ],
      "icon": "../items/ash_bark_32.png",
@@ -260,9 +260,9 @@
      "price": 3,
      "rect": [
       384,
-      297,
+      295,
       56,
-      41
+      43
      ],
      "icon": "../items/firewood_bundle_32.png",
      "layer": "counter"
@@ -315,12 +315,27 @@
      "desc": "A little forest spirit cut from ash, for the ones who left.",
      "price": 10,
      "rect": [
-      64,
-      136,
-      21,
-      36
+      117,
+      121,
+      46,
+      43
      ],
      "icon": "../items/spirit_charm_32.png",
+     "layer": "wall"
+    },
+    {
+     "id": "shelf_keg",
+     "item": "ash_syrup_jar",
+     "name": "Keg of Ash Syrup",
+     "desc": "A whole wax-sealed keg of it, thick enough to stand a spoon in.",
+     "price": 14,
+     "rect": [
+      110,
+      140,
+      24,
+      32
+     ],
+     "icon": "../items/ash_syrup_jar_32.png",
      "layer": "wall"
     },
     {
@@ -646,9 +661,9 @@
      "price": 9,
      "rect": [
       194,
-      258,
+      254,
       28,
-      36
+      40
      ],
      "icon": "../items/ash_syrup_bottle_32.png",
      "layer": "counter"
@@ -676,9 +691,9 @@
      "price": 4,
      "rect": [
       258,
-      263,
+      262,
       52,
-      31
+      32
      ],
      "icon": "../items/ash_bark_32.png",
      "layer": "counter"
@@ -691,9 +706,9 @@
      "price": 6,
      "rect": [
       310,
-      267,
+      266,
       44,
-      27
+      28
      ],
      "icon": "../items/charred_bark_32.png",
      "layer": "counter"
@@ -736,26 +751,11 @@
      "price": 18,
      "rect": [
       442,
-      269,
+      268,
       40,
-      25
+      26
      ],
      "icon": "../items/heartbark_32.png",
-     "layer": "counter"
-    },
-    {
-     "id": "counter_charm",
-     "item": "spirit_charm",
-     "name": "Spirit Charm",
-     "desc": "A little forest spirit cut from ash, for the ones who left.",
-     "price": 10,
-     "rect": [
-      534,
-      264,
-      17,
-      30
-     ],
-     "icon": "../items/spirit_charm_32.png",
      "layer": "counter"
     },
     {
@@ -826,9 +826,9 @@
      "price": 3,
      "rect": [
       522,
-      307,
-      64,
-      51
+      315,
+      68,
+      43
      ],
      "icon": "../items/firewood_bundle_32.png",
      "layer": "front"
@@ -998,9 +998,9 @@
      "price": 9,
      "rect": [
       502,
-      232,
-      30,
-      38
+      230,
+      28,
+      40
      ],
      "icon": "../items/ash_syrup_bottle_32.png",
      "layer": "counter"
@@ -1013,9 +1013,9 @@
      "price": 9,
      "rect": [
       530,
-      232,
-      30,
-      38
+      230,
+      28,
+      40
      ],
      "icon": "../items/ash_syrup_bottle_32.png",
      "layer": "counter"
@@ -1043,9 +1043,9 @@
      "price": 3,
      "rect": [
       118,
-      315,
-      60,
-      43
+      313,
+      62,
+      45
      ],
      "icon": "../items/firewood_bundle_32.png",
      "layer": "front"

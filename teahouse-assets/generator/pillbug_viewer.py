@@ -321,6 +321,8 @@ async function load(id) {
   return gltfs[id];
 }
 
+// an action still weighing on the pose: a finished clip clamped on its last frame is paused, not running
+const held = (a) => a.isScheduled() && a.enabled && a.getEffectiveWeight() > 0;
 class Toy {
   constructor(meta, gltf) {
     this.meta = meta;
@@ -357,14 +359,14 @@ class Toy {
   only(name, fade = 0.25) {
     for (const [n, a] of Object.entries(this.act)) {
       if (n === name) { if (!a.isRunning() || a.getEffectiveWeight() < 1) { a.reset(); a.fadeIn(fade).play(); } }
-      else if (a.isRunning()) a.fadeOut(fade);
+      else if (held(a)) a.fadeOut(fade);
     }
   }
   // curl up (the simulated clip: tuck, curl, clack, rock) or open out (rock to a stop, plates in turn, legs, up)
   roll(up, speed = 1) {
     this.rolled = up;
     const a = up ? this.act.roll_up : this.act.unroll;
-    for (const n of ['idle', 'walk', 'ko_wiggle', up ? 'unroll' : 'roll_up']) if (this.act[n].isRunning()) this.act[n].fadeOut(0.12 / speed);
+    for (const n of ['idle', 'walk', 'ko_wiggle', up ? 'unroll' : 'roll_up']) if (held(this.act[n])) this.act[n].fadeOut(0.12 / speed);
     a.reset(); a.timeScale = speed; a.setEffectiveWeight(1); a.play();
     if (!up) {
       const back = (e) => {
@@ -374,10 +376,13 @@ class Toy {
       };
       this.mixer.addEventListener('finished', back);
     }
-    return new Promise((res) => setTimeout(res, (a.getClip().duration / speed) * 1000));
+    return new Promise((res) => {                    // done when the clip is (mixer time, not the wall clock)
+      const done = (e) => { if (e.action === a) { this.mixer.removeEventListener('finished', done); res(); } };
+      this.mixer.addEventListener('finished', done);
+    });
   }
   kick(v) { this.sq.v += 0.6 * v / FR_V; }          // a landing at v m/s squashes it
-  step(dt) {                                         // 120 Hz
+  step(dt) {                                         // the fixed physics step
     this.sq.step(0, dt); this.sq.x = Math.min(0.22, Math.max(-0.08, this.sq.x));
     if (this.drop) {                                 // falling onto the stage: gravity, a bounce or two
       const d = this.drop;
@@ -503,13 +508,16 @@ function unline() {
   setButtons();
 }
 
-// ---------------------------------------------------------------- physics: a fixed 120 Hz step
+// ---------------------------------------------------------------- physics: a fixed step
 // The same models as the sprites' simulations (pillbug_physics.py), at the toys' real size and real
-// gravity: speeds, forces and times scale from the sprite sims by Froude similarity.
-const HZ = 120, DT = 1 / HZ, TAU = Math.PI * 2, GRAV = 9.81;
+// gravity: speeds, forces and times scale from the sprite sims by Froude similarity. A 3 cm toy moves
+// about three times faster than the sprite sims' toy-gravity world, so the step is the sprites' 120 Hz
+// in that scaled time (about 370 Hz here): the contacts then resolve exactly as they do in the sprites.
+const HZ = 120, TAU = Math.PI * 2, GRAV = 9.81;
 const PH = window.PB_PHYS;
 const FR_V = Math.sqrt(GRAV * PH.UNIT / PH.G);   // a speed in the sprite sim (units/s) -> m/s, times UNIT
 const FR_T = Math.sqrt(GRAV / (PH.G * PH.UNIT)); // sprite-sim rates (1/s) -> real ones
+const DT = 1 / (HZ * FR_T);
 const sims = new Set();
 let simT = 0, simAcc = 0, hitStop = 0;
 const frozen = () => hitStop > 0;
@@ -720,6 +728,7 @@ async function battle() {
   await until(() => front(A) - front(B) >= 0);
   hitStop = 0.09;
   const body = new Body2D(B, B.holder.position.x * B.facing);
+  const HEAVE = 27;                                  // the drive its legs put through the shield (sprite units)
   const W = 50 * Math.PI / 180, nx = -Math.cos(W), ny = Math.sin(W);
   const chin = () => [body.x + Math.cos(body.th) * B.meta.chin, body.y + Math.sin(body.th) * B.meta.chin];
   {
@@ -737,18 +746,21 @@ async function battle() {
     const p = chin();
     const reach = front(A) >= p[0] * B.facing - 0.0008;
     if (simT < t0 + 0.5 / FR_T && p[1] < 0.8 * PH.UNIT && reach) {
-      body.impulse(p, ACC(22) * nx * dt, ACC(22) * ny * dt); wa.v -= ACC(22) * Math.cos(W) * dt;
+      body.impulse(p, ACC(HEAVE) * nx * dt, ACC(HEAVE) * ny * dt); wa.v -= ACC(HEAVE) * Math.cos(W) * dt;
       A.pivot.rotation.z = Math.min(0.5, 0.9 * (p[1] - B.meta.y0) / PH.UNIT);
     } else heaving = false;
   } };
   const tumble = { step(dt) { body.step(dt); body.pose(); if (body.th > 1.0) body.useFeet = false; } };
   sims.add(heave); sims.add(tumble);
   wa.F = 0; const brakeA = { step() { wa.F = Math.abs(wa.v) > 0.004 ? -ACC(10) * Math.sign(wa.v) : -8 * FR_T * wa.v; } }; sims.add(brakeA);
-  await until(() => body.th > 2.6 && Math.min(...body.pts().map((p) => p[1])) < 0.0005);
+  const low = () => Math.min(...body.pts().map((p) => p[1]));
+  const still = () => Math.abs(body.w) < 0.3 && Math.abs(body.vy) < 0.01 && low() < 0.001;
+  await until(() => (body.th > 2.6 && low() < 0.0005) || (simT > t0 + 1.2 && still()));
+  const over = body.th > 2.6;                         // over on its back (or, rarely, back down on its belly)
   const tl = simT;
   B.kick(0.3);
   dustAt(body.x * B.facing, 4);
-  const kickLegs = { step() { body.tq = 0.3 * ACC(1) * PH.UNIT * Math.sin(TAU * 2.0 * (simT - tl)); } };
+  const kickLegs = { step() { body.tq = over ? 0.3 * ACC(1) * PH.UNIT * Math.sin(TAU * 2.0 * (simT - tl)) : 0; } };
   sims.add(kickLegs);
   const lean = { step(dt) { A.pivot.rotation.z *= Math.exp(-8 * dt); } }; sims.add(lean);
   await later(0.6);
@@ -768,13 +780,24 @@ async function battle() {
     await later(0.45);
   }
   await later(0.9);
-  // B kicks itself back over onto its feet
+  // B kicks itself back over onto its feet, then pushes up off its legs
   sims.delete(kickLegs); body.tq = 0;
-  body.vy = U(4.0); body.w = -12 * FR_T;
+  if (over) { body.vy = U(4.0); body.w = -12 * FR_T; }
   B.only('idle', 0.2);
-  await until(() => Math.abs(body.th) < 0.05 && Math.abs(body.w) < 0.3 && Math.min(...body.pts().map((p) => p[1])) < 0.001 && simT > tl + 0.5);
-  await later(0.6);
-  sims.delete(tumble); resetPivot(B); B.holder.position.x = body.x * B.facing;
+  const t1 = simT;
+  await until(() => simT > t1 + 0.3 && ((Math.abs(body.th) < 0.05 && still()) || simT > t1 + 3));
+  sims.delete(tumble);
+  const y1 = body.y, th0 = body.th, lift = new Spring(TAU * 4.0, 0.8, y1);
+  const stand = { step(dt) {                         // its legs straighten: up to standing height, level
+    lift.step(B.meta.y0, dt); body.y = lift.x;
+    body.th = th0 * Math.max(0, Math.min(1, (B.meta.y0 - lift.x) / ((B.meta.y0 - y1) || 1)));
+    body.pose();
+  } };
+  sims.add(stand);
+  await until(() => Math.abs(lift.x - B.meta.y0) < 2e-5 && Math.abs(lift.v) < 2e-4);
+  sims.delete(stand);
+  await later(0.4);
+  resetPivot(B); B.holder.position.x = body.x * B.facing;
   B.lift = 0;
   busy = false; setButtons();
 }

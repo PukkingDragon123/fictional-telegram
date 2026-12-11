@@ -1548,3 +1548,1081 @@ def burlap_sack(w=48, h=50, fill='root', seed=0):
             cv.px(x, y, 'paper3' if (x == 12 or y == lip + 5) else 'paper2')
     cv.px(14, lip + 7, 'char1'); cv.px(15, lip + 8, 'char1'); cv.px(14, lip + 9, 'char1')
     return cv
+
+
+# ================================================================ quality pass: repaints
+SAND = ['ashsoil1', 'ashsoil2', 'ashsoil3', 'paper0', 'paper1', 'paper2']
+BIRCH2 = ['ash3', 'ash4', 'ash5', 'ash6', 'ash7', 'ash8']
+CHARB = ['char0', 'char1', 'char2', 'ash1', 'ash2', 'ash3']
+
+
+def _strand(cv, pts, lit_side, ramp_lit, ramp_dark, thick=2, phase=0):
+    """A laid rope along pts: two pixels thick, the lay (diagonal twist) as a three-step pattern that
+    runs along it, the lit side lighter."""
+    for i, (x, y) in enumerate(pts):
+        tw = (i // 2 + phase) % 3
+        ramp = ramp_lit if lit_side(i) else ramp_dark
+        cv.px(int(x), int(y), ramp[tw])
+        if thick > 1:
+            cv.px(int(x) + 1, int(y), ramp[(tw + 1) % 3 + 0 if (tw + 1) % 3 < len(ramp) else 0])
+
+
+def rope_coil(h=44, seed=0):
+    """A coil of hemp rope hung on a peg: four turns laid side by side round an open ring (the wall shows
+    through the middle), each turn its own two-pixel strand with the lay twisting along it and a dark
+    line between turns; lit from the upper left; a whipped lashing wrap binds the turns at the top under
+    the peg; the two loose ends hang out of the coil, one whipped in leather, one frayed."""
+    rng = random.Random(seed)
+    w = int(h * 0.72)
+    cv = Canvas(w, h)
+    Ry = (h - 16) / 2
+    cx, cy = w / 2, 6 + Ry
+    Rx = w / 2 - 1.5
+    n = 3
+    yy, xx = np.mgrid[0:h, 0:w]
+    ang = np.arctan2(yy + 0.5 - cy, xx + 0.5 - cx)
+    d = np.hypot((xx + 0.5 - cx) / Rx, (yy + 0.5 - cy) / Ry)        # 1 at the outside of the coil
+    inner = 0.4
+    ring = (d <= 1.0) & (d >= inner)
+    for y, x in zip(*np.nonzero(ring)):
+        q = (1.0 - d[y, x]) / (1.0 - inner) * n                     # which turn, 0 outside .. n inside
+        k = min(n - 1, int(q))
+        f = q - k
+        a = ang[y, x]
+        rk = (Rx + Ry) * 0.5 * (1 - (k + 0.5) / n * (1 - inner))
+        lam = 0.55 - 0.4 * math.cos(a + 2.3) + 0.2 * (0.5 - abs(f - 0.5))
+        tw = int((a * rk + f * 2.2 + k * 1.3) // 1.1) % 3            # the lay: clean diagonal steps
+        lam += (0.16, 0.0, -0.26)[tw]
+        c = _pick(['paper0', 'paper1', 'paper2', 'paper3', 'paper4'], max(0, min(1, lam)))
+        if f < 0.34 and k > 0:
+            c = 'ashsoil1'                                          # the line between turns
+        cv.px(x, y, c)
+    top = int(cy - Ry)
+    for y in range(top - 1, top + 6):                               # the lashing wrap
+        for x in range(int(cx) - 3, int(cx) + 4):
+            t = (x + y * 2) % 4
+            c = ('paper4', 'paper3', 'paper2', 'paper1')[t] if x < cx else ('paper2', 'paper1', 'paper1', 'paper0')[t]
+            if y in (top - 1, top + 5):
+                c = 'ashsoil2'
+            cv.px(x, y, c)
+    for (dx, dy, c) in ((0, 0, 'wood5'), (1, 0, 'wood4'), (2, 0, 'wood3'), (0, 1, 'wood4'), (1, 1, 'wood3'), (2, 1, 'wood2'),
+                        (0, 2, 'wood3'), (1, 2, 'wood2'), (2, 2, 'wood1'), (0, 3, 'wood2'), (1, 3, 'wood1'), (2, 3, 'wood1')):
+        cv.px(int(cx) - 1 + dx, top - 5 + dy, c)                    # the peg
+    bot = int(cy + Ry)
+    for (sx, L, whip) in ((cx - 3, 8, True), (cx + 2, 5, False)):     # the two ends, out of the bottom of the coil
+        for j in range(L):
+            x = sx + 0.7 * math.sin(j * 0.4 + sx)
+            y = bot - 1 + j
+            cv.px(int(x), int(y), ('paper3', 'paper2', 'paper1')[(j // 2) % 3])
+            cv.px(int(x) + 1, int(y), ('paper2', 'paper1', 'paper0')[(j // 2 + 1) % 3])
+        ex, ey = int(sx + 0.7 * math.sin((L - 1) * 0.4 + sx)), bot - 1 + L - 1
+        if whip:
+            for j in range(3):
+                cv.px(ex, ey - j, 'copper2'); cv.px(ex + 1, ey - j, 'copper1')
+        else:
+            for (dx, dy) in ((-1, 1), (0, 2), (1, 1), (2, 2)):
+                cv.px(ex + dx, ey + dy, 'paper3')
+    return cv
+
+
+def tool_roll_closed(w=54):
+    """His leather tool roll, rolled and tied, lying on the bench: a fat cylinder of oiled leather lit
+    along its top, a stitched edge seam, two thongs wrapped round it and knotted, the rolled end showing
+    the spiral of the leather, and out of the other end the handles of his chisels and gouges, each its
+    own: a ball-ended one, a long octagonal one, a gouge with a brass ferrule, a stubby mortise chisel."""
+    h = 18
+    cv = Canvas(w, h)
+    x0, x1, cy, R = 13, w - 4, 10.0, 6.5
+    for x in range(x0, x1):
+        for y in range(int(cy - R), int(cy + R) + 1):
+            v = (y + 0.5 - cy) / R
+            if abs(v) > 1:
+                continue
+            b = 0.62 - 0.55 * v
+            if K.hsh(x // 3, y, 9) < 0.12:
+                b -= 0.12                                           # scuffs in the leather
+            if abs(v) > 0.88:
+                b = 0.05
+            cv.px(x, y, _pick(['char1', 'copper0', 'copper1', 'copper2', 'copper3'], max(0, min(1, b))))
+    for x in range(x0 + 1, x1 - 1, 2):
+        cv.px(x, int(cy - R * 0.55), 'paper2')                      # the edge seam's stitches
+    for xt in (x0 + 9, x1 - 12):                                    # the thongs
+        for y in range(int(cy - R) - 1, int(cy + R) + 2):
+            v = (y - cy) / R
+            cv.px(xt, y, 'ashsoil4' if v < 0 else 'ashsoil2')
+            cv.px(xt + 1, y, 'ashsoil3' if v < 0 else 'ashsoil1')
+    kx = x1 - 12                                                    # the knot and its tails
+    for (dx, dy, c) in ((0, -8, 'ashsoil4'), (1, -8, 'ashsoil3'), (2, -9, 'ashsoil3'), (-1, -9, 'ashsoil2'), (3, -10, 'ashsoil2')):
+        cv.px(kx + dx, int(cy) + dy + 1, c)
+    for y in range(int(cy - R), int(cy + R) + 1):                   # the rolled end: the leather's spiral
+        for x in range(x1 - 1, x1 + 3):
+            d = math.hypot((x + 0.5 - x1) / 2.4, (y + 0.5 - cy) / R)
+            if d <= 1:
+                ring = int(d * 4) % 2
+                cv.px(x, y, 'copper2' if ring == 0 and y < cy else ('copper0' if ring else 'copper1'))
+    handles = [(cy - 3.5, 9, 2.2, 'ball'), (cy - 0.5, 12, 1.8, 'oct'), (cy + 2.5, 8, 1.9, 'ferrule'), (cy + 4.8, 6, 2.4, 'stub')]
+    for (hy, L, r, kind) in handles:                                # the handles out of the open end
+        rod(cv, x0 - L, hy, x0 + 1, hy, r, WOOD if kind != 'oct' else GREYWOOD[1:], grain=3, seed=int(hy * 3))
+        if kind == 'ball':
+            for (dx, dy) in ((-1, -1), (0, -1), (-1, 0), (0, 0), (-1, 1), (0, 1)):
+                cv.px(x0 - L + dx, int(hy) + dy, 'wood5' if dy < 0 else 'wood3')
+        if kind == 'ferrule':
+            cv.px(x0 - 1, int(hy) - 1, 'gold3'); cv.px(x0 - 1, int(hy), 'gold2'); cv.px(x0 - 1, int(hy) + 1, 'gold1')
+    for x in range(x0 - 10, x1 + 2):                                # contact shadow on the bench
+        cv.px(x, h - 1, 'char1')
+    return cv
+
+
+def bark_strips2(h=56, n=4, seed=0):
+    """Strips of ash bark hung from a lashed stick to dry: the outer bark facing us, grey and fissured
+    with flecks of lichen; their edges curling in to show the pale tan inner bark; the bottom ends
+    curled up into rolls; each strip its own width, length and curl."""
+    rng = random.Random(seed)
+    w = n * 9 + 6
+    cv = Canvas(w, h)
+    rod(cv, 1, 3, w - 2, 3, 1.8, GREYWOOD, grain=4, seed=seed)       # the stick
+    for i in range(n):
+        x0 = 4 + i * 9 + rng.randint(-1, 1)
+        sw = rng.randint(6, 8)
+        L = h - 10 - rng.randint(0, 12)
+        curl_side = rng.choice((-1, 1))
+        for k in range(4):                                          # the twine loop
+            cv.px(x0 + sw // 2, 4 + k, 'paper2' if k % 2 else 'paper1')
+        for y in range(8, 8 + L):
+            t = (y - 8) / L
+            wob = int(round(0.8 * math.sin(y * 0.3 + i)))
+            for x in range(sw):
+                u = x / (sw - 1)
+                edge_in = (curl_side < 0 and x == 0) or (curl_side > 0 and x == sw - 1)
+                if edge_in:
+                    c = 'paper3' if y % 3 else 'paper2'             # the curled edge: the inner bark
+                elif (curl_side < 0 and x == 1) or (curl_side > 0 and x == sw - 2):
+                    c = 'copper2'
+                else:
+                    b = 0.7 - 0.5 * u
+                    if K.hsh(x, y // 3, i) < 0.28:
+                        b -= 0.35                                   # fissures
+                    c = _pick(['ash1', 'ash2', 'ash3', 'ash4', 'ash5'], max(0, min(1, b)))
+                    if K.hsh(x, y, i + 50) < 0.025:
+                        c = 'mist4'                                 # lichen
+                cv.px(x0 + x + wob, y, c)
+        ry = 8 + L                                                  # the curled-up end
+        for x in range(sw):
+            cv.px(x0 + x, ry, 'paper2' if x < sw - 2 else 'copper1')
+            cv.px(x0 + x, ry + 1, 'paper1' if 0 < x < sw - 1 else 'ash2')
+        cv.px(x0 + sw // 2, ry, 'copper0')
+    return cv
+
+
+def log_end(r, kind='round', a0=0.0, seed=0):
+    """One stick of firewood seen end on: a full round, or a half split along a diameter (flat face
+    toward a0). The bark is a thick dark rind lit on its upper left; the end grain is pale sawn ash
+    with darker growth rings round the pith, a radial drying check or two, and the light falling
+    across it from the upper left."""
+    rng = random.Random(seed)
+    n = int(r * 2 + 3)
+    cv = Canvas(n, n)
+    cx = cy = r + 1.5
+    px_, py_ = cx, cy
+    nx, ny = math.cos(a0), math.sin(a0)
+    if kind == 'half':                                              # the pith sits on the flat face
+        cx += -nx * r * 0.35; cy += -ny * r * 0.35
+        px_, py_ = cx, cy
+    checks = [rng.uniform(-math.pi, math.pi) for _ in range(2 if r > 5 else 1)]
+    ring_w = 1.9 if r > 6 else 1.6
+    for y in range(n):
+        for x in range(n):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            dd = math.hypot(dx, dy)
+            if dd > r:
+                continue
+            if kind == 'half' and dx * nx + dy * ny > 0.4:
+                continue
+            ang = math.atan2(dy, dx)
+            lit = -(dx + dy) / (1.414 * max(dd, 0.5))               # +1 toward the upper left
+            if dd > r - (1.3 if r > 6 else 1.0):
+                c = ('ashsoil4' if lit > 0.5 else 'ashsoil3') if lit > 0.0 else ('ashsoil2' if lit > -0.6 else 'ashsoil1')
+                if K.hsh(int(ang * 6), 0, seed) < 0.3 and lit > -0.3:
+                    c = 'ashsoil2'                                  # a furrow in the bark
+                cv.px(x, y, c)
+                continue
+            if kind == 'half' and dx * nx + dy * ny > -0.7:
+                c = 'paper3' if (nx + ny) < 0 else 'wood3'          # the split face's edge
+                cv.px(x, y, c)
+                continue
+            if dd > r - (2.0 if r > 6 else 1.6):
+                c = 'wood4' if lit > -0.3 else 'wood3'              # the sapwood just under the bark
+            else:
+                ring = (dd + seed * 0.37) % ring_w
+                t = (x + 0.5 - (r + 1.5) + y + 0.5 - (r + 1.5)) / (r * 1.414)
+                base = 'paper3' if t < -0.25 else ('wood6' if t < 0.4 else 'wood5')
+                c = ('wood5' if t < 0.4 else 'wood4') if ring < 0.45 else base
+            for ca in checks:
+                da = math.atan2(math.sin(ang - ca), math.cos(ang - ca))
+                if 1.2 < dd < r - 1.6 and abs(da) * dd < 0.5:
+                    c = 'wood3'                                     # a drying check
+            if dd < 0.9:
+                c = 'wood2'                                         # the pith
+            cv.px(x, y, c)
+    return cv
+
+
+def split_pile(w=54, h=36, seed=0):
+    """Firewood stacked end on, packed the way a woodcutter packs it: each row nested in the hollows of
+    the one below, every round its own size, bark rind and ring count, a few split halves laid flat
+    side down along the top; the back rows a step into shade; a contact shadow under the pile."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h)
+    n0 = max(3, int(round((w - 2) / 12.5)))
+    r = (w - 2) / (2.0 * n0)
+    pieces = []
+    ri, yb = 0, h - 1.5
+    while True:
+        n = n0 - ri
+        if n < 1 or yb - 2 * r < 0:
+            break
+        top = n == 1 or yb - 2 * r - r * 1.72 < 0
+        x0 = 1 + r + ri * r
+        for j in range(n):
+            rr = r * rng.uniform(0.86, 1.0)
+            kind = 'round'
+            cy = yb - rr if kind == 'round' else yb - rr * 0.35
+            pieces.append((ri, x0 + 2 * r * j + rng.uniform(-0.4, 0.4), cy, rr, kind))
+        yb -= r * 1.72
+        ri += 1
+    for (ri, cx, cy, rr, kind) in sorted(pieces, key=lambda p: -p[0]):
+        piece = log_end(rr, kind, math.pi / 2, seed=rng.randint(0, 99))
+        if ri > 0:
+            m = piece.a[..., 3] > 0
+            for y_, x_ in zip(*np.nonzero(m)):
+                piece.shift(x_, y_, -1)
+        o = K.outlined(piece)
+        cv.blit(o, int(round(cx - piece.w / 2 - 1)), int(round(cy - piece.h / 2 - 1)))
+    for x in range(2, w - 2):
+        if cv.get(x, h - 1)[3] == 0:
+            cv.px(x, h - 1, 'char1')
+    return cv
+
+
+def adze2(h=42):
+    """An adze: a slightly crooked ash haft, the forged socket round its head, and the blade turned
+    across it and curving down, dished, its bevel bright at the edge, rust in the hollow."""
+    w = 28
+    cv = Canvas(w, h)
+    rod(cv, 8, h - 2, 6, 18, 2.0, WOOD, grain=4, seed=3)
+    rod(cv, 6, 18, 7, 8, 2.0, WOOD, grain=4, seed=4)
+    for y in range(2, 11):                                          # the socket
+        for x in range(3, 12):
+            u = (x - 3) / 8
+            c = 'ash5' if u < 0.25 else ('ash4' if u < 0.6 else 'ash2')
+            if y == 2:
+                c = 'ash6'
+            cv.px(x, y, c)
+    for x in range(11, w - 1):                                      # the blade, curving down
+        t = (x - 11) / (w - 13)
+        yc = 4 + 10 * t * t
+        th_ = 4.5 - 2 * t
+        for y in range(int(yc - th_ / 2), int(yc + th_ / 2) + 1):
+            v = (y - (yc - th_ / 2)) / max(1, th_)
+            c = 'ash5' if v < 0.25 else ('ash3' if v < 0.7 else 'ash2')
+            cv.px(x, y, c)
+    for k in range(4):
+        cv.px(w - 2, int(4 + 10) - 2 + k, 'ash7' if k < 2 else 'ash6')  # the honed edge
+    rust(cv, 13, 5, 9, 6, 3, seed=7)
+    return cv
+
+
+def bow_saw(w=58, h=32):
+    """A bow saw hung on a nail: two shaped ash arms (thick at the stretcher, tapering to the ends), the
+    stretcher between them, the blade along the bottom with its teeth, and the arms' tops drawn together
+    by a thin twisted cord, its toggle stick wound in it and hanging down past the stretcher."""
+    cv = Canvas(w, h)
+    lx, rx = 5, w - 6
+    for (x0, x1, sd) in ((lx + 2, lx, 1), (rx - 2, rx, 2)):
+        for y in range(1, h):
+            t = y / (h - 1)
+            x = x0 + (x1 - x0) * t
+            r = 1.0 + 1.0 * math.sin(math.pi * min(1.0, t * 1.1))
+            for xx in range(int(x - r), int(x + r) + 1):
+                u = (xx + 0.5 - x) / max(0.6, r)
+                if abs(u) <= 1:
+                    cv.px(xx, y, 'wood5' if u < -0.3 else ('wood4' if u < 0.4 else 'wood2'))
+    rod(cv, lx + 2, h * 0.5, rx - 2, h * 0.5, 1.4, WOOD, grain=5, seed=3)
+    for x in range(lx + 3, rx - 2):                                 # the twisted cord: two thin strands
+        s_ = (x // 2) % 2
+        cv.px(x, 2 + s_, 'paper3'); cv.px(x, 3 - s_, 'paper1')
+    tx = w // 2 + 6                                                 # the toggle, wound in, hanging past
+    for k in range(int(h * 0.5) + 3):
+        x = tx + k * 0.25
+        cv.px(int(x), 3 + k, 'wood4'); cv.px(int(x) + 1, 3 + k, 'wood2')
+    by = h - 7
+    for x in range(lx + 2, rx - 1):                                 # the blade and its teeth
+        cv.px(x, by, 'ash6'); cv.px(x, by + 1, 'ash4'); cv.px(x, by + 2, 'ash3')
+        if x % 2 == 0:
+            cv.px(x, by + 3, 'ash2')
+    rust(cv, lx + 4, by, rx - lx - 8, 2, 3, seed=5)
+    for x in (lx + 1, rx - 1):
+        cv.px(x, by + 1, 'gold3')                                   # the pins
+    for (x, dx) in ((lx, -1), (rx, 1)):
+        for y in range(h - 4, h):
+            cv.px(x, y, 'wood2'); cv.px(x + dx, y, 'wood1')         # handle ends, dark from hands
+    return cv
+
+
+def fire_irons(h=58):
+    """Fire irons hung on a bar by the hearth: a poker with a hooked point, a shovel with a turned-up
+    lip, and tongs with claw ends; each a square bar with a twisted section, a ring to hang it by and a
+    brass knob; black iron lit along its left edge, rust near the business ends."""
+    w = 34
+    cv = Canvas(w, h)
+    for x in range(2, w - 2):                                       # the bar on two pins
+        cv.px(x, 2, 'ash5'); cv.px(x, 3, 'ash3'); cv.px(x, 4, 'ash1')
+
+    def shank(x, y0, y1):
+        for y in range(y0, y1):
+            tw = (y // 2) % 2 if 13 < y < 24 else 2
+            cv.px(x - 1, y, ('ash5', 'ash4', 'ash4')[tw]); cv.px(x, y, ('ash3', 'ash5', 'ash2')[tw])
+            cv.px(x + 1, y, 'char1')
+    for xi, kind in ((7, 'poker'), (17, 'shovel'), (27, 'tongs')):
+        for k in range(10):                                         # the ring
+            a = k / 10 * 2 * math.pi
+            cv.px(int(xi + 2.2 * math.sin(a)), int(7 + 2.2 * math.cos(a)), 'ash5' if math.sin(a) < 0 else 'ash2')
+        cv.px(xi - 1, 10, 'gold3'); cv.px(xi, 10, 'gold2'); cv.px(xi + 1, 10, 'gold1')    # the knob
+        cv.px(xi - 1, 11, 'gold2'); cv.px(xi, 11, 'gold1')
+        L = {'poker': h - 18, 'shovel': h - 24, 'tongs': h - 20}[kind]
+        if kind != 'tongs':
+            shank(xi, 12, 12 + L)
+        else:
+            shank(xi - 2, 12, 12 + L); shank(xi + 2, 16, 12 + L)
+            cv.px(xi, 16, 'ash6'); cv.px(xi - 1, 16, 'ash4'); cv.px(xi + 1, 16, 'ash4')   # the rivet
+        ey = 12 + L
+        if kind == 'poker':
+            for (dx, dy) in ((0, 0), (0, 1), (1, 2), (2, 2), (3, 1), (3, 0), (-1, 0), (-1, 1)):
+                cv.px(xi + dx, ey + dy, 'ash4' if dx <= 0 else 'ash2')
+            rust(cv, xi - 1, ey - 4, 3, 5, 2, seed=12)
+        elif kind == 'shovel':
+            for y in range(ey, ey + 10):
+                for x in range(xi - 4, xi + 5):
+                    u = (x - (xi - 4)) / 8
+                    c = 'ash4' if u < 0.3 else ('ash3' if u < 0.75 else 'ash2')
+                    if y == ey + 9 or x in (xi - 4, xi + 4):
+                        c = 'ash5' if x < xi else 'ash3'            # the turned-up lip
+                    cv.px(x, y, c)
+            rust(cv, xi - 3, ey + 3, 7, 5, 3, seed=11)
+        else:
+            for k in range(5):
+                cv.px(xi - 2 - k // 2, ey + k, 'ash4'); cv.px(xi - 1 - k // 2, ey + k, 'ash2')
+                cv.px(xi + 2 + k // 2, ey + k, 'ash3'); cv.px(xi + 3 + k // 2, ey + k, 'char1')
+    return cv
+
+
+def contact(cv, x0, x1, y, c='char1'):
+    """A one-pixel contact shadow along the bottom row, only where nothing is painted."""
+    for x in range(max(0, x0), min(cv.w, x1)):
+        if cv.get(x, y)[3] == 0:
+            cv.px(x, y, c)
+
+
+def sap_pail2(w=24, h=24, seed=0):
+    """A birch-bark sap pail: the bark wrapped round and laced up one seam with split spruce root; white
+    and silvery, its lenticels as short dark horizontal dashes that bend round the curve, a strip
+    peeling back to show the warm inner bark; a bent-wood rim hoop with its own grain; the amber sap
+    inside with a glint; a wire bail hooked through two ears; a contact shadow under the base."""
+    rng = random.Random(seed)
+    top = 8
+    H = top + h + 2
+    cv = Canvas(w, H)
+    cx = w / 2
+    ry = 2.5
+    for y in range(top, top + h):                                   # the body, a little narrower at the foot
+        t = (y - top) / (h - 1)
+        hw = w / 2 - 0.5 - 1.6 * t
+        bot = top + h - 1 - ry * math.sqrt(max(0, 1 - 0))           # the base ellipse is drawn below
+        for x in range(int(cx - hw), int(math.ceil(cx + hw))):
+            u = (x + 0.5 - cx) / hw
+            if abs(u) > 1:
+                continue
+            b = 0.8 - 0.62 * u - 0.12 * u * u
+            if K.hsh(x // 2, y // 3, seed + 7) < 0.15:
+                b -= 0.15                                           # the bark's silvery mottling
+            c = _pick(BIRCH2, max(0, min(1, b)))
+            cv.px(x, y, c)
+    for y in range(top + h - 1, top + h + 1):                       # the base, an ellipse's lower half
+        hw = w / 2 - 2.1
+        for x in range(int(cx - hw), int(math.ceil(cx + hw))):
+            u = (x + 0.5 - cx) / hw
+            yy = top + h - 1 + ry * 0.7 * math.sqrt(max(0, 1 - u * u))
+            if y <= yy:
+                cv.px(x, y, 'ash3' if u > -0.3 else 'ash4')
+    for i in range(int(h * w / 22)):                                # lenticels: dashes bent round the body
+        y = rng.randint(top + 3, top + h - 3)
+        hw = w / 2 - 0.5 - 1.6 * (y - top) / (h - 1)
+        u = rng.uniform(-0.85, 0.8)
+        L = max(1, int(round(3.2 * math.sqrt(1 - u * u))))
+        x = int(cx + u * hw)
+        cc = 'ash2' if u < 0.2 else 'char2'
+        for k in range(L):
+            if cv.get(x + k, y)[3]:
+                cv.px(x + k, y, cc)
+    sx = int(cx + 0.45 * (w / 2))                                   # the laced seam
+    for y in range(top + 3, top + h - 1):
+        cv.px(sx, y, 'ash3')
+        if (y - top) % 3 == 0:
+            cv.px(sx - 1, y, 'wood4'); cv.px(sx + 1, y, 'wood3'); cv.px(sx, y, 'wood5')
+    px0, py0 = int(cx - w * 0.28), top + h // 2 - 1                 # a strip of bark peeling back
+    for (dx, dy, c) in ((0, 0, 'copper2'), (1, 0, 'copper3'), (2, 0, 'copper2'), (0, 1, 'copper1'), (1, 1, 'copper2'),
+                        (2, 1, 'copper2'), (3, 1, 'copper1'), (1, 2, 'copper1'), (2, 2, 'copper1'),
+                        (3, -1, 'ash8'), (4, -1, 'ash7'), (4, 0, 'ash6'), (5, 0, 'ash4')):
+        cv.px(px0 + dx, py0 + dy, c)
+    for x in range(0, w):                                           # the bent-wood rim hoop: two rows round the top
+        u = (x + 0.5 - cx) / (w / 2)
+        if abs(u) > 1:
+            continue
+        yb = top + ry * math.sqrt(max(0, 1 - u * u))                # its front edge
+        b = 0.75 - 0.55 * u
+        for dy in range(3):
+            c = _pick(WOOD[1:], max(0, min(1, b - dy * 0.22)))
+            if K.hsh(x // 3, dy, seed) < 0.25 and dy == 1:
+                c = 'wood3'                                         # grain in the hoop
+            cv.px(x, int(yb) - 1 + dy, c)
+        yt = top - ry * math.sqrt(max(0, 1 - u * u))                # its back edge
+        cv.px(x, int(yt), 'wood4' if u < 0.3 else 'wood3')
+    for y in range(int(top - ry) + 1, top + 2):                     # the sap, inside the rim
+        for x in range(1, w - 1):
+            u = (x + 0.5 - cx) / (w / 2 - 1.5)
+            if abs(u) >= 1:
+                continue
+            e = ry * math.sqrt(1 - u * u)
+            if top - e + 1 <= y <= top + e - 1:
+                c = 'lamp2' if y > top - e + 2 else 'lamp1'         # the far rim shades the sap
+                if u > 0.4:
+                    c = 'lamp1'
+                cv.px(x, y, c)
+    gx = int(cx - w * 0.2)
+    cv.px(gx, top, 'lamp4'); cv.px(gx + 1, top, 'lamp3'); cv.px(gx + 2, top, 'lamp3')   # the glint
+    for (ex, c) in ((0, 'ash3'), (w - 1, 'ash2')):                 # the ears and the wire bail
+        cv.px(ex, top + 1, c); cv.px(ex, top + 2, 'char2')
+    for i in range(60):
+        a = i / 59 * math.pi
+        x = cx - (w / 2 - 0.5) * math.cos(a)
+        y = top + 1 - (top + 0.5) * math.sin(a) * 0.95
+        cv.px(int(x), int(y), 'ash6' if a < 1.2 else ('ash4' if a < 2.2 else 'ash3'))
+    contact(cv, 1, w - 1, H - 1)
+    return cv
+
+
+def folded_blankets2(w=40, kind='trade', layers=2, seed=0):
+    """Folded wool blankets stacked on a shelf, seen a little from above: each a soft block with its top
+    face catching the light, its front rounded where the cloth is folded over (a single fold crease
+    across it, the corners rolled, not cut), the layered cut edges showing at the right end, a fuzz of
+    loose wool along the edges. 'trade': a cream point blanket with violet, amber and black bands on a
+    grey herringbone one; 'grey': greys only, one with a violet stripe; a fringe hangs from the bottom."""
+    lay_h = 9
+    h = layers * lay_h + 4
+    cv = Canvas(w, h)
+    CREAM = ['paper0', 'paper1', 'paper2', 'paper3', 'paper4']
+    GREY = ['ash1', 'ash2', 'ash3', 'ash4', 'ash5']
+    GREY2 = ['char1', 'ash1', 'ash2', 'ash3', 'ash4']
+    if kind == 'trade':
+        specs = [(GREY, 'herring', None), (CREAM, 'plain', {1: 'spirit3', 2: 'spirit2', 5: 'lamp2', 8: 'char1', 9: 'char1'}),
+                 (GREY2, 'herring', None)]
+    else:
+        specs = [(GREY2, 'herring', None), (GREY, 'plain', {3: 'mistberry3', 4: 'mistberry2'}), (GREY2, 'herring', None)]
+    specs = specs[:layers]
+    rng = random.Random(seed)
+    for li, (ramp, weave, bands) in enumerate(specs):
+        y0 = h - 3 - (li + 1) * lay_h + 1
+        x0 = 1 + li + rng.randint(0, 2)
+        x1 = w - 1 - rng.randint(0, 2) - li
+        crease = y0 + 5
+        for y in range(y0, y0 + lay_h):
+            for x in range(x0, x1):
+                lx, rx = x - x0, x1 - 1 - x
+                ly = y - y0
+                # rounded corners: the cloth turns round them
+                if (lx + ly < 2) or (lx + (lay_h - 1 - ly) < 2) or (rx + ly < 1) or (rx + (lay_h - 1 - ly) < 1):
+                    continue
+                if ly < 2:
+                    sh = 4 if ly == 0 and lx > 2 else 3             # the top face
+                elif y == crease:
+                    sh = 1                                          # the fold crease
+                elif y == crease + 1:
+                    sh = 3
+                elif ly == lay_h - 1:
+                    sh = 0
+                else:
+                    sh = 2
+                if lx < 2 and 1 < ly < lay_h - 1:
+                    sh = min(4, sh + 1)                             # the rolled left end, lit
+                if rx < 2 and ly >= 2:
+                    sh = 1 if (ly % 2 == 0) else 2                  # the layered cut edges at the right end
+                    if rx == 0:
+                        sh = max(0, sh - 1)
+                if weave == 'herring' and 1 < sh < 4 and ly >= 2:
+                    ph = (x // 3) % 2
+                    if ((x + y) if ph else (x - y)) % 6 == 0:
+                        sh -= 1
+                elif weave == 'plain' and ly >= 2 and 1 < sh < 4 and K.hsh(x, y, seed + li) < 0.08:
+                    sh -= 1
+                c = ramp[max(0, min(4, sh))]
+                if bands:
+                    bx = (x - x0 - 3) % 12
+                    if bx in bands and 1 < lx and rx > 1:
+                        bc = bands[bx]
+                        dark = {'spirit3': 'spirit2', 'spirit2': 'spirit1', 'lamp2': 'lamp1', 'char1': 'char0',
+                                'mistberry3': 'mistberry2', 'mistberry2': 'mistberry1'}
+                        c = bc if sh >= 2 else dark[bc]
+                        if sh >= 4:
+                            c = {'spirit3': 'spirit4', 'spirit2': 'spirit3', 'lamp2': 'lamp3', 'char1': 'char2',
+                                 'mistberry3': 'mistberry4', 'mistberry2': 'mistberry3'}[bc]
+                cv.px(x, y, c)
+        for x in range(x0 + 2, x1 - 1):                             # wool fuzz along the top edge
+            if K.hsh(x, li, seed + 3) < 0.2:
+                cv.px(x, y0 - 1, ramp[3])
+        for y in range(y0 + 2, y0 + lay_h - 1):                     # loose fibres at the cut edge
+            if K.hsh(y, li, seed + 9) < 0.35:
+                cv.px(x1, y, ramp[1])
+    yb = h - 3
+    for x in range(w - 17, w - 6):                                  # the fringe of the bottom blanket, a corner hanging
+        if x % 2 == 1:
+            L = 2 + int(K.hsh(x, 0, seed) * 2)
+            for k in range(L):
+                cv.px(x, yb + k, specs[0][0][2] if k == 0 else specs[0][0][1])
+    return cv
+
+
+def coat2(h=86, seed=0):
+    """A red and black buffalo-check mackinaw hung by its loop from a peg: the collar standing round the
+    neck with the dark lining showing in the V; the shoulders sloping steeply down from the peg; both
+    sleeves hanging free at the sides, a dark gap between sleeve and body; the cloth draping in folds
+    from the peg; horn buttons down the overlapping front; two flap pockets; a grey patch at one elbow;
+    turned-back cuffs; the hem a little frayed. Lit from the upper left."""
+    w = 50
+    cv = Canvas(w, h)
+    cx = w / 2
+    RED = ['scarlet0', 'scarlet0', 'scarlet1', 'scarlet2', 'scarlet3']
+    BLK = ['char0', 'char0', 'char1', 'char2', 'ash1']
+
+    RED = ['char0', 'scarlet0', 'scarlet1', 'scarlet2', 'scarlet3']
+
+    def cloth(x, y, sh, ph=0):
+        bx, by = ((x + ph) // 4) % 2, ((y + ph) // 4) % 2
+        if bx and by:
+            ramp, base = BLK, 1
+        elif bx or by:
+            ramp, base = RED, 1                                     # where one black band crosses: dark red
+        else:
+            ramp, base = RED, 3
+        return ramp[max(0, min(4, base + sh))]
+
+    neck = 8
+    sh_y = 21                                                       # where the shoulders end and the sleeves start
+    hem = h - 2
+
+    def body_hw(y):
+        if y < sh_y:
+            return 3.5 + (y - neck) * 0.95
+        return 13.5 + (y - sh_y) * 0.07
+
+    # the body
+    for y in range(neck, hem + 1):
+        hw = body_hw(y)
+        for x in range(int(cx - hw), int(math.ceil(cx + hw))):
+            u = (x + 0.5 - cx) / hw
+            if abs(u) > 1:
+                continue
+            sh = 1 if u < -0.45 else (-1 if u > 0.5 else 0)
+            fold = math.cos((x + 0.5 - cx) / (1 + (y - neck) * 0.035) * 1.25)
+            if fold < -0.75 and y > sh_y - 4:
+                sh -= 1                                             # folds falling from the peg
+            elif fold > 0.85 and y > sh_y:
+                sh += 1
+            if y < sh_y and abs(abs(u) - 1) < 0.12:
+                sh -= 1                                             # the shoulder's edge, turning away
+            if y == hem and K.hsh(x, 0, seed) < 0.35:
+                continue                                            # the frayed hem
+            if y >= hem - 1:
+                sh -= 1
+            cv.px(x, y, cloth(x, y, sh))
+    # the V of the open collar, the dark lining inside
+    for y in range(neck, sh_y + 3):
+        hv = max(0.0, (sh_y + 3 - y) * 0.32)
+        for x in range(int(cx - hv), int(math.ceil(cx + hv))):
+            cv.px(x, y, 'char0' if abs(x + 0.5 - cx) < hv - 1 else 'char1')
+        for side in (-1, 1):                                        # the collar's turned edge either side of the V
+            xe = int(cx + side * (hv + 0.5)) - (1 if side < 0 else 0)
+            for k in range(3):
+                xx = xe + side * k
+                cv.px(xx, y, cloth(xx, y, 2 if side < 0 and k < 2 else (1 if k == 0 else 0), 2))
+            cv.px(xe + side * 3, y, 'char0')
+    for y in range(neck - 2, neck + 1):                             # the collar standing round the back of the neck
+        for x in range(int(cx - 5), int(cx + 5)):
+            cv.px(x, y, cloth(x, y, 1 if x < cx else 0, 2))
+    # the overlapping front, with buttons
+    for y in range(sh_y + 3, hem):
+        cv.px(int(cx), y, 'char0')
+        cv.px(int(cx) + 1, y, cloth(int(cx) + 1, y, 1))
+    for y in range(sh_y + 7, hem - 6, 11):
+        for (dx, dy, c) in ((3, 0, 'paper3'), (4, 0, 'paper2'), (3, 1, 'paper1'), (4, 1, 'paper0')):
+            cv.px(int(cx) + dx, y + dy, c)
+    # flap pockets
+    py = int(h * 0.68)
+    for (px0, pw) in ((int(cx) - 12, 8), (int(cx) + 5, 8)):
+        for x in range(px0, px0 + pw):
+            cv.px(x, py, cloth(x, py, 2, 1)); cv.px(x, py + 1, cloth(x, py + 1, 1, 1))
+            cv.px(x, py + 2, cloth(x, py + 2, 1, 1)); cv.px(x, py + 3, 'char0')
+        cv.px(px0 + pw // 2, py + 2, 'paper2')                      # the pocket's button
+    # the sleeves, hanging free; each with its own check phase and a dark gap against the body
+    cuff_y = h - 20
+    for side in (-1, 1):
+        for y in range(sh_y - 3, cuff_y + 4):
+            t = (y - sh_y + 3) / (cuff_y + 4 - sh_y + 3)
+            xc = cx + side * (16.5 + t * 2.5)
+            hw = 4.6 - 0.6 * t
+            if y < sh_y + 1:
+                hw *= math.sqrt(max(0.05, (y - sh_y + 4) / 5.0))     # the rounded shoulder cap
+            for x in range(int(xc - hw), int(math.ceil(xc + hw))):
+                u = (x + 0.5 - xc) / hw
+                if abs(u) > 1:
+                    continue
+                s = 1 if u < -0.35 else (-1 if u > 0.45 else 0)
+                if side > 0 and u > 0:
+                    s -= 1
+                if y >= cuff_y:
+                    s = 1 if y == cuff_y else (0 if s >= 0 else -1)  # the turned-back cuff
+                c = cloth(x, y, s, 2 if side < 0 else 1)
+                if y == cuff_y + 3:
+                    c = 'char0'
+                cv.px(x, y, c)
+            inner = int(xc - side * hw) - (1 if side > 0 else 0)
+            if y > sh_y:
+                cv.px(inner, y, 'char0')                            # the dark gap between sleeve and body
+                cv.px(inner - side, y, 'char0')
+                cv.px(inner + side, y, cloth(inner + side, y, 1, 2 if side < 0 else 1))
+            if side < 0 and y > sh_y - 2:
+                xo = int(xc - hw)
+                cv.px(xo, y, cloth(xo, y, 1, 2))                    # the lit outer edge of the left sleeve
+        xc = cx + side * 19
+        for x in range(int(xc - 2), int(xc + 2)):                   # the open end of the sleeve
+            cv.px(x, cuff_y + 4, 'char0')
+    # the elbow patch on the left sleeve
+    ex, ey = int(cx - 20), int(h * 0.48)
+    for y in range(ey, ey + 7):
+        for x in range(ex, ex + 5):
+            edge = y in (ey, ey + 6) or x in (ex, ex + 4)
+            c = ('paper2' if (x + y) % 2 else 'ash2') if edge else ('ash4' if x < ex + 2 else 'ash3')
+            cv.px(x, y, c)
+    # the hanging loop and the peg
+    for y in range(3, neck - 1):
+        cv.px(int(cx), y, 'char1'); cv.px(int(cx) - 1, y, 'char2')
+    for (dx, dy, c) in ((-2, 0, 'wood5'), (-1, 0, 'wood5'), (0, 0, 'wood4'), (1, 0, 'wood3'),
+                        (-2, 1, 'wood4'), (-1, 1, 'wood4'), (0, 1, 'wood3'), (1, 1, 'wood2'),
+                        (-1, 2, 'wood2'), (0, 2, 'wood2'), (1, 2, 'wood1')):
+        cv.px(int(cx) + dx, 1 + dy, c)
+    return cv
+
+
+def spirit_hoop(h=40, seed=0):
+    """A spirit charm: a hoop of bent ash bound round with rawhide, a web of sinew strung across it to a
+    carved wooden bead at the middle, and from the bottom three cords hanging with carved beads and
+    violet-dyed feathers, each feather a quill with its vane barbed and shaded. Hung on a thong loop."""
+    rng = random.Random(seed)
+    R = h * 0.2
+    w = int(2 * R + 8)
+    cv = Canvas(w, h)
+    cx, cy = w / 2, 5 + R
+    for y in range(int(cy - R - 2), int(cy + R + 3)):
+        for x in range(w):
+            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            if R - 1.1 <= d <= R + 1.1:
+                a = math.atan2(y + 0.5 - cy, x + 0.5 - cx)
+                lit = -math.cos(a + math.pi / 4 + math.pi)
+                wrap = int((a + math.pi) * R / 2.5) % 3 == 0
+                if wrap:
+                    c = 'paper3' if lit > 0.2 else ('paper2' if lit > -0.4 else 'paper1')   # rawhide binding
+                else:
+                    c = 'wood5' if lit > 0.2 else ('wood4' if lit > -0.4 else 'wood3')
+                if d > R + 0.5 and lit < 0:
+                    c = 'wood2'
+                cv.px(x, y, c)
+    for k in range(4):                                              # the sinew web
+        a = k / 4 * 2 * math.pi + math.pi / 4
+        a2 = a + 2 * math.pi * 3 / 8
+        x0, y0 = cx + (R - 1.5) * math.cos(a), cy + (R - 1.5) * math.sin(a)
+        x1, y1 = cx + 2 * math.cos(a2 * 0 + a), cy + 2 * math.sin(a)
+        for i in range(24):
+            t = i / 23
+            cv.px(int(x0 + (x1 - x0) * t), int(y0 + (y1 - y0) * t), 'paper2' if k < 2 else 'paper1')
+    for k in range(4):                                              # a ring of the web, knotted to each spoke
+        a = k / 4 * 2 * math.pi + math.pi / 4
+        cv.px(int(cx + R * 0.5 * math.cos(a)), int(cy + R * 0.5 * math.sin(a)), 'paper3')
+    for (dx, dy, c) in ((-1, -1, 'wood5'), (0, -1, 'wood4'), (-1, 0, 'wood4'), (0, 0, 'wood3'), (1, 0, 'wood2'), (0, 1, 'wood2'), (-1, 1, 'wood3')):
+        cv.px(int(cx) + dx, int(cy) + dy, c)                        # the carved bead at the middle
+    for y in range(0, int(cy - R)):                                 # the thong loop
+        cv.px(int(cx), y, 'copper2' if y % 2 else 'copper1')
+    for (k, ox) in enumerate((-R * 0.6, 0, R * 0.6)):               # the three cords with beads and feathers
+        x = int(cx + ox)
+        y0 = int(cy + math.sqrt(max(0, R * R - ox * ox))) + 1
+        L = 2 + (3 if k == 1 else 0)
+        for y in range(y0, y0 + L):
+            cv.px(x, y, 'copper2')
+        by = y0 + L
+        for (dx, dy, c) in ((0, 0, 'mistberry3'), (1, 0, 'mistberry2'), (0, 1, 'mistberry2'), (1, 1, 'mistberry1')):
+            cv.px(x + dx - (1 if k == 0 else 0), by + dy, c)      # a bead
+        fy = by + 2
+        FL = h - fy - 1 - (4 if k != 1 else 0)
+        for j in range(FL):                                         # the feather: a quill and its vane
+            t = j / max(1, FL - 1)
+            qx = x + int(round((0.8 if k == 2 else -0.8 if k == 0 else 0.3) * t * 3))
+            half = 1.6 * math.sin(math.pi * min(1, 0.12 + t * 0.9)) + 0.2
+            for dx in range(-int(half + 0.5), int(half + 0.5) + 1):
+                xx = qx + dx
+                if dx == 0:
+                    c = 'paper3' if t < 0.9 else 'spirit4'          # the quill
+                else:
+                    barb = (j + abs(dx)) % 3 == 0
+                    c = ('spirit4' if dx < 0 else 'spirit3') if not barb else ('spirit3' if dx < 0 else 'spirit2')
+                    if abs(dx) > half - 0.5:
+                        c = 'spirit2' if dx < 0 else 'spirit1'
+                    if t > 0.75 and abs(dx) > 0 and K.hsh(xx, j, seed + k) < 0.3:
+                        continue                                    # the ragged tip
+                cv.px(xx, fy + j, c)
+    return cv
+
+
+def bark_sheet(cv, x0, y0, L, th, kind, seed=0):
+    """One sheet of bark lying flat: its outer face fissured along its length, the two ends curled up
+    into C-rolls that show the inner bark, lit along its top."""
+    OUT = {'ash': ['ash1', 'ash2', 'ash3', 'ash4', 'ash5'], 'char': ['char0', 'char1', 'char2', 'ash1', 'ash2'],
+           'heart': ['spirit0', 'spirit1', 'spirit2', 'spirit3', 'spirit4']}[kind]
+    INN = {'ash': ['copper1', 'copper2', 'copper3'], 'char': ['copper0', 'lamp1', 'lamp2'],
+           'heart': ['copper1', 'wood5', 'wood6']}[kind]
+    for x in range(L):
+        for y in range(th):
+            v = y / max(1, th - 1)
+            b = 0.85 - 0.75 * v
+            if K.hsh(x // 4 + y * 7, y, seed) < 0.3 and 0 < y < th - 1:
+                b -= 0.3                                            # a fissure running along the sheet
+            if kind == 'char' and K.hsh(x // 2, y, seed + 5) < 0.06:
+                cv.px(x0 + x, y0 + y, 'lamp1'); continue            # a glint of the charring's crackle
+            cv.px(x0 + x, y0 + y, _pick(OUT, max(0, min(1, b))))
+        if x % 9 == 4 and th > 2:
+            cv.px(x0 + x, y0, OUT[3])
+    for (ex, d) in ((x0, -1), (x0 + L - 1, 1)):                     # the curled ends
+        for (dx, dy, k) in ((0, -1, 2), (d, -1, 1), (d, 0, 1), (d, 1, 0), (0, -2, 2), (-d, -2, 1)):
+            cv.px(ex + dx, y0 + dy, INN[k])
+
+
+def bark_bundle2(w=48, h=24, kind='ash', seed=0):
+    """A bundle of bark sheets: each sheet its own length and offset, the ends curled to show the inner
+    bark, stacked so each casts a dark line on the one below, tied with two wraps of twine knotted on
+    top, a tail hanging; contact shadow."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h + 3)
+    n = max(3, (h - 2) // 4)
+    th = max(3, (h - 2) // n)
+    for i in range(n):
+        y0 = h - (i + 1) * th + 1
+        off = rng.randint(1, 4)
+        L = w - off - rng.randint(1, 4)
+        bark_sheet(cv, off, y0, L, th, kind, seed + i * 3)
+        for x in range(off, off + L):
+            cv.px(x, y0 + th - 1, 'char0' if kind != 'char' else 'char0')
+    top = h - n * th
+    for tx in (int(w * 0.28), int(w * 0.7)):                        # the twine
+        for y in range(top - 1, h + 1):
+            if cv.get(tx, y)[3]:
+                cv.px(tx, y, 'paper3' if y % 2 else 'paper2'); cv.px(tx + 1, y, 'paper1' if y % 2 else 'paper2')
+        for (dx, dy, c) in ((0, top - 1, 'paper4'), (1, top - 1, 'paper2'), (0, top, 'paper2'), (1, top, 'paper1'),
+                            (2, top, 'paper2'), (3, top + 1, 'paper1'), (3, top + 2, 'paper2'), (4, top + 3, 'paper1')):
+            cv.px(tx + dx, dy, c)                                   # the knot and its tail over the front
+    contact(cv, 0, w, h + 2)
+    return cv
+
+
+def plank_stack2(w=76, h=28, seed=0):
+    """Sawn ash planks stacked to dry, stickered: layers of boards with thin square sticks between them so
+    the air gets through; the boards' front edges lit on top with the grain running along them and a knot
+    or two; their right ends cut square showing end grain arcs; the lengths staggered; contact shadow."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h)
+    PL = ['wood3', 'wood4', 'wood5', 'wood6', 'paper3']
+    bt, st = 5, 2
+    nlay = (h - 1) // (bt + st)
+    y = h - 1 - bt
+    for li in range(nlay):
+        xs = rng.randint(0, 4) + (li % 2)
+        xe = w - 1 - rng.randint(0, 5)
+        nb = 2 if li % 2 == 0 else 3
+        if xe - xs < 30 * (nb - 1) + 8:
+            nb = 1 if xe - xs < 38 else 2
+        cuts = sorted(rng.sample(range(xs + 14, xe - 14), nb - 1)) if nb > 1 else []
+        edges = [xs] + cuts + [xe]
+        for b in range(nb):
+            a, e = edges[b] + (1 if b else 0), edges[b + 1]
+            for x in range(a, e):
+                for yy in range(bt):
+                    if yy == 0:
+                        c = PL[4] if x < (a + e) / 2 else PL[3]     # the lit top arris
+                    elif yy == bt - 1:
+                        c = PL[0]
+                    else:
+                        c = PL[2]
+                        q = yy + 0.6 * math.sin(x * 0.09 + b + li * 2)
+                        if abs(q - 2.2) < 0.4:
+                            c = PL[1]                               # the grain along the edge
+                    cv.px(x, y + yy, c)
+            if e - a > 12:                                          # a knot
+                kx = rng.randint(a + 4, e - 5)
+                cv.px(kx, y + 2, 'wood2'); cv.px(kx + 1, y + 2, 'wood3'); cv.px(kx, y + 1, 'wood6')
+            for yy in range(1, bt - 1):                             # the end grain at the board's right end
+                cv.px(e - 1, y + yy, 'wood6' if yy == 1 else ('wood4' if yy == 2 else 'wood5'))
+            cv.px(e - 2, y + 2, 'wood4')
+            cv.px(a, y + 1, 'paper3')
+            if b:
+                for yy in range(bt):
+                    cv.px(a - 1, y + yy, 'char1')                  # the butt joint between boards
+        if li < nlay - 1:
+            for sx in (xs + 6, (xs + xe) // 2, xe - 8):             # the stickers
+                for yy in range(st):
+                    cv.px(sx, y - st + yy, 'ashsoil4' if yy == 0 else 'ashsoil2')
+                    cv.px(sx + 1, y - st + yy, 'ashsoil3' if yy == 0 else 'ashsoil1')
+        y -= bt + st
+    contact(cv, 0, w, h - 1)
+    return cv
+
+
+def sawbuck_log(w=96, h=52, seed=0):
+    """A sawbuck with a log on it, half sawn: two X frames of ash poles, the legs crossing low and the
+    log lying in the V their tops make (each back leg behind the log, each front leg in front of it),
+    rope lashing at the crossings and a stretcher between; the log's grey bark streaked along its
+    length, its sawn right end a pale disc of growth rings; a dark saw kerf cut half through it with a
+    heap of sawdust under it; contact shadow."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h)
+    lr = 8.0                                                        # the log's radius
+    ly = 14.0                                                       # its centre line
+    lx0, lx1 = 4, w - 10
+    xs = (24, w - 30)
+    cross_y = ly + lr + 6
+    feet = h - 2
+
+    def leg(xa, ya, xb, yb, ramp):
+        rod(cv, xa, ya, xb, yb, 1.6, ramp, grain=4, seed=int(xa))
+
+    for X in xs:                                                    # the back legs ( / ), behind the log
+        leg(X + 11, ly - lr - 4, X - 12, feet, GREYWOOD[:-1])
+    rod(cv, xs[0], cross_y, xs[1], cross_y, 1.4, GREYWOOD, grain=5, seed=3)   # the stretcher
+    for x in range(lx0, lx1):                                       # the log
+        for y in range(int(ly - lr), int(ly + lr) + 1):
+            v = (y + 0.5 - ly) / lr
+            if abs(v) > 1:
+                continue
+            b = 0.72 - 0.6 * v
+            if K.hsh(x // 5 + int(v * 4) * 13, int(v * 6), seed) < 0.32:
+                b -= 0.3                                            # furrows in the bark, along the log
+            if abs(v) > 0.9:
+                b = 0.0 if v > 0 else b - 0.2
+            cv.px(x, y, _pick(['char1', 'ash1', 'ash2', 'ash3', 'ash4', 'ash5'], max(0, min(1, b))))
+    for y in range(int(ly - lr), int(ly + lr) + 1):                 # the sawn end: rings round the pith
+        for x in range(lx1 - 3, lx1 + 4):
+            d = math.hypot((x + 0.5 - lx1) / 3.2, (y + 0.5 - ly) / lr)
+            if d > 1:
+                continue
+            if d > 0.86:
+                c = 'ash2'
+            else:
+                ring = int(d * 5) % 2
+                c = ('paper3' if y < ly else 'paper2') if ring == 0 else 'wood5'
+                if d < 0.15:
+                    c = 'wood3'
+            cv.px(x, y, c)
+    kx = int(lx1 - 22)                                              # the saw kerf, half through
+    for y in range(int(ly - lr) - 1, int(ly + 3)):
+        cv.px(kx, y, 'char0'); cv.px(kx + 1, y, 'char0'); cv.px(kx + 2, y, 'paper1' if y < ly else 'wood4')
+    cv.px(kx - 1, int(ly - lr), 'paper3'); cv.px(kx + 2, int(ly - lr), 'paper2')    # sawdust at the lip of the cut
+    for X in xs:                                                    # the front legs ( \ ), in front of the log
+        leg(X - 11, ly - lr - 4, X + 12, feet, GREYWOOD)
+        cyx = X + 0.5
+        for (dx, dy, c) in ((-1, -1, 'paper2'), (0, -1, 'paper3'), (1, -1, 'paper2'), (-1, 0, 'paper1'), (0, 0, 'paper2'),
+                            (1, 0, 'paper1'), (-1, 1, 'paper0'), (0, 1, 'paper1'), (1, 1, 'paper0')):
+            cv.px(int(cyx) + dx, int(cross_y) + dy, c)              # the lashing at the crossing
+    for i in range(70):                                             # the sawdust heap under the cut
+        dx = rng.gauss(0, 4.5)
+        hh = 4.5 * math.exp(-dx * dx / 30)
+        y = feet - rng.uniform(0, hh)
+        cv.px(int(kx + dx), int(y), 'paper2' if y < feet - hh * 0.5 else 'paper1')
+    for x in range(int(kx - 8), int(kx + 9)):
+        if cv.get(x, feet)[3] == 0 and abs(x - kx) < 7:
+            cv.px(x, feet, 'paper0')
+    contact(cv, 0, w, h - 1)
+    return cv
+
+
+def grindstone2(w=64, h=60, seed=0):
+    """A treadle grindstone: the sandstone wheel, speckled and banded with its bedding, its face worn
+    dished and its tread showing as a crescent on the right; an iron axle with a square hub and a crank
+    with a wooden grip; an A-frame of ash under it; the water trough below the wheel with its water lit
+    and drips falling from the stone; the treadle board on the floor; contact shadow."""
+    rng = random.Random(seed)
+    cv = Canvas(w, h)
+    R = 19.0
+    cx, cy = 26.0, 22.0
+    feet = h - 2
+    for (xa, xb) in ((cx - 3, cx - 18), (cx + 3, cx + 16)):         # the back A-frame legs
+        rod(cv, xa, cy, xb, feet, 1.8, GREYWOOD[:-1], grain=4, seed=int(xa))
+    for y in range(int(cy - R) - 1, int(cy + R) + 2):               # the wheel: tread crescent, then face
+        for x in range(int(cx - R) - 1, int(cx + R) + 5):
+            d_face = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            d_tread = math.hypot(x + 0.5 - cx - 3, y + 0.5 - cy)
+            wob = 0.6 * math.sin(math.atan2(y - cy, x - cx) * 5 + seed)
+            if d_face <= R + wob:
+                a = math.atan2(y + 0.5 - cy, x + 0.5 - cx)
+                lit = -(math.cos(a) + math.sin(a)) / 1.414
+                dish = d_face / R
+                b = 0.55 + 0.25 * lit * dish - 0.15 * (1 - dish)    # dished: the middle a little shaded
+                band = math.sin((y + 0.3 * x) * 0.55 + seed)        # the stone's bedding
+                b += 0.08 * band
+                if K.hsh(x, y, seed + 11) < 0.12:
+                    b -= 0.18                                       # grit
+                elif K.hsh(x, y, seed + 12) < 0.06:
+                    b += 0.15
+                if d_face > R - 1.2 + wob:
+                    b = 0.75 if lit > 0.2 else 0.2                  # the worn rim, bright where it catches
+                cv.px(x, y, _pick(SAND, max(0, min(1, b))))
+            elif d_tread <= R + wob:
+                cv.px(x, y, 'ashsoil2' if K.hsh(x, y, seed) < 0.7 else 'ashsoil3')   # the tread, in shade
+    for k in range(3):                                              # rings worn into the face
+        rr = R * (0.45 + 0.17 * k)
+        for i in range(90):
+            a = i / 90 * 2 * math.pi
+            if K.hsh(i // 6, k, seed) < 0.55:
+                x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+                cv.px(int(x), int(y), 'ashsoil3' if math.cos(a) + math.sin(a) > 0 else 'paper1')
+    for (dx, dy, c) in ((-2, -2, 'ash4'), (-1, -2, 'ash5'), (0, -2, 'ash4'), (1, -2, 'ash3'),
+                        (-2, -1, 'ash4'), (-1, -1, 'ash3'), (0, -1, 'ash2'), (1, -1, 'ash2'),
+                        (-2, 0, 'ash3'), (-1, 0, 'ash2'), (0, 0, 'char1'), (1, 0, 'ash1'),
+                        (-2, 1, 'ash2'), (-1, 1, 'ash1'), (0, 1, 'ash1'), (1, 1, 'char1')):
+        cv.px(int(cx) + dx, int(cy) + dy, c)                        # the square hub
+    rod(cv, cx + 2, cy, cx + R + 8, cy, 1.0, IRON[1:])              # the axle out the far side
+    rod(cv, cx + R + 8, cy, cx + R + 8, cy + 9, 1.0, IRON[1:])      # the crank
+    rod(cv, cx + R + 8, cy + 9, cx + R + 13, cy + 9, 1.6, WOOD, grain=2)   # its grip
+    for (xa, xb) in ((cx - 9, cx - 15), (cx + 9, cx + 19)):         # the front legs, under the wheel
+        rod(cv, xa, cy + R - 4, xb, feet, 2.0, GREYWOOD, grain=4, seed=int(xb))
+    ty0, tx0, tx1 = int(cy + R - 3), int(cx - 13), int(cx + 15)     # the trough under the wheel
+    for y in range(ty0, ty0 + 9):
+        for x in range(tx0, tx1):
+            if y == ty0:
+                c = 'wood5' if x < (tx0 + tx1) / 2 else 'wood4'
+            elif y == ty0 + 8:
+                c = 'wood1'
+            elif x in (tx0, tx1 - 1):
+                c = 'wood3' if x == tx0 else 'wood2'
+            else:
+                c = 'wood3' if (y - ty0) % 4 == 0 else 'wood4'      # plank seams
+                if K.hsh(x // 5, y, seed) < 0.2:
+                    c = 'wood3'
+            cv.px(x, y, c)
+    for x in range(tx0 + 1, tx1 - 1):                               # the water, the wheel's foot dipped in it
+        if cv.get(x, ty0 - 1)[3] == 0 or abs(x - cx) > R * 0.6:
+            cv.px(x, ty0 - 1, 'mist3' if x < tx0 + 8 else 'mist1')
+        cv.px(x, ty0, 'mist2' if x % 5 else 'mist4')
+    for (dx, dy) in ((-4, -4), (2, -7), (6, -3)):                    # drips off the stone
+        cv.px(int(cx + dx), ty0 + dy, 'mist4'); cv.px(int(cx + dx), ty0 + dy + 1, 'mist2')
+    for x in range(int(cx - 20), int(cx + 22)):                     # the treadle board on the floor
+        cv.px(x, feet - 1, 'wood5' if x < cx else 'wood4'); cv.px(x, feet, 'wood2')
+    rod(cv, cx + 20, feet - 2, cx + R + 8, cy + 11, 0.8, ['ashsoil1', 'ashsoil2', 'ashsoil3'])   # the treadle cord
+    contact(cv, 0, w, h - 1)
+    return cv
+
+
+def crate(cv, x0, y0, w, h, ramp, seed=0, open_top=False):
+    """One crate: horizontal boards with dark seams, square corner posts with end grain at the top,
+    nail heads at each board's ends, a narrow side face in shade; the top open, or boarded."""
+    rng = random.Random(seed)
+    side = 4
+    bh = 5
+    for y in range(y0, y0 + h):
+        for x in range(x0, x0 + w):
+            ly = y - y0
+            lx = x - x0
+            if lx >= w - side:
+                c = ramp[1] if (ly % bh) else ramp[0]               # the side face, in shade
+                if lx == w - side:
+                    c = ramp[0]
+            else:
+                c = ramp[3] if ly % bh == 1 else ramp[2]
+                if ly % bh == 0:
+                    c = ramp[0]                                     # the seam between boards
+                elif ly % bh == bh - 1:
+                    c = ramp[1]
+                q = ly % bh + 0.7 * math.sin(lx * 0.12 + ly // bh * 2 + seed)
+                if 1 < ly % bh < bh - 1 and abs(q - 2.6) < 0.35:
+                    c = ramp[1]                                     # grain
+            cv.px(x, y, c)
+    for px_ in (x0, x0 + w - side - 4):                             # the corner posts
+        for y in range(y0, y0 + h):
+            for k in range(4):
+                c = ramp[4] if k == 0 else (ramp[3] if k == 1 else (ramp[2] if k == 2 else ramp[1]))
+                cv.px(px_ + k, y, c)
+        cv.px(px_, y0, ramp[5]); cv.px(px_ + 1, y0, ramp[4]); cv.px(px_ + 2, y0, ramp[3]); cv.px(px_ + 3, y0, ramp[3])
+        for yy in range(y0 + 2, y0 + h - 1, bh):                    # nail heads
+            cv.px(px_ + 1, yy, 'ash2'); cv.px(px_ + 2, yy, 'char1')
+            if rng.random() < 0.5:
+                cv.px(px_ + 2, yy + 1, 'copper1')                   # a rust run
+    for x in range(x0, x0 + w):
+        cv.px(x, y0 + h - 1, ramp[0])
+    if open_top:
+        for x in range(x0 + 4, x0 + w - side - 4):
+            cv.px(x, y0, ramp[1]); cv.px(x, y0 + 1, ramp[0])        # the dark inside, past the top board
+
+
+def crate_stack2(w=60, h=56, seed=0):
+    """Two crates stacked, the top one smaller and set back, open, bark curls and kindling standing in
+    it; boards, seams, nails, corner posts; contact shadow."""
+    cv = Canvas(w, h)
+    crate(cv, 0, h - 27, w - 2, 26, GREYWOOD, seed=seed)
+    tw, th = w - 14, 20
+    tx, ty = 5, h - 27 - th + 1
+    rng = random.Random(seed + 1)
+    for i in range(9):                                              # kindling and bark curls in the top crate
+        x = tx + 5 + i * (tw - 14) / 8 + rng.uniform(-1, 1)
+        L = rng.randint(5, 10)
+        rod(cv, x, ty + 2, x + rng.uniform(-2, 2), ty + 2 - L, 1.0 if i % 3 else 1.5,
+            WOOD if i % 2 else ['ash2', 'ash3', 'ash4', 'ash5'], grain=0)
+        if i % 3 == 0:
+            cv.px(int(x) - 1, ty + 1 - L, 'copper2'); cv.px(int(x), ty - L, 'copper3')
+    crate(cv, tx, ty, tw, th, WOOD, seed=seed + 2, open_top=True)
+    contact(cv, 0, w, h - 1)
+    return cv
+
+
+def firewood_bundle2(w=34, seed=0):
+    """A bundle of split firewood tied for sale, seen end on: a packed round of sticks, each its own
+    size with its bark rind and its rings, girdled by a twine band knotted on top; contact shadow."""
+    rng = random.Random(seed)
+    R = w / 2 - 2
+    cv = Canvas(w, w)
+    cx, cy = w / 2, w / 2
+    pts = [(0.0, 0.0)]
+    for k in range(6):
+        a = k / 6 * 2 * math.pi + 0.3
+        pts.append((R * 0.64 * math.cos(a), R * 0.64 * math.sin(a)))
+    pts.sort(key=lambda p: p[1])
+    r0 = R * 0.38
+    for (dx, dy) in pts:
+        r = r0 * rng.uniform(0.86, 1.02)
+        piece = log_end(r, 'round', 0, seed=rng.randint(0, 99))
+        cv.blit(K.outlined(piece), int(round(cx + dx - piece.w / 2 - 1)), int(round(cy + dy - piece.h / 2 - 1)))
+    for i in range(160):                                            # the twine band round the bundle
+        a = i / 160 * 2 * math.pi
+        x, y = cx + (R + 0.6) * math.cos(a), cy + (R + 0.6) * math.sin(a)
+        if cv.get(int(x), int(y))[3]:
+            lit = -(math.cos(a) + math.sin(a))
+            cv.px(int(x), int(y), 'paper3' if lit > 0.3 else ('paper2' if lit > -0.6 else 'paper1'))
+    kx, ky = int(cx), int(cy - R - 1)
+    for (dx, dy, c) in ((-1, 0, 'paper3'), (0, 0, 'paper4'), (1, 0, 'paper2'), (-2, -1, 'paper2'), (2, -1, 'paper1'),
+                        (-3, -1, 'paper1'), (3, -2, 'paper1')):
+        cv.px(kx + dx, ky + dy, c)
+    contact(cv, 2, w - 2, w - 1)
+    return cv

@@ -54,19 +54,21 @@ def _draw(gid, S):
         return cv
     if gid == 'ash_syrup_bottle':                                   # no glass: a birch-bark sap pail
         import ash_hut_craft as CR
-        return CR.sap_bucket(int(S * 0.62), int(S * 0.56), seed=1)
+        return CR.sap_pail2(int(S * 0.62), int(S * 0.5), seed=1)
     if gid == 'ash_syrup_jar':                                      # a wax-sealed keg
         import ash_hut_craft as CR
         return CR.wax_keg(int(S * 0.6), int(S * 0.8), seed=1)
     if gid == 'firewood_bundle':
-        return PR.firewood_bundle(int(S * 0.88), int(S * 0.66), seed=1)
+        import ash_hut_craft as CR
+        return CR.firewood_bundle2(int(S * 0.8), seed=1)
     if gid == 'ash_planks':
-        return PR.plank_stack(int(S * 0.9), int(S * 0.5), seed=1)
+        import ash_hut_craft as CR
+        return CR.plank_stack2(int(S * 0.9), int(S * 0.5), seed=1)
     if gid == 'carved_bowl':
         return PR.carved_bowl(int(S * 0.86), seed=1)
-    if gid == 'spirit_charm':                                       # whittled from dark heartwood
+    if gid == 'spirit_charm':                                       # a bent-ash hoop with violet feathers
         import ash_hut_craft as CR
-        return CR.carved_charm(int(S * 0.86), seed=1)
+        return CR.spirit_hoop(int(S * 0.9), seed=1)
     if gid in ('lantern_cap', 'ghostgill', 'ashpuff', 'violet_ear'):
         return PR.mushroom(int(S * 0.74), gid, seed=1)
     if gid == 'silence_root':
