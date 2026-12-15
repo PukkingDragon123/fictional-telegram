@@ -9,6 +9,12 @@ Reference models that already pass review:
 - `bar.py`, the Daisy Beer bar. A facility with animated parts and decals.
 - `hottub.py`, the resort hot tub. Shows the octagon trick and named sub-nodes.
 - `kit.py`, the free-build kit. Shows walls, roofs, furniture and aliases.
+- **Detail level 2 (the new bar for small buildings), with skins and ambient life:**
+  - `rs_icecream.py`: a 1 x 1 stall with a staff worker, three skins, seed colour variants
+  - `shovelshed.py`: a 1 x 1 shed with a vendor beaver, `M.skin()` wall swaps, smoke, a turning wheel
+  - `mailbox.py`: a prop with ambient life only
+
+  Sections 9 to 12 cover them.
 
 ## 1. The look
 
@@ -77,6 +83,10 @@ The rules:
 | `part0`, `part1`... with `pivot=` | **Rides the voxel model's animated part i** (decor and restaurant `parts`: spin, sway, bob, flicker, blink). Put the pivot on the voxel part's pivot: voxel `[px, py, pz]` maps to world `((px-0.5)*0.1, py*0.1, (pz-0.5)*0.1)`. Find the parts in `src/entities/decorModels.js` / `restaurantModels.js`. |
 | Any other name, e.g. `board`, `arm`, `full`, `empty`, `water` | **Rides the old model's object with the same name**. Use it for anything the game animates or toggles by name: gate `board`, feeder `arm`, berries `full` / `empty`, beehive `drip`, resort `rs.parts.*`. Grep the old model's code for `.name =` / `getObjectByName`. |
 | `M.anchor('name', pos)` | An empty `@name`. It ends up in `root.userData.anchors.name` (used for smoke and hook positions). |
+| `<base>~v0`, `<base>~v1`... | **Seed colour variants:** of the siblings with one base, only `seed % count` stays, renamed `<base>` (so it still rides). Section 10. |
+| `<base>~s<skin>` | **Skin nodes:** shown only for that skin; `~sforest+berry` lists several. Section 10. |
+| `<base>@<verb>:k=v` | **Ambient life:** the node sways, flaps, bobs, spins, ticks, blinks, flickers, drips or smokes on its own. Section 11. |
+| `M.anchor('worker:face=..:act=..')`, `M.anchor('vendor:..')` | **Staff:** where the staff beaver stands and what it does in a loop; a vendor beaver for types with no staff job. Section 12. |
 
 Materials (`pt.MATS`) map a name to (texture, kind, colour). Use these names in your scripts.
 
@@ -170,29 +180,38 @@ the room behind a window, end grain, logos and signs.
 
 ## 5. Size
 
-Every model ships inside the single-file HTML, which must stay **under 16 MB** (11.1 MB with the
-current painted set).
+Every model ships inside the single-file HTML, which must stay **under 16 MB**. Since v34 the GLBs
+are **meshopt-compressed** (`EXT_meshopt_compression`, encoded by `pt.py` through
+`lib/meshopt_glb.mjs`, decoded by three's `MeshoptDecoder` in `painted.js`) before gzip:
 
-**Per-model budget, measured as the shipped `.glb.gz`:**
+| | before meshopt | after |
+| --- | --- | --- |
+| all painted GLBs (201 files, gz) | 2,760,511 B | 1,938,268 B |
+| `npm run build:single` | 14,437,391 B (headroom 2.23 MiB) | 13,362,959 B (headroom 3.26 MiB) |
 
-| model | budget |
-| --- | --- |
-| Small prop: mailbox, bench, lamp, sign, kit piece | ≤ 15 KB |
-| Facility or small building | ≤ 40 KB |
-| Big landmark building, like the hut | ≤ 120 KB |
+**Per-model budget, measured as the shipped `.glb.gz`, all skins and variants included:**
+
+| model | detail level 1 | detail level 2 (section 9) |
+| --- | --- | --- |
+| Small prop: mailbox, bench, lamp, sign, kit piece | ≤ 15 KB | ≤ 24 KB |
+| 1 x 1 stall, shed or facility | ≤ 40 KB | ≤ 48 KB |
+| 2 x 2 facility | ≤ 40 KB | ≤ 80 KB |
+| Big landmark building, like the hut | ≤ 120 KB | ≤ 120 KB |
 
 `M.export(path, budget_kb=...)` warns, and `PT_STRICT=1` makes the warning an error.
 
-**Average across a set:** about 150 models share roughly 2.7 MB of gz, so aim for an **average of
-18 KB or less across your set**. Typical sizes: a mailbox 6 to 10 KB, a 1 x 1 shed 15 to 20 KB,
-facilities 25 to 40 KB. Only a handful of models should get near 120 KB.
+**The set:** moving about 60 small buildings to detail level 2 adds roughly 1.5 MB at +25 KB each,
+which fits the headroom with about 1.5 MB to spare. Keep most props near 15 KB and most stalls near 40 KB.
 
 Where the bytes go:
 
-- About **9 bytes of `.glb.gz` per exported vertex**. Exported vertices are roughly the sum of face
-  corners, because faces are flat-shaded and every corner is its own vertex.
+- About **5.5 bytes of `.glb.gz` per exported vertex** with meshopt (it was about 9 before).
+  Exported vertices are roughly the sum of face corners, because faces are flat-shaded and every
+  corner is its own vertex. The showcase stall is 8,600 vertices for 47.8 KB.
 - `profile.py <script>` prints the corners per `# ------` section. Trim the fattest section first.
 - Texture and card space is shared, so it costs nothing per model.
+- Random per-part tints (`G.tint(0.08)`) and the AO bake make vertex colours noisy, which costs a
+  little: the same geometry can vary by ±0.3 KB between builds.
 
 Tricks, roughly in order of payoff:
 
@@ -200,18 +219,22 @@ Tricks, roughly in order of payoff:
    - `'ny'` on anything standing on something
    - the inner faces of walls
    - faces pressed against another block
+   - the sides of thin flaps (valance tabs, shingles, bunting)
 
    On `blk` and `box` the names are world sides (`px nx py ny pz nz`). On `beam` they are
    `front back top bottom` plus the bevel names. A bevel next to a dropped face is squared off
    automatically; `keep_bev` keeps it.
-2. **`box` for small detail** (rivets, knobs, hinges, bulbs, lights): 24 corners, or fewer with
+2. **`quad` for flat things** (leaves, leaf fringes, a hole, a puddle): 4 corners against 20 for a
+   box. Wind them to face out (see `face()` in `shovelshed.py`).
+3. **`box` for small detail** (rivets, knobs, hinges, bulbs, lights): 24 corners, or fewer with
    `drop`. A bevelled `blk` costs about twice that. Small things also don't need `bev`.
-3. **Cards instead of geometry** for clutter: a whole shelf of books, a hedge of flowers.
-4. **Fewer, chunkier parts.** That is the style anyway: 2 to 4 roof courses a side, not 8.
-5. **Segments only where it bends:** `segs=1` unless something sags visibly.
-6. **Variants for free (kit only):** manifest aliases share one GLB and swap a texture (`retex`) or
-   multiply a colour (`tint`). See `alias()` in `kit.py`. For structures, ask before making two
-   GLBs that differ only in colour.
+4. **Cards instead of geometry** for clutter: a whole shelf of books, a hedge of flowers.
+5. **Share between skins.** Put what every skin has in `body`, give a node to several skins
+   (`wire~sclassic+berry`), and use `M.skin()` texture swaps instead of new geometry (section 10).
+6. **Fewer, chunkier parts.** That is the style anyway: 2 to 4 roof courses a side, not 8.
+7. **Segments only where it bends:** `segs=1` unless something sags visibly.
+8. **Variants for free (kit only):** manifest aliases share one GLB and swap a texture (`retex`) or
+   multiply a colour (`tint`). See `alias()` in `kit.py`.
 
 ## 6. Workflow
 
@@ -284,9 +307,177 @@ The full set is preloaded before the world is built, so there is no voxel flash 
 | `tools/blender/models/<type>.py` | whoever converts that type | One script per model (a script may write a few variants). |
 | `tools/blender/sheets/<tag>.py` -> `tex/cards_<tag>.*` | that helper | Append-only. |
 | `src/assets/models/<id>.glb.gz` | the script's owner | Generated. Never edit by hand. |
-| `src/world/painted.js` | paint | API: paintedModel(Sync), preloadPainted, paintStructure, paintObject, paintedDamage, paintedClock. |
+| `src/world/painted.js` | paint | API: paintedModel(Sync), preloadPainted, paintStructure, paintObject, paintedDamage, paintedClock, paintedTick (drives ambient life), paintedWorkSpot / paintedAct (staff, section 12). |
+| `src/world/skins.js` | paint | The skin registry and the per-type opt-in (section 10). |
+| `src/ui/construct/SkinPicker.js`, `skins.css` | paint | The skin tags in the build menu and on a placed structure's card. |
 
 Rebuilding everything is `$PY tools/blender/build_all.py`, which runs textures and sheets, the four
 core scripts and every `models/*.py` (files starting with `_` are skipped). `--list` shows the
 steps. Each script runs in its own process, and the textures are deterministic: rerunning them
 rewrites the same bytes.
+
+## 9. Detail level 2 (small buildings)
+
+The bar for every small building (stalls, sheds, kiosks, props; not houses) from v34 on. The user
+asked for "a lot a lot more detailed and live" small buildings, with staff working. Start from
+`rs_icecream.py`, `shovelshed.py` or `mailbox.py`, not `_template.py`.
+
+- **A story in props.** Each part of the footprint shows the building's job: the stall's tubs, cone
+  rack, tip jar and chalk menu; the shed's pegboard, grindstone, anvil and the shovel in its dirt
+  pile. Aim for 15 to 30 readable props on a 1 x 1, each with 2 to 4 parts.
+- **Blocky, hand-shaped:**
+  - boards as separate planks with gaps, a little wonky
+  - courses of shingles or logs
+  - bevels only on the big readable blocks
+  - nothing round except octagons (`oct_prism`, `lathe` with 6 to 8 sides)
+- **Ground dressing on the footprint:**
+  - paving stones, moss or a dirt patch
+  - tufts, ferns or flowers (cards)
+  - one or two small loose items: a pinecone, a berry, a clod of soil
+- **Ambient life on 3 to 6 nodes** (section 11): something the wind moves, something that turns or
+  bobs, something that lights up at night, and smoke or steam if there is a stove.
+- **A working beaver** (section 12) if the building has a job. Keep it **behind** the counter or the
+  machine, facing out, so it never hides the building's front.
+- **Read it from the game camera** (orthographic, 44° down). A lean-to faces the camera with its
+  tall side. Canopy edges stay high and short of the counter, so the worker's head shows under them.
+- **Budget:** section 5. A 1 x 1 with three skins and three colour variants is about 8,600 exported
+  vertices, or 48 KB.
+
+Template shape (see `shovelshed.py`):
+
+    ID = '<type>'
+    M, B, G, rnd = model(ID, seed=...)          # B = 'body' (shared by every skin), G = 'glow'
+    # shared: floor, the job's props, life nodes, the @worker / @vendor anchor
+    # per skin: one node per base, e.g. walls~sclassic / walls~sforest / walls~sberry, roof~..., door~..., sign~...
+    M.skin('forest', retex={'boards': 'resort_bark'})       # optional whole-model swaps (section 10)
+    finish(M, ID, 48, ao_dist=0.32, ao_strength=0.45, base_dark=0.9)
+
+Preview one skin: `PT_SKIN=forest PT_PREVIEW=/tmp/f.png $PY tools/blender/models/<type>.py`, plus
+`PT_VAR=<k>` for a colour variant. The preview applies `M.skin()` swaps as the game does.
+
+## 10. Skins
+
+A skin is a game-wide theme that each skinned building reads in its own way, through shape and
+dressing as well as colour. There are three today:
+
+- `classic`: today's look, and it keeps the seed colour variants
+- `forest`: bark, logs, moss, toadstools, leaves, twigs, ferns, fireflies
+- `berry`: plum or raspberry boards, cream trim, pink, gingham, strawberries, jam, bows
+
+**The model.** Each GLB holds every skin. The name grammar, which `pt.check_node_name` enforces
+(at most 63 bytes, the length Blender keeps; unknown skins and verbs give a warning):
+
+    [@]<base>[~s<skin>[+<skin>...]][~v<k>][:k=v...][@<verb>[:k=v...]]...
+
+**Which nodes show** (`painted.js pickNodes`, mirrored by `pt.skin_nodes`). Per base name:
+
+- If any sibling lists the skin, only those show.
+- Otherwise only the **unmarked** siblings show.
+
+So `~s` lists are exclusive. A `trim~sclassic` with no `trim` sibling shows in classic only.
+
+**Variants.** `~v<k>` variants are then picked among the nodes that show, by `seed % count`. Two
+groups with the same count pick the same index, so `roof~sclassic~v1` and `door~sclassic~v1` match.
+The kept node is renamed to its base, so it still rides the voxel part of that name.
+
+**Whole-model swaps.** `M.skin(skin, retex={tex: other_tex}, tint={tex: 0xRRGGBB})` is stored in
+`asset.extras.paintskins`. `painted.js` applies it to every mesh whose texture is `tex`:
+
+- Give the swapped surfaces a texture nothing else in the model uses.
+- The tint is a colour multiply, applied in linear space. That works out the same as multiplying
+  sRGB channels, so the hex is `round(255 * target / source)` per sRGB channel (each ratio ≤ 1).
+- `shovelshed.py` swaps `boards` to `resort_bark` for forest, and tints it `0xeb8aff` (honey to
+  raspberry) for berry. That reskins its walls for no extra bytes.
+
+**Opting a type in.** Add the type to `SKINNED` in `src/world/skins.js`, with the skins its model
+has (`ALL` or a subset). After that:
+
+- the build menu shows skin tags for it, and remembers the last pick in `game.state.skinPick`
+- placed structures keep `s.skin`, saved as `ex.sk` (an old save, or no `sk`, loads as `classic`)
+- the structure card shows the tags, and picking one calls `structures.setSkin(s, id)`: a rebuild,
+  a squash pop, a sound and sparkles
+- `?painted=0` ignores skins
+
+A type that is not in `SKINNED` always paints as `classic`.
+
+**Adding a skin.** Add an entry to `SKINS` in `skins.js` (`id`, `label`, `palette`, and a 10 x 10
+pixel `icon` in `ICON_COLORS` letters), add the id to `pt.SKIN_IDS`, then give the skinned models
+their `~s<id>` nodes.
+
+## 11. Ambient life
+
+Name a node `<base>@<verb>[:k=v...]` and it moves on its own. Driven by `paintedTick`:
+
+- no allocation per frame
+- frozen while the game is paused or the model is off screen
+- a per-instance phase from the seed, so a row of stalls never moves in step
+
+The node turns about its `pivot`, so set the pivot on the hinge.
+
+| verb | does | defaults (amp, spd, axis, when) |
+| --- | --- | --- |
+| `sway` | Smooth rocking about an axis, scaled by the wind: signs, flags, lanterns, flowers, vanes. | 0.06 rad, 0.5 Hz, z, always |
+| `flap` | Choppier flutter, scaled by the wind: bows, bunting, letters, cloth. | 0.1 rad, 1.4 Hz, x, always |
+| `bob` | Up and down: toppers on springs, butterflies, floats. | 0.015, 0.7 Hz, y, always |
+| `spin` | A steady turn: pinwheels, wheels, fans. `amp` is unused, `spd` is turns per second. | -, 0.4, y, always |
+| `tick` | Steps of `amp` degrees with a quick ease: clock hands, counters. | 30°, 1 step/s, z, always |
+| `blink` | On for `amp` of each cycle (duty): bulbs. | 0.7, 0.8 Hz, -, night |
+| `flicker` | Shown and scale-wobbled: flames, fireflies, embers. | 0.12, 5 Hz, -, night |
+| `drip` | A drop swells, then falls `amp`. | 0.1, 0.45 Hz, -, open |
+| `steam` / `smoke` | Puff cards rise from the node. Takes `n`, `y` (offset up), `period`, `rise`, `drift`, `scale`. | -, -, -, open |
+
+Shared params:
+
+- `when=`: one or more of `always`, `open`, `closed`, `busy`, `idle`, `day`, `night`, joined with
+  `+`. The states:
+  - open: built and not removed, and for resort types `resort.isOpen(s)`
+  - busy: staff working there, or guests using it
+  - `obj.userData.life = { open, busy }` overrides both
+
+  A gated node eases in and out.
+- `busy=<k>`: a speed factor while busy.
+- `ph=<cycles>`: a phase offset, to put twins out of step (`bulbsA` / `bulbsB` with `ph=0.5`).
+
+Examples, from the showcase:
+
+    pinwheel~sclassic@spin:axis=z:spd=0.5
+    sign~sforest@sway:axis=x:amp=0.04:spd=0.35
+    bow0~sberry@flap:amp=0.25:spd=1.1
+    grind@spin:axis=z:spd=0.22:when=day+open
+    pipecap@smoke:y=0.06:n=3:scale=0.42:rise=0.55:drift=0.16
+    bulbsB~sclassic@blink:spd=0.7:amp=0.6:ph=0.5
+    flame@flicker:spd=4:amp=0.15
+
+Glow nodes (`blink`, `flicker`) use a `glow_lamp` material (`rs_bulb`, `rs_flame`, `rs_firefly`,
+`rs_pinkbulb`), so they light up at night.
+
+## 12. Staff and vendors
+
+**`@worker`** is where a staff beaver works, for types whose def has `jobs`:
+
+    M.anchor('worker:face=90:act=pickup1.4+serve3+fold1.6+talk1.2', (0.0, 0.0, -0.31))
+
+- `face` is in degrees: 90 faces +z (the camera), 0 faces +x.
+- `act` is a loop of BeaverChibi animations, each with its seconds.
+- Add `worker1`, `worker2`... for more slots.
+- `StaffSystem.workSpot` takes the spot from `paintedWorkSpot(s, i)`, rotated with the structure.
+- A spot inside the footprint is reached through a waypoint beside it.
+- `driveWork` plays `paintedAct(act, t)` and faces `face`.
+
+The animations: `idle talk walk run carry pickup chop hammer weld type sweep fold serve plow cheer
+wave sit stretch nervous tap_foot`. Some show a prop: `serve` a tray, `fold` towels, `sweep` a broom,
+`hammer` a mallet with sparks.
+
+**`@vendor`** is a beaver that comes with the building, for types with no staff job (a shed, a
+kiosk):
+
+    M.anchor('vendor:face=135:sc=0.8:act=hammer3+sweep2.4+pickup1.2+idle1.2', (0.43, 0.0, 0.1))
+
+- The beaver is a `BeaverChibi` with a seeded random look and `outfit=` (default `apron`).
+- `sc=` scales it (default 1). On a 1×1 building use about 0.8 and stand it beside the building, not in
+  front: its big head otherwise hides the walls, signs and windows.
+- It is shown while `when=` holds (default `day+open`).
+- If staff work at a type that has `jobs`, the vendor stays home.
+
+**Placing them.** A beaver is about 0.72 tall and 0.5 wide in a pose. Stand it behind the counter or
+the machine, facing out, never in front of the building's face. Leave about 0.25 of clear depth.

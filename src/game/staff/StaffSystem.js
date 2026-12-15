@@ -23,6 +23,7 @@ import { StaffMember } from './member.js';
 import { Candidates } from './candidates.js';
 import { Rescue } from './rescue.js';
 import { Popups } from './popups.js';
+import { paintedWorkSpot, paintedAct } from '../../world/painted.js'; // [v34 skins] '@worker' spots on painted models
 
 const rigMods = import.meta.glob('../../entities/beaverChibi.js', { eager: true });
 const RIG = rigMods['../../entities/beaverChibi.js'] || null;
@@ -145,6 +146,7 @@ export class StaffSystem {
     return { x: s.x + w / 2, z: s.z + d + 0.18 };
   }
   workSpot(s, i = 0, n = 1) {
+    const ps = paintedWorkSpot(s, i); if (ps) return ps; // [v34 skins] the painted model's '@worker' spot (behind the counter...)
     const { w, d } = this.fp(s);
     const gap = Math.min(0.55, (w + 0.4) / Math.max(1, n));
     const x = s.x + w / 2 + (i - (n - 1) / 2) * gap;
@@ -863,6 +865,7 @@ export class StaffSystem {
       const p = this.workSpot(s, i, Math.max(team.length, 1));
       if (Math.hypot(p.x - b.x, p.z - b.z) < 0.14) { b.sx = { st: 'work', t: 0, s, face: p.face }; return; }
       b.sx = { st: 'go', tx: p.x, tz: p.z, next: 'work', nextData: { s, face: p.face }, run: Math.hypot(p.x - b.x, p.z - b.z) > 5 };
+      if (p.via) b.sx = { ...b.sx, tx: p.via.x, tz: p.via.z, next: 'go', nextData: { tx: p.x, tz: p.z, next: 'work', nextData: { s, face: p.face } } }; // [v34 skins] round the side, not through the counter
       return;
     }
     // crew time: hand back to BeaverSystem (update() does it when wantCtl says so); meanwhile mill about
@@ -889,10 +892,10 @@ export class StaffSystem {
     const team = this.assignedTo(s);
     const p = this.workSpot(s, Math.max(0, team.indexOf(r)), Math.max(1, team.length));
     if (Math.hypot(p.x - b.x, p.z - b.z) > 0.3) { b.sx = { st: 'go', tx: p.x, tz: p.z, next: 'work', nextData: { s, face: p.face } }; return; }
-    sx.anim = J.anim || SKILL_ANIM[J.skill] || 'hammer';
+    sx.anim = paintedAct(p.act, sx.t) || J.anim || SKILL_ANIM[J.skill] || 'hammer'; // [v34 skins] + the spot's action loop
     // counter jobs face the customers (and the camera); bench jobs show a 3/4 profile
     const outward = sx.anim === 'serve' || sx.anim === 'type' || sx.anim === 'fold' || sx.anim === 'carry';
-    const face = outward ? Math.PI / 2 : (team.indexOf(r) % 2 ? Math.PI * 0.85 : Math.PI * 0.15);
+    const face = p.painted ? p.face : outward ? Math.PI / 2 : (team.indexOf(r) % 2 ? Math.PI * 0.85 : Math.PI * 0.15); // [v34 skins] painted spots face their way
     b.heading += angleDiff(b.heading, face) * Math.min(1, dt * 5);
     r.energy = clamp(r.energy - dt * 0.2 * (r.has('hardworker') ? 0.85 : 1), 0, 100);
     this.gainXp(r, dt * 0.17);

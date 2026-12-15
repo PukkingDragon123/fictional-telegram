@@ -8,6 +8,7 @@ import { stagesFor } from '../data/crops.js';
 import { natureCanvas } from '../art/natureArt.js';
 import { spriteImg, hasSprite } from './sprites.js';
 import './blueprint.css';
+import { mountBuildPicker } from './construct/SkinPicker.js'; // [v34 skins]
 
 const TABS = [
   { id: 'inv', icon: 'mailbox', name: 'Parcels' },
@@ -157,6 +158,7 @@ export class Blueprint {
   render() {
     if (!this.el) return;
     const game = this.game;
+    requestAnimationFrame(() => mountBuildPicker(this)); // [v34 skins] skin tags over the selected skinned build
     const tabs = this.visibleTabs();
     if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id || 'inv';
     const te = this.el.querySelector('.bp-tabs');
@@ -234,6 +236,8 @@ export class Blueprint {
 
   update(dt) {
     const game = this.game;
+    if (this.el && this._skpType !== (game.tool?.kind === 'build' ? game.tool.type : null)) mountBuildPicker(this); // [v34 skins] tool changed elsewhere
+    else if (this._skpType && this.open) this._skpPlace?.(); // [v34 skins] follow the sheet (it slides in)
     // terraforming wants to see the real colours: only a light blueprint wash
     const target = this.open ? (this.tab === 'terraform' || this.tab === 'paths' ? 0.3 : this.tab === 'construct' ? 0 : 1) : 0; // [v26 resort] paths: real colours too [v34 build] building rooms: real colours
     this.k += (target - this.k) * Math.min(1, dt * 5);

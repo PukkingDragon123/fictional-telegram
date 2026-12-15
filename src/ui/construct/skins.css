@@ -1,0 +1,42 @@
+/* [v34 skins] skin picker: paper swatch tags hanging on a twine (src/ui/construct/SkinPicker.js). Pixel art:
+   canvases at whole-number scale, hard pixel shadows, steps() motion. */
+.skp { position: relative; flex: 0 0 auto; pointer-events: auto; image-rendering: pixelated; }
+.skp canvas { display: block; image-rendering: pixelated; }
+.skp-rope { position: absolute; left: 0; top: 0; }
+.skp-title {
+  position: absolute; left: 50%; top: calc(var(--px) * -6); transform: translateX(-50%);
+  font-family: var(--font-title); font-size: 16px; letter-spacing: 2px; color: #fff3c0; white-space: nowrap;
+  text-shadow: 2px 0 0 #2a1a14, -2px 0 0 #2a1a14, 0 2px 0 #2a1a14, 0 -2px 0 #2a1a14, 2px 2px 0 #2a1a14;
+}
+.skp-tag {
+  position: absolute; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0;
+  animation: skp-sway 2.6s steps(8) infinite alternate;
+}
+.skp-tag.wig { animation: skp-wiggle .5s steps(6), skp-sway 2.6s steps(8) .5s infinite alternate; }
+.skp-in { display: block; transform-origin: 50% 0; transition: transform .1s steps(3); filter: drop-shadow(var(--px) var(--px) 0 rgba(20, 10, 5, .45)); }
+.skp-tag:hover .skp-in { transform: translateY(calc(var(--px) * -2)); }
+.skp-tag:active .skp-in { transform: scale(1.14, .84); }
+.skp-in.press { animation: skp-squash .32s steps(5); }
+.skp-tag.on .skp-in { filter: drop-shadow(var(--px) calc(var(--px) * 2) 0 rgba(20, 10, 5, .5)); }
+.skp-lab {
+  position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translate(-50%, 4px); opacity: 0; pointer-events: none;
+  font-family: var(--font-title); font-size: 18px; color: #fff; white-space: nowrap; transition: opacity .1s steps(2), transform .12s steps(3);
+  text-shadow: 2px 0 0 #2a1a14, -2px 0 0 #2a1a14, 0 2px 0 #2a1a14, 0 -2px 0 #2a1a14, 2px 2px 0 #2a1a14, 3px 3px 0 #2a1a14;
+}
+.skp-tag:hover .skp-lab, .skp-tag:focus-visible .skp-lab { opacity: 1; transform: translate(-50%, 0); }
+.skp-tag:focus { outline: none; }
+.skp-bit {
+  position: absolute; width: calc(var(--px) * 2); height: calc(var(--px) * 2); pointer-events: none; z-index: 2;
+  box-shadow: var(--px) var(--px) 0 rgba(20, 10, 5, .4); animation: skp-bit .5s steps(6) forwards;
+}
+/* the build menu: the strip floats over the world, above the blueprint sheet */
+.skp-float { position: fixed; left: 0; top: 0; z-index: 31; pointer-events: none; animation: skp-drop .35s steps(6) both; }
+.skp-float .skp { pointer-events: auto; }
+/* the placed-structure card: a row under the buttons */
+.skp-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; padding-top: 4px; border-top: 2px dashed #c8a878; }
+.skp-row > b { font-family: var(--font-title); font-size: 14px; color: #8a4a1a; font-weight: 400; }
+@keyframes skp-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes skp-wiggle { 0% { transform: rotate(-9deg); } 35% { transform: rotate(7deg); } 70% { transform: rotate(-4deg); } 100% { transform: rotate(0); } }
+@keyframes skp-squash { 0% { transform: scale(1.2, .78); } 40% { transform: scale(.9, 1.14); } 70% { transform: scale(1.05, .95); } 100% { transform: scale(1, 1); } }
+@keyframes skp-bit { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))); opacity: 0; } }
+@keyframes skp-drop { from { transform: translateY(-40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }

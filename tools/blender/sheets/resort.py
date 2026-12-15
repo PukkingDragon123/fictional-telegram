@@ -57,6 +57,44 @@ def stripe_tex(T, name, col, seed):
     c.save(os.path.join(T.OUT, name + '.png'))
 
 
+def gingham_tex(T, name, seed):
+    """[v34 skins] a tiling gingham (32 x 32: 4 squares of 8 px -> 1/8 unit at 64 texels / unit), neutral white /
+    light / mid so a material colour tints it (pink, red, green gingham from one texture): tex/<name>.png"""
+    import os
+    c = T.Canvas(32, 32, seed=seed)
+    for j in range(4):
+        for i in range(4):
+            a, b = i % 2, j % 2
+            v = 0xffffff if not (a or b) else (0x6a6a6a if (a and b) else 0xb4b4b4)
+            c.rect(i * 8, j * 8, i * 8 + 8, j * 8 + 8, c.jitter(v, 0.02))
+    for _ in range(70):  # woven threads
+        x, y = c.ri(0, 32), c.ri(0, 32)
+        c.rect(x, y, x + 1, y + 1, T.shade(0xd0d0d0, c.pick([0.9, 1.08])), alpha=0.35)
+    for k in range(0, 32, 2):
+        c.rect(0, k, 32, k + 1, 0x000000, alpha=0.04)
+    c.quantize(8)
+    c.save(os.path.join(T.OUT, name + '.png'))
+
+
+def bark_tex(T, name, seed):
+    """[v34 skins] rough bark (64 x 64): deep vertical furrows, ridges catching light, lichen flecks: tex/<name>.png"""
+    import math
+    import os
+    c = T.Canvas(64, 64, seed=seed)
+    c.fill(0x6a4428)
+    for k in range(9):
+        x = k * 7 + c.r(-1, 1)
+        for _ in range(5):
+            c.stroke(x + c.r(0, 4), c.r(0, 64), math.pi / 2 + c.r(-0.08, 0.08), c.r(10, 30), c.r(2, 3.5),
+                     c.pick([0x7a5232, 0x845a36, 0x6e482a]), alpha=0.9)
+        c.stroke(x + 5.5, c.r(0, 64), math.pi / 2 + c.r(-0.05, 0.05), c.r(16, 40), 1.2, 0x3a2414, alpha=0.9)
+        c.stroke(x + 1, c.r(0, 64), math.pi / 2, c.r(6, 18), 1, 0x9a6e44, alpha=0.7)
+    for _ in range(16):
+        c.dab(c.r(0, 64), c.r(0, 64), c.r(0.6, 1.4), c.pick([0x8aa860, 0xa8b878]), alpha=0.8)
+    c.quantize(10)
+    c.save(os.path.join(T.OUT, name + '.png'))
+
+
 def cards(T):
     sh = T.shade
     # tiling textures of this helper (not cards): striped awning canvas
@@ -418,3 +456,188 @@ def cards(T):
            '####.........', '####.........', '###..........'], 8, 4, {'#': 0x8a5430})
     c.rect(2, 2, 4, 4, 0x9aa4ac); c.rect(26, 2, 28, 4, 0x9aa4ac)
     yield 'resort_shovelsign', c
+
+    # ------------------------------------------------------------------ [v34 skins] detail level 2 showcase (appended)
+    # tiling textures: neutral gingham (tinted per material: pink, red, green), pink awning stripes, bark
+    gingham_tex(T, 'resort_gingham', 95)
+    stripe_tex(T, 'resort_stripes_pink', 0xe8608e, 94)
+    bark_tex(T, 'resort_bark', 96)
+    CHALK = 0xeef0e8
+
+    # chalk menu board (A-frame): wooden frame, slate, SCOOPS, three flavours with prices, a cone doodle
+    c = T.card(34, 42, 101)
+    c.rect(0, 0, 34, 42, 0x8a5a32)
+    c.rect(0, 0, 34, 1, 0xb07a44); c.rect(0, 41, 34, 42, 0x5a3418); c.rect(33, 0, 34, 42, 0x6a4424)
+    c.rect(2, 2, 32, 40, 0x2e3a34)
+    for _ in range(40):
+        c.dab(c.r(3, 31), c.r(3, 39), c.r(0.6, 1.4), c.pick([0x34423b, 0x28342e, 0x3a4840]), alpha=0.8)
+    txt(T, c, 'SCOOPS', 4, 4, 1, CHALK)
+    c.rect(4, 10, 30, 11, 0xa8b0a8)
+    for k, (col, price) in enumerate(((0xf4a0bc, '2'), (0x8ad8b0, '2'), (0x8a5a3a, '3'))):
+        y = 13 + k * 7
+        c.rect(5, y, 9, y + 4, col); c.rect(5, y, 9, y + 1, T.shade(col, 1.2)); c.rect(6, y + 4, 8, y + 5, 0xe8b060)
+        for x in range(11, 22, 2):
+            c.rect(x, y + 2, x + 1, y + 3, 0x9aa49c)
+        txt(T, c, price, 24, y, 1, 0xf6d860)
+        c.rect(28, y + 1, 29, y + 2, 0xf6d860); c.rect(28, y + 3, 29, y + 4, 0xf6d860)
+    px(c, ['.##.', '####', '.##.', '#..#', '.#.#', '.##.', '..#.'], 27, 32, {'#': CHALK})
+    px(c, ['#.#', '###', '.#.'], 6, 35, {'#': 0xf4a0bc})
+    c.quantize(12)
+    yield 'resort_chalkmenu', c
+
+    # ICE / CREAM signs, one per skin (font px 3 card px: about 1/32 unit at 96 texels / unit)
+    def tw(t, S):
+        return (sum(len(T.FONT[ch][0]) + 1 for ch in t) - 1) * S
+
+    def two_lines(c, a, b, y, col, foot, w):
+        for t, yy in ((a, y), (b, y + 18)):
+            x = (w - tw(t, 3)) // 2
+            txt(T, c, t, x + 1, yy + 1, 3, foot)
+            txt(T, c, t, x, yy, 3, col)
+    # classic: a cream board with a pink frame and scalloped foot
+    W = 76
+    c = T.card(W, 46, 102)
+    c.rect(0, 0, W, 40, 0xc8306a)
+    c.rect(3, 3, W - 3, 37, 0xf8ecd0)
+    for _ in range(60):
+        c.stroke(c.r(3, W - 3), c.r(4, 36), c.r(-0.03, 0.03), c.r(6, 20), 1, c.pick([0xf2e2c0, 0xfcf4e0]), alpha=0.7)
+    for k in range(7):
+        x = 3 + k * 10 + (W - 72) // 2
+        c.rect(x, 40, x + 8, 43, 0xc8306a); c.rect(x + 2, 43, x + 6, 45, 0xc8306a)
+    c.rect(0, 0, W, 1, 0xe85a8a); c.rect(0, 39, W, 40, 0x8a1a44)
+    for (x, y) in ((5, 5), (W - 7, 5), (5, 33), (W - 7, 33)):
+        c.rect(x, y, x + 2, y + 2, 0x6a6a74)
+    two_lines(c, 'ICE', 'CREAM', 4, 0xd8346a, 0x7a1a3a, W)
+    c.outline_alpha(INK, 1.0)
+    c.quantize(12)
+    yield 'resort_sign_ice', c
+    # forest: a rough bark-edged slab, carved letters, leaves and a toadstool on the corners
+    W = 80
+    k = W / 72
+    c = T.card(W, 52, 103)
+    c.poly([(2 * k, 12), (8 * k, 7), (30 * k, 8), (52 * k, 6), (68 * k, 10), (70 * k, 32), (66 * k, 46), (40 * k, 48), (14 * k, 47), (3 * k, 42)], 0x5a3a20)
+    c.poly([(5 * k, 13), (10 * k, 10), (30 * k, 11), (52 * k, 9), (65 * k, 12), (67 * k, 32), (63 * k, 43), (40 * k, 45), (14 * k, 44), (6 * k, 40)], 0xd8a868)
+    for _ in range(60):
+        c.stroke(c.r(8, W - 30), c.r(14, 42), c.r(-0.08, 0.08), c.r(6, 22), 1, c.pick([0xc89858, 0xe4b878, 0xb88a4c]), alpha=0.8)
+    two_lines(c, 'ICE', 'CREAM', 13, 0x4a2a14, 0xf0c888, W)
+    px(c, ['...gg...', '..gGGg..', '.gGGGGg.', 'gGGGGGGg', '.gGGGGg.', '..gGGk..', '.....k..'], 0, 0, {'g': 0x3a7a32, 'G': 0x7ac04a, 'k': 0x5a3a20})
+    px(c, ['....RRRRR....', '..RRWRRRWRR..', '.RRRRRRRRRRR.', 'RRRRRWRRRRRRR', 'rrrrrrrrrrrrr', '.....WWW.....', '.....WWW.....', '....wWWWw....'], W - 15, 0,
+       {'R': 0xd8453b, 'r': 0xa82a2a, 'W': 0xf6f2ea, 'w': 0xd8d0c0})
+    c.outline_alpha(INK, 1.0)
+    c.quantize(14)
+    yield 'resort_sign_ice_forest', c
+    # berry: a fat strawberry with a leafy crown, seeds, cream letters
+    W = 76
+    k = W / 66
+    c = T.card(W, 62, 104)
+    pts = [(33, 10), (46, 11), (58, 16), (64, 26), (62, 38), (54, 49), (42, 58), (33, 61), (24, 58), (12, 49), (4, 38), (2, 26), (8, 16), (20, 11)]
+    c.poly([(x * k, y) for x, y in pts], 0xd8345a)
+    c.poly([(x * k, y) for x, y in ((33, 12), (45, 13), (56, 18), (61, 27), (59, 36), (52, 46), (40, 54), (33, 56), (34, 22))], 0xc0284a)
+    c.poly([(x * k, y) for x, y in ((10, 18), (20, 13), (30, 13), (22, 18), (12, 26))], 0xf0607e)
+    for (x, y) in ((10, 32), (16, 46), (26, 52), (40, 52), (52, 44), (58, 32), (50, 22), (14, 22), (44, 16)):
+        x = int(x * k)
+        c.rect(x, y, x + 2, y + 1, 0xf6d860); c.rect(x, y + 1, x + 1, y + 2, 0xc89a30)
+    px(c, ['.g.......g.......g.', 'gGg.....gGg.....gGg', '.gGg...gGGGg...gGg.', '..gGGgGGGGGGGgGGg..', '...gGGGGGGGGGGGg...', '.....gGGGGGGGg.....', '........kk.........'],
+       W // 2 - 9, 0, {'g': 0x3a7a32, 'G': 0x6ab84a, 'k': 0x5a3a20})
+    two_lines(c, 'ICE', 'CREAM', 20, 0xfff4e0, 0x7a1430, W)
+    c.outline_alpha(0x4a1020, 1.0)
+    c.quantize(14)
+    yield 'resort_sign_ice_berry', c
+
+    # die-cut stickers: star, heart, cone (white rims)
+    c = T.card(40, 14, 105)
+    for (x, rows, col) in ((1, ['....#....', '...###...', '#########', '.#######.', '..#####..', '.###.###.', '.##...##.'], 0xf6c830),
+                           (14, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], 0xe8507a),
+                           (26, ['.#####.', '#######', '#######', '.#.#.#.', '..#.#..', '..###..', '...#...'], 0xf4a0bc)):
+        for j, row in enumerate(rows):
+            for i, ch in enumerate(row):
+                if ch == '#':
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            c.rect(x + i + dx + 1, 3 + j + dy, x + i + dx + 2, 4 + j + dy, 0xfaf8f0)
+        px(c, rows, x + 1, 3, {'#': col})
+    px(c, ['#.#.#', '.#.#.'], 27, 8, {'#': 0xe8b060})
+    c.outline_alpha(0x8a8a94, 1.0)
+    yield 'resort_stickers', c
+
+    # chalk doodles on the paving: a heart, a cone, a sun, hopscotch squares
+    c = T.card(48, 30, 106)
+    def chalk(rows, x, y, col):
+        for j, row in enumerate(rows):
+            for i, ch in enumerate(row):
+                if ch == '#' and (i * 7 + j * 3 + x) % 9:
+                    c.rect(x + i, y + j, x + i + 1, y + j + 1, col)
+    chalk(['.##.##.', '#..#..#', '#.....#', '.#...#.', '..#.#..', '...#...'], 2, 2, 0xf8a8c8)
+    chalk(['.###.', '#...#', '#####', '.#.#.', '.#.#.', '..#..'], 13, 3, 0xf8f0d8)
+    chalk(['#.#.#', '.###.', '##.##', '.###.', '#.#.#'], 22, 2, 0xf6d860)
+    for k in range(3):
+        chalk(['########', '#......#', '#......#', '#......#', '########'], 4 + k * 8, 14 + (k % 2) * 2, 0xa8d8f8)
+    chalk(['#####', '#...#', '#####'], 32, 18, 0xa8d8f8)
+    yield 'resort_doodle', c
+
+    # tool pegboard: holes, painted tool outlines, a saw, a hammer, a wrench, a trowel hung on pegs
+    c = T.card(46, 32, 107)
+    c.rect(0, 0, 46, 32, 0xb88a58)
+    c.rect(0, 0, 46, 1, 0xd0a070); c.rect(0, 31, 46, 32, 0x6a4424); c.rect(0, 0, 1, 32, 0x8a5a32); c.rect(45, 0, 46, 32, 0x6a4424)
+    for y in range(3, 31, 4):
+        for x in range(3, 45, 4):
+            c.rect(x, y, x + 1, y + 1, 0x6a4a2a)
+    px(c, ['########', '#######.', '######..', '#####...', '####....', '..##....', '..##....', '..##....'], 3, 4, {'#': 0x9aa4ac})
+    c.rect(5, 9, 7, 16, 0x8a4a22)
+    px(c, ['#####', '#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'], 14, 6, {'#': 0x5a5a64})
+    c.rect(16, 8, 17, 14, 0xc08040)
+    px(c, ['#.#', '###', '.#.', '.#.', '.#.', '.#.', '###', '#.#'], 24, 5, {'#': 0x9aa4ac})
+    px(c, ['.###.', '#####', '#####', '.###.', '..#..', '..#..', '..#..'], 32, 6, {'#': 0xb8c0c8})
+    c.rect(34, 13, 35, 17, 0x8a4a22)
+    # white painted outlines where the missing tools hang (a pliers, a screwdriver, a mallet)
+    for rows, x0, y0 in ((['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'], 4, 21), (['.#.', '.#.', '.#.', '.#.', '###', '###', '###'], 15, 20),
+                         (['#####', '#...#', '#####', '..#..', '..#..', '..#..'], 25, 21), (['.###.', '#...#', '#...#', '.###.'], 36, 22)):
+        px(c, rows, x0, y0, {'#': 0xf6f2ea})
+    c.quantize(12)
+    yield 'resort_pegboard', c
+
+    # TOOLS signs per skin (shed): classic board, forest log slice, berry strawberry
+    yield 'resort_tools', T.sign('TOOLS', board=(0xf6ecd0, 0xeee2c4, 0xfaf2dc), edge=0x6a4424, ink=ink(0x3a6a2a, 0x5a9a3a, 0x2a4a1a),
+                                 outline=0x14240a, seed=108, pad=10)
+    c = T.card(40, 40, 109)
+    for r, col in ((19.5, 0x5a3a20), (17, 0xd8a868), (12, 0xc89858), (7, 0xd8a868), (3, 0xb88a4c)):
+        for y in range(40):
+            for x in range(40):
+                if (abs(x + 0.5 - 20) ** 2.4 + abs(y + 0.5 - 20) ** 2.4) ** (1 / 2.4) <= r:
+                    c.rect(x, y, x + 1, y + 1, col)
+    px(c, ['...........##', '..........###', '.........###.', '........###..', '.......###...', '..##..###....', '.####.##.....',
+           '######.......', '.####........', '..##.........'], 13, 14, {'#': 0x4a2a14})
+    px(c, ['..gg', '.gGG', 'gGGg', '.gg.'], 4, 4, {'g': 0x4a8a3a, 'G': 0x7ac04a})
+    c.outline_alpha(INK, 1.0)
+    c.quantize(10)
+    yield 'resort_tools_forest', c
+    c = T.card(40, 42, 110)
+    c.poly([(20, 7), (30, 8), (37, 15), (38, 24), (32, 34), (20, 41), (8, 34), (2, 24), (3, 15), (10, 8)], 0xd8345a)
+    c.poly([(20, 9), (29, 10), (35, 16), (36, 24), (31, 32), (20, 38), (22, 18)], 0xc0284a)
+    for (x, y) in ((8, 18), (10, 28), (18, 34), (28, 30), (32, 20), (14, 12), (26, 12)):
+        c.rect(x, y, x + 2, y + 1, 0xf6d860)
+    px(c, ['g...g...g', 'gGg.g.gGg', '.gGGGGGg.', '...gkg...'], 16, 0, {'g': 0x3a7a32, 'G': 0x6ab84a, 'k': 0x5a3a20})
+    px(c, ['......##', '.....###', '....###.', '...###..', '.#.##...', '####....', '.##.....'], 15, 18, {'#': 0xfff4e0})
+    c.outline_alpha(0x4a1020, 1.0)
+    c.quantize(10)
+    yield 'resort_tools_berry', c
+
+    # mailbox: a postage stamp, a bundle of letters with a string, a brass house number
+    c = T.card(16, 18, 111)
+    for y in range(18):
+        for x in range(16):
+            if (x in (0, 15) and y % 2 == 0) or (y in (0, 17) and x % 2 == 0):
+                continue
+            c.rect(x, y, x + 1, y + 1, 0xfaf6ea)
+    c.rect(2, 2, 14, 16, 0x5ab0e8); c.rect(2, 12, 14, 16, 0x4a9a4a)
+    px(c, ['.##.', '####', '####', '.##.'], 9, 4, {'#': 0xf6d860})
+    px(c, ['#....', '##...', '###.#', '#####'], 3, 8, {'#': 0x6a8aa8})
+    yield 'resort_stamp', c
+    c = T.card(22, 16, 112)
+    for k, col in enumerate((0xf6ecd8, 0xe8f0f8, 0xf8e4e8)):
+        c.rect(1 + k, 2 + k * 4, 19 + k, 9 + k * 4, col)
+        c.rect(1 + k, 2 + k * 4, 19 + k, 3 + k * 4, T.shade(col, 0.88))
+    c.rect(4, 11, 9, 13, 0xd8453b); c.rect(15, 3, 18, 5, 0x5ab0e8)
+    c.rect(11, 1, 12, 16, 0xc8a070); c.rect(1, 8, 21, 9, 0xc8a070)
+    c.outline_alpha(0x6a6a74, 1.0)
+    yield 'resort_letters', c

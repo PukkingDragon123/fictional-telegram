@@ -56,6 +56,7 @@ function fallbackNest(kind) {
 }
 import { blinkOn } from '../world/world.js';
 import { paintRestaurant, paintStructure, paintedDamage } from '../world/painted.js'; // [v34 paint]
+import { skinsFor } from '../world/skins.js'; // [v34 skins]
 
 export const PLATFORM_DECK_Y = 0.6;
 const geoCache = new Map();
@@ -164,7 +165,7 @@ export class StructureSystem {
     return { ok: true, onPlatform: onPlatform ? occ : null };
   }
 
-  place(type, x, z, { instant = false, free = false } = {}) {
+  place(type, x, z, { instant = false, free = false, skin = null } = {}) { // [v34 skins] skin
     const def = STRUCTURES[type];
     const chk = this.canPlace(type, x, z);
     if (!chk.ok) return null;
@@ -175,6 +176,7 @@ export class StructureSystem {
       stock: def.food ? def.food.max * 0.5 : 0, bugCount: 0, timer: Math.random() * 3, open: false,
       platform: chk.onPlatform ? chk.onPlatform.id : 0, top: 0, obj: null, removed: false, assigned: null,
       seed: Math.floor(Math.random() * 1000), paid: free ? 0 : def.cost,
+      skin: skinsFor(type).length ? skin || this.game.state?.skinPick?.[type] || 'classic' : 'classic', // [v34 skins] src/world/skins.js
     };
     if (s.platform) {
       chk.onPlatform.top = s.id;
@@ -989,6 +991,7 @@ export class StructureSystem {
       if (s.store && Object.keys(s.store).length) ex.st = s.store;
       if (s.made) ex.m = s.made;
       if (s.rot != null) ex.r = s.rot;
+      if (s.skin && s.skin !== 'classic') ex.sk = s.skin; // [v34 skins] (old saves: classic)
       if (Object.keys(ex).length) row.push(ex);
       return row;
     });
@@ -1005,7 +1008,22 @@ export class StructureSystem {
       if (ex?.st) s.store = { ...ex.st };
       if (ex?.m) s.made = ex.m;
       if (ex?.r != null) s.rot = ex.r;
+      s.skin = ex?.sk || 'classic'; // [v34 skins]
       this.buildMesh(s);
     }
+  }
+
+  /** [v34 skins] reskin a placed structure live (src/world/skins.js): rebuild its model, squash pop, a sound */
+  setSkin(s, id) {
+    if (!s || s.removed || !skinsFor(s.type).includes(id) || s.skin === id) return false;
+    s.skin = id;
+    this.buildMesh(s);
+    s.popT = 0.45;
+    this.game.audio?.play?.('sticker', { volume: 0.5, pitch: 0.9 + Math.random() * 0.2 });
+    this.game.audio?.play?.('pop_in', { volume: 0.35 });
+    const [fw, fd] = s.def.size || [1, 1];
+    this.game.particles?.sparkle?.(s.x + fw / 2, this.baseY(s) + 0.8, s.z + fd / 2, 8, 0xfff0c0);
+    this.game.save?.();
+    return true;
   }
 }

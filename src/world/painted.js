@@ -36,9 +36,21 @@
 // kind: lit | cutout | glow_room | glow_lamp | glass | water.
 // Node extras { cast, receive } set the shadows; empties named '@name' are anchors
 // (root.userData.anchors.name = [x, y, z]).
+// [v34 skins] Node names carry skins, seed variants and ambient life (tools/blender/STYLE.md "Skins", "Ambient life"):
+//   '<name>~s<skin>[+<skin>]'  kept only for those skins; an unmarked '<name>' is the default for skins without their own
+//   '<name>~v<k>'              seed colour variants (one kept: seed % count)
+//   '<name>@<verb>[:k=v]...'   animated in paintedTick: sway flap bob spin tick blink flicker steam smoke drip
+//   '@worker[:face=..:act=..]' StaffSystem work spot (paintedWorkSpot), '@vendor[:act=..:outfit=..]' an attached
+//                              beaver for unstaffed types. Per-skin retex / tint: asset.extras.paintskins.
+//   paintedWorkSpot(s, i)  -> { x, z, face, act, via } | null      paintedAct(act, t) -> anim name
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'; // [v34 skins] GLBs ship EXT_meshopt_compression (tools/blender/lib/meshopt_glb.mjs)
 import { patchVoxelMaterial } from './weatherFx.js';
+import { skinOf, skinsFor } from './skins.js'; // [v34 skins]
+import { BeaverChibi } from '../entities/beaverChibi.js'; // [v34 skins] '@vendor' figures
+import { rollLook } from '../data/staffGen.js'; // [v34 skins]
+import { mulberry32 } from '../core/rng.js'; // [v34 skins]
 import CARDS from '../assets/models/tex/cards.json';
 
 const GLB = import.meta.glob(['../assets/models/*.glb.gz', '../assets/models/*.glb'], { eager: true, query: '?url', import: 'default' });
@@ -175,10 +187,11 @@ export function paintedTick(time = 0, night = 0) {
     smokeMat?.color.copy(DAY_SMOKE).lerp(NIGHT_SMOKE, n);
   }
   if (waterTex) waterTex.offset.set(Math.sin(time * 0.21) * 0.06, (time * 0.025) % 1);
+  lifeTick(time, n); // [v34 skins] ambient life on the models on screen
 }
 
 // ------------------------------------------------------------------ loading
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // [v34 skins] lossless meshopt streams (about 30% smaller)
 const templates = new Map(); // id -> Object3D (decoded)
 const pending = new Map(); // id -> Promise<Object3D>
 
@@ -202,7 +215,7 @@ function decode(gltf) {
   const conv = new Map(); // quantized attribute -> float attribute (the primitives of a node share them)
   const byPos = new Map(); // float position attribute -> geometries using it (for the normals)
   root.traverse((o) => {
-    if (o.name?.startsWith('@')) { anchors[o.name.slice(1)] = [o.position.x, o.position.y, o.position.z]; return; }
+    if (o.name?.startsWith('@')) { anchors[parseNode(o).base] = [o.position.x, o.position.y, o.position.z]; return; } // [v34 skins] '@key:k=v' -> key
     if (q && Math.abs(o.scale.x - q.pos) < 1e-7) o.scale.set(1, 1, 1); // the position quantum, baked below
     if (!o.isMesh) return;
     const g = o.geometry;
@@ -230,6 +243,7 @@ function decode(gltf) {
   });
   root.userData.anchors = anchors;
   root.userData.painted = true;
+  root.userData.skins = gltf.asset?.extras?.paintskins || gltf.parser?.json?.asset?.extras?.paintskins || null; // [v34 skins] { skin: { retex, tint } }
   return root;
 }
 
@@ -539,7 +553,8 @@ export function paintStructure(s, obj) {
   if (!PAINTED_ON || !obj || obj.userData.paintClaim) return false;
   const id = structurePaintId(s);
   if (!id) return false;
-  return paintObject(id, obj, { preview: !!s.preview, ghost: s.built === false, seed: s.seed }); // [v34 resort] seed: colour variants
+  const sk = s.preview ? clockGame?.state?.skinPick?.[s.type] : s.skin; // [v34 skins] the build menu's pick for the ghost
+  return paintObject(id, obj, { preview: !!s.preview, ghost: s.built === false, seed: s.seed, skin: skinsFor(s.type).includes(sk) ? sk : skinOf(s), s }); // [v34 resort] seed: colour variants // [v34 skins] skin, life state
 }
 
 /** Swap any voxel group for painted model `id` (structures go through paintStructure; a landmark,
@@ -567,13 +582,14 @@ export function paintObject(id, obj, opts = {}) {
     const ghost = opts.ghost ? old.find((o) => o.isMesh)?.material : null; // still under construction
     // [v34 resort] seed colour variants: of sibling nodes '<name>~v0', '<name>~v1'... only the one for seed % count
     // stays, renamed '<name>' (so it rides like any other node)
-    const vn = m.children.filter((n) => /~v\d+$/.test(n.name || ''));
-    const vbase = (n) => n.name.replace(/~v\d+$/, '');
-    for (const n of vn) {
-      const b = vbase(n), cnt = vn.filter((o) => vbase(o) === b).length;
-      if (+n.name.slice(n.name.lastIndexOf('~v') + 2) !== ((opts.seed | 0) % cnt + cnt) % cnt) n.removeFromParent();
-      else n.name = b;
-    }
+    // [v34 skins] + '~s<skin>' nodes for the chosen skin, '@<verb>' life nodes, '@anchor:k=v' params (pickNodes)
+    const lifeNodes = pickNodes(m, opts.skin || 'classic', opts.seed);
+    const SK = m.userData.skins?.[opts.skin || 'classic']; // [v34 skins] M.skin(): whole-model texture swaps / tints for this skin
+    if (SK) m.traverse((o) => {
+      if (!o.isMesh || o.userData.ptex == null) return;
+      const tex = SK.retex?.[o.userData.ptex] || o.userData.ptex, tint = SK.tint?.[o.userData.ptex] ?? null;
+      if (tex !== o.userData.ptex || tint != null) { o.material = material(tex, o.userData.pkind, tint); o.userData.ptex = tex; }
+    });
     const riders = [];
     for (const node of m.children.slice()) {
       if (!node.name || node.name.startsWith('@') || STATIC_NODES.has(node.name)) continue;
@@ -600,9 +616,341 @@ export function paintObject(id, obj, opts = {}) {
     obj.add(m);
     if (ghost) m.traverse((o) => { if (o.isMesh) { o.material = ghost; o.castShadow = false; } });
     obj.userData.painted = m;
+    if (!opts.preview) lifeAdd(obj, m, lifeNodes, opts); // [v34 skins]
   };
   if (opts.preview) { const m = paintedModelSync(id); if (m) apply(m); return !!m; }
   return whenReady(id, apply);
+}
+
+// ------------------------------------------------------------------ [v34 skins] skins, variants, ambient life, work spots
+// Node name grammar (tools/blender/STYLE.md "Skins", "Ambient life"):
+//   [@]<base>[~s<skin>[+<skin>]][~v<k>][:<k>=<v>...][@<verb>[:<k>=<v>...]]...
+// GLTFLoader strips ': . / [ ]' from .name; the full name stays in userData.name.
+const sanitize = (t) => t.replace(/[[\].:/]/g, '').replace(/\s/g, '_');
+function kvParams(list) {
+  const o = {};
+  for (const e of list) {
+    const i = e.indexOf('=');
+    if (i <= 0) continue;
+    const v = e.slice(i + 1);
+    o[e.slice(0, i)] = v !== '' && isFinite(+v) ? +v : v;
+  }
+  return o;
+}
+function parseNode(n) {
+  let raw = String(n.userData?.name || n.name || '');
+  const anchor = raw.startsWith('@');
+  if (anchor) raw = raw.slice(1);
+  const [head, ...verbs] = raw.split('@');
+  const [h0, ...hp] = head.split(':');
+  let base = h0, skins = null, v = -1;
+  for (let mm; (mm = /~(?:v(\d+)|s([a-z0-9+]+))$/i.exec(base)); base = base.slice(0, mm.index)) {
+    if (mm[1] != null) v = +mm[1];
+    else skins = mm[2].toLowerCase().split('+');
+  }
+  const life = verbs.map((t) => { const [verb, ...p] = t.split(':'); return { verb: verb.toLowerCase(), p: kvParams(p) }; });
+  return { base, anchor, skins, v, params: kvParams(hp), life };
+}
+
+/** keep the nodes for this skin and seed (top-level children of m), rename them to their base name; rebuild the
+ *  anchors (+ their params); returns the life nodes [[node, [{ verb, p }]]] */
+function pickNodes(m, skin, seed) {
+  const groups = new Map();
+  for (const n of m.children) {
+    const p = parseNode(n);
+    const k = (p.anchor ? '@' : '') + p.base;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push([n, p]);
+  }
+  const anchors = {}, params = {}, life = [];
+  for (const list of groups.values()) {
+    let keep = list;
+    if (list.some(([, p]) => p.skins)) {
+      const mine = list.filter(([, p]) => p.skins?.includes(skin));
+      keep = mine.length ? mine : list.filter(([, p]) => !p.skins); // no node of its own: the unmarked default (if any)
+    }
+    const vs = [...new Set(keep.filter(([, p]) => p.v >= 0).map(([, p]) => p.v))].sort((a, b) => a - b);
+    const pick = vs.length ? vs[((seed | 0) % vs.length + vs.length) % vs.length] : -1;
+    for (const e of list) {
+      const [n, p] = e;
+      if (!keep.includes(e) || (p.v >= 0 && p.v !== pick)) { n.removeFromParent(); continue; }
+      if (p.skins || p.v >= 0 || p.life.length || p.anchor) n.name = (p.anchor ? '@' : '') + sanitize(p.base);
+      if (p.anchor) {
+        anchors[p.base] = [n.position.x, n.position.y, n.position.z];
+        params[p.base] = p.params;
+        if (p.params.act) p.params.acts = parseAct(p.params.act);
+      }
+      if (p.life.length) life.push([n, p.life]);
+    }
+  }
+  m.userData.anchors = anchors;
+  m.userData.anchorParams = params;
+  return life;
+}
+
+// 'serve2.6+fold1.6' -> [['serve', 2.6], ['fold', 1.6]]
+function parseAct(t) {
+  const out = [];
+  for (const a of String(t).split('+')) { const mm = /^([a-z_]+?)([\d.]+)?$/i.exec(a); if (mm) out.push([mm[1], mm[2] ? +mm[2] : 2]); }
+  return out.length ? out : null;
+}
+/** the anim of an action loop (paintedWorkSpot().act) at time t */
+export function paintedAct(acts, t) {
+  if (!acts?.length) return null;
+  let T = 0;
+  for (const a of acts) T += a[1];
+  let u = ((t % T) + T) % T;
+  for (const a of acts) { if (u < a[1]) return a[0]; u -= a[1]; }
+  return acts[0][0];
+}
+
+const _wv = new THREE.Vector3(), _wd = new THREE.Vector3();
+/** StaffSystem.workSpot: where beaver i works at s, from the painted model's '@worker' ('@worker1'...) anchor:
+ *  world { x, z, face (heading: 0 = +x, PI / 2 = +z), act (action loop or null), via (a waypoint beside the
+ *  building when the spot is inside its footprint, or null), painted: true }, or null (no such anchor) */
+export function paintedWorkSpot(s, i = 0) {
+  const m = s?.obj?.userData?.painted;
+  if (!m?.isObject3D) return null;
+  const key = i ? 'worker' + i : 'worker';
+  const a = m.userData.anchors?.[key];
+  if (!a) return null;
+  const P = m.userData.anchorParams?.[key] || {};
+  m.updateWorldMatrix(true, false);
+  const f = ((P.face ?? 90) * Math.PI) / 180;
+  _wd.set(Math.cos(f), 0, Math.sin(f)).transformDirection(m.matrixWorld);
+  const [w, d] = s.def?.size || [1, 1];
+  let via = null;
+  if (Math.abs(a[0]) < w / 2 && Math.abs(a[2]) < d / 2) {
+    _wv.set(a[0] < 0 ? -w / 2 - 0.22 : w / 2 + 0.22, a[1], a[2]).applyMatrix4(m.matrixWorld);
+    via = { x: _wv.x, z: _wv.z };
+  }
+  _wv.fromArray(a).applyMatrix4(m.matrixWorld);
+  return { x: _wv.x, z: _wv.z, face: Math.atan2(_wd.z, _wd.x), act: P.acts || null, via, painted: true };
+}
+
+// ambient life: per painted structure on screen, '<name>@<verb>' nodes move in paintedTick. Defaults per verb:
+// amp (sway / flap: radians, bob / drip: world units, flicker: scale, blink: lit fraction, tick: degrees per
+// step), spd (cycles per second; spin: turns per second), axis, when (always | open | busy | idle | closed |
+// night | day, joined with '+'), busy (speed factor while busy), ph (phase offset, cycles)
+const LIFE_DEF = {
+  sway: { amp: 0.06, spd: 0.5, axis: 'z', when: '' },
+  flap: { amp: 0.1, spd: 1.4, axis: 'x', when: '' },
+  bob: { amp: 0.015, spd: 0.7, axis: 'y', when: '' },
+  spin: { amp: 1, spd: 0.4, axis: 'y', when: '' },
+  tick: { amp: 30, spd: 1, axis: 'z', when: '' },
+  blink: { amp: 0.7, spd: 0.8, axis: 'y', when: 'night' },
+  flicker: { amp: 0.12, spd: 5, axis: 'y', when: 'night' },
+  steam: { amp: 1, spd: 1, axis: 'y', when: 'open' },
+  smoke: { amp: 1, spd: 1, axis: 'y', when: 'open' },
+  drip: { amp: 0.1, spd: 0.45, axis: 'y', when: 'open' },
+};
+const AX = { x: 0, y: 1, z: 2 };
+const LIFE = new Set();
+let lifeFrame = 0, lifeLast = 0;
+const TAU = Math.PI * 2;
+const hashSeed = (seed) => (((seed | 0) * 2654435761) >>> 0) / 4294967296;
+
+function lifeAdd(obj, m, nodes, opts) {
+  const vend = m.userData.anchors.vendor ? m.children.find((n) => n.name === '@vendor') : null;
+  if (!nodes.length && !vend) return;
+  const ph0 = hashSeed(opts.seed ?? 0);
+  const L = { obj, m, s: opts.s || null, e: [], seen: -9, gone: 0, stT: 0, open: true, busy: false, vendor: null, seed: opts.seed | 0 };
+  for (const [n, verbs] of nodes) {
+    for (const { verb, p } of verbs) {
+      const D = LIFE_DEF[verb];
+      if (!D) { console.warn('[painted] unknown life verb @' + verb, n.name); continue; }
+      const axis = AX[p.axis] ?? AX[D.axis];
+      const e = {
+        n, verb, amp: p.amp ?? D.amp, spd: p.spd ?? D.spd, axis, busyK: p.busy ?? 1, g: -1,
+        when: String(p.when ?? D.when).split('+').filter((w) => w && w !== 'always'),
+        p: ph0 + (p.ph ?? 0) + (n.id % 7) * 0.137,
+        b: [n.position.x, n.position.y, n.position.z, n.rotation.x, n.rotation.y, n.rotation.z, n.scale.x, n.scale.y, n.scale.z],
+        fx: null,
+      };
+      if (verb === 'tick') e.amp = (e.amp * Math.PI) / 180;
+      if (verb === 'steam' || verb === 'smoke') {
+        const steam = verb === 'steam';
+        e.fx = smokePuffs([n.position.x, n.position.y + (p.y ?? 0), n.position.z], {
+          n: p.n ?? 4, cards: steam ? ['steam_m', 'puff_s', 'steam_m', 'puff_s'] : undefined, period: p.period ?? (steam ? 2.8 : 3.4),
+          rise: p.rise ?? (steam ? 0.55 : 0.9), drift: p.drift ?? (steam ? 0.1 : 0.28), scale: p.scale ?? (steam ? 0.6 : 0.8),
+        });
+        e.fx.group.visible = false;
+        n.parent.add(e.fx.group);
+        e.p *= 3;
+      }
+      L.e.push(e);
+    }
+  }
+  if (vend) {
+    const P = m.userData.anchorParams.vendor || {};
+    L.vendor = { at: vend, acts: P.acts || [['hammer', 3], ['idle', 1.5]], face: P.face ?? 90, sc: +P.sc || 1, outfit: P.outfit || 'apron',
+      when: String(P.when ?? 'day+open').split('+').filter((w) => w && w !== 'always'), rig: null, t: ph0 * 10, cur: '', g: 0 };
+  }
+  // seen this frame: the first painted mesh drawing (onBeforeRender only runs for meshes in view)
+  let probe = null;
+  m.traverse((o) => { if (!probe && o.isMesh && o.name === 'body') probe = o; });
+  if (!probe) m.traverse((o) => { if (!probe && o.isMesh) probe = o; });
+  if (probe) {
+    const prev = probe.onBeforeRender;
+    probe.onBeforeRender = function (...a) { L.seen = lifeFrame; return prev.apply(this, a); };
+  } else L.seen = Infinity;
+  LIFE.add(L);
+}
+
+function lifeDrop(L) {
+  LIFE.delete(L);
+  for (const e of L.e) e.fx?.group.removeFromParent();
+  if (L.vendor?.rig) { try { L.vendor.rig.dispose(); } catch (err) { /* already gone */ } }
+}
+
+const inScene = (o) => { for (let p = o; p; p = p.parent) if (p.isScene) return true; return false; };
+
+function lifeState(L) {
+  const g = clockGame, s = L.s;
+  let open = true, busy = false;
+  if (s) {
+    open = !!s.built && !s.removed;
+    if (open && s.def?.visit && g?.resort?.isOpen) { try { open = g.resort.isOpen(s); } catch (err) { /* keep */ } }
+    if (open) {
+      try {
+        busy = (g?.staff?.workersAt?.(s)?.length || 0) > 0 || (!!s.def?.visit && (g?.resort?.rtOf?.(s)?.users?.length || 0) > 0);
+      } catch (err) { busy = false; }
+    }
+  }
+  const u = L.obj.userData.life; // any game code can say so: obj.userData.life = { open, busy }
+  if (u?.open != null) open = !!u.open;
+  if (u?.busy != null) busy = !!u.busy;
+  L.open = open; L.busy = busy;
+}
+
+function gateOf(when, L, n) {
+  let k = 1;
+  for (const w of when) {
+    if (w === 'open') { if (!L.open) k = 0; }
+    else if (w === 'busy') { if (!L.busy) k = 0; }
+    else if (w === 'idle') { if (L.busy) k = 0; }
+    else if (w === 'closed') { if (L.open) k = 0; }
+    else if (w === 'night') { if (n < 0.4) k = 0; }
+    else if (w === 'day') { if (n > 0.6) k = 0; }
+  }
+  return k;
+}
+
+function lifeTick(time, night) {
+  let dt = time - lifeLast;
+  lifeLast = time;
+  dt = dt > 0 ? Math.min(dt, 0.1) : 0;
+  const g = clockGame;
+  if (g?.state?.paused) dt = 0;
+  lifeFrame++;
+  if (!LIFE.size) return;
+  const sweep = (lifeFrame & 63) === 0;
+  const wind = Math.max(0.6, Math.min(1.8, 0.7 + 0.3 * (g?.wind ?? 1)));
+  for (const L of LIFE) {
+    if (sweep) {
+      if (!inScene(L.obj)) { if (++L.gone > 5) lifeDrop(L); continue; }
+      L.gone = 0;
+    }
+    if (lifeFrame - L.seen > 2) continue; // off screen: frozen
+    if ((L.stT -= dt) <= 0 || L.stT > 1) { L.stT = 0.5; lifeState(L); }
+    const busyOn = L.busy;
+    for (const e of L.e) {
+      const tgt = gateOf(e.when, L, night);
+      e.g = e.g < 0 ? tgt : e.g + (tgt - e.g) * Math.min(1, dt * 2.5);
+      const G = e.g, n = e.n, b = e.b;
+      const sp = e.spd * (busyOn ? e.busyK : 1);
+      switch (e.verb) {
+        case 'sway': {
+          e.p += dt * sp;
+          const v = b[3 + e.axis] + e.amp * G * wind * (Math.sin(e.p * TAU) * 0.75 + Math.sin(e.p * TAU * 2.3 + 1.3) * 0.25);
+          if (e.axis === 0) n.rotation.x = v; else if (e.axis === 1) n.rotation.y = v; else n.rotation.z = v;
+          break;
+        }
+        case 'flap': {
+          e.p += dt * sp;
+          const q = e.p * TAU;
+          const v = b[3 + e.axis] + e.amp * G * wind * (Math.sin(q) * 0.55 + Math.sin(q * 2.7 + 0.4) * 0.3 + Math.sin(q * 5.3 + 2.1) * 0.15);
+          if (e.axis === 0) n.rotation.x = v; else if (e.axis === 1) n.rotation.y = v; else n.rotation.z = v;
+          break;
+        }
+        case 'bob': {
+          e.p += dt * sp;
+          const v = b[e.axis] + e.amp * G * Math.sin(e.p * TAU);
+          if (e.axis === 0) n.position.x = v; else if (e.axis === 1) n.position.y = v; else n.position.z = v;
+          break;
+        }
+        case 'spin': {
+          e.p += dt * sp * G;
+          const v = b[3 + e.axis] + (e.p % 1) * TAU;
+          if (e.axis === 0) n.rotation.x = v; else if (e.axis === 1) n.rotation.y = v; else n.rotation.z = v;
+          break;
+        }
+        case 'tick': {
+          if (G > 0.5) e.p += dt * sp;
+          const st = Math.floor(e.p), f = e.p - st;
+          const ease = Math.min(1, f / 0.12);
+          const v = b[3 + e.axis] - ((st % 360) + ease * ease * (3 - 2 * ease)) * e.amp;
+          if (e.axis === 0) n.rotation.x = v; else if (e.axis === 1) n.rotation.y = v; else n.rotation.z = v;
+          break;
+        }
+        case 'blink': {
+          e.p += dt * sp;
+          n.visible = G > 0.5 && e.p % 1 < e.amp;
+          break;
+        }
+        case 'flicker': {
+          e.p += dt * sp;
+          const q = e.p * TAU;
+          const k = 1 + e.amp * (Math.sin(q) * 0.5 + Math.sin(q * 2.7 + 1) * 0.3 + Math.sin(q * 6.1 + 2) * 0.2);
+          n.visible = G > 0.5;
+          n.scale.set(b[6] * k, b[7] * k, b[8] * k);
+          break;
+        }
+        case 'drip': {
+          e.p += dt * sp;
+          const k = e.p % 1;
+          n.visible = G > 0.5;
+          if (k < 0.6) { const s = 0.35 + 0.65 * (k / 0.6); n.scale.set(b[6] * s, b[7] * s, b[8] * s); n.position.y = b[1]; }
+          else { const f = (k - 0.6) / 0.4; n.scale.set(b[6], b[7], b[8]); n.position.y = b[1] - e.amp * f * f; }
+          break;
+        }
+        case 'steam': case 'smoke': {
+          e.p += dt * sp * G;
+          e.fx.group.visible = G > 0.03;
+          if (G > 0.03) { e.fx.update(e.p); e.fx.group.scale.setScalar(Math.max(0.05, G)); }
+          break;
+        }
+        default: break;
+      }
+    }
+    if (L.vendor) vendorTick(L, dt, night);
+  }
+}
+
+// an attached beaver working a loop at the '@vendor' anchor (types with no staffing of their own); with staff
+// working there, the staff beaver takes over and the vendor stays home
+function vendorTick(L, dt, night) {
+  const V = L.vendor;
+  let tgt = gateOf(V.when, L, night);
+  if (tgt && L.s?.def?.jobs && clockGame?.staff?.workersAt?.(L.s)?.length) tgt = 0;
+  V.g = tgt;
+  if (!V.rig) {
+    if (!tgt) return;
+    try {
+      V.rig = new BeaverChibi({ look: rollLook(mulberry32(L.seed * 7919 + 11)), outfit: V.outfit, seed: L.seed + 1 });
+    } catch (err) { console.warn('[painted] vendor', err); L.vendor = null; return; }
+    V.rig.root.position.copy(V.at.position);
+    V.rig.root.rotation.y = Math.PI / 2 - (V.face * Math.PI) / 180;
+    if (V.sc !== 1) V.rig.root.scale.multiplyScalar(V.sc); // '@vendor:sc=..' a smaller figure for a small building
+    V.rig.root.name = 'paintedVendor';
+    V.at.parent?.add(V.rig.root);
+  }
+  V.rig.root.visible = !!tgt;
+  if (!tgt) return;
+  V.t += dt;
+  const a = paintedAct(V.acts, V.t);
+  if (a !== V.cur) { V.cur = a; try { V.rig.play(a, { fade: 0.25 }); } catch (err) { /* unknown anim */ } }
+  V.rig.update(dt);
 }
 
 // the hot tub: steam cards rising, the duck bobbing, bubbles glinting

@@ -7,6 +7,7 @@
 //    them until you pay the beaver contract once for the lot.
 import * as THREE from 'three';
 import '../ui/buildmove.css';
+import { mountCardPicker } from '../ui/construct/SkinPicker.js'; // [v34 skins]
 
 export const HOLD_MS = 450;
 
@@ -173,6 +174,7 @@ export class BuildMove {
     }
     el.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.act(b.dataset.a); }));
     if (view === 'main') game.staff?.decorateCard?.(el, s, this); // [v26 staff] workers / residents + Assign / Upgrade
+    if (view === 'main') mountCardPicker(el, s, game); // [v34 skins] reskin tags (src/ui/construct/SkinPicker.js)
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
   }
 

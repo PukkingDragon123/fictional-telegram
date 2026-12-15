@@ -26,6 +26,7 @@ Materials (MATS) merge by (texture, kind) on export with extras {tex, kind}; src
 builds the three.js materials from those (the GLB carries no images: the texture set is shared).
 The shipped file is <id>.glb.gz (quantized, gzipped: quantize_glb, gzip_glb).
 """
+import re  # [v34 skins] node name checks
 import os
 import json
 import math
@@ -921,6 +922,62 @@ class Geo:
 
 
 # ====================================================================== model + export
+SKIN_IDS = ('classic', 'forest', 'berry')  # src/world/skins.js SKINS
+LIFE_VERBS = ('sway', 'flap', 'bob', 'spin', 'tick', 'blink', 'flicker', 'steam', 'smoke', 'drip')  # painted.js LIFE_DEF
+
+
+def node_tags(name):
+    """[v34 skins] (base, [skins] or None, variant or -1) of a node name (painted.js parseNode)"""
+    raw = name[1:] if name.startswith('@') else name
+    head = raw.split('@')[0].split(':')[0]
+    skins, v = None, -1
+    while True:
+        m = re.search(r'~(?:v(\d+)|s([a-z0-9+]+))$', head)
+        if not m:
+            break
+        if m.group(1) is not None:
+            v = int(m.group(1))
+        else:
+            skins = m.group(2).split('+')
+        head = head[:m.start()]
+    return head, skins, v
+
+
+def skin_nodes(names, skin='classic', var=0):
+    """[v34 skins] the node names that show for `skin` and seed variant index `var` (painted.js pickNodes rules)"""
+    tags = {n: node_tags(n) for n in names}
+    groups = {}
+    for n, (b0, sk, v) in tags.items():
+        groups.setdefault(('@' if n.startswith('@') else '') + b0, []).append(n)
+    out = set()
+    for g in groups.values():
+        keep = g
+        if any(tags[n][1] for n in g):
+            mine = [n for n in g if tags[n][1] and skin in tags[n][1]]
+            keep = mine or [n for n in g if not tags[n][1]]
+        vs = sorted({tags[n][2] for n in keep if tags[n][2] >= 0})
+        pick = vs[var % len(vs)] if vs else -1
+        out.update(n for n in keep if tags[n][2] < 0 or tags[n][2] == pick)
+    return out
+
+
+def check_node_name(name):
+    """[v34 skins] node name grammar (STYLE.md "Skins", "Ambient life"):
+    [@]<base>[~s<skin>[+<skin>]][~v<k>][:k=v...][@<verb>[:k=v...]]... ; Blender keeps 63 bytes of a name"""
+    if len(name.encode()) > 63:
+        raise SystemExit(f'[pt] node name over 63 bytes (Blender cuts it): {name}')
+    raw = name[1:] if name.startswith('@') else name
+    head, *verbs = raw.split('@')
+    for m in re.finditer(r'~s([a-z0-9+]+)', head):
+        for k in m.group(1).split('+'):
+            if k not in SKIN_IDS:
+                print(f'[pt] WARNING: {name}: unknown skin {k!r} (src/world/skins.js)')
+    for v in verbs:
+        verb = v.split(':')[0]
+        if verb not in LIFE_VERBS:
+            print(f'[pt] WARNING: {name}: unknown life verb @{verb} ({", ".join(LIFE_VERBS)})')
+
+
 class Model:
     def __init__(self, name, seed=1):
         self.name = name
@@ -931,28 +988,67 @@ class Model:
 
     def obj(self, name, pivot=(0, 0, 0), **kw):
         if name not in self.objs:
+            check_node_name(name)  # [v34 skins]
             self.objs[name] = Geo(self, name, pivot, **kw)
             self.order.append(name)
         return self.objs[name]
 
     def anchor(self, name, pos):
+        check_node_name('@' + name)  # [v34 skins]
         self.anchors[name] = Vector(pos)
+
+    def skin(self, skin, retex=None, tint=None):
+        """[v34 skins] per-skin material swaps for the whole model (asset.extras.paintskins, painted.js): retex
+        {tex: other_tex} swaps a texture, tint {tex: 0xRRGGBB} multiplies its colour, on every mesh using it"""
+        if not hasattr(self, 'skins'):
+            self.skins = {}
+        e = self.skins.setdefault(skin, {})
+        if retex:
+            e.setdefault('retex', {}).update(retex)
+        if tint:
+            e.setdefault('tint', {}).update({k: int(v) for k, v in tint.items()})
+        return self
 
     # -------------------------------------------------------------- vertex colours: AO + painted light
     def bake_colors(self, ao_dist=0.55, ao_rays=28, ao_strength=0.55, base_dark=0.86, base_h=0.45, top_light=0.07, ground=True,
                     ao_min=0.04, ao_floor=0.62):
-        allV, allF = [], []
-        for g in self.objs.values():
-            b = len(allV)
-            allV.extend(g.V)
-            for (f, mat, uv, tn) in g.F:
-                if MATS[mat][1] not in NO_OCCLUDE:
-                    allF.append(tuple(b + i for i in f))
-        if ground:
-            b = len(allV)
-            allV.extend([Vector((-40, -0.002, -40)), Vector((40, -0.002, -40)), Vector((40, -0.002, 40)), Vector((-40, -0.002, 40))])
-            allF.append((b, b + 3, b + 2, b + 1))
-        bvh = BVHTree.FromPolygons(allV, allF, all_triangles=False)
+        # [v34 skins] one occluder set per skin: only the nodes that show together shade each other (a skin's own
+        # nodes + the shared ones, seed variant 0 of each '~v' set), so stacked skin / variant copies never darken
+        # one another
+        tags = {g.name: node_tags(g.name) for g in self.objs.values()}
+        skinned = {}
+        for (b0, sk, v) in tags.values():
+            if sk:
+                skinned.setdefault(b0, set()).update(sk)
+
+        def shows(name, skin):
+            b0, sk, v = tags[name]
+            if v > 0:
+                return False
+            if sk:
+                return skin in sk
+            return not (b0 in skinned and skin in skinned[b0])
+
+        bvhs = {}
+
+        def bvh_of(skin):
+            if skin in bvhs:
+                return bvhs[skin]
+            allV, allF = [], []
+            for g in self.objs.values():
+                if not shows(g.name, skin):
+                    continue
+                b = len(allV)
+                allV.extend(g.V)
+                for (f, mat, uv, tn) in g.F:
+                    if MATS[mat][1] not in NO_OCCLUDE:
+                        allF.append(tuple(b + i for i in f))
+            if ground:
+                b = len(allV)
+                allV.extend([Vector((-40, -0.002, -40)), Vector((40, -0.002, -40)), Vector((40, -0.002, 40)), Vector((-40, -0.002, 40))])
+                allF.append((b, b + 3, b + 2, b + 1))
+            bvhs[skin] = BVHTree.FromPolygons(allV, allF, all_triangles=False)
+            return bvhs[skin]
         # hemisphere directions (cosine-ish), fixed per model for stable results
         rng = random.Random(1234)
         dirs = []
@@ -963,6 +1059,8 @@ class Model:
             dirs.append(Vector((rr * math.cos(th), math.sqrt(max(0, 1 - u1)), rr * math.sin(th))))
         self.colors = {}
         for g in self.objs.values():
+            sk = tags[g.name][1]
+            bvh = bvh_of(sk[0] if sk else 'classic')  # [v34 skins]
             # area-weighted vertex normals
             vn = [Vector() for _ in g.V]
             for (f, mat, uv, tn) in g.F:
@@ -1097,10 +1195,23 @@ class Model:
         )
         if blend:
             bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
-        if os.environ.get('PT_PREVIEW'):
-            render_preview(os.environ['PT_PREVIEW'], self.bobjs, yaw=float(os.environ.get('PT_YAW', '0')))
+        if os.environ.get('PT_PREVIEW'):  # [v34 skins] PT_SKIN=forest previews one skin (seed variant 0)
+            keep = skin_nodes([o.name for o in self.bobjs], os.environ.get('PT_SKIN', 'classic'), int(os.environ.get('PT_VAR', '0')))
+            for o in self.bobjs:
+                o.hide_render = o.name not in keep
+            sk = (getattr(self, 'skins', None) or {}).get(os.environ.get('PT_SKIN', 'classic'))
+            for o in (self.bobjs if sk else []):  # [v34 skins] the M.skin() swaps, as painted.js applies them
+                for i, m in enumerate(o.data.materials if o.type == 'MESH' else []):
+                    t = m.get('tex', '')
+                    nt, tc = sk.get('retex', {}).get(t, t), sk.get('tint', {}).get(t)
+                    if m and (nt != t or tc is not None):
+                        m2 = bpy.data.materials.new(m.name + '|' + nt)
+                        m2['tex'], m2['kind'] = nt, m['kind']
+                        setup_nodes(m2, nt, m['kind'], 0xffffff if tc is None else tc)
+                        o.data.materials[i] = m2
+            render_preview(os.environ['PT_PREVIEW'], [o for o in self.bobjs if o.name in keep], yaw=float(os.environ.get('PT_YAW', '0')))
         raw = os.path.getsize(path)
-        nvx = quantize_glb(path)
+        nvx = quantize_glb(path, extras={'paintskins': self.skins} if getattr(self, 'skins', None) else None)  # [v34 skins]
         glb = os.path.getsize(path)
         gz = gzip_glb(path)
         nv = sum(len(g.V) for g in self.objs.values())
@@ -1127,11 +1238,27 @@ def model_out(model_id):
     return os.path.join(ROOT, 'src', 'assets', 'models', model_id + '.glb')
 
 
+def meshopt_glb(path):
+    """[v34 skins] lossless EXT_meshopt_compression on the quantized GLB (lib/meshopt_glb.mjs, node): about
+    30% smaller once gzipped, byte-exact after decoding (STYLE.md "Size"). PT_NO_MESHOPT=1 skips it."""
+    import subprocess
+    if os.environ.get('PT_NO_MESHOPT'):
+        return False
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meshopt_glb.mjs')
+    try:
+        subprocess.run(['node', tool, path], check=True, capture_output=True, timeout=120)
+        return True
+    except Exception as e:  # no node: the plain GLB still works (painted.js decodes either)
+        print(f'[pt] meshopt skipped ({e}); shipping the plain quantized GLB')
+        return False
+
+
 def gzip_glb(path):
     """<id>.glb -> <id>.glb.gz (the shipped file: about 2.3x smaller; painted.js inflates it with
     DecompressionStream). PT_KEEP_GLB=1 keeps the plain .glb next to it for inspection (not shipped:
     delete it before a build, painted.js would load both)."""
     import gzip
+    meshopt_glb(path)  # [v34 skins]
     data = open(path, 'rb').read()
     gz = path + '.gz'
     with open(gz, 'wb') as f:
@@ -1270,10 +1397,11 @@ def card_sub(name, a, b, c, d):
 
 
 # ====================================================================== GLB quantization
-def quantize_glb(path):
+def quantize_glb(path, extras=None):
     """Rewrite a Blender GLB compactly: positions int16 (node scale = POS_STEP), normals int8,
     UVs int16 (step in asset.extras.paintq.uv), colours ubyte (display / COL_MAX), duplicate
-    vertices merged. src/world/painted.js turns it all back into float attributes on load."""
+    vertices merged. src/world/painted.js turns it all back into float attributes on load.
+    extras: more asset.extras ([v34 skins] 'paintskins': per-skin retex / tint, Model.skins)"""
     import struct
     import numpy as np
     b = open(path, 'rb').read()
@@ -1391,6 +1519,8 @@ def quantize_glb(path):
     J['asset'].pop('generator', None)
     J['scenes'] = [{'nodes': J['scenes'][J.get('scene', 0)]['nodes']}]
     J['asset'].setdefault('extras', {})['paintq'] = {'pos': POS_STEP, 'uv': uv_step, 'col': COL_MAX}
+    if extras:  # [v34 skins]
+        J['asset']['extras'].update(extras)
     for k in ('extensionsUsed', 'extensionsRequired'):
         J[k] = sorted(set(J.get(k, [])) | {'KHR_mesh_quantization'})
     while len(out) % 4:

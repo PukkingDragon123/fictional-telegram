@@ -43,6 +43,27 @@ pt.MATS.update({
 })
 
 
+# [v34 skins] skin palettes (STYLE.md "Skins"): forest = bark, moss, toadstools, ferns, pinecones, leaves;
+# berry = berry pinks, plums, cream, gingham, berries, jam
+for _t in ('resort_stripes_pink', 'resort_bark'):
+    pt.TEX[_t] = (64, 64, 64)
+pt.TEX['resort_gingham'] = (32, 32, 64)
+pt.MATS.update({
+    'rs_stripe_pink': ('resort_stripes_pink', 'lit', 0xffffff), 'rs_bark': ('resort_bark', 'lit', 0xffffff),
+    'rs_gingham_pink': ('resort_gingham', 'lit', 0xf48aa8), 'rs_gingham_red': ('resort_gingham', 'lit', 0xe85050),
+    'rs_gingham_green': ('resort_gingham', 'lit', 0x8ac06a), 'rs_moss': ('moss', 'lit', 0xffffff),
+    'rs_mush': ('trim', 'lit', 0xd8453b), 'rs_mush_d': ('trim', 'lit', 0xa82a2a), 'rs_mush_w': ('trim', 'lit', 0xf6f0e0),
+    'rs_leaf': ('trim', 'lit', 0x6ab040), 'rs_leaf_d': ('trim', 'lit', 0x3a7a32), 'rs_pine': ('trim', 'lit', 0x8a5a30),
+    'rs_twig': ('wood', 'lit', 0x8a6a48), 'rs_stump': ('trim', 'lit', 0xc89a60),
+    'rs_berry': ('trim', 'lit', 0xd8345a), 'rs_berry_d': ('trim', 'lit', 0xa8204a), 'rs_blueberry': ('trim', 'lit', 0x4a5ac0),
+    'rs_seed': ('trim', 'lit', 0xf6d860), 'rs_plumc': ('trim', 'lit', 0x7a2a62), 'rs_plumboard': ('boards', 'lit', 0x8a3a6a),
+    'rs_creamt': ('trim', 'lit', 0xf8ecd8), 'rs_jam': ('trim', 'lit', 0xc8204a), 'rs_cone': ('trim', 'lit', 0xd8a050),
+    'rs_cone_d': ('trim', 'lit', 0xb07a34), 'rs_scoop_p': ('trim', 'lit', 0xf8a8c8), 'rs_scoop_m': ('trim', 'lit', 0xa8e8c8),
+    'rs_scoop_c': ('trim', 'lit', 0x8a5a3a), 'rs_scoop_v': ('trim', 'lit', 0xfaf0d0), 'rs_pinkbulb': ('trim', 'glow_lamp', 0xff8ab0),
+    'rs_firefly': ('trim', 'glow_lamp', 0xd8ff7a),
+})
+
+
 def fw(x, y, z):
     """the world centre of the voxel model's fine voxel (x, y, z) (facilityModels.fw)"""
     return ((x + 0.5) * 0.05, (y + 0.5) * 0.05, (z + 0.5) * 0.05)
