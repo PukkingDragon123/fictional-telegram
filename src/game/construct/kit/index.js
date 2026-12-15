@@ -18,12 +18,12 @@
 import * as THREE from 'three';
 import { voxelMaterial, addGrain } from '../../../core/voxel.js';
 import { glassMaterial } from '../../../entities/extra/facilityModels.js';
-import { WALL_MATS, WALL_H, ROOF_COLS } from '../../../data/construct.js';
+import { WALL_MATS, FLOOR_MATS, WALL_H, ROOF_COLS } from '../../../data/construct.js';
 import { wallModel, windowGlass, doorLeaf, postModel, floorModel, VF } from './tempPieces.js';
-import { roofModel } from './tempRoof.js';
+import { roofModel, chimneyModel } from './tempRoof.js';
 import { TEMP_FURNITURE } from './tempFurniture.js';
 
-const PAINTED_MOD = import.meta.glob('../../../world/painted.js');
+const PAINTED_MOD = import.meta.glob('../../../world/painted.js', { eager: true });
 const KIT_MANIFEST = import.meta.glob('../../../assets/models/kit/manifest.js', { eager: true });
 const KIT = Object.values(KIT_MANIFEST)[0]?.KIT || {};
 
@@ -40,14 +40,14 @@ const PAINTED_IDS = {
   cx_chair: ['chair'],
 };
 /** pieces still drawn by TEMP stand-ins (reported in the hand-over; empty entries = painted) */
-export const TEMP_PIECES = ['roof_hip', 'roof_flat', 'door_leaf', 'cx_counter', 'cx_stove', 'cx_bed', 'cx_shelf', 'cx_lamp', 'cx_rug', 'cx_sofa', 'cx_armchair', 'cx_plant', 'cx_tub', 'cx_bench', 'cx_dresser', 'cx_clock'];
+export const TEMP_PIECES = ['roof_hip', 'roof_flat', 'chimney', 'door_leaf', 'cx_counter', 'cx_stove', 'cx_bed', 'cx_shelf', 'cx_lamp', 'cx_rug', 'cx_sofa', 'cx_armchair', 'cx_plant', 'cx_tub', 'cx_bench', 'cx_dresser', 'cx_clock'];
 
 // the material a painted base piece is drawn in: a piece asked for in another material uses its
 // `<id>_<mat>` variant when the kit has one, else the TEMP voxel piece in that material (a stone
 // wall must read as stone, not as tinted planks). null = any material (the gable end caps).
-const NATIVE = { wall: 'planks', door: 'planks', window: 'planks', post: 'planks', floor: 'planks', roof_end: null };
-// the painted gable's shingles are painted red: other roof colours are a palette swap of them
-const NATIVE_ROOF = 'red';
+// The painted gable's shingles are red: other roof colours use `roof_gable_<col>` when the kit has
+// it, else a palette swap of the red shingles.
+const NATIVE = { wall: 'planks', door: 'planks', window: 'planks', post: 'planks', floor: 'planks', roof_gable: 'red', roof_end: null };
 
 class Kit {
   constructor() {
@@ -56,19 +56,19 @@ class Kit {
     this.painted = false;
     this.wallH = WALL_H;
     this.geo = new Map();
+    this.tempH = new Map(); // TEMP furniture heights
     this.ready = this.load();
   }
 
   // ------------------------------------------------------------ painted loading
   async load() {
     const ids = Object.keys(KIT);
-    const loader = Object.values(PAINTED_MOD)[0];
-    if (!ids.length || !loader) return false;
-    let mod;
-    try { mod = await loader(); } catch (e) { console.warn('[construct kit] painted.js', e); return false; }
+    const mod = Object.values(PAINTED_MOD)[0];
+    if (!ids.length || !mod) return false;
     if (typeof mod.paintedModel !== 'function' || mod.PAINTED_ON === false) return false; // ?painted=0: the TEMP / voxel look
     const want = new Set();
-    for (const list of Object.values(PAINTED_IDS)) for (const id of list) { if (KIT[id]) want.add(id); for (const m of Object.keys(WALL_MATS)) if (KIT[`${id}_${m}`]) want.add(`${id}_${m}`); }
+    const mats = [...Object.keys(WALL_MATS), ...Object.keys(FLOOR_MATS), ...Object.keys(ROOF_COLS)];
+    for (const list of Object.values(PAINTED_IDS)) for (const id of list) { if (KIT[id]) want.add(id); for (const m of mats) if (KIT[`${id}_${m}`]) want.add(`${id}_${m}`); }
     await Promise.all([...want].map(async (id) => {
       try { const o = await mod.paintedModel(id); if (o) this.templates.set(id, o); } catch (e) { console.warn('[construct kit] painted', id, e); }
     }));
@@ -185,8 +185,8 @@ class Kit {
   /** roof over a w x d rect: Group, origin at the rect's min corner, base at the wall top */
   roof(w, d, style, col, wallMat, opts = {}) {
     const g = new THREE.Group();
-    let gable = style === 'gable' && this.paintedFor('roof_gable');
-    if (gable && col !== NATIVE_ROOF && ROOF_COLS[col]) gable = { ...gable, recolor: recolorSpec(col) };
+    let gable = style === 'gable' ? this.paintedFor('roof_gable', col) : null;
+    if (style === 'gable' && !gable) { const b = this.paintedFor('roof_gable'), rc = recolorSpec(col); if (b && rc) gable = { ...b, recolor: rc }; }
     if (gable) {
       // painted gable: one section per tile along the ridge, stretched across the span, ends capped
       const alongX = w >= d;
@@ -204,6 +204,16 @@ class Kit {
         g.add(e);
       }
       g.userData.peak = rise;
+      if (opts.chimney) {
+        // TEMP brick stack through the painted roof, over the stove (the kit has no chimney piece)
+        const [tx, tz] = opts.chimney;
+        const ch = Math.round(rise * 10) + 3;
+        const c = new THREE.Mesh(this.vgeo(`chim:${ch}`, () => chimneyModel(ch), { scale: 0.1 }), roofMaterial());
+        c.castShadow = true; c.receiveShadow = true;
+        c.position.set(tx + 0.3, 0, tz + 0.3);
+        g.add(c);
+        g.userData.chimneyTop = [tx + 0.5, (ch + 1) * 0.1, tz + 0.5];
+      }
       return g;
     }
     // TEMP
@@ -228,7 +238,14 @@ class Kit {
     if (p) return this.fit(p, 'tile', [0.96]);
     const make = TEMP_FURNITURE[base];
     if (!make) return null;
-    return make({ variant, seed, preview });
+    const m = make({ variant, seed, preview });
+    if (m && this.wallH < WALL_H) {
+      // TEMP pieces are drawn for WALL_H walls: squash them like the TEMP walls, and under the roof
+      let h = this.tempH.get(base);
+      if (h == null) { h = new THREE.Box3().setFromObject(m).max.y || 1; this.tempH.set(base, h); }
+      m.scale.y *= Math.min(this.wallH / WALL_H, (this.wallH - 0.12) / h);
+    }
+    return m;
   }
 }
 

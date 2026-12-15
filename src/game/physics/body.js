@@ -178,9 +178,15 @@ export function stepBody(B, h, env) {
   const small = B.bound < 0.35;
   let g0 = 0, nx = 0, nz = 0, ny = 1;
   if (small) {
-    g0 = env.ground(B.p.x, B.p.z);
-    if (B.p.y - B.bound > g0 + 0.05) { sleepCheck(B, h); return; } // clear of the ground
-    env.normal(B.p.x, B.p.z, _n0); nx = _n0.x; ny = Math.max(0.2, _n0.y); nz = _n0.z;
+    // the plane is cached until the body has moved 5 cm (a rolling coin asks the terrain every few steps)
+    const C = B._gc || (B._gc = { x: NaN, z: NaN, g: 0, n: false, nx: 0, ny: 1, nz: 0 });
+    const dx = B.p.x - C.x, dz = B.p.z - C.z;
+    if (!(dx * dx + dz * dz < 0.0025)) { C.x = B.p.x; C.z = B.p.z; C.g = env.ground(C.x, C.z); C.n = false; }
+    if (B.p.y - B.bound > C.g + 0.3) { sleepCheck(B, h); return; } // clear of the ground
+    if (!C.n) { env.normal(C.x, C.z, _n0); C.n = true; C.nx = _n0.x; C.ny = Math.max(0.2, _n0.y); C.nz = _n0.z; }
+    nx = C.nx; ny = C.ny; nz = C.nz;
+    g0 = C.g - (nx * (B.p.x - C.x) + nz * (B.p.z - C.z)) / ny;
+    _n0.set(nx, ny, nz);
   }
   for (let i = 0; i < B.sup.length; i++) {
     const s = B.sup[i];

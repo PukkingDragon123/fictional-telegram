@@ -69,17 +69,28 @@ export function roofModel(w, d, style, col, wallMat = 'planks', opts = {}) {
       topAt = Math.max(topAt, t);
     }
     const ch = Math.max(topAt + 5, peak + 3); // up past the ridge, so it shows from every side
-    for (let y = 0; y <= ch; y++) for (let x = cx; x < cx + 4; x++) for (let z = cz; z < cz + 4; z++) {
-      const inner = x > cx && x < cx + 3 && z > cz && z < cz + 3;
-      if (y >= ch - 1 && inner) { v.set(x, y, z, y === ch ? null : 0x1e1a1c); continue; }
-      const mortar = y % 3 === 2 || ((x + z + Math.floor(y / 3)) % 4 === 0 && y % 3 !== 2);
-      v.set(x, y, z, mortar ? 0xd8c8b0 : [0xb8583a, 0x9a4a30, 0xc8684a][(x + y + z) % 3]);
-    }
-    for (let x = cx - 1; x <= cx + 4; x++) for (let z = cz - 1; z <= cz + 4; z++) if (x === cx - 1 || x === cx + 4 || z === cz - 1 || z === cz + 4) v.set(x, ch - 2, z, 0x8a867e);
+    chimneyStack(v, cx, cz, ch);
     peak = Math.max(peak, ch);
     v.chimneyTop = [(cx + 2) * 0.1, (ch + 1) * 0.1, (cz + 2) * 0.1];
   }
   return { model: v, peak: peak * 0.1 };
+}
+
+// a brick chimney stack, 4x4 voxels from y 0 to ch (sooty mouth, a stone collar under the top)
+function chimneyStack(v, cx, cz, ch) {
+  for (let y = 0; y <= ch; y++) for (let x = cx; x < cx + 4; x++) for (let z = cz; z < cz + 4; z++) {
+    const inner = x > cx && x < cx + 3 && z > cz && z < cz + 3;
+    if (y >= ch - 1 && inner) { v.set(x, y, z, y === ch ? null : 0x1e1a1c); continue; }
+    const mortar = y % 3 === 2 || ((x + z + Math.floor(y / 3)) % 4 === 0 && y % 3 !== 2);
+    v.set(x, y, z, mortar ? 0xd8c8b0 : [0xb8583a, 0x9a4a30, 0xc8684a][(x + y + z) % 3]);
+  }
+  for (let x = cx - 1; x <= cx + 4; x++) for (let z = cz - 1; z <= cz + 4; z++) if (x === cx - 1 || x === cx + 4 || z === cz - 1 || z === cz + 4) v.set(x, ch - 2, z, 0x8a867e);
+}
+/** TEMP chimney alone (for the painted gable, which has none): voxels 0..3 x 0..ch x 0..3 at scale 0.1 */
+export function chimneyModel(ch) {
+  const v = new VoxelModel();
+  chimneyStack(v, 0, 0, ch);
+  return v;
 }
 
 // triangular gable walls under the two ends of a gable roof (in the wall material) + attic window

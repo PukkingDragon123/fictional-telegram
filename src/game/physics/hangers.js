@@ -80,7 +80,15 @@ class Pool {
     this.mesh.setColorAt(this.n, hex == null ? _c.setRGB(1, 1, 1) : _c.setHex(hex));
     this.n++;
   }
-  end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true; this.n = 0; }
+  end() {
+    const M = this.mesh, n = this.n;
+    M.visible = n > 0;
+    this.n = 0;
+    if (!n && !M.count) return;
+    M.count = n;
+    M.instanceMatrix.clearUpdateRanges(); M.instanceMatrix.addUpdateRange(0, Math.max(1, n) * 16); M.instanceMatrix.needsUpdate = true;
+    M.instanceColor.clearUpdateRanges(); M.instanceColor.addUpdateRange(0, Math.max(1, n) * 3); M.instanceColor.needsUpdate = true;
+  }
 }
 
 // ------------------------------------------------------------------ a rope

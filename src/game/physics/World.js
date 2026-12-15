@@ -793,6 +793,8 @@ export class PhysicsWorld {
       add(HUT.x + 3.7, HUT.z + 0.5, HUT.x + 5.9, HUT.z + 1.4, { kind: 'laundry', seed: 5, slack: 0.09 });
     } catch (e) { console.warn('[physics] decorate', e); }
     this._decoT = 0;
+    // build the prop meshes now, not mid-burst (each is a voxel model: a few ms the first time)
+    for (const k of ['coin', 'crate', 'log', 'pebble', 'chunk']) try { this.pool(k); } catch { /* */ }
   }
   /** a line whose post tile got built on steps aside (it is only decoration) */
   _decorCheck(dt) {
