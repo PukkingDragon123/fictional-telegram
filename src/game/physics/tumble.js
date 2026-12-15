@@ -85,7 +85,16 @@ function adapter(game, a) {
         f.cine.anim = T.phase === 'air' ? (T.style === 'ball' ? 'cower' : 'panic') : T.phase === 'down' ? (T.inWater ? 'panic' : 'faint') : T.phase === 'getup' ? 'dizzy' : null;
       },
       place(x, y, z, heading) { f.x = x; f.z = z; f.y = y; if (heading != null) f.heading = heading; },
-      release(T) { f.cine = T.prevCine && T.prevCine !== f.cine ? T.prevCine : T.keepCine ? f.cine : null; if (f.cine) f.cine.anim = null; },
+      release(T) {
+        f.cine = T.prevCine && T.prevCine !== f.cine ? T.prevCine : T.keepCine ? f.cine : null;
+        if (f.cine) f.cine.anim = null;
+        // back on his feet: he dusts his coat off and sets his hat straight
+        if (T.inWater || T.dustOff === false) return;
+        const c = f.cine || (f.cine = { anim: null, face: null, dust: true });
+        c.anim = 'dust_off';
+        try { game.particles?.dust?.(f.x, (f.y || 0) + 0.35, f.z, 5); } catch { /* */ }
+        T.world.after(1.9, () => { if (f.cine === c && c.anim === 'dust_off') { c.anim = null; if (c.dust) f.cine = null; } });
+      },
     };
   }
   // a gameplay bear (BearSystem)
@@ -235,7 +244,8 @@ export class Tumble {
       if (this.downT > 0.12 || B.sleeping || this.t > this.maxT) { this.phase = 'down'; this.downT = 0; this.flailK = 1; }
     } else if (this.phase === 'down') {
       this.downT += h;
-      if (this.downT > this.lie) this.startGetup();
+      // (one told to lie still gets up anyway once the scene that floored it is over)
+      if (this.downT > this.lie || (this.lie === Infinity && this.downT > 1 && !this.game.director?.active)) this.startGetup();
     } else if (this.phase === 'getup') {
       this.gt += h;
       if (this.gt >= this.getupDur) this.finish();
@@ -243,6 +253,9 @@ export class Tumble {
     // the flail calms as it slows down
     if (this.phase === 'air') this.flailK = Math.min(1, 0.35 + B.v.length() / 4);
   }
+
+  /** get up now (a tumble started with lie: Infinity stays down until told) */
+  rise() { this.lie = 0; if (this.phase === 'down') this.startGetup(); }
 
   startGetup() {
     const B = this.body;

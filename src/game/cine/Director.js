@@ -393,7 +393,7 @@ export class Director {
   }
   /** an impact flash over everything (flat colour, stepped fade: no soft glow) */
   flash(color = '#fff6e0', ms = 140, alpha = 0.85) {
-    if (this.skipped) return;
+    if (this.active && this.skipped) return;
     const el = document.createElement('div');
     el.style.cssText = `position:fixed;inset:0;z-index:72;pointer-events:none;background:${color};opacity:${alpha};transition:opacity ${ms}ms steps(3)`;
     document.body.appendChild(el);

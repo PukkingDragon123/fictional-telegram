@@ -54,6 +54,8 @@ export class FeastOpener {
     // the trail heads away from the doors this way
     const T = game.bears?.trail;
     if (T?.length > 8) { const dx = T[8][0] - T[0][0], dz = T[8][2] - T[0][2], l = Math.hypot(dx, dz) || 1; this.dir = [dx / l, dz / l]; } else this.dir = [1, 0.3];
+    // a blood moon night: no pay day, no pratfalls
+    this.blood = !!game.bearEvents?.moon?.siege;
     // the first bear comes through the doors on the beat
     this.holdBears();
   }
@@ -95,7 +97,7 @@ export class FeastOpener {
         this.set({ x: WHISTLE.x - 0.6, y: WHISTLE.y - 1.2, z: WHISTLE.z + 0.8 }, 0.0112, this.yaw0 + 0.35);
         if (cam) {
           // (a touch higher than the old framing, so the steam column is in the shot)
-          cam.dolly([WHISTLE.x - 0.5, WHISTLE.z + 0.7], { zoom: 0.0092, lift: WHISTLE.y - 0.6, freq: 0.45 });
+          cam.dolly([WHISTLE.x - 0.5, WHISTLE.z + 0.7], { zoom: 0.0092, lift: WHISTLE.y + 0.15, freq: 0.45 });
           cam.handheld(0.8);
         } else r.shake = Math.max(r.shake || 0, 0.55);
       }
@@ -154,7 +156,7 @@ export class FeastOpener {
       const out = this.outBears();
       if (!this.burst && (out.length || t > DOOR_T + 0.35)) this.doBurst(out);
       // the lead bear trips on the step and goes head over heels down the trail
-      if (this.burst && !this.tripped && t > this.burstT + 0.28) this.doTrip();
+      if (this.burst && !this.tripped && !this.blood && t > this.burstT + 0.28) this.doTrip();
       // the next ones out stumble through the mess
       if (this.tripped && this.stumbled < 2) {
         for (const b of out) {
@@ -211,7 +213,7 @@ export class FeastOpener {
     try { g.particles.dust(DOORS.x, gy + 0.1, DOORS.z + 0.6, 14); } catch { /* */ }
     try { g.particles.kick(DOORS.x, gy + 0.1, DOORS.z + 0.6, 4); } catch { /* */ }
     try { g.audio?.play?.('box_thump', { volume: 0.55, pitch: 0.75 }); } catch { /* */ }
-    if (P) {
+    if (P && !this.blood) {
       // pay day: a spray of coins out of the doors, rolling down the steps
       P.burst('coin', { x: DOORS.x, y: gy + 0.7, z: DOORS.z + 0.7 }, { n: 18, power: 2.4, up: 4.6, dir: [this.dir[0] * 0.6, 0.8], spread: 1.1 });
       P.blast({ x: DOORS.x, y: gy, z: DOORS.z }, { power: 5, r: 4 });

@@ -2409,6 +2409,30 @@ def('shrug', {
   },
 });
 
+// [v34 cine] back on his feet after a tumble: brushes the dust off his coat (paws alternating down
+// the front), tugs the lapels straight, sets the hat right and gives a little "as you were" nod
+def('dust_off', {
+  dur: 1.9, expr: 'smug',
+  fn(t, p, f) {
+    const brush = win(t, 0.02, 0.95, 0.12, 0.15);
+    const ph = clamp01(t / 0.95) * 3; // three strokes, the paws taking turns
+    const sL = ph % 1, sR = (ph + 0.5) % 1;
+    p.ik(p.aL, 2.6 + 0.4 * sin(sL * PI), lerp(7.4, 1.8, sL), 6.6, 1, -0.4, -0.3, brush);
+    p.ik(p.aR, 2.6 + 0.4 * sin(sR * PI), lerp(7.4, 1.8, sR), 6.6, 1, -0.4, -0.3, brush);
+    p.pawL = p.pawR = brush > 0.3 ? 'open' : 'relax';
+    p.hRx += 0.22 * brush; p.chRx += 0.08 * brush; // looking down at the coat
+    const tug = K(t, [[0.85, 0], [1.05, 1, 'io'], [1.2, 1.15], [1.35, 0, 'io']]);
+    p.ik(p.aL, 1.7, lerp(8.4, 7.6, clamp01((t - 1.05) / 0.15)), 6.2, 1, -0.5, -0.3, tug);
+    p.ik(p.aR, 1.7, lerp(8.4, 7.6, clamp01((t - 1.05) / 0.15)), 6.2, 1, -0.5, -0.3, tug);
+    if (tug > 0.3) { p.pawL = p.pawR = 'fist'; p.chRx -= 0.12 * tug; p.y += 0.25 * tug; }
+    const hat = K(t, [[1.3, 0], [1.5, 1, 'io'], [1.62, 1], [1.85, 0, 'io']]);
+    p.ik(p.aR, 1.8, 16.5, 4.4, 1, -0.3, 0.1, hat);
+    p.hRx += -0.12 * hat + 0.16 * pulse(t, 1.62, 0.25);
+    f.eyeL = f.eyeR = brush > 0.4 ? 'half' : hat > 0.3 ? 'content' : null;
+    f.mouth = tug > 0.4 ? 'grit' : hat > 0.3 ? 'smirk_big' : null;
+  },
+}); // [v34 cine]
+
 def('facepalm', {
   dur: 2.0, expr: 'sleepy',
   fn(t, p, f, s, rig) {

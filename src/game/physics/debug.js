@@ -57,7 +57,7 @@ export function cineDebug(game) {
       // Reynard by the water, as the tour leaves him (it walks him to the nearest shore first)
       const f = fox(), sh = game.shoreTiles?.() || [];
       const s = sh.sort((a, b) => Math.hypot(a[0] - f.x, a[1] - f.z) - Math.hypot(b[0] - f.x, b[1] - f.z))[0];
-      if (s) { const w = waterNear(s[0] + 0.5, s[1] + 0.5, 3); f.x = s[0] + 0.5; f.z = s[1] + 0.5; if (w) { const d = Math.hypot(w[0] - f.x, w[1] - f.z) || 1; f.x -= (w[0] - f.x) / d * 0.35; f.z -= (w[1] - f.z) / d * 0.35; } f.target = null; }
+      if (s) { const w = waterNear(s[0] + 0.5, s[1] + 0.5, 3); f.x = s[0] + 0.5; f.z = s[1] + 0.5; if (w) { const d = Math.hypot(w[0] - f.x, w[1] - f.z) || 1; f.x -= (w[0] - f.x) / d * 0.35; f.z -= (w[1] - f.z) / d * 0.35; } f.target = null; f.cine = { anim: null, face: null }; } // (held there, the way the tour holds him)
       return game.director.play((c) => TUT_SCENES.opening(c), { id: 'tut:opening' });
     },
     /** a bit of everything at Reynard's feet */

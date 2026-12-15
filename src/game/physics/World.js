@@ -56,6 +56,7 @@ export class PhysicsWorld {
     this.gameplay = true; // physical follow-through in play (bears, fish)
     this.stats = { ms: 0, msMax: 0, steps: 0, bodies: 0, tumbles: 0, lines: 0, frames: 0 };
     this._bearPrev = new WeakMap();
+    this._after = []; // little timers on the physics clock
     this._pushers = [];
     this.env = {
       gravity: GRAV,
@@ -312,6 +313,8 @@ export class PhysicsWorld {
     this.tumbles.push(T);
     return T;
   }
+  /** run fn after `sec` seconds of physics time (slow motion stretches it, a hit-stop holds it) */
+  after(sec, fn) { this._after.push({ t: sec, fn, done: false }); }
   tumbling(actor) { return this.tumbles.some((t) => t.actor === actor && !t.finished); }
 
   /** a stumble: the whole rig pitches over on a spring and rights itself (no fall) */
@@ -506,6 +509,10 @@ export class PhysicsWorld {
     this.collectPushers();
     this._decorCheck(realDt || 0);
     if (this.gameplay && !scene) { try { this.watchBears(realDt); } catch (e) { if (!this._warned) { this._warned = 1; console.warn('[physics] bears', e); } } }
+    if (this._after.length) {
+      for (const A of this._after) { A.t -= dt; if (A.t <= 0) { A.done = true; try { A.fn(); } catch (e) { console.warn('[physics] after', e); } } }
+      this._after = this._after.filter((A) => !A.done);
+    }
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < MAX_STEPS) { this.acc -= STEP; this.step(STEP); steps++; }

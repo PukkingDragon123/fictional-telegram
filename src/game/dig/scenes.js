@@ -59,8 +59,9 @@ const ask = async (c, who, text, choices) => (typeof c.ask === 'function' ? c.as
 // ------------------------------------------------------------------ arrival
 // [v34 cine] restaged on the physical camera and game.physics (lines unchanged): a handheld crane
 // that settles on Snapp's back on a dolly, grit flicking off the strata as he brushes, and on
-// "DON'T. MOVE." an impact frame and a punch-in while Reynard's hat jumps clean off his head. The
-// ground crumbles under his feet on "the Cretaceous"; the hat homes back to him once Snapp calms down.
+// "DON'T. MOVE." an impact frame and a punch-in: Reynard jumps out of his hat and lands flat on his
+// back, sprawled on the very Cretaceous he's told off for. He gets up and dusts his coat off when
+// Snapp calms down, and the hat homes back onto his head.
 export async function arrival(c, sys, v) {
   const game = c.game, B = BONEBED, r = v.rig;
   const S = snappActor(game, v);
@@ -91,14 +92,15 @@ export async function arrival(c, sys, v) {
   await c.say(S, 'Hm. Hmm. Cretaceous... no. Jurassic. Obviously.', { style: 'think', anim: 'brush' });
   await c.say(c.fox, 'Um. Hello?', { style: 'say' });
   await turnTo(v, 0.35, 0.5);
-  // DON'T. MOVE.: the frame freezes, the lens punches in, Reynard jumps out of his hat
+  // DON'T. MOVE.: the frame freezes, the lens punches in, Reynard jumps out of his hat and falls flat
   c.handheld?.(0);
+  let fall = null;
   if (c.hitstop) {
     c.hitstop(0.1, { flash: 0.3, shake: 0.7 });
     c.punch(0.2);
-    c.hatOff(c.fox, { v: [0.7, 4.6, 0.5], spin: 11 });
-    c.stumble(c.fox, 0.9, [1, 0.6]);
-    c.fox.hold?.('cower');
+    const f = game.fox, dx = f.x - v.x, dz = f.z - v.z, dl = Math.hypot(dx, dz) || 1;
+    c.hatOff(c.fox, { v: [(dx / dl) * 0.6, 4.8, (dz / dl) * 0.6], spin: 11 });
+    fall = c.knock(c.fox, [dx / dl, dz / dl], { power: 1.5, up: 3.4, spin: 5.5, style: 'flail', lie: Infinity });
   }
   // a crash zoom onto Snapp, then onto Reynard (hatless), then back out to the two of them
   await c.say(S, 'DON\'T. MOVE.', { style: 'shout', anim: 'snap', shake: 0.35, sfx: 'dig_crack', close: 0.0125 });
@@ -113,6 +115,9 @@ export async function arrival(c, sys, v) {
     c.jiggle(c.fox, 'jolt', 0.7);
   }
   await c.say(S, 'You are standing on the Cretaceous.', { style: 'angry' });
+  // up he gets: a dust-off, and the hat comes home
+  fall?.rise?.();
+  if (fall?.done) await c.until(Promise.race([fall.done, c.beat(1.2)]));
   c.hatBack?.(c.fox);
   await c.say(S, '...It\'s fine. A T-rex stood there once. She was lighter.', { anim: 'grumble' });
   await c.say(S, 'Professor Ambrose Snapp. Paleontologist. A hundred and forty years old, and these bones are STILL older than me.', { anim: 'talk' });
