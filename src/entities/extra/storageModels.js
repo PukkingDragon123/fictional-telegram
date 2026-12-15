@@ -97,6 +97,7 @@ function layout(contents, cap, spots) {
 // a spots holder: setContents rebuilds the stacks
 function spotsHolder(root, spots, cap0) {
   const holder = new THREE.Group();
+  holder.userData.keepVox = true; // [v34 world] live stock stacks stay drawn on a painted model
   root.add(holder);
   root.userData.setContents = (contents, cap = cap0) => {
     for (const ch of [...holder.children]) holder.remove(ch);
@@ -222,7 +223,7 @@ export const STRUCTURE_MODELS = {
   },
   st_coalbunker: () => {
     const root = machine('st_coalbunker', buildBunker, {});
-    const heaps = [0, 1, 2, 3].map((l) => { const m = mesh(heapGeo(l)); m.position.set(0, 0.06, -0.05); m.visible = false; root.add(m); return m; });
+    const heaps = [0, 1, 2, 3].map((l) => { const m = mesh(heapGeo(l)); m.name = 'heap' + l; /* [v34 world] */ m.position.set(0, 0.06, -0.05); m.visible = false; root.add(m); return m; });
     let shown = -2;
     root.userData.setContents = (contents, cap = 100) => {
       const n = Object.values(contents || {}).reduce((a, b) => a + b, 0);

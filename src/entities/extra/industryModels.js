@@ -109,6 +109,7 @@ function addLamp(root, x, y, z) {
   const m = new THREE.Mesh(LAMP_GEO, LAMP_MATS.off);
   m.position.set(x, y, z);
   m.userData.glow = true;
+  m.name = 'statusLamp'; // [v34 world] painted models: a lamp node rides it
   root.add(m);
   return m;
 }

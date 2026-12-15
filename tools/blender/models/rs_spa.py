@@ -27,7 +27,7 @@ TEAL = (0.7, 1.0, 0.98)
 B.blk((0.0, 0.05, -0.02), (2.0, 0.1, 1.96), 'rs_butterb', bev=0.025, axis='x', drop=('ny',), tint=(0.9, 0.89, 0.95), uv_rot90=True)  # 0xe0c898
 for z in (-0.65, -0.35, -0.05, 0.25, 0.55, 0.85):  # the darker board every third row
     B.box((0.0, 0.102, z), (1.96, 0.008, 0.07), 'rs_butterb', drop=('ny',), tint=(0.8, 0.75, 0.75))
-B.blk((0.0, 0.05, 1.0), (1.6, 0.08, 0.12), 'rs_butterb', bev=0.02, axis='x', drop=('ny', 'nz'), tint=(0.84, 0.8, 0.82))  # the front step
+B.box((0.0, 0.04, 1.0), (1.6, 0.08, 0.12), 'rs_butterb', drop=('ny', 'nz'), tint=(0.84, 0.8, 0.82))  # the front step
 for s in (-1, 1):
     post(B, s * 0.95, 0.85, 0.1, 1.4, 0.12, 'enamel', bev=0.025)  # front columns
     B.blk((s * 0.95, 0.14, 0.85), (0.18, 0.08, 0.18), 'enamel', bev=0.02, tint=(0.9, 0.92, 0.92))
@@ -45,7 +45,7 @@ for v, (mat, tw, tb) in enumerate((('rs_tealb', (1.1, 1.03, 1.03), (0.88, 0.92, 
     for s in (-1, 1):
         x = s * 0.95
         W.blk((x, 0.35, -0.2), (0.1, 0.5, 1.6), mat, bev=0.02, axis='z', drop=('ny',), tint=tw)  # below the windows
-        W.blk((x, 1.2, -0.2), (0.1, 0.2, 1.6), mat, bev=0.02, axis='z', tint=tw)  # above
+        W.box((x, 1.2, -0.2), (0.1, 0.2, 1.6), mat, drop=('py',), tint=tw)  # above (under the white top row)
         for (z0, z1) in ((-1.0, -0.6), (0.2, 0.6)):  # the jambs
             W.box((x, 0.85, (z0 + z1) / 2), (0.1, 0.5, z1 - z0), mat, drop=('ny', 'py'), tint=tw)
         for y in (0.575, 1.125):  # white sills
@@ -124,4 +124,4 @@ for s in (-1, 1):
 CLOSED.box((0.0, 1.26, 1.0), (0.12, 0.01, 0.01), 'rs_rope')
 sign(CLOSED, 'resort_closed', (0.0, 1.13, 1.01), size=(0.7, 0.21))
 
-finish(M, ID, 40, ao_dist=0.5)
+finish(M, ID, 40, ao_dist=0.3, ao_strength=0.32, base_dark=0.95)  # an open room: soft AO (the three overlapping wall variants would darken each other), as light as the voxel pavilion

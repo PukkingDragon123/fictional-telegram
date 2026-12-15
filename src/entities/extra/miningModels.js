@@ -118,6 +118,7 @@ function oreshedModel(opts = {}) {
   const bins = BIN_KINDS.map(([, x]) => {
     const g = new THREE.Group();
     g.position.set(x * VC + 0.05, 0.1, 0);
+    g.userData.keepVox = true; // [v34 world] live ore heaps stay drawn on a painted model
     root.add(g);
     return g;
   });
