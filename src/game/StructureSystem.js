@@ -55,6 +55,7 @@ function fallbackNest(kind) {
   };
 }
 import { blinkOn } from '../world/world.js';
+import { paintRestaurant } from '../world/painted.js'; // [v34 paint]
 
 export const PLATFORM_DECK_Y = 0.6;
 const geoCache = new Map();
@@ -406,6 +407,7 @@ export class StructureSystem {
     if (parts.length) obj.userData.parts = parts;
     s.noRotate = true;
     s.seats = m.seats || [];
+    paintRestaurant(s, obj); // [v34 paint] the painted Daisy Beer bar swaps in over the voxel one (?painted=0: off)
     return true;
   }
 
@@ -593,6 +595,10 @@ export class StructureSystem {
       if (!n) n = fallbackNest(d.nest.kind);
       obj.add(n.root);
       if (!s.preview) { s.nestRig = n; n.setEggs?.((s.eggs || []).length); }
+    } else if (d.cx && this.game.construct?.furnitureObject) { // [v34 build] free-build furniture (src/game/construct/kit/)
+      const m = this.game.construct.furnitureObject(s);
+      if (m) { obj.add(m); if (!s.preview) { s.extraModel = m; if (m.userData.seats) s.seats = m.userData.seats; } }
+      s.noRotate = true;
     } else if (EXTRA_MODELS[d.model || s.type]) {
       // models from src/entities/extra/*.js (facilities, woodwork, ...)
       let m = null;

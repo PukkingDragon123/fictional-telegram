@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { VoxelModel, voxelMaterial, shade, mix } from '../../core/voxel.js';
 import { hash3 } from '../../core/rng.js';
+import { paintFacility } from '../../world/painted.js'; // [v34 paint]
 import {
   P, VC, VF, defineModels, rbox, ball, log, tufts, ftufts, text, textW, pix, sparkle, pick, toneOf, tone, fw, glowMaterial,
 } from './facilityModels.js';
@@ -900,6 +901,7 @@ function makeFacility(type, opts = {}) {
     parts,
   };
   if (updates.length) root.userData.update = (dt, t) => { for (const u of updates) u(dt, t); };
+  paintFacility(type, root, opts); // [v34 paint] painted hot tub (?painted=0: voxel)
   return root;
 }
 

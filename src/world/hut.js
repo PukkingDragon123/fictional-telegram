@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { VoxelModel, voxelMaterial } from '../core/voxel.js';
 import { mulberry32 } from '../core/rng.js';
 import { voxelText, flagModel } from './buildings.js';
+import { paintHut } from './painted.js'; // [v34 paint] the painted (Blender) cottage swaps in over the voxel one
 
 const S = 0.1; // world units per voxel
 
@@ -661,6 +662,7 @@ export function buildHut() {
     },
   };
   g.userData.fx.update(0, 0);
+  paintHut(g); // [v34 paint] (?painted=0 keeps the voxel cottage)
   return g;
 }
 
