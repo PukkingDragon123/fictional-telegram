@@ -25,6 +25,7 @@ const TABS = [
   { id: 'industry', icon: 'ind_gear', name: 'Industry' }, // [F&S industry] machines, belts, automation (src/data/structuresIndustry.js; mining builds can share the tab)
   { id: 'dig', icon: 'shovel', name: 'Dig Pond' },
   { id: 'paths', icon: 'rs_path', name: 'Paths', sys: 'paths' }, // [v26 resort] tool tab run by game.paths (panelHTML / bindPanel / toolKind)
+  { id: 'construct', icon: 'home', name: 'Rooms & Walls', sys: 'construct' }, // [v34 build] free building: game.construct (src/game/construct/, toolbox src/ui/construct/)
   { id: 'terraform', icon: 'shovel', name: 'Terraform', feature: 'terraform' },
   { id: 'remove', icon: 'trash', name: 'Remove' },
 ];
@@ -217,7 +218,7 @@ export class Blueprint {
     else if (this.tab === 'dig') g.setTool({ kind: 'dig' });
     else if (this.tab === 'remove') g.setTool({ kind: 'remove' });
     else if (this.tab === 'terraform') { if (g.tool.kind !== 'terraform') g.setTool({ kind: 'terraform' }); }
-    else if (['clear', 'dig', 'remove', 'terraform', 'path'].includes(g.tool.kind)) g.setTool({ kind: 'feed' }); // [v26 resort] + path
+    else if (['clear', 'dig', 'remove', 'terraform', 'path', 'construct'].includes(g.tool.kind)) g.setTool({ kind: 'feed' }); // [v26 resort] + path [v34 build] + construct
   }
 
   showTip(b) {
@@ -234,7 +235,7 @@ export class Blueprint {
   update(dt) {
     const game = this.game;
     // terraforming wants to see the real colours: only a light blueprint wash
-    const target = this.open ? (this.tab === 'terraform' || this.tab === 'paths' ? 0.3 : 1) : 0; // [v26 resort] paths: real colours too
+    const target = this.open ? (this.tab === 'terraform' || this.tab === 'paths' ? 0.3 : this.tab === 'construct' ? 0 : 1) : 0; // [v26 resort] paths: real colours too [v34 build] building rooms: real colours
     this.k += (target - this.k) * Math.min(1, dt * 5);
     if (Math.abs(this.k - target) < 0.002) this.k = target;
     game.renderer.setBlueprint?.(this.k);

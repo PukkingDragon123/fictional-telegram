@@ -17,6 +17,13 @@
 // Scenes queue up (queue(fn, opts)) and start only when nothing else is on (tutorial, other
 // cutscenes, the lab, panels, the feast). A tap / Space / Enter advances a line; Esc or SKIP ends
 // the scene (the script keeps running instantly to its end, so state changes still happen).
+//
+// [v34 cine] The camera is a physical operator (src/game/cine/cineCam.js, D.cam): c.shot eases as
+// before, plus c.dolly (spring), c.whip (overshooting whip pan), c.track, c.handheld, c.impact,
+// c.punch and c.match (match cut). Time: c.slowmo(k, sec) ramps in and out, c.hitstop(sec) freezes
+// the frame on an impact (with an impact flash). Physics beats (src/game/physics/, game.physics):
+// c.knock(actor, dir) tumbles a bear / Reynard (ragdoll-lite, returns { landed, done }), c.toss,
+// c.burst('coins', at), c.hatOff / c.hatBack, c.stumble, c.jiggle, c.splash, c.hang.
 import { BearRig } from '../../entities/bearRig.js';
 import { makeBearLook, lookDef } from '../../entities/bearLook.js';
 import { BEAR_TYPES, FIRST_NAMES } from '../../data/bears.js';
@@ -25,6 +32,7 @@ import { angleDiff, damp, clamp } from '../../core/rng.js';
 import { bindFloat, floatText, floatTitle, floatCaption, clearFloats, skipAllFloats } from '../../ui/kinetic/floatText.js';
 import { questToastBusy } from '../../ui/QuestToast.js';
 import { Words3D } from './words3d.js'; // [v32 cine] floating 3D voxel words
+import { CineCam } from './cineCam.js'; // [v34 cine] the spring-damped camera operator
 
 const ease = { inout: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), out: (t) => 1 - (1 - t) ** 3, in: (t) => t * t * t, linear: (t) => t };
 const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
@@ -104,6 +112,12 @@ export class StageBear {
   lookAt(x, z) { this.faceTo = Math.atan2(z - this.z, x - this.x); }
   update(dt) {
     if (this.removed) return;
+    // [v34 cine] knocked flying: the physics capsule carries the rig (game.physics), we only pose it
+    if (this.tumble) {
+      const [pose, t01] = this.tumble.stagePose();
+      try { this.rig.pose(pose, dt, { speed: 0, inWater: pose === 'swim', t01: t01 ?? undefined, flip: 'none' }); this.rig.update?.(dt); } catch { /* */ }
+      return;
+    }
     let moving = false;
     const w = this.walk;
     if (w) {
@@ -191,6 +205,11 @@ export class Director {
     this.actors = [];
     this.checkT = 1;
     this.fox = new FoxActor(game);
+    this.cam = new CineCam(game); // [v34 cine]
+    this.timeK = 1; // [v34 cine] scene time (slow motion, hit-stop) for the stage actors
+    this.timers = []; // [v34 cine] the scene clock (c.wait / c.beat)
+    this.lastTick = 0;
+    this.hitT = 0;
     this._onKey = (e) => this.onKey(e);
     this._onPtr = (e) => this.onPtr(e);
   }
@@ -215,9 +234,33 @@ export class Director {
     this.queueList.push({ fn, opts });
   }
 
+  /** [v34 cine] a wait on the Director's own clock (real time, frame by frame). If the Director
+   *  stops being updated (the game loop parked), a watchdog lets the scene carry on. */
+  after(s) {
+    return new Promise((res) => {
+      const T = { t: s, res, done: false };
+      this.timers.push(T);
+      const watch = () => {
+        if (T.done) return;
+        if (performance.now() - this.lastTick > 30000) { T.done = true; res(); } else setTimeout(watch, 2000);
+      };
+      setTimeout(watch, Math.max(1000, s * 1000 + 500));
+    });
+  }
+
   update(dt) {
-    for (const a of this.actors) a.update?.(dt);
+    // [v34 cine] the scene clock
+    this.lastTick = performance.now();
+    if (this.timers.length) {
+      for (const T of this.timers) { if (T.done) continue; T.t -= Math.min(0.1, dt); if (T.t <= 0) { T.done = true; T.res(); } }
+      this.timers = this.timers.filter((T) => !T.done);
+    }
+    // [v34 cine] time: a hit-stop freezes the stage, slow motion ramps game.timeScale
+    this.tickTime(dt);
+    const sdt = dt * this.timeK * (this.active ? (this.game.timeScale ?? 1) : 1);
+    for (const a of this.actors) a.update?.(sdt);
     if (this.words?.length) this.words = this.words.filter((w) => w.update(Math.min(0.1, dt))); // [v32 cine]
+    this.cam.update(dt); // [v34 cine] after the actors moved: tracking shots see where they are now
     if (this.active || !this.queueList.length) return;
     this.checkT -= dt;
     if (this.checkT > 0) return;
@@ -250,6 +293,8 @@ export class Director {
     window.addEventListener('pointerdown', this._onPtr, true);
     this.showSkip(skippable);
     const c = this.ctx();
+    this.cam.begin(); // [v34 cine]
+    this.skipP = new Promise((r) => { this._skipRes = r; });
     let ok = true;
     try {
       if (bars) await c.bars(true);
@@ -264,9 +309,13 @@ export class Director {
       clearFloats((it) => it.cine);
       g.ui?.bubbles?.clear?.((b) => b.key === 'cine' || b.key === 'cinebark');
       for (const w of this.words || []) if (w.scene) w.dismiss(); // [v32 cine] a scene's 3D words fly off with it
+      this.endPhysics(); // [v34 cine] tumbles stand up, Reynard gets his hat back
       for (const a of this.actors.slice()) if (!a.keep) a.dispose?.();
       this.actors = this.actors.filter((a) => a.keep && !a.removed);
       this.fox.release();
+      this.cam.end(); // [v34 cine]
+      this.slow = null; this.hitT = 0; this.timeK = 1; this._preHit = null;
+      if (g.physics) g.physics.timeK = 1;
       g.timeScale = 1;
       document.body.classList.remove('cutscene-on');
       if (!g.cine?.active) document.body.classList.remove('cine');
@@ -295,6 +344,61 @@ export class Director {
       (this.words ||= []).push(w);
       return w;
     } catch (e) { console.warn('[words3d]', e); return null; }
+  }
+
+  // ---------------------------------------------------------------- [v34 cine] time + physics
+  /** slow motion: ramp game.timeScale to k, hold `hold` seconds (Infinity: until changed), ramp back */
+  slowmo(k = 0.3, hold = Infinity, { rampIn = 0.12, rampOut = 0.35 } = {}) {
+    const g = this.game;
+    this.slow = { k0: g.timeScale ?? 1, k, t: 0, rampIn, hold, rampOut };
+  }
+  /** freeze the stage for `sec` (real time): an impact frame */
+  hitstop(sec = 0.08) { this.hitT = Math.max(this.hitT, sec); }
+  tickTime(dt) {
+    const g = this.game;
+    if (this.hitT > 0) {
+      // an impact frame: everything holds (stage actors, physics and, outside scenes, the game itself)
+      this.hitT -= dt; this.timeK = 0;
+      if (this._preHit == null) this._preHit = g.timeScale ?? 1;
+      g.timeScale = 0;
+      if (g.physics) g.physics.timeK = 0;
+      return;
+    }
+    this.timeK = 1;
+    if (this._preHit != null) { g.timeScale = this._preHit; this._preHit = null; }
+    if (g.physics) g.physics.timeK = 1;
+    const S = this.slow;
+    if (S) {
+      S.t += dt;
+      let k;
+      if (S.t < S.rampIn) k = S.k0 + (S.k - S.k0) * (S.t / S.rampIn);
+      else if (S.t < S.rampIn + S.hold) k = S.k;
+      else {
+        const u = Math.min(1, (S.t - S.rampIn - S.hold) / S.rampOut);
+        k = S.k + (1 - S.k) * u * u * (3 - 2 * u);
+        if (u >= 1) { this.slow = null; k = 1; }
+      }
+      g.timeScale = k;
+    }
+  }
+  /** scene over: tumbles get up at once, hats go home, nothing waits on physics */
+  endPhysics() {
+    const P = this.game.physics;
+    if (!P) return;
+    try {
+      for (const T of P.tumbles) if (!T.finished && (T.A.kind === 'fox' || this.actors.includes(T.actor))) T.finish();
+      for (const h of P.hats) if (!h.done && (h.isFox || this.actors.includes(h.actor))) P._hatLanded(h);
+      P.sync();
+    } catch (e) { console.warn('[director] physics', e); }
+  }
+  /** an impact flash over everything (flat colour, stepped fade: no soft glow) */
+  flash(color = '#fff6e0', ms = 140, alpha = 0.85) {
+    if (this.skipped) return;
+    const el = document.createElement('div');
+    el.style.cssText = `position:fixed;inset:0;z-index:72;pointer-events:none;background:${color};opacity:${alpha};transition:opacity ${ms}ms steps(3)`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = '0'; }));
+    setTimeout(() => el.remove(), ms + 120);
   }
 
   showSkip(on) {
@@ -326,6 +430,7 @@ export class Director {
     skipAllFloats();
     clearFloats((it) => it.cine);
     try { this.game.audio?.stopBabble?.(); } catch { /* */ }
+    this._skipRes?.(); // [v34 cine]
     this.adv?.();
   }
   onKey(e) {
@@ -343,6 +448,7 @@ export class Director {
   // ---------------------------------------------------------------- the script's toolbox
   ctx() {
     const D = this, g = this.game, rig = g.rig;
+    const wait = (s) => D.after(s); // [v34 cine] beats count frames, so a slow machine (or a hit-stop) never cuts a shot short
     const live = () => !D.skipped;
     const c = {
       game: g,
@@ -352,8 +458,50 @@ export class Director {
       /** pure wait that taps don't cut short */
       beat: (s) => (live() ? wait(s) : Promise.resolve()),
       sfx: (n, o) => { if (live()) g.audio?.play?.(n, { volume: 0.5, ...(o || {}) }); },
-      shake: (a = 0.4) => { if (live()) rig.shake = Math.max(rig.shake || 0, a); },
-      slowmo: (k = 0.3) => { g.timeScale = k; },
+      shake: (a = 0.4) => { if (live()) D.cam.impact(Math.min(1.2, a * 0.8)); }, // [v34 cine] a spring knock, not jitter
+      /** slow motion: c.slowmo(k) holds it (old scripts), c.slowmo(k, sec) ramps in, holds, ramps back */
+      slowmo: (k = 0.3, sec, o) => { if (!live()) { g.timeScale = 1; return; } if (sec == null) { D.slow = null; g.timeScale = k; } else D.slowmo(k, sec, o); },
+      /** [v34 cine] an impact frame: the stage freezes for a beat (and flashes) */
+      hitstop: async (sec = 0.08, { flash = true, shake = 0.5, color } = {}) => {
+        if (!live()) return;
+        D.hitstop(sec);
+        if (flash) D.flash(color || '#fff6e0', 120, flash === true ? 0.8 : flash);
+        if (shake) D.cam.impact(shake);
+        await wait(sec);
+      },
+      /** [v34 cine] wait for a promise, or not at all once the scene is skipped */
+      until: (p) => (live() ? Promise.race([p, D.skipP]) : Promise.resolve()),
+      // ---- [v34 cine] physics beats (game.physics, src/game/physics/)
+      /** tumble an actor (bear / Reynard): dir [x, z]; returns the Tumble ({ landed, done }) */
+      knock: (who, dir, o = {}) => {
+        const P = g.physics;
+        const a = who === D.fox ? g.fox : who;
+        if (!P || !a) return { landed: Promise.resolve(), done: Promise.resolve() };
+        const T = P.knock(a, dir, o);
+        if (!live() && T) T.finish();
+        return T || { landed: Promise.resolve(), done: Promise.resolve() };
+      },
+      /** throw a prop ('crate', 'log', 'coin', 'fish'... or an Object3D) so it lands on `to` */
+      toss: (what, from, to, o) => g.physics?.toss(what, from, to, o) || null,
+      /** a fountain of props: c.burst('coins', [x, z], { n, power, up, dir }) */
+      burst: (kind, at, o = {}) => {
+        const k = kind === 'coins' ? 'coin' : kind === 'crates' ? 'crate' : kind === 'logs' ? 'log' : kind === 'debris' ? 'chunk' : kind === 'pebbles' ? 'pebble' : kind;
+        const pt = Array.isArray(at) ? { x: at[0], z: at[1], y: at[2] } : at && typeof at.getWorldPos === 'function' ? at.getWorldPos(new (rig.goal.constructor)()) : at;
+        return g.physics?.burst(k, pt, o) || [];
+      },
+      hatOff: (who, o) => g.physics?.hatOff(who === D.fox ? g.fox : who, o) || null,
+      hatBack: (who, o) => (g.physics ? c.until(g.physics.hatBack(who === D.fox ? g.fox : who, o)) : Promise.resolve()),
+      stumble: (who, k = 1, dir) => g.physics?.stumble(who === D.fox ? g.fox : who, k, dir),
+      jiggle: (who, kind = 'hit', k = 1) => g.physics?.jiggle(who === D.fox ? g.fox : who, kind, k),
+      hang: (a, b, o) => g.physics?.hang(a, b, o) || null,
+      /** a splash at [x, z]: big = a cannonball */
+      splash: (at, big = false) => {
+        if (!live()) return;
+        const x = at.x ?? at[0], z = at.z ?? at[1];
+        try { if (big) g.particles.bigSplash(x, z); else g.particles.splash(x, z, 16, 1); g.world?.sim?.disturb?.(x, z, big ? 1.1 : 0.5, big ? 1.2 : 0.5); } catch { /* */ }
+        g.audio?.play?.(big ? 'bigsplash' : 'splash', { volume: big ? 0.7 : 0.4 });
+      },
+      flash: (color, ms, alpha) => D.flash(color, ms, alpha),
       fx: (name, ...args) => { if (!live()) return; try { g.particles?.[name]?.(...args); } catch { /* */ } },
       /** the two-shot's middle: lines drift the camera a little toward whoever speaks */
       center: (x, z) => { D.center = x == null ? null : { x, z }; },
@@ -366,53 +514,39 @@ export class Director {
       bear: (type, o) => { const b = new StageBear(g, type, o); b.dir = D; D.actors.push(b); return b; },
       spot,
       /** frame an actor or a point: zoom = world units per pixel (smaller = closer) */
-      shot: (who, { zoom = 0.02, yaw, dur = 1.1, cut = false, dx = 0, dz = 0, ease: ez = 'inout', lift = 0 } = {}) => {
-        const at = () => {
-          if (!who) return { x: rig.goal.x, z: rig.goal.z };
-          if (Array.isArray(who)) return { x: who[0], z: who[1] };
-          return { x: who.x + dx, z: who.z + dz };
-        };
-        const p0 = at();
-        const from = { x: rig.goal.x, z: rig.goal.z, y: rig.goal.y || 0, wupp: rig.wuppGoal, yaw: rig.yawGoal };
-        const ty = lift;
-        if (cut || !live()) {
-          rig.goal.set(p0.x, ty, p0.z); rig.target?.copy?.(rig.goal);
-          rig.wupp = rig.wuppGoal = zoom;
-          if (yaw != null) rig.yaw = rig.yawGoal = yaw;
-          return Promise.resolve();
-        }
-        const E = ease[ez] || ease.inout;
-        const t0 = performance.now();
-        return new Promise((res) => {
-          const step = () => {
-            const k = Math.min(1, (performance.now() - t0) / (dur * 1000));
-            const e = E(k);
-            const p = at();
-            rig.goal.x = from.x + (p.x - from.x) * e;
-            rig.goal.z = from.z + (p.z - from.z) * e;
-            rig.goal.y = from.y + (ty - from.y) * e;
-            rig.wuppGoal = from.wupp + (zoom - from.wupp) * e;
-            if (yaw != null) rig.yawGoal = from.yaw + angleDiff(from.yaw, yaw) * e;
-            if (k >= 1 || D.skipped) res(); else requestAnimationFrame(step);
-          };
-          step();
-          setTimeout(res, dur * 1000 + 500);
-        });
+      shot: (who, { zoom = 0.02, yaw, dur = 1.1, cut = false, dx = 0, dz = 0, ease: ez = 'inout', lift = 0, arc = 0 } = {}) => {
+        // [v34 cine] the camera operator does the move (cineCam.js): the same eased path as before
+        const o = { zoom, yaw, dx, dz, lift, dur, ease: ez, arc };
+        if (cut || !live()) return D.cam.cut(who, o);
+        return Promise.race([D.cam.ease(who, o), wait(dur + 0.5), D.skipP]);
       },
+      /** [v34 cine] a dolly: a critically damped spring move (soft start, soft landing) */
+      dolly: (who, { zoom, yaw, lift, dx = 0, dz = 0, freq = 0.75, zeta = 1, max = 3 } = {}) => {
+        if (!live()) return D.cam.cut(who, { zoom, yaw, lift, dx, dz });
+        return Promise.race([D.cam.spring(who, { zoom, yaw, lift, dx, dz, freq, zeta, max }), D.skipP]);
+      },
+      /** [v34 cine] a whip pan: fast, overshoots and rings out, the lens breathing out on the way */
+      whip: (who, { zoom, yaw, lift, dx = 0, dz = 0, freq = 1.7, zeta = 0.45, breathe = 0.12 } = {}) => {
+        if (!live()) return D.cam.cut(who, { zoom, yaw, lift, dx, dz });
+        g.audio?.play?.('whoosh', { volume: 0.3, pitch: 1.3 });
+        return Promise.race([D.cam.whip(who, { zoom, yaw, lift, dx, dz, freq, zeta, breathe }), D.skipP]);
+      },
+      /** [v34 cine] a match cut: `b` lands on screen exactly where `a` was */
+      match: (a, b, o) => D.cam.match(a, b, o),
+      /** [v34 cine] track a moving actor on a spring (leading it); returns stop() */
+      track: (who, o) => D.cam.track(who, o),
+      /** [v34 cine] shoulder-cam drift, amplitude in screen pixels (0 = off) */
+      handheld: (amp = 1.5) => D.cam.handheld(amp),
+      /** [v34 cine] a knock on the camera: a directional shake that rings out on a spring */
+      impact: (power = 0.5, dir) => { if (live()) D.cam.impact(power, dir); },
+      /** [v34 cine] a zoom kick that springs back */
+      punch: (k = 0.1) => { if (live()) D.cam.punch(k); },
       /** keep the camera on a moving actor until the returned stop() */
-      follow: (who, { zoom } = {}) => {
-        let on = true;
-        if (zoom) rig.wuppGoal = zoom;
-        const step = () => { if (!on || !D.active) return; rig.goal.x = damp(rig.goal.x, who.x, 6, 1 / 60); rig.goal.z = damp(rig.goal.z, who.z, 6, 1 / 60); requestAnimationFrame(step); };
-        step();
-        return () => { on = false; };
-      },
+      follow: (who, { zoom } = {}) => D.cam.track(who, { zoom, lead: 0.3, freq: 1, zeta: 1 }),
       /** slow push-in during a line (dramatic beats) */
       push: (k = 0.85, dur = 2) => {
         if (!live()) return;
-        const z0 = rig.wuppGoal, z1 = z0 * k, t0 = performance.now();
-        const step = () => { const t = Math.min(1, (performance.now() - t0) / (dur * 1000)); rig.wuppGoal = z0 + (z1 - z0) * ease.out(t); if (t < 1 && D.active && !D.skipped) requestAnimationFrame(step); };
-        step();
+        D.cam.zoomTo(D.cam.want.zoom * k, dur, 'out');
       },
       /**
        * a line of dialogue by `who`, in the kinetic text. Waits for a tap (or `auto` seconds).

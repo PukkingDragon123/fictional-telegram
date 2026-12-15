@@ -57,28 +57,67 @@ async function turnTo(v, target, secs = 0.6) {
 const ask = async (c, who, text, choices) => (typeof c.ask === 'function' ? c.ask(who, text, choices) : (await c.say(who, text), choices[0].value));
 
 // ------------------------------------------------------------------ arrival
+// [v34 cine] restaged on the physical camera and game.physics (lines unchanged): a handheld crane
+// that settles on Snapp's back on a dolly, grit flicking off the strata as he brushes, and on
+// "DON'T. MOVE." an impact frame and a punch-in while Reynard's hat jumps clean off his head. The
+// ground crumbles under his feet on "the Cretaceous"; the hat homes back to him once Snapp calms down.
 export async function arrival(c, sys, v) {
   const game = c.game, B = BONEBED, r = v.rig;
   const S = snappActor(game, v);
+  const P = game.physics;
   c.fox.place(v.x + 2.3, v.z + 1.7, Math.PI);
   c.fox.lookAt(v.x, v.z);
   if (r) { r.root.rotation.y = Math.PI - 0.25; r.play('brush', { loop: false, restart: true }); }
+  // a pinch of grit off the wall where the brush is
+  const grit = (n = 3, k = 1) => {
+    if (!P || c.skipped) return;
+    const a = r ? r.root.rotation.y : Math.PI;
+    const x = v.x + Math.sin(a) * 0.62, z = v.z + Math.cos(a) * 0.62;
+    c.burst('pebbles', { x, y: P.ground(x, z) + 1.0, z }, { n, power: 0.9 * k, up: 1.6 * k, spread: 0.8 });
+    c.fx('dust', x, P.ground(x, z) + 0.9, z, 2);
+  };
   await c.shot([B.bluff.x, B.bluff.z + 3.6], { zoom: 0.036, dur: 0.1, cut: true });
+  c.handheld?.(1.0);
   c.sfx('whoosh', { volume: 0.4 });
   await c.card({ kicker: 'THE DIG', title: 'Bonebed Bluff', sub: 'Four hundred million years in one wall', ms: 2600 });
-  await c.shot([v.x + 0.7, v.z + 0.9], { zoom: 0.021, dur: 2.2 });
+  c.handheld?.(0.45);
+  if (c.dolly) await c.dolly([v.x + 0.7, v.z + 0.9], { zoom: 0.021, freq: 0.6, max: 2.4 });
+  else await c.shot([v.x + 0.7, v.z + 0.9], { zoom: 0.021, dur: 2.2 });
   c.center(v.x + 1.1, v.z + 0.9);
   if (r && hasAnim(r, 'brush')) r.play('brush', { loop: false, restart: true });
   c.sfx('dig_brush', { volume: 0.3 });
+  grit(3);
+  setTimeout(() => grit(2, 0.8), 650);
   await c.say(S, 'Hm. Hmm. Cretaceous... no. Jurassic. Obviously.', { style: 'think', anim: 'brush' });
   await c.say(c.fox, 'Um. Hello?', { style: 'say' });
   await turnTo(v, 0.35, 0.5);
-  await c.say(S, 'DON\'T. MOVE.', { style: 'shout', anim: 'snap', shake: 0.35, sfx: 'dig_crack' });
-  await c.say(c.fox, 'I wasn\'t-', { style: 'scared' });
+  // DON'T. MOVE.: the frame freezes, the lens punches in, Reynard jumps out of his hat
+  c.handheld?.(0);
+  if (c.hitstop) {
+    c.hitstop(0.1, { flash: 0.3, shake: 0.7 });
+    c.punch(0.2);
+    c.hatOff(c.fox, { v: [0.7, 4.6, 0.5], spin: 11 });
+    c.stumble(c.fox, 0.9, [1, 0.6]);
+    c.fox.hold?.('cower');
+  }
+  // a crash zoom onto Snapp, then onto Reynard (hatless), then back out to the two of them
+  await c.say(S, 'DON\'T. MOVE.', { style: 'shout', anim: 'snap', shake: 0.35, sfx: 'dig_crack', close: 0.0125 });
+  await c.say(c.fox, 'I wasn\'t-', { style: 'scared', close: 0.0135 });
+  c.shot([v.x + 1.1, v.z + 0.9], { zoom: 0.021, dur: 0.6, ease: 'out' });
+  // the ground he is standing on crumbles a little
+  if (P && !c.skipped) {
+    const f = game.fox;
+    c.burst('pebbles', { x: f.x, y: P.ground(f.x, f.z) + 0.08, z: f.z }, { n: 4, power: 1.2, up: 1.8, spread: 1 });
+    c.fx('dust', f.x, P.ground(f.x, f.z) + 0.05, f.z, 4);
+    c.sfx('dig_tink', { volume: 0.3 });
+    c.jiggle(c.fox, 'jolt', 0.7);
+  }
   await c.say(S, 'You are standing on the Cretaceous.', { style: 'angry' });
+  c.hatBack?.(c.fox);
   await c.say(S, '...It\'s fine. A T-rex stood there once. She was lighter.', { anim: 'grumble' });
   await c.say(S, 'Professor Ambrose Snapp. Paleontologist. A hundred and forty years old, and these bones are STILL older than me.', { anim: 'talk' });
   if (r && hasAnim(r, 'lure')) r.play('lure', { loop: false, restart: true });
+  c.push(0.82, 1.1);
   await c.beat(1.2);
   await c.say(c.fox, '...Is there a WORM in your mouth?', { style: 'scared' });
   await c.say(S, 'That is Gerald. He is a lure. Don\'t look at him. He gets ideas.', { anim: 'talk' });
@@ -88,10 +127,15 @@ export async function arrival(c, sys, v) {
     { label: 'Can I pet Gerald?', value: 'gerald' },
   ]);
   if (a === 'money') await c.say(S, 'Fossils sell. Rare ones sell for a LOT. ...There. Now you\'re listening.', { anim: 'tap_hammer' });
-  else if (a === 'gerald') { await c.say(S, 'NO.', { style: 'shout', anim: 'snap' }); await c.say(S, '...He liked that you asked.', { style: 'whisper' }); }
-  else await c.say(S, 'Good. Most people hold it like a spoon.', { anim: 'loupe' });
+  else if (a === 'gerald') {
+    if (c.hitstop) { c.hitstop(0.08, { flash: false, shake: 0.6 }); c.punch(0.14); c.jiggle(c.fox, 'hit', 0.8); }
+    await c.say(S, 'NO.', { style: 'shout', anim: 'snap' });
+    await c.say(S, '...He liked that you asked.', { style: 'whisper' });
+  } else await c.say(S, 'Good. Most people hold it like a spoon.', { anim: 'loupe' });
   await c.say(S, 'Three digs, right here on the Bluff. See the little orange flags? Brush near the bone, pick the hard stuff.', { anim: 'talk' });
-  await c.shot([B.home[1].x, B.home[1].z], { zoom: 0.024, dur: 1.4 });
+  if (c.dolly) await c.dolly([B.home[1].x, B.home[1].z], { zoom: 0.024, freq: 0.7, max: 2 });
+  else await c.shot([B.home[1].x, B.home[1].z], { zoom: 0.024, dur: 1.4 });
+  if (c.impact) c.impact(0.3, [0, -1]);
   await c.say(S, 'Then bring what you find to my bench. Crack anything and I will know. I will FEEL it.', { style: 'angry' });
   c.sfx('levelup', { volume: 0.35 });
   await c.card({ kicker: 'NEW', title: 'Fossil Digs', sub: 'Tap a flagged mound to dig · Snapp\'s bench cleans and identifies', ms: 2400 });

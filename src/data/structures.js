@@ -425,6 +425,7 @@ for (const m of Object.values(import.meta.glob('./structuresMining.js', { eager:
 for (const m of Object.values(import.meta.glob('./structuresIndustry.js', { eager: true }))) { Object.assign(STRUCTURES, m.STRUCTURES_INDUSTRY || {}); if (m.INDUSTRY_CATEGORY && !BUILD_CATEGORIES.some((c) => c.id === m.INDUSTRY_CATEGORY.id)) BUILD_CATEGORIES.push(m.INDUSTRY_CATEGORY); } // [F&S industry] machines, automation, clean-up (src/data/structuresIndustry.js)
 // [v26] extension data: every src/data/ext/*.js may export STRUCTURES ({ id: def }) and CATEGORIES ([{ id, name }] build tabs)
 for (const m of Object.values(import.meta.glob('./ext/*.js', { eager: true }))) { Object.assign(STRUCTURES, m.STRUCTURES || {}); for (const c of m.CATEGORIES || []) if (!BUILD_CATEGORIES.some((k) => k.id === c.id)) BUILD_CATEGORIES.push(c); }
+for (const m of Object.values(import.meta.glob('./construct.js', { eager: true }))) Object.assign(STRUCTURES, m.STRUCTURES_CONSTRUCT || {}); // [v34 build] free-build furniture (src/data/construct.js; drawn by src/game/construct/kit/index.js)
 
 // Snack kinds bears can eat (meal points come from each structure's food.meal).
 export const SNACKS = {

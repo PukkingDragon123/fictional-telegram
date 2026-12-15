@@ -239,6 +239,7 @@ export class FishSystem {
       if (f.held) { f.phase += dt * 22; continue; }
       if (f.tank) { this.game.tanks?.updateFish(f, dt); continue; }
       if (f.jump) { this.updateJump(f, dt); continue; }
+      if (f.flop) continue; // [v34 cine] out of the water: game.physics flops it home
 
       const maxSpeed = 0.9 * sp.speed * (f.adult ? 1 : 1.15) * (sm ? sm.speed : 1); // [v26 seasons]
       let desired = f.heading;
@@ -677,6 +678,7 @@ export class FishSystem {
     }
     if (t >= 1) {
       f.jump = null;
+      if (!this.passable(f.x, f.z, f.region) && this.game.physics?.flopFish?.(f)) return; // [v34 cine] landed on the bank: flop back
       if (!this.passable(f.x, f.z, f.region)) {
         const p = this.nearestWater(f.x, f.z);
         if (p) { f.x = p.x; f.z = p.z; f.region = this.game.grid.regionAt(p.x, p.z); }
@@ -779,7 +781,7 @@ export class FishSystem {
       if (f.lungeT > 0 && !f.held) lungeScale(f, o);
       o.alpha = f.g.morph === 'ghost' ? 0.62 : 1;
       o.emissive = f.g.morph === 'golden' || f.g.morph === 'rainbow' ? 0.25 : f.g.morph === 'ghost' ? 0.35 : 0;
-      o.rot = f.held ? Math.sin(f.phase) * 0.5 : f.jump ? (f.flip ? 1 : -1) * Math.cos(Math.min(1, f.jump.t) * Math.PI) * 0.9 : 0;
+      o.rot = f.flop ? f.flop.rot : f.held ? Math.sin(f.phase) * 0.5 : f.jump ? (f.flip ? 1 : -1) * Math.cos(Math.min(1, f.jump.t) * Math.PI) * 0.9 : 0; // [v34 cine] f.flop: flopping on land
       let x = f.x, z = f.z, y = f.y;
       const under = !f.held && !f.jump && y < WATER_Y;
       if (under) {
