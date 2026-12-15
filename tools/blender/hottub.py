@@ -1,13 +1,14 @@
-"""The Bear Resort hot tub (rs_hottub, 2 x 2 tiles) as a painted low-poly model.
+"""The Bear Resort hot tub (rs_hottub, 2 x 2 tiles), blocky painted style (tools/blender/STYLE.md).
 
-    <bvenv python> tools/blender/hottub.py  ->  src/assets/models/hottub.glb
+    <bvenv python> tools/blender/hottub.py  ->  src/assets/models/hottub.glb.gz
 
 Same layout as the voxel tub (src/entities/extra/resortModels.js rs_hottub): origin at the
-footprint centre, front = +z. A round cedar tub (outer r 0.87, rim y 0.65) with two iron bands on
-a honey deck, steps at the front, a towel stool, the heater's stove pipe at the back.
+footprint centre, front = +z. A chunky octagonal staved cedar tub (flat sides 0.87 out, rim y 0.65)
+with two iron bands, a fat square-section rim, on a honey deck; steps at the front, a towel stool,
+a boxy iron heater and its square pipe at the back.
 Nodes: body, glow (heater window, control lights), water (pivot (0, 0.55, 0): resort.js drops the
 whole water group on a leak), duck (the rubber duck: painted.js bobs it and rides it on the water).
-The bears' seats (inside, y 0.12) come from the voxel model; steam cards are added at runtime.
+The bears' seats (inside, r ~0.47, y 0.12) come from the voxel model; steam cards are added at runtime.
 """
 import os
 import sys
@@ -16,77 +17,95 @@ import math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'lib'))
 import pt  # noqa: E402
+import blocky as bk  # noqa: E402
 
 M = pt.Model('hottub', seed=5)
-B = M.obj('body', smooth_angle=50)
-G = M.obj('glow')
+B = M.obj('body')
+G = M.obj('glow', cast=False)
 W = M.obj('water', pivot=(0, 0.55, 0), cast=False)
-D = M.obj('duck', pivot=(0.3, 0.57, -0.22), smooth_angle=80)
+D = M.obj('duck', pivot=(0.3, 0.57, -0.22))
 rnd = M.rng
 
-R_OUT, R_IN, TOP, WATER_Y = 0.87, 0.75, 0.65, 0.55
+OCT = 1 / math.cos(math.pi / 8)  # flat-side distance -> corner radius
+A_OUT, A_IN, TOP, WATER_Y = 0.86, 0.74, 0.65, 0.55
+R_OUT, R_IN = A_OUT * OCT, A_IN * OCT
+oct8 = dict(sides=8, phase=22.5)
 
-# ------------------------------------------------------------------ deck: honey boards, a darker frame
-B.rbox((0, 0.05, 0), (1.98, 0.1, 1.98), 'wood_honey', r=0.025, segs=(3, 1, 3), wonk=0.006, uv_rot90=True, tint=(0.98, 0.94, 0.9))
-for (cx, cz, w, d) in ((0, 0.97, 2.0, 0.06), (0, -0.97, 2.0, 0.06), (0.97, 0, 0.06, 1.88), (-0.97, 0, 0.06, 1.88)):
-    B.rbox((cx, 0.06, cz), (w, 0.1, d), 'wood_dark', r=0.015, wonk=0.004)
+# ------------------------------------------------------------------ deck: one honey slab of boards, a darker frame
+B.blk((0, 0.05, 0), (1.9, 0.1, 1.9), 'wood_honey', bev=0.025, drop=('ny',), uv_rot90=True, tint=(0.98, 0.94, 0.9))
+for (cx, cz, w, d) in ((0, 0.96, 2.0, 0.08), (0, -0.96, 2.0, 0.08)):
+    B.blk((cx, 0.065, cz), (w, 0.13, d), 'wood_dark', bev=0.025, drop=('ny',))
+for cx in (0.96, -0.96):
+    B.box((cx, 0.065, 0), (0.08, 0.13, 1.84), 'wood_dark', drop=('ny', 'pz', 'nz'))
 
-# ------------------------------------------------------------------ the tub: cedar staves (boards run up), rim, bands
-SIDES = 20
-prof = [(R_OUT - 0.01, 0.1), (R_OUT, 0.14), (R_OUT + 0.012, TOP - 0.05), (R_OUT + 0.01, TOP - 0.02)]
-B.lathe((0, 0, 0), prof, 'cedar', sides=SIDES, wonk=0.004, tint=(1, 1, 1))
-# rim: a rounded honey cap
-B.lathe((0, 0, 0), [(R_OUT + 0.025, TOP - 0.03), (R_OUT + 0.03, TOP), (R_OUT + 0.01, TOP + 0.022), (R_IN + 0.02, TOP + 0.022), (R_IN - 0.01, TOP)],
-        'wood_honey', sides=SIDES, wonk=0.003, tint=(0.92, 0.8, 0.68))
+# ------------------------------------------------------------------ the tub: octagonal cedar staves (grain runs up), a fat rim, bands
+B.lathe((0, 0, 0), [(R_OUT - 0.03, 0.1), (R_OUT, TOP - 0.04)], 'cedar', uv='cylY90', wonk=0.004, tint=(1, 1, 1), **oct8)
+# stave seams: a dark groove down the middle of each side, as chunky as the logs' grooves
+for k in range(8):
+    a = math.pi / 4 * k
+    for off in (-0.16, 0.16):
+        x = math.cos(a) * (A_OUT - 0.012) - math.sin(a) * off
+        z = math.sin(a) * (A_OUT - 0.012) + math.cos(a) * off
+        B.box((x, 0.37, z), (0.012, 0.5, 0.02), 'wood_deep', rot=(0, -math.degrees(a), 0), drop=('ny', 'py', 'nx'))
+# rim: a square-section honey cap, proud all round
+B.lathe((0, 0, 0), [(R_OUT + 0.045, TOP - 0.06), (R_OUT + 0.045, TOP + 0.03), (R_IN - 0.02, TOP + 0.03), (R_IN - 0.02, TOP - 0.02)],
+        'wood_honey', wonk=0.003, tint=(0.92, 0.8, 0.68), **oct8)
 # inside wall + floor (dark: wet wood)
-B.lathe((0, 0, 0), [(R_IN - 0.01, TOP), (R_IN, TOP - 0.06), (R_IN, 0.16), (0.0, 0.14)], 'cedar', sides=SIDES, tint=(0.55, 0.5, 0.5))
-# bands with rivets
+B.lathe((0, 0, 0), [(R_IN - 0.02, TOP - 0.02), (R_IN, 0.16), (0.0, 0.14)], 'cedar', uv='cylY90', tint=(0.55, 0.5, 0.5), **oct8)
+# iron bands with square rivets
 for y in (0.24, 0.5):
-    B.lathe((0, 0, 0), [(R_OUT + 0.018, y - 0.025), (R_OUT + 0.026, y - 0.012), (R_OUT + 0.026, y + 0.012), (R_OUT + 0.018, y + 0.025)], 'iron', sides=SIDES, tint=(1, 1, 1))
-    for k in range(6):
-        a = (k + 0.5) / 6 * math.tau + 0.2
-        B.blob((math.cos(a) * (R_OUT + 0.03), y, math.sin(a) * (R_OUT + 0.03)), 0.012, 'brass', seg=(4, 2), flat_bottom=False, tint=(0.9, 0.85, 0.8))
+    B.lathe((0, 0, 0), [(R_OUT - 0.01, y - 0.035), (R_OUT + 0.03, y - 0.035), (R_OUT + 0.03, y + 0.035), (R_OUT - 0.01, y + 0.035)],
+            'iron', tint=(1, 1, 1), **oct8)
+    for k in range(8):
+        a = math.pi / 4 * k
+        B.box((math.cos(a) * (A_OUT + 0.035), y, math.sin(a) * (A_OUT + 0.035)), (0.03, 0.03, 0.03), 'brass',
+              rot=(0, -math.degrees(a), 0), drop=('nx',), tint=(0.9, 0.85, 0.8))
 
 # ------------------------------------------------------------------ steps at the front
-B.rbox((0, 0.15, 0.91), (0.62, 0.1, 0.16), 'wood_honey', r=0.02, wonk=0.005, tint=(1, 0.95, 0.9))
-B.rbox((0, 0.33, 0.84), (0.56, 0.08, 0.12), 'wood_honey', r=0.02, wonk=0.005, tint=(0.95, 0.9, 0.85))
-for x in (-0.27, 0.27):
-    B.rbox((x, 0.2, 0.87), (0.05, 0.22, 0.22), 'wood_dark', r=0.012)
+B.blk((0, 0.16, 0.92), (0.64, 0.1, 0.18), 'wood_honey', bev=0.03, drop=('ny',), tint=(1, 0.95, 0.9))
+B.blk((0, 0.34, 0.85), (0.58, 0.09, 0.14), 'wood_honey', bev=0.03, drop=('ny',), tint=(0.95, 0.9, 0.85))
+for x in (-0.3, 0.3):
+    B.box((x, 0.2, 0.88), (0.06, 0.24, 0.22), 'wood_dark', drop=('ny',))
 
 # ------------------------------------------------------------------ the towel stool (front right), folded towels
-B.rbox((0.8, 0.22, 0.8), (0.26, 0.04, 0.26), 'wood', r=0.012, tint=(0.9, 0.82, 0.72))
+B.blk((0.8, 0.23, 0.8), (0.28, 0.05, 0.28), 'wood', bev=0.02, tint=(0.9, 0.82, 0.72))
 for (dx, dz) in ((-0.1, -0.1), (0.1, -0.1), (-0.1, 0.1), (0.1, 0.1)):
-    B.rbox((0.8 + dx, 0.11, 0.8 + dz), (0.035, 0.2, 0.035), 'wood', r=0.008, tint=(0.8, 0.72, 0.64))
-for i, (mat, h) in enumerate((('fabric_blue', 0.06), ('fabric_white', 0.05), ('fabric_pink', 0.06))):
-    y = 0.24 + 0.03 + sum((0.06, 0.05, 0.06)[:i]) + 0.003 * i
-    B.rbox((0.8 + rnd.uniform(-0.01, 0.01), y, 0.8), (0.22, h - 0.005, 0.2), mat, r=0.022, wonk=0.004, rot=(0, rnd.uniform(-8, 8), 0), tint=(1, 1, 1))
+    B.box((0.8 + dx, 0.11, 0.8 + dz), (0.045, 0.2, 0.045), 'wood', drop=('ny', 'py'), tint=(0.8, 0.72, 0.64))
+y = 0.255
+for i, (mat, h) in enumerate((('fabric_blue', 0.065), ('fabric_white', 0.055), ('fabric_pink', 0.065))):
+    B.blk((0.8 + rnd.uniform(-0.015, 0.015), y + h / 2, 0.8), (0.24, h, 0.21), mat, bev=0.025, rot=(0, rnd.uniform(-9, 9), 0),
+          drop=('ny',), tint=(1, 1, 1))
+    y += h
 
 # ------------------------------------------------------------------ control box + hose (front left)
-B.rbox((-0.86, 0.17, 0.62), (0.12, 0.26, 0.16), 'iron', r=0.02, tint=(1.6, 1.6, 1.7))
-G.rbox((-0.86, 0.24, 0.705), (0.03, 0.03, 0.01), 'lamp', r=0.0, tint=(0.4, 1.2, 0.4))
-G.rbox((-0.86, 0.19, 0.705), (0.03, 0.03, 0.01), 'lamp', r=0.0, tint=(1.3, 0.4, 0.3))
-B.cyl((-0.8, 0.1, 0.62), (-0.7, 0.18, 0.5), 0.018, 'iron', sides=5, bend=0.04, caps=False, tint=(1.2, 1.2, 1.25))
+B.blk((-0.86, 0.19, 0.62), (0.14, 0.28, 0.18), 'iron', bev=0.025, axis='y', drop=('ny',), tint=(1.6, 1.6, 1.7))
+B.box((-0.86, 0.35, 0.62), (0.1, 0.04, 0.14), 'iron', drop=('ny',), tint=(1.3, 1.3, 1.4))
+G.box((-0.86, 0.25, 0.712), (0.035, 0.035, 0.01), 'lamp', drop=('nz',), tint=(0.4, 1.2, 0.4))
+G.box((-0.86, 0.19, 0.712), (0.035, 0.035, 0.01), 'lamp', drop=('nz',), tint=(1.3, 0.4, 0.3))
+B.beam((-0.79, 0.12, 0.62), (-0.74, 0.12, 0.62), 0.04, 0.04, 'iron', bev=0.0, tint=(1.2, 1.2, 1.25))
+B.beam((-0.74, 0.12, 0.62), (-0.74, 0.12, 0.5), 0.04, 0.04, 'iron', bev=0.0, tint=(1.2, 1.2, 1.25))
 
-# ------------------------------------------------------------------ heater: a little iron stove at the back, its pipe
-B.rbox((0, 0.24, -0.93), (0.3, 0.36, 0.12), 'iron', r=0.04, wonk=0.004, tint=(1, 1, 1))
-G.rbox((0, 0.22, -0.865), (0.12, 0.08, 0.01), 'lamp', r=0.0, tint=(1.2, 0.6, 0.25))
-B.cyl((0.08, 0.42, -0.94), (0.08, 0.95, -0.94), 0.035, 'iron', sides=7, tint=(1.15, 1.15, 1.2))
-B.lathe((0.08, 0.95, -0.94), [(0.05, 0), (0.06, 0.03), (0.0, 0.06)], 'iron', sides=7, close_bottom=True)
+# ------------------------------------------------------------------ heater: a boxy iron stove at the back, its square pipe
+B.blk((0, 0.27, -0.93), (0.34, 0.36, 0.14), 'iron', bev=0.04, axis='y', drop=('ny',), tint=(1, 1, 1))
+B.blk((0, 0.47, -0.93), (0.38, 0.05, 0.17), 'iron', bev=0.015, tint=(1.25, 1.25, 1.3))
+G.box((0, 0.25, -0.855), (0.14, 0.09, 0.01), 'lamp', drop=('nz',), tint=(1.2, 0.6, 0.25))
+B.box((0, 0.25, -0.857), (0.18, 0.13, 0.004), 'iron', drop=('nz',), tint=(1.5, 1.5, 1.6))
+B.box((0.09, 0.73, -0.94), (0.07, 0.48, 0.07), 'iron', drop=('ny', 'py'), tint=(1.15, 1.15, 1.2))
+B.steps((0.09, 1.01, -0.94), (0.14, 0.08, 0.14), 2, 'iron', inset=0.025, tint=(1.1, 1.1, 1.15))
 
-# ------------------------------------------------------------------ a fern in a pot at the back left, grass at the deck edge
-B.lathe((-0.78, 0.1, -0.78), [(0.08, 0), (0.1, 0.12), (0.11, 0.14)], 'clay', sides=8, close_bottom=True)
-for k in range(5):
-    a = k / 5 * math.tau
-    B.blob((-0.78 + math.cos(a) * 0.06, 0.3 + 0.04 * (k % 2), -0.78 + math.sin(a) * 0.06), 0.08, 'leaf' if k % 2 else 'leaf_dark', squash=(1, 1.1, 1), seg=(6, 4))
+# ------------------------------------------------------------------ a fern in a square pot at the back left
+bk.plant_pot(B, -0.78, -0.78, y=0.1, s=1.1, turn=0.3)
 
 # ------------------------------------------------------------------ water (its own node), the duck
-W.lathe((0, WATER_Y, 0), [(R_IN + 0.005, -0.01), (R_IN + 0.005, 0.0), (0.0, 0.004)], 'water', sides=SIDES, tint=(1.08, 1.2, 1.2))  # cylindrical UVs: ripples run in rings
-D.blob((0.3, 0.6, -0.22), 0.06, 'duck', squash=(1.25, 0.8, 1.0), seg=(7, 4), lumps=0.05, tint=(1, 1, 1))
-D.blob((0.36, 0.67, -0.22), 0.04, 'duck', seg=(6, 4), lumps=0.03, tint=(1.02, 1.02, 1))
-D.rbox((0.405, 0.663, -0.22), (0.045, 0.02, 0.035), 'clay', r=0.008, taper=0.3, tint=(1.3, 0.85, 0.5))
-D.blob((0.37, 0.685, -0.19), 0.008, 'iron', seg=(4, 2), flat_bottom=False, tint=(0.5, 0.5, 0.5))
-D.blob((0.37, 0.685, -0.25), 0.008, 'iron', seg=(4, 2), flat_bottom=False, tint=(0.5, 0.5, 0.5))
+W.lathe((0, WATER_Y, 0), [(R_IN - 0.015, -0.01), (R_IN - 0.015, 0.0), (0.0, 0.004)], 'water', tint=(1.08, 1.2, 1.2), **oct8)
+# a voxel rubber duck: body, head, beak, tail, eyes
+D.blk((0.3, 0.6, -0.22), (0.15, 0.08, 0.11), 'duck', bev=0.025, drop=('ny',), tint=(1, 1, 1))
+D.box((0.215, 0.63, -0.22), (0.04, 0.05, 0.06), 'duck', drop=('ny',), tint=(0.95, 0.9, 0.8))
+D.blk((0.35, 0.675, -0.22), (0.08, 0.08, 0.08), 'duck', bev=0.02, drop=('ny',), tint=(1.02, 1.02, 1))
+D.box((0.405, 0.665, -0.22), (0.04, 0.025, 0.04), 'clay', drop=('nx',), tint=(1.3, 0.85, 0.5))
+for dz in (0.042, -0.042):
+    D.box((0.37, 0.69, -0.22 + dz), (0.016, 0.016, 0.004), 'iron', tint=(0.5, 0.5, 0.5))
 
 M.bake_opts = dict(ao_dist=0.5, ao_rays=24, ao_strength=0.5, base_dark=0.88, base_h=0.35, top_light=0.08)
 out = os.path.join(pt.ROOT, 'src', 'assets', 'models', 'hottub.glb')
-M.export(out)
+M.export(out, budget_kb=40)  # facility

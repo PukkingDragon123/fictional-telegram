@@ -1,25 +1,30 @@
-"""Painted-building toolkit for Blender (bpy as a Python module, Blender 5.0).
+"""Painted-building toolkit for Blender (bpy as a Python module, Blender 5.0). Style rules, budgets
+and the how-to: tools/blender/STYLE.md (read it first). Blocky house parts: lib/blocky.py.
 
 Model in GAME coordinates (x right, y up, z towards the default camera, 1 tile = 1 unit); the
 exporter turns them into Blender's Z-up and back to glTF Y-up, so the GLB lands in the game
 exactly as written here.
 
-    M = Model('hut', seed=7)
-    g = M.obj('body')                                   # one node (mesh) of the GLB
-    g.rbox((1.5, 0.1, 1.2), (3.2, 0.2, 2.0), 'stone', r=0.04, wonk=0.015)
-    g.log((0, 0.3, 2.1), (3, 0.3, 2.1), 0.105, ends='logend_a')
-    M.anchor('chimney', (0.8, 3.3, 0.8))
-    M.export('src/assets/models/hut.glb')
+    M = pt.Model('shed', seed=7)
+    B = M.obj('body')                                    # one node (mesh) of the GLB
+    B.blk((0, 0.4, 0), (0.7, 0.6, 0.6), 'wood', drop=('ny',))   # a chunky bevelled block
+    B.beam(p0, p1, 0.2, mat='logs', ends='logend_sq_a')  # a square timber, painted end grain
+    B.box(c, size, 'iron')                               # a sharp box (trim, rivets, pixels of detail)
+    B.card(c, (w, h), 'flowers_a')                       # a 2D card from an atlas sheet
+    M.anchor('chimney', (0.8, 3.3, 0.8))                 # an empty '@chimney' -> root.userData.anchors
+    M.export(pt.model_out('shed'), budget_kb=40)         # -> src/assets/models/shed.glb.gz
 
-Every primitive is hand-shaped on purpose: rounded (bevelled) edges, tapers, sags and a little
-per-vertex wobble so nothing reads as a perfect box. UVs come from the shared painted texture set
-(textures.py) at a fixed texel density per texture, so all buildings share one look. Vertex colours
-carry the painted light: baked ambient occlusion (ray cast against the model and the ground), a
-soft top-light, darker bases and per-part tint jitter. The game lights everything on top
-(MeshLambert: sun, shadows, day / night); no directional light is baked in.
+Shapes are blocky on purpose (v2, "cartoony and kinda voxel"): square sections, chunky bevels, a
+hand-placed lean / sag / wobble per part (lean=, sag=, wonk=, mark/warp), hardly any round shapes.
+UVs come from the shared painted texture set (textures.py) at a fixed texel density per texture,
+so all buildings share one look. Vertex colours carry the painted light: baked ambient occlusion
+(ray cast against the model and the ground), a soft top-light, darker bases and per-part tint
+jitter. The game lights everything on top (MeshLambert: sun, shadows, day / night); no
+directional light is baked in.
 
-Materials (MATS) are exported by name with extras {tex, kind, color}; src/world/painted.js builds
-the three.js materials from those (the GLB carries no images: the texture set is shared).
+Materials (MATS) merge by (texture, kind) on export with extras {tex, kind}; src/world/painted.js
+builds the three.js materials from those (the GLB carries no images: the texture set is shared).
+The shipped file is <id>.glb.gz (quantized, gzipped: quantize_glb, gzip_glb).
 """
 import os
 import json
@@ -33,14 +38,46 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 TEXDIR = os.path.join(ROOT, 'src', 'assets', 'models', 'tex')
-CARDS = json.load(open(os.path.join(TEXDIR, 'cards.json')))
 
 # texture: (width px, height px, texels per world unit)
 TEX = {
-    'logs': (256, 32, 64), 'shingles': (128, 128, 80), 'stone': (128, 128, 72), 'wood': (128, 128, 72),
-    'boards': (128, 128, 72), 'trim': (64, 64, 64), 'metal': (32, 32, 64), 'water': (128, 128, 56),
-    'cards': (CARDS['size'][0], CARDS['size'][1], 96),
+    'logs': (256, 32, 64), 'birch': (256, 32, 64), 'shingles': (128, 128, 80), 'rock': (64, 64, 72),
+    'brick': (128, 128, 80), 'plaster_cream': (128, 128, 80), 'flags': (128, 128, 72), 'checker': (64, 64, 64),
+    'straw': (64, 64, 64), 'moss': (64, 64, 64), 'plaid': (32, 32, 64),
+    'wood': (128, 128, 72), 'boards': (128, 128, 72), 'trim': (64, 64, 64), 'metal': (32, 32, 64), 'water': (128, 128, 56),
 }
+
+# card atlases (alpha cut-outs at 96 texels / unit): 'cards' (textures.py build_atlas) plus one sheet per
+# helper, 'cards_<tag>' (tools/blender/sheets/<tag>.py). A card name is unique across all sheets; a
+# card on another sheet than 'cards' gets its sheet's material automatically (sheet_mat), so a model
+# just names the card. Sheets pack in insertion order: append new cards at the END of a sheet.
+SHEETS = {}  # sheet -> {'size': [w, h], 'cards': {name: [x, y, w, h]}}
+CARD_SHEET = {}  # card -> sheet
+
+
+def load_sheets():
+    SHEETS.clear()
+    CARD_SHEET.clear()
+    for fn in sorted(os.listdir(TEXDIR)):
+        if not (fn == 'cards.json' or (fn.startswith('cards_') and fn.endswith('.json'))):
+            continue
+        nm = fn[:-5]
+        js = json.load(open(os.path.join(TEXDIR, fn)))
+        SHEETS[nm] = js
+        TEX[nm] = (js['size'][0], js['size'][1], 96)
+        for c in js['cards']:
+            if c in CARD_SHEET:
+                raise ValueError('card %r is on two sheets: %s and %s (card names are global)' % (c, CARD_SHEET[c], nm))
+            CARD_SHEET[c] = nm
+
+
+load_sheets()
+CARDS = SHEETS['cards']
+# the colour / material variants of a texture share its size (retextured at runtime, see STYLE.md)
+for _k in ('slate', 'green', 'cedar', 'thatch', 'teal'):
+    TEX['shingles_' + _k] = TEX['shingles']
+for _k in ('mint', 'rose', 'sky', 'butter'):
+    TEX['plaster_' + _k] = TEX['plaster_cream']
 
 # material name -> texture, kind, colour (sRGB multiplier on the texture)
 #   kind: lit | cutout (lit, alpha-tested cards) | glow_room | glow_lamp (unlit, day dim / night bright) | glass | water
@@ -49,8 +86,18 @@ MATS = {
     'logend': ('cards', 'lit', 0xffffff),
     'shingles': ('shingles', 'lit', 0xffffff),
     'ridge': ('shingles', 'lit', 0x9c7e78),
-    'stone': ('stone', 'lit', 0xffffff),
-    'stone_dark': ('stone', 'lit', 0xb0aaa4),
+    'birch': ('birch', 'lit', 0xffffff),
+    'stone': ('rock', 'lit', 0xffffff),
+    'stone_warm': ('rock', 'lit', 0xf4e4cc),
+    'stone_dark': ('rock', 'lit', 0xa8a29a),
+    'brick': ('brick', 'lit', 0xffffff),
+    'plaster': ('plaster_cream', 'lit', 0xffffff),
+    'flags': ('flags', 'lit', 0xffffff),
+    'checker': ('checker', 'lit', 0xffffff),
+    'straw': ('straw', 'lit', 0xffffff),
+    'moss': ('moss', 'lit', 0xffffff),
+    'plaid': ('plaid', 'lit', 0xffffff),
+    'walnut': ('wood', 'lit', 0x9a6a48),
     'wood': ('wood', 'lit', 0xffffff),
     'wood_dark': ('wood', 'lit', 0x9a7458),
     'wood_deep': ('wood', 'lit', 0x6e5240),
@@ -69,7 +116,7 @@ MATS = {
     'copper': ('metal', 'lit', 0xd8844a),
     'chrome': ('metal', 'lit', 0xf0f4f8),
     'clay': ('trim', 'lit', 0xc8703e),
-    'soil': ('stone', 'lit', 0x6a4a34),
+    'soil': ('rock', 'lit', 0x6a4a34),
     'leaf': ('trim', 'lit', 0x5c9a44),
     'leaf_dark': ('trim', 'lit', 0x3f7a31),
     'mailbox': ('boards', 'lit', 0xc8463a),
@@ -83,6 +130,11 @@ MATS = {
     'beer': ('trim', 'lit', 0xf0a838),
     'foam': ('trim', 'lit', 0xffffff),
     'glassware': ('trim', 'lit', 0xd8eef0),
+    'paint_white': ('boards', 'lit', 0xffffff),  # tinted at runtime by kit aliases (door leaves)
+    'velvet': ('trim', 'lit', 0x9a2a40),
+    'enamel': ('trim', 'lit', 0xf6f0e2),
+    'soot': ('trim', 'lit', 0x2a2426),
+    'paper': ('trim', 'lit', 0xf4ead0),
     'cards': ('cards', 'cutout', 0xffffff),
     'cards_room': ('cards', 'glow_room', 0xffffff),
     'cards_lamp': ('cards', 'glow_lamp', 0xffffff),
@@ -111,16 +163,37 @@ def hexrgb(h):
     return ((h >> 16) & 255) / 255.0, ((h >> 8) & 255) / 255.0, (h & 255) / 255.0
 
 
+def _card(name):
+    sh = CARD_SHEET.get(name)
+    if sh is None:
+        raise KeyError('no card %r (sheets: %s; run textures.py after adding one)' % (name, ', '.join(SHEETS)))
+    return SHEETS[sh], SHEETS[sh]['cards'][name]
+
+
 def card_rect(name):
     """card -> (u0, v0, u1, v1) in Blender UV (v from the bottom), inset half a texel"""
-    x, y, w, h = CARDS['cards'][name]
-    W, H = CARDS['size']
+    js, (x, y, w, h) = _card(name)
+    W, H = js['size']
     return ((x + 0.5) / W, 1 - (y + h - 0.5) / H, (x + w - 0.5) / W, 1 - (y + 0.5) / H)
 
 
 def card_size(name, tpu=96):
-    x, y, w, h = CARDS['cards'][name]
+    """a card's size in world units at `tpu` texels per unit (96: the card density; signs 2x: 192)"""
+    _, (x, y, w, h) = _card(name)
     return w / tpu, h / tpu
+
+
+def sheet_mat(mat, card):
+    """the material that shows `card`: a card material ('cards', 'cards_room', 'cards_lamp', 'logend')
+    moved to the card's own sheet; any other material is returned as it is"""
+    sh = CARD_SHEET.get(card, 'cards')
+    tex, kind, col = MATS[mat]
+    if sh == 'cards' or tex != 'cards':
+        return mat
+    nm = mat + '@' + sh
+    if nm not in MATS:
+        MATS[nm] = (sh, kind, col)
+    return nm
 
 
 def smooth01(t):
@@ -139,7 +212,7 @@ def rot_matrix(rot):
 class Geo:
     """one node of the model: faces with a material, UVs and a tint per corner"""
 
-    def __init__(self, model, name, pivot=(0, 0, 0), smooth_angle=60, cast=True, receive=True):
+    def __init__(self, model, name, pivot=(0, 0, 0), smooth_angle=25, cast=True, receive=True):
         self.M, self.name = model, name
         self.pivot = Vector(pivot)
         self.V = []
@@ -193,7 +266,7 @@ class Geo:
 
     # -------------------------------------------------------------- primitives
     def rbox(self, center, size, mat, r=0.02, segs=(1, 1, 1), rot=None, deform=None, wonk=0.0, taper=0.0,
-             sag=0.0, tint=None, uv_rot90=False, uv_scale=1.0, faces_mat=None, uv_off=None):
+             sag=0.0, tint=None, uv_rot90=False, uv_scale=1.0, faces_mat=None, uv_off=None, skip=()):
         """a soft box: bevelled edges (r: a 24-vertex chamfer, smooth-shaded so it reads rounded),
         optional taper (the top shrinks by `taper` of its size), sag (the top middle dips), wonk
         (per-vertex wobble). segs > 1 = a subdivided grid instead (AO resolution on big slabs).
@@ -313,6 +386,7 @@ class Geo:
         off = uv_off if uv_off is not None else (self.rng.random(), self.rng.random())
         uvs, mats = [], []
         names = {(0, 1): 'px', (0, -1): 'nx', (1, 1): 'py', (1, -1): 'ny', (2, 1): 'pz', (2, -1): 'nz'}
+        kept = []
         for f in faces:
             P = [local[i] for i in f]
             n = Vector()
@@ -320,9 +394,14 @@ class Geo:
                 n += (P[i] - P[0]).cross(P[i + 1] - P[0])
             n = n.normalized() if n.length > 1e-12 else Vector((0, 1, 0))
             ax = max(range(3), key=lambda a_: abs(n[a_]))
-            m = (faces_mat or {}).get(names[(ax, 1 if n[ax] >= 0 else -1)], mat)
+            nm = names[(ax, 1 if n[ax] >= 0 else -1)]
+            if skip and abs(n[ax]) > 0.99 and nm in skip:
+                continue  # a hidden side (against a wall, on the ground): not exported
+            kept.append(f)
+            m = (faces_mat or {}).get(nm, mat)
             mats.append(m)
             uvs.append(self._uv_box(P, n, m, off, uv_rot90, uv_scale))
+        faces = kept
         final = []
         for p in local:
             t = (p.y + hy) / max(1e-6, 2 * hy)
@@ -338,11 +417,13 @@ class Geo:
         R = rot_matrix(rot)
         T = Vector(center)
         tn = tint if tint is not None else self.tint()
-        base = len(self.V)
-        for q in final:
-            self.V.append(R @ q + T)
+        used = sorted({i for f in faces for i in f})
+        remap = {}
+        for i in used:
+            remap[i] = len(self.V)
+            self.V.append(R @ final[i] + T)
         for f, uv, m in zip(faces, uvs, mats):
-            self.F.append((tuple(base + i for i in f), m, uv, tn))
+            self.F.append((tuple(remap[i] for i in f), m, uv, tn))
         return self
 
     def cyl(self, p0, p1, r, mat, sides=8, rings=None, r1=None, caps=True, cap_mat=None, cap_card=None,
@@ -412,6 +493,8 @@ class Geo:
                 c = end + bd * 0.0
                 self.V.append(sum((self.V[k] for k in ring), Vector()) / sides)
                 cm = cap_mat or ('logend' if cap_card else mat)
+                if cap_card:
+                    cm = sheet_mat(cm, cap_card)
                 rr = r if ii == 0 else r1
                 for s in range(sides):
                     s2 = (s + 1) % sides
@@ -443,6 +526,7 @@ class Geo:
         """a flat card (4 points, counter-clockwise seen from the front): `card` maps an atlas card on it"""
         P = [Vector(p) for p in pts]
         if card:
+            mat = sheet_mat(mat, card)
             u0, v0, u1, v1 = card_rect(card)
             if flip_u:
                 u0, u1 = u1, u0
@@ -499,8 +583,11 @@ class Geo:
                 self.F.append((q, mat, self._uv_box(qp, qn.normalized(), mat, off, uv_rot90), tn))
         return self
 
-    def lathe(self, center, profile, mat, sides=12, tint=None, uv='cylY', wonk=0.0, close_top=False, close_bottom=False, top_mat=None, squash=1.0):
-        """revolve [(r, y), ...] (bottom to top) round the Y axis at `center`"""
+    def lathe(self, center, profile, mat, sides=12, tint=None, uv='cylY', wonk=0.0, close_top=False, close_bottom=False, top_mat=None, squash=1.0,
+              phase=0.0):
+        """revolve [(r, y), ...] (bottom to top) round the Y axis at `center`. Blocky style: sides=8 with
+        phase=22.5 is an octagon with flat faces square to the axes (r = the corner radius);
+        uv='cylY90' runs the texture's grain up the sides (staves)"""
         c = Vector(center)
         tex = MATS[mat][0]
         W, H, tpu = TEX[tex]
@@ -509,7 +596,7 @@ class Geo:
         n = len(profile)
         for (r, y) in profile:
             for s in range(sides):
-                a = 2 * math.pi * s / sides
+                a = 2 * math.pi * s / sides + math.radians(phase)
                 self.V.append(c + Vector((math.cos(a) * r, y, math.sin(a) * r * squash)) + self.jit(wonk))
         tn = tint if tint is not None else self.tint()
         # arc length along the profile for V
@@ -524,7 +611,10 @@ class Geo:
                 circ = 2 * math.pi * max(rm, 0.02)
 
                 def uvp(ii, ss, wrap):
-                    return ((ss + (sides if wrap else 0)) / sides * circ * tpu / W + off[0], acc[ii] * tpu / H + off[1])
+                    uu, vv = (ss + (sides if wrap else 0)) / sides * circ, acc[ii]
+                    if uv == 'cylY90':
+                        uu, vv = vv, -uu
+                    return (uu * tpu / W + off[0], vv * tpu / H + off[1])
                 w2 = 1 if s2 == 0 else 0
                 self.F.append((q, mat, [uvp(i, s, 0), uvp(i + 1, s, 0), uvp(i + 1, s2, w2), uvp(i, s2, w2)], tn))
         for (ii, flag, sgn) in ((n - 1, close_top, 1), (0, close_bottom, -1)):
@@ -604,6 +694,229 @@ class Geo:
                 if nrm.length < 1e-12:
                     continue
                 self.F.append((q[::-1] if nn is None and False else q, mat, self._uv_box(P, nrm.normalized(), mat, off), tn))
+        return self
+
+    # ================================================================== blocky kit (v2: cartoony, voxel-flavoured)
+    # Square timbers, chunky bevelled blocks, slab shingles, stepped edges. Flat-shaded (give the
+    # node smooth_angle=25 so the 45 degree bevels stay crisp facets that catch the light, like the
+    # lit edge of a voxel). Cheap on purpose: a beam is a profile swept along a line (verts only at
+    # its ends unless segs > 1), faces nobody sees can be dropped (`drop`).
+    def mark(self):
+        """vertex count now: warp(mark, fn) later bends everything built since (lean, sag, wobble)"""
+        return len(self.V)
+
+    def warp(self, start, fn):
+        for i in range(start, len(self.V)):
+            self.V[i] = fn(self.V[i].copy())
+        return self
+
+    def prism(self, p0, p1, prof, mat, up=(0, 1, 0), caps=(True, True), cap_mat=None, cap_card=None, tint=None,
+              uv_off=None, wonk=0.0, sag=0.0, segs=1, drop=(), names=None, uv_rot90=False, end_tilt=(0.0, 0.0)):
+        """sweep a closed 2D profile [(y, z)...] (local y = `up`, local z = out) from p0 to p1.
+        drop: side names (see `names`, one per profile edge) left out (hidden faces cost bytes);
+        caps: end polygons (cap_card maps an atlas card on them, e.g. a square end grain);
+        sag: the middle dips along local -y; end_tilt: shear each end along the axis by y (mitre)."""
+        A, Bv = Vector(p0), Vector(p1)
+        ax = Bv - A
+        L = ax.length
+        X = ax / L
+        Y = Vector(up) - X * X.dot(Vector(up))
+        if Y.length < 1e-6:
+            Y = Vector((0, 0, 1)) - X * X.z
+        Y.normalize()
+        Z = X.cross(Y)
+        P2 = [Vector((0, a, b)) for (a, b) in prof]
+        # counter-clockwise seen from +X (local y right, z up in the y-z plane): outward = (ez, -ey)
+        area = sum(P2[i].y * P2[(i + 1) % len(P2)].z - P2[(i + 1) % len(P2)].y * P2[i].z for i in range(len(P2)))
+        order = list(range(len(P2)))
+        if area < 0:
+            order = order[::-1]
+            if names:
+                names = [names[(i - 1) % len(names)] for i in order]  # edge k = (order[k], order[k+1])
+        prof2 = [P2[i] for i in order]
+        n = len(prof2)
+        ts = [L * k / segs for k in range(segs + 1)]
+        base = len(self.V)
+        loc = []
+        R = Matrix((X, Y, Z)).transposed()  # local -> world
+        for ti, t in enumerate(ts):
+            for k, p in enumerate(prof2):
+                q = Vector((t, p.y, p.z))
+                if ti == 0 and end_tilt[0]:
+                    q.x += end_tilt[0] * p.y
+                if ti == segs and end_tilt[1]:
+                    q.x += end_tilt[1] * p.y
+                if sag:
+                    u = t / L
+                    q.y -= sag * 4 * u * (1 - u)
+                if wonk:
+                    q += self.jit(wonk)
+                loc.append(q)
+                self.V.append(A + R @ q)
+        tn = tint if tint is not None else self.tint()
+        off = uv_off if uv_off is not None else (self.rng.random(), self.rng.random())
+        vi = lambda ti, k: base + ti * n + (k % n)
+        for k in range(n):
+            nm = names[k] if names else k
+            if nm in drop:
+                continue
+            for ti in range(segs):
+                f = (vi(ti, k), vi(ti + 1, k), vi(ti + 1, k + 1), vi(ti, k + 1))
+                Pl = [loc[i - base] for i in f]
+                nrm = (Pl[1] - Pl[0]).cross(Pl[2] - Pl[0])
+                e = prof2[(k + 1) % n] - prof2[k]
+                out = Vector((0, e.z, -e.y))
+                if nrm.dot(out) < 0:
+                    f = f[::-1]
+                    Pl = Pl[::-1]
+                if nrm.length < 1e-12:
+                    continue
+                self.F.append((f, mat, self._uv_box(Pl, Vector((0, out.y, out.z)).normalized(), mat, off, uv_rot90), tn))
+        for end, on in ((0, caps[0]), (segs, caps[1])):
+            if not on:
+                continue
+            ring = [vi(end, k) for k in range(n)]
+            if end == segs:
+                ring = ring
+            else:
+                ring = ring[::-1]
+            Pl = [loc[i - base] for i in ring]
+            m = cap_mat or mat
+            if cap_card:
+                m = sheet_mat(m, cap_card)
+                u0, v0, u1, v1 = card_rect(cap_card)
+                ys = [p.y for p in prof2]
+                zs = [p.z for p in prof2]
+                y0, y1, z0, z1 = min(ys), max(ys), min(zs), max(zs)
+                uvs = []
+                for p in Pl:
+                    fy = (p.y - y0) / max(1e-6, y1 - y0)
+                    fz = (p.z - z0) / max(1e-6, z1 - z0)
+                    uu = fz if end == segs else 1 - fz
+                    uvs.append((u0 + (u1 - u0) * uu, v0 + (v1 - v0) * fy))
+            else:
+                uvs = self._uv_box(Pl, Vector((1 if end else -1, 0, 0)), m, off)
+            self.F.append((tuple(ring), m, uvs, tn))
+        return self
+
+    @staticmethod
+    def chamfer_rect(w, h, bev, cy=0.0, cz=0.0, square=()):
+        """profile of a w (local z) x h (local y) rectangle with 45 degree bevelled corners, and the
+        names of its sides: bottom, fbev_lo, front, fbev_hi, top, bbev_hi, back, bbev_lo.
+        square: corners (bevel names) left square, e.g. next to a face that is dropped anyway"""
+        hw, hh = w / 2, h / 2
+        b = min(bev, hw * 0.45, hh * 0.45)
+        if b <= 0.002:
+            pts = [(cy - hh, cz - hw), (cy - hh, cz + hw), (cy + hh, cz + hw), (cy + hh, cz - hw)]
+            return pts, ['bottom', 'front', 'top', 'back']
+        # corners in order: (bottom/front) fbev_lo, (front/top) fbev_hi, (top/back) bbev_hi, (back/bottom) bbev_lo
+        corners = [('fbev_lo', (cy - hh, cz + hw), (0, -1), (1, 0)), ('fbev_hi', (cy + hh, cz + hw), (-1, 0), (0, -1)),
+                   ('bbev_hi', (cy + hh, cz - hw), (0, 1), (-1, 0)), ('bbev_lo', (cy - hh, cz - hw), (1, 0), (0, 1))]
+        sides = ['front', 'top', 'back', 'bottom']  # the side after each corner
+        pts, names = [], []
+        for (nm, (py, pz), d_in, d_out), side in zip(corners, sides):
+            if nm in square:
+                pts.append((py, pz))
+                names.append(side)
+            else:
+                pts.append((py + d_in[0] * b, pz + d_in[1] * b))
+                names.append(nm)
+                pts.append((py + d_out[0] * b, pz + d_out[1] * b))
+                names.append(side)
+        # rotate so the list starts with the bottom face like before (names[i] = edge pts[i] -> pts[i+1])
+        k = names.index('bottom')
+        pts = pts[k + 1:] + pts[:k + 1]
+        names = names[k + 1:] + names[:k + 1]
+        return pts, names
+
+    def beam(self, p0, p1, w, h=None, mat='logs', bev=0.03, up=(0, 1, 0), ends=None, end_mat='logend', drop=(),
+             tint=None, wonk=0.004, sag=0.0, segs=1, uv_off=None, caps=(True, True), uv_rot90=False, keep_bev=()):
+        """a square-section timber / block from p0 to p1: w across (local z), h tall (local y, along `up`),
+        bevelled long edges. ends: an atlas card for the end grain ('logend_sq_a'), else plain caps.
+        drop: 'back', 'bottom', 'top', 'front' (+ their bevels: 'bbev_hi'...) to leave hidden faces out;
+        a bevel next to a dropped face becomes a square corner unless named in keep_bev (stacked logs
+        keep 'fbev_lo' for the groove)."""
+        h = w if h is None else h
+        dd = set(drop)
+        adj = {'fbev_lo': ('front', 'bottom'), 'fbev_hi': ('front', 'top'), 'bbev_hi': ('back', 'top'), 'bbev_lo': ('back', 'bottom')}
+        square = [k for k, (fa, fb) in adj.items() if (fa in dd or fb in dd) and k not in keep_bev]
+        prof, names = self.chamfer_rect(w, h, bev, square=square)
+        return self.prism(p0, p1, prof, mat, up=up, caps=caps, cap_mat=end_mat if ends else None, cap_card=ends,
+                          tint=tint, uv_off=uv_off, wonk=wonk, sag=sag, segs=segs, drop=dd, names=names, uv_rot90=uv_rot90)
+
+    BLK_MAP = {  # world side -> beam profile side / cap index, per sweep axis
+        'x': {'py': 'top', 'ny': 'bottom', 'pz': 'front', 'nz': 'back', 'nx': 0, 'px': 1},
+        'z': {'py': 'top', 'ny': 'bottom', 'px': 'front', 'nx': 'back', 'pz': 0, 'nz': 1},
+        'y': {'nz': 'top', 'pz': 'bottom', 'nx': 'front', 'px': 'back', 'ny': 0, 'py': 1},
+    }
+
+    def blk(self, center, size, mat, bev=0.03, axis=None, rot=None, drop=(), tint=None, wonk=0.004, sag=0.0, segs=1,
+            ends=None, end_mat='logend', uv_off=None, uv_rot90=False, lean=(0.0, 0.0)):
+        """a chunky block, bevelled along its longest axis (or `axis` 'x' | 'y' | 'z'); rot = Euler
+        degrees about its centre; lean = (dx, dz) shift of the top (a cartoon lean);
+        drop = world sides left out: 'px' 'nx' 'py' 'ny' 'pz' 'nz' (before rot)"""
+        sx, sy, sz = size
+        if axis is None:
+            axis = 'x' if sx >= sz and sx >= sy * 0.8 else ('z' if sz >= sy * 0.8 else 'y')
+        mp = self.BLK_MAP[axis]
+        pd = [mp[d] for d in drop if isinstance(mp.get(d), str)]
+        # a bevel goes too when both faces either side of it are dropped
+        for bv, (fa, fb) in (('fbev_lo', ('front', 'bottom')), ('fbev_hi', ('front', 'top')),
+                             ('bbev_hi', ('back', 'top')), ('bbev_lo', ('back', 'bottom'))):
+            if fa in pd and fb in pd:
+                pd.append(bv)
+        caps = tuple(not any(mp.get(d) == i for d in drop) for i in (0, 1))
+        c = Vector(center)
+        mk = self.mark()
+        kw = dict(bev=bev, drop=pd, tint=tint, wonk=wonk, sag=sag, segs=segs, ends=ends, end_mat=end_mat, uv_off=uv_off,
+                  uv_rot90=uv_rot90, caps=caps)
+        if axis == 'x':
+            self.beam(c - Vector((sx / 2, 0, 0)), c + Vector((sx / 2, 0, 0)), sz, sy, mat, up=(0, 1, 0), **kw)
+        elif axis == 'z':
+            self.beam(c + Vector((0, 0, sz / 2)), c - Vector((0, 0, sz / 2)), sx, sy, mat, up=(0, 1, 0), **kw)
+        else:
+            self.beam(c - Vector((0, sy / 2, 0)), c + Vector((0, sy / 2, 0)), sx, sz, mat, up=(0, 0, -1), **kw)
+        if rot is not None or tuple(lean) != (0.0, 0.0):
+            Rm = rot_matrix(rot)
+            y0 = c.y - sy / 2
+
+            def f(p):
+                t = (p.y - y0) / max(1e-6, sy)
+                q = p.copy()
+                q.x += lean[0] * t
+                q.z += lean[1] * t
+                return Rm @ (q - c) + c
+            self.warp(mk, f)
+        return self
+
+    def box(self, center, size, mat, rot=None, drop=(), tint=None, wonk=0.0, uv_off=None, uv_rot90=False):
+        """a plain sharp box (24 exported verts, fewer with `drop`): 'px' 'nx' 'py' 'ny' 'pz' 'nz'"""
+        return self.rbox(center, size, mat, r=0.0, rot=rot, tint=tint, wonk=wonk, uv_off=uv_off, uv_rot90=uv_rot90, skip=drop)
+
+    def steps(self, center, size, n, mat, axis='x', bev=0.025, inset=None, tint=None, wonk=0.004):
+        """a stepped (stacked, shrinking) block: n layers, each inset from the one below (a voxel pyramid,
+        a chimney cap, a lamp base)"""
+        sx, sy, sz = size
+        inset = inset if inset is not None else min(sx, sz) * 0.12
+        h = sy / n
+        for i in range(n):
+            self.blk((center[0], center[1] - sy / 2 + h * (i + 0.5), center[2]), (sx - 2 * inset * i, h, sz - 2 * inset * i), mat,
+                     bev=bev, axis=axis, tint=tint if tint is not None else self.tint(0.04), wonk=wonk)
+        return self
+
+    def lantern(self, center, s=0.16, frame='iron', glow_geo=None, glow='lamp', hang=True):
+        """a boxy lantern: stepped cap, square glow box behind four corner posts, a base plate.
+        glow_geo: the Geo that takes the unlit glow box (the model's 'glow' node)"""
+        x, y, z = center
+        gg = glow_geo or self
+        gg.box((x, y, z), (s * 0.7, s * 0.8, s * 0.7), glow, drop=('py', 'ny'))
+        for dx in (-1, 1):  # two frame bars across the front and the sides
+            self.box((x + dx * s * 0.36, y, z + s * 0.36), (s * 0.12, s * 0.84, s * 0.12), frame, drop=('py', 'ny'))
+        self.blk((x, y - s * 0.47, z), (s * 0.92, s * 0.14, s * 0.92), frame, bev=s * 0.04, drop=('ny',))
+        self.blk((x, y + s * 0.48, z), (s * 0.98, s * 0.14, s * 0.98), frame, bev=s * 0.04)
+        self.blk((x, y + s * 0.6, z), (s * 0.6, s * 0.12, s * 0.6), frame, bev=s * 0.03, drop=('ny',))
+        if hang:
+            self.box((x, y + s * 0.72, z), (s * 0.12, s * 0.14, s * 0.12), frame)
         return self
 
 
@@ -767,7 +1080,10 @@ class Model:
             bpy.context.scene.collection.objects.link(e)
             self.bobjs.append(e)
 
-    def export(self, path, blend=None):
+    def export(self, path, blend=None, budget_kb=None):
+        """bake, build, export the GLB, quantize + gzip it -> <path>.gz (the shipped file). budget_kb:
+        the STYLE.md size budget of the .glb.gz (prop 15, facility 40, big building 120): over it, a
+        loud warning (PT_STRICT=1 makes it an error)."""
         self.bake_colors(**getattr(self, 'bake_opts', {}))
         self.build()
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -781,12 +1097,115 @@ class Model:
         )
         if blend:
             bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+        if os.environ.get('PT_PREVIEW'):
+            render_preview(os.environ['PT_PREVIEW'], self.bobjs, yaw=float(os.environ.get('PT_YAW', '0')))
         raw = os.path.getsize(path)
         nvx = quantize_glb(path)
+        glb = os.path.getsize(path)
+        gz = gzip_glb(path)
         nv = sum(len(g.V) for g in self.objs.values())
         nf = sum(len(g.F) for g in self.objs.values())
-        print(f'[pt] {os.path.relpath(path, ROOT)}: {os.path.getsize(path) / 1024:.1f} KB '
-              f'(raw {raw / 1024:.0f} KB), {nv} verts -> {nvx} exported, {nf} faces')
+        print(f'[pt] {os.path.relpath(gz, ROOT)}: {os.path.getsize(gz) / 1024:.1f} KB '
+              f'(glb {glb / 1024:.1f} KB, raw {raw / 1024:.0f} KB), {nv} verts -> {nvx} exported, {nf} faces')
+        kb = os.path.getsize(gz) / 1024
+        if budget_kb and kb > budget_kb:
+            msg = f'[pt] OVER BUDGET: {os.path.basename(gz)} is {kb:.1f} KB > {budget_kb} KB (STYLE.md "Size")'
+            if os.environ.get('PT_STRICT'):
+                raise SystemExit(msg)
+            print(msg)
+        return gz
+
+
+def model_out(model_id):
+    """where a model ships: src/assets/models/<id>.glb (export writes <id>.glb.gz). PT_OUT=<path.glb>
+    overrides it; an id starting with '_' (the template) goes to the temp dir, never into the game."""
+    if os.environ.get('PT_OUT'):
+        return os.environ['PT_OUT']
+    if model_id.startswith('_'):
+        import tempfile
+        return os.path.join(tempfile.gettempdir(), 'pt_' + model_id.strip('_') + '.glb')
+    return os.path.join(ROOT, 'src', 'assets', 'models', model_id + '.glb')
+
+
+def gzip_glb(path):
+    """<id>.glb -> <id>.glb.gz (the shipped file: about 2.3x smaller; painted.js inflates it with
+    DecompressionStream). PT_KEEP_GLB=1 keeps the plain .glb next to it for inspection (not shipped:
+    delete it before a build, painted.js would load both)."""
+    import gzip
+    data = open(path, 'rb').read()
+    gz = path + '.gz'
+    with open(gz, 'wb') as f:
+        f.write(gzip.compress(data, 9, mtime=0))
+    if not os.environ.get('PT_KEEP_GLB'):
+        os.remove(path)
+    return gz
+
+
+def render_preview(out, objs, size=(560, 420), pitch=44.0, yaw=0.0, samples=12):
+    """a quick Cycles still from the game's camera angle (orthographic, pitch 44 deg), sun from the
+    top left, on a grass ground: PT_PREVIEW=/path/x.png <bvenv python> tools/blender/<model>.py"""
+    import bmesh  # noqa: F401
+    sc = bpy.context.scene
+    meshes = [o for o in objs if o.type == 'MESH']
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for o in meshes:
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
+            hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
+    Rc = Euler((math.radians(90 - pitch), 0, math.radians(yaw))).to_matrix()
+    rx, uy = Rc @ Vector((1, 0, 0)), Rc @ Vector((0, 1, 0))
+    corners = [Vector((a, b, c)) for a in (lo.x, hi.x) for b in (lo.y, hi.y) for c in (lo.z, hi.z)]
+    us = [p.dot(rx) for p in corners]
+    vs = [p.dot(uy) for p in corners]
+    ctr = rx * ((min(us) + max(us)) / 2) + uy * ((min(vs) + max(vs)) / 2)
+    ctr += (Rc @ Vector((0, 0, -1))) * (((lo + hi) / 2).dot(Rc @ Vector((0, 0, -1))))
+    ext = max((max(us) - min(us)), (max(vs) - min(vs)) * size[0] / size[1]) / 1.12
+    gm = bpy.data.meshes.new('pv_ground')
+    gm.from_pydata([(-30, -30, -0.001), (30, -30, -0.001), (30, 30, -0.001), (-30, 30, -0.001)], [], [(0, 1, 2, 3)])
+    g = bpy.data.objects.new('pv_ground', gm)
+    gmat = bpy.data.materials.new('pv_grass')
+    gmat.use_nodes = True
+    gmat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.16, 0.3, 0.08, 1)
+    gmat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1
+    gm.materials.append(gmat)
+    sc.collection.objects.link(g)
+    cam_d = bpy.data.cameras.new('pv_cam')
+    cam_d.type = 'ORTHO'
+    cam_d.ortho_scale = ext * 1.25
+    cam = bpy.data.objects.new('pv_cam', cam_d)
+    cam.rotation_euler = (math.radians(90 - pitch), 0, math.radians(yaw))
+    d = cam.matrix_world.to_3x3() @ Vector((0, 0, -1))
+    cam.rotation_euler = (math.radians(90 - pitch), 0, math.radians(yaw))
+    cam.location = ctr - (Euler((math.radians(90 - pitch), 0, math.radians(yaw))).to_matrix() @ Vector((0, 0, -1))) * 30
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    sun_d = bpy.data.lights.new('pv_sun', 'SUN')
+    sun_d.energy = 3.2
+    sun_d.angle = math.radians(2)
+    sun = bpy.data.objects.new('pv_sun', sun_d)
+    sun.rotation_euler = (math.radians(40), math.radians(-28), math.radians(-30))
+    sc.collection.objects.link(sun)
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('pv_world')
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.55, 0.62, 0.75, 1)
+    sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.9
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = samples
+    try:
+        sc.cycles.use_denoising = False
+    except Exception:
+        pass
+    sc.render.resolution_x, sc.render.resolution_y = size
+    sc.render.film_transparent = False
+    sc.view_settings.view_transform = 'Standard'
+    sc.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+    for o in (g, cam, sun):
+        bpy.data.objects.remove(o, do_unlink=True)
 
 
 def to_blender(p):
@@ -918,6 +1337,11 @@ def quantize_glb(path):
 
     total = 0
     for m in J['meshes']:
+        # one vertex set per mesh (the primitives index into it): fewer accessors, a smaller header.
+        # No normals are stored: painted.js recomputes them (faces are flat-shaded; a vertex only
+        # merges with another of the same normal, so the recomputed normals match Blender's)
+        P_, U_, C_, I_ = [], [], [], []
+        base = 0
         for p in m['primitives']:
             at = p['attributes']
             pos = np.round(read(at['POSITION']) / POS_STEP).astype(np.int16)
@@ -933,22 +1357,39 @@ def quantize_glb(path):
             keep = first[order]
             inv = remap[inv.reshape(-1)]
             idx = inv[idx]
-            pos, nrm, uv, col = pos[keep], nrm[keep], uv[keep], col[keep]
-            total += len(keep)
-            na = {'POSITION': put(pos, 5122, 'VEC3', stride=8, minmax=True),
-                  'NORMAL': put(nrm, 5120, 'VEC3', stride=4, normalized=True),
-                  'TEXCOORD_0': put(uv, 5122, 'VEC2'),
-                  'COLOR_0': put(np.concatenate([col, np.full((len(col), 1), 255, np.uint8)], axis=1), 5121, 'VEC4', normalized=True)}
-            ict, idt = (5123, np.uint16) if len(keep) < 65536 else (5125, np.uint32)
-            p['indices'] = put(idx.astype(idt), ict, 'SCALAR', target=34963)
-            p['attributes'] = na
+            P_.append(pos[keep]); U_.append(uv[keep]); C_.append(col[keep]); I_.append(idx + base)
+            base += len(keep)
+        total += base
+        pos, uv, col = np.concatenate(P_), np.concatenate(U_), np.concatenate(C_)
+        na = {'POSITION': put(pos, 5122, 'VEC3', stride=8, minmax=True),
+              'TEXCOORD_0': put(uv, 5122, 'VEC2'),
+              'COLOR_0': put(np.concatenate([col, np.full((len(col), 1), 255, np.uint8)], axis=1), 5121, 'VEC4', normalized=True)}
+        ict, idt = (5123, np.uint16) if base < 65536 else (5125, np.uint32)
+        allidx = np.concatenate(I_).astype(idt)
+        while len(out) % 4:
+            out.append(0)
+        vo = len(out)
+        out.extend(allidx.tobytes())
+        views.append({'buffer': 0, 'byteOffset': vo, 'byteLength': allidx.nbytes})
+        iv = len(views) - 1
+        off = 0
+        for p, ii in zip(m['primitives'], I_):
+            accs.append({'bufferView': iv, 'byteOffset': off * allidx.itemsize, 'componentType': ict, 'count': len(ii), 'type': 'SCALAR'})
+            p['indices'] = len(accs) - 1
+            p['attributes'] = dict(na)
+            off += len(ii)
+        m.pop('name', None)
+    for v in views:
+        v.pop('target', None)
     J['accessors'], J['bufferViews'] = accs, views
     for n in J['nodes']:
         if 'mesh' in n:
             n['scale'] = [POS_STEP] * 3
     for m in J.get('materials', []):
         ex = m.get('extras', {})
-        J['materials'][J['materials'].index(m)] = {'name': m['name'], 'extras': ex}
+        J['materials'][J['materials'].index(m)] = {'extras': ex}
+    J['asset'].pop('generator', None)
+    J['scenes'] = [{'nodes': J['scenes'][J.get('scene', 0)]['nodes']}]
     J['asset'].setdefault('extras', {})['paintq'] = {'pos': POS_STEP, 'uv': uv_step, 'col': COL_MAX}
     for k in ('extensionsUsed', 'extensionsRequired'):
         J[k] = sorted(set(J.get(k, [])) | {'KHR_mesh_quantization'})

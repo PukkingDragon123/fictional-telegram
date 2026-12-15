@@ -18,6 +18,9 @@ lib/pt.py TEX):
   water     the hot tub's water (scrolled at runtime)
 Card atlas (cards.png, alpha cut-outs, not tiling): log ends, signs, window rooms, flowers, flag,
 smoke and steam puffs, the bar's bottle shelves.
+Per-helper card sheets: tools/blender/sheets/<tag>.py -> cards_<tag>.png + .json (sheets/_example.py);
+`textures.py --sheet <tag>` rebuilds one of them and touches nothing else. sign(text) paints a sign
+board in the game's chunky sign font for any text.
 """
 import os
 import sys
@@ -27,145 +30,276 @@ import math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'lib'))
 from paint import Canvas, rgb, mix, shade  # noqa: E402
+import numpy as np  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'src', 'assets', 'models', 'tex')
 os.makedirs(OUT, exist_ok=True)
 
 
-# ------------------------------------------------------------------ logs
-def logs():
-    c = Canvas(256, 32, seed=11)
-    W, H = c.w, c.h
-    # base: lit top, darker underside (rows from the top of the image = the top of the log)
-    for y in range(H):
-        t = y / (H - 1)  # 0 top .. 1 bottom
-        col = mix(0xd29a5e, 0xb57a46, min(1, t * 1.6)) if t < 0.62 else mix(0xb57a46, 0x8c5a33, (t - 0.62) / 0.38)
-        c.a[y, :] = col
-    c.tint_noise(6, 0.06)
+# ------------------------------------------------------------------ square timbers (v2)
+def hewn(name='logs', base=0xc88e56, seed=11, W=256, H=32):
+    """a squared log's face, hewn by an adze: long grain, scalloped adze cuts across it, knots and
+    checks. Flat (no round shading): the bevels and the baked light do the form."""
+    c = Canvas(W, H, seed=seed)
+    c.fill(base)
+    c.tint_noise(6, 0.05)
     c.warm_cool(4, 0.04)
-    # long grain strokes along the log
-    for _ in range(260):
-        y = c.r(1, H - 2)
-        base = c.a[int(y), int(c.r(0, W - 1))]
-        k = c.pick([0.84, 0.88, 1.1, 1.14, 0.92])
-        c.stroke(c.r(0, W), y, c.r(-0.04, 0.04), c.r(14, 70), c.pick([1, 1, 1.4, 2]), base * k, alpha=c.r(0.45, 0.9), wobble=c.r(0, 0.8))
-    # bark left in the grooves, a lighter worn band on the top
-    for _ in range(40):
-        c.stroke(c.r(0, W), c.r(H - 4, H - 1), 0, c.r(6, 26), c.r(1, 2.2), 0x5e3a22, alpha=0.8)
-    for _ in range(26):
-        c.stroke(c.r(0, W), c.r(2, 5), 0, c.r(10, 40), 1.2, 0xd8a468, alpha=0.6)
-    # knots and checks (cracks)
-    for _ in range(5):
-        x, y = c.r(0, W), c.r(10, 22)
-        c.dab(x, y, 3.2, 0x9a6438, squash=0.65)
-        c.dab(x, y, 2.0, 0x6a4325, squash=0.6)
-        c.dab(x - 0.6, y - 0.4, 0.8, 0x4a2c18)
-    for _ in range(12):
-        x, y = c.r(0, W), c.r(9, 24)
-        c.stroke(x, y, c.r(-0.08, 0.08), c.r(5, 16), 1, 0x5a361e, alpha=0.85, taper=0.9)
-    # the groove line between logs (bottom row) + a rim of light on the very top
-    c.rect(0, H - 1, W, H, 0x4e2f1a)
-    c.rect(0, 0, W, 1, 0x6e4426, alpha=0.6)
-    c.quantize(18)
-    c.save(os.path.join(OUT, 'logs.png'))
+    for _ in range(230):
+        y = c.r(0, H)
+        b = c.a[int(y) % H, int(c.r(0, W - 1))]
+        c.stroke(c.r(0, W), y, c.r(-0.03, 0.03), c.r(16, 80), c.pick([1, 1, 1.4]), b * c.pick([0.86, 0.9, 1.1, 1.13]),
+                 alpha=c.r(0.4, 0.85), wobble=c.r(0, 0.6))
+    for _ in range(34):  # adze scallops: a lit dish with a dark lip on its far side
+        x, y, w = c.r(0, W), c.r(0, H), c.r(7, 15)
+        c.stroke(x, y, c.r(-0.12, 0.12), w, c.r(3.5, 6), shade(base, 1.1), alpha=0.55, taper=0.8)
+        c.stroke(x + w, y - 2, math.pi / 2 + c.r(-0.25, 0.25), c.r(4, 7), 1, shade(base, 0.68), alpha=0.75, taper=0.5)
+    for _ in range(4):
+        x, y = c.r(0, W), c.r(8, H - 8)
+        c.dab(x, y, 3.0, shade(base, 0.78), squash=0.6)
+        c.dab(x, y, 1.7, shade(base, 0.5), squash=0.6)
+        c.dab(x - 0.7, y - 0.5, 0.7, 0x3e2414)
+    for _ in range(10):
+        c.stroke(c.r(0, W), c.r(4, H - 4), c.r(-0.06, 0.06), c.r(6, 18), 1, shade(base, 0.45), alpha=0.9, taper=0.9)
+    c.quantize(16)
+    c.save(os.path.join(OUT, name + '.png'))
 
 
-# ------------------------------------------------------------------ shingles
-def shingles():
-    c = Canvas(128, 128, seed=23)
-    W, H = c.w, c.h
-    ROW = 16
-    TABS = [0xb2483a, 0xa64234, 0x9c3e31, 0xb84e3e, 0xa94536, 0xae4a38]
-    c.fill(0x5b241c)
-    rows = H // ROW
-    # paint from the bottom row (eave side, image bottom) up: each upper row overlaps the one below
-    for ri in range(rows - 1, -1, -1):
-        y0 = ri * ROW  # top of this row's band
-        y1 = y0 + ROW + 3  # tabs hang 3 px over the row below
-        x = c.r(0, 20)
-        start = x
-        while x < start + W:
-            w = c.ri(11, 19)
-            col = c.jitter(c.pick(TABS), 0.07)
-            # shadow the tab casts on the row below
-            c.poly([(x + 1, y1 - 2), (x + w + 1, y1 - 2), (x + w, y1 + 2), (x + 2, y1 + 2)], 0x5b241c, alpha=0.85)
-            # the tab: straight sides, slightly ragged rounded bottom
-            bl, br = c.r(-1.2, 1.2), c.r(-1.2, 1.2)
-            pts = [(x + 0.5, y0), (x + w - 0.5, y0), (x + w - 0.5, y1 - 3 + br), (x + w - 2.5, y1 - 0.5 + br), (x + 2.5, y1 - 0.5 + bl), (x + 0.5, y1 - 3 + bl)]
-            c.poly(pts, col)
-            # vertical grain strokes, a lit lower lip, a darker top under the row above
-            for _ in range(c.ri(2, 4)):
-                sx = x + c.r(1.5, w - 1.5)
-                c.stroke(sx, y0 + c.r(0, 5), math.pi / 2 + c.r(-0.08, 0.08), c.r(5, 13), c.pick([1, 1.3]), col * c.pick([0.88, 1.1, 1.14]), alpha=0.7)
-            c.stroke(x + 2.5, y1 - 2.2 + (bl + br) / 2, 0, w - 5, 1.2, shade(col, 1.24), alpha=0.85, taper=0.2)
-            c.rect(x + 1, y0, x + w - 1, y0 + 2, shade(col, 0.72), alpha=0.7)
-            # a chip or a crack now and then
-            if c.r() < 0.18:
-                c.stroke(x + c.r(3, w - 3), y0 + c.r(6, 12), math.pi / 2 + c.r(-0.3, 0.3), c.r(3, 6), 1, 0x6a2a20, alpha=0.9, taper=0.9)
-            # moss tufts sitting on the lower lip of a few tabs
-            if c.r() < 0.12:
-                mx, my = x + c.r(3, w - 3), y1 - 2
-                for _ in range(c.ri(3, 7)):
-                    c.dab(mx + c.r(-3, 3), my + c.r(-2, 1), c.r(0.8, 1.8), c.pick([0x7f8f46, 0x6c7d3c, 0x8fa050, 0x5e6e34]))
-            # gap between tabs
-            c.stroke(x + 0.4, y0, math.pi / 2, y1 - y0 - 1, 1, 0x5b241c, alpha=0.95, taper=0)
-            x += w
-    c.warm_cool(3, 0.03)
-    c.tint_noise(4, 0.05)
-    c.quantize(20)
-    c.save(os.path.join(OUT, 'shingles.png'))
-
-
-# ------------------------------------------------------------------ stone
-def stone():
-    import numpy as np
-    c = Canvas(128, 128, seed=37)
-    W, H = c.w, c.h
-    N = 22
-    sites = np.stack([c.rng.uniform(0, W, N), c.rng.uniform(0, H, N)], 1)
-    # squash vertically: stones a bit wider than tall
-    tiles = np.concatenate([sites + np.array([dx * W, dy * H]) for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
-    owner = np.tile(np.arange(N), 9)
-    X, Y = c.X + 0.5, c.Y + 0.5
-    d = np.sqrt(((X[..., None] - tiles[None, None, :, 0]) * 0.8) ** 2 + (Y[..., None] - tiles[None, None, :, 1]) ** 2)
-    order = np.argsort(d, axis=2)
-    f1 = np.take_along_axis(d, order[..., :1], 2)[..., 0]
-    f2 = np.take_along_axis(d, order[..., 1:2], 2)[..., 0]
-    near = order[..., 0]
-    sid = owner[near]
-    sy = tiles[near][..., 1]
-    edge = f2 - f1
-    STONE = [0x9a968c, 0x8a867e, 0xaaa69a, 0x8f897f, 0x9f988a, 0xa29a8c]
-    base = np.array([rgb(c.pick(STONE)) for _ in range(N)])
-    col = base[sid]
-    # painted top-light: the upper part of each stone lighter, the bottom darker, a bevel near the edges
-    up = np.clip((sy - Y) / 9.0, -1, 1)
-    k = 1 + up * 0.13 - np.clip(1.6 - edge, 0, 1.6) * 0.1
-    col = col * k[..., None]
-    c.a[:] = np.clip(col, 0, 1)
-    # brushy dabs inside stones
-    for _ in range(420):
+def birch(W=256, H=32):
+    """birch bark on a squared log: chalk white, black lenticels across, peeled warm patches"""
+    c = Canvas(W, H, seed=13)
+    c.fill(0xeee8dc)
+    c.tint_noise(5, 0.04)
+    for _ in range(160):
+        c.stroke(c.r(0, W), c.r(0, H), c.r(-0.03, 0.03), c.r(10, 50), 1, c.pick([0xe2dccf, 0xf6f2ea, 0xd8d2c6]), alpha=0.7)
+    for _ in range(70):  # lenticels: short dark dashes across the grain
         x, y = c.r(0, W), c.r(0, H)
-        b = c.a[int(y) % H, int(x) % W]
-        c.stroke(x, y, c.r(-0.5, 0.5), c.r(2, 6), c.pick([1, 1.5, 2]), b * c.pick([0.9, 0.93, 1.07, 1.1]), alpha=0.6)
-    # mortar
-    mortar = edge < 2.1
-    c.a[mortar] = rgb(0x5c5853)
-    deep = edge < 0.9
-    c.a[deep] = rgb(0x46423e)
-    # a light lip on the top edge of each stone (the edge catching the sun)
-    lip = (edge >= 2.1) & (edge < 3.0) & (Y < sy)
-    c.a[lip] = np.clip(c.a[lip] * 1.12, 0, 1)
-    # moss on a few stone tops
-    for i in range(N):
-        if c.r() < 0.35:
-            sx, syy = sites[i]
-            for _ in range(c.ri(4, 9)):
-                c.dab(sx + c.r(-5, 5), syy - c.r(3, 6), c.r(0.8, 1.8), c.pick([0x7f8f46, 0x6c7d3c, 0x8a9a4a]))
+        c.stroke(x, y, c.r(-0.05, 0.05), c.r(3, 11), c.pick([1, 1, 1.5]), c.pick([0x2a2622, 0x3a3430, 0x55504a]), alpha=0.95, taper=0.7)
+    for _ in range(9):  # black knots / scars
+        x, y = c.r(0, W), c.r(6, H - 6)
+        for _ in range(c.ri(3, 6)):
+            c.dab(x + c.r(-3, 3), y + c.r(-2, 2), c.r(0.8, 2.0), 0x1e1c1a, squash=0.6)
+    for _ in range(6):  # peeled bark
+        x, y = c.r(0, W), c.r(0, H)
+        c.stroke(x, y, 0, c.r(6, 14), c.r(2, 3), 0xd8a878, alpha=0.8)
+    c.quantize(12)
+    c.save(os.path.join(OUT, 'birch.png'))
+
+
+ROOF_RAMPS = {  # [base, dark, light, ridge] (src/data/construct.js ROOF_COLS)
+    'red': [0xc8443a, 0x8e2a26, 0xe0664a, 0x6a2018], 'slate': [0x5a6a8a, 0x3e4a66, 0x7a8cac, 0x2e3850],
+    'green': [0x4f8a44, 0x35662e, 0x6aa858, 0x284a22], 'cedar': [0xa8683a, 0x7a4624, 0xc8884e, 0x5a3418],
+    'thatch': [0xd8b860, 0xa88a3a, 0xeed488, 0x806428], 'teal': [0x3a9a9a, 0x24706e, 0x5ab8b4, 0x1a5050],
+}
+
+
+def slabs(name, ramp, seed):
+    """slab shingles seen down the slope: columns of thick split slabs (the rows are geometry),
+    a lit left bevel, a dark gap, splits, chips and a bit of moss"""
+    base, dark, light, gap = ramp
+    c = Canvas(128, 128, seed=seed)
+    c.fill(gap)
+    x = 0
+    while x < 128:
+        w = c.ri(13, 22)
+        if x + w > 128 - 9:
+            w = 128 - x
+        col = c.jitter(c.pick([base, base, base, dark, light]), 0.05)
+        c.rect(x + 1, 0, x + w, 128, col)
+        for _ in range(int(w * 3)):
+            c.stroke(x + c.r(1.5, w - 0.5), c.r(0, 128), math.pi / 2 + c.r(-0.04, 0.04), c.r(8, 34), c.pick([1, 1.4]),
+                     col * c.pick([0.86, 0.9, 1.1, 1.14]), alpha=c.r(0.45, 0.8), wobble=c.r(0, 0.4))
+        c.rect(x + 1, 0, x + 2, 128, shade(col, 1.22), alpha=0.8)
+        c.rect(x + w - 1, 0, x + w, 128, shade(col, 0.74), alpha=0.8)
+        for _ in range(c.ri(1, 3)):  # a split down the slab
+            c.stroke(x + c.r(3, w - 3), c.r(0, 128), math.pi / 2 + c.r(-0.08, 0.08), c.r(8, 22), 1, shade(gap, 1.1), alpha=0.9, taper=0.8)
+        if c.r() < 0.5:  # a chipped corner
+            c.dab(x + c.pick([2, w - 2]), c.r(0, 128), c.r(1.2, 2.2), gap, alpha=0.9)
+        x += w
+    for _ in range(9):  # moss in the gaps
+        mx, my = c.r(0, 128), c.r(0, 128)
+        for _ in range(c.ri(3, 7)):
+            c.dab(mx + c.r(-2.5, 2.5), my + c.r(-3, 3), c.r(0.7, 1.5), c.pick([0x7f8f46, 0x6c7d3c, 0x8fa050]))
+    c.tint_noise(4, 0.04)
+    c.quantize(16)
+    c.save(os.path.join(OUT, name + '.png'))
+
+
+def thatch(name, ramp, seed):
+    """thatch: bundles of straw down the slope, darker in the hollows between bundles"""
+    base, dark, light, gap = ramp
+    c = Canvas(128, 128, seed=seed)
+    c.fill(dark)
+    for _ in range(900):
+        x = c.r(0, 128)
+        c.stroke(x, c.r(0, 128), math.pi / 2 + c.r(-0.12, 0.12), c.r(8, 26), c.pick([1, 1, 1.5]),
+                 c.pick([base, base, light, dark, shade(base, 1.08)]), alpha=c.r(0.6, 1.0))
+    for x in range(0, 128, 16):  # bundle hollows
+        xx = x + c.r(-2, 2)
+        for _ in range(40):
+            c.stroke(xx + c.r(-1, 1), c.r(0, 128), math.pi / 2, c.r(4, 12), 1, gap, alpha=0.6)
+    c.quantize(12)
+    c.save(os.path.join(OUT, name + '.png'))
+
+
+def rock():
+    """the face of a chunky cut stone block (the blocks are geometry): speckles, chisel strokes, chips"""
+    c = Canvas(64, 64, seed=37)
+    c.fill(0xa8a397)
+    c.tint_noise(4, 0.07)
+    c.warm_cool(3, 0.05)
+    for _ in range(220):
+        x, y = c.r(0, 64), c.r(0, 64)
+        b = c.a[int(y) % 64, int(x) % 64]
+        c.stroke(x, y, c.r(-0.6, 0.6), c.r(2, 6), c.pick([1, 1.5, 2]), b * c.pick([0.88, 0.92, 1.08, 1.12]), alpha=0.65)
+    for _ in range(60):
+        c.dab(c.r(0, 64), c.r(0, 64), c.r(0.5, 0.9), c.pick([0x6e6a62, 0xd2cec4, 0x8a857a]), alpha=0.9)
+    for _ in range(5):  # hairline cracks
+        c.stroke(c.r(0, 64), c.r(0, 64), c.r(0, math.pi), c.r(5, 12), 1, 0x5c5852, alpha=0.85, taper=0.8, wobble=0.8)
+    c.quantize(12)
+    c.save(os.path.join(OUT, 'rock.png'))
+
+
+def brick():
+    """chunky bricks (0.4 x 0.2 units at 80 texels / unit), cream mortar, a few burnt ones"""
+    c = Canvas(128, 128, seed=41)
+    c.fill(0xc8bca8)
+    for _ in range(80):
+        c.dab(c.r(0, 128), c.r(0, 128), c.r(0.5, 1), c.pick([0xb0a490, 0xd8ccb8]), alpha=0.8)
+    BR = [0xb8583a, 0xa84e34, 0xc4643e, 0xb05436, 0xc86a48, 0x9a4630]
+    for row in range(8):
+        y0 = row * 16
+        off = (row % 2) * 16 + c.ri(-3, 3)
+        for k in range(-1, 5):
+            x = k * 32 + off + c.r(-1, 1)
+            w = 32 - 3 + c.r(-1, 1)
+            col = c.jitter(c.pick(BR) if c.r() > 0.08 else 0x6e3226, 0.05)
+            c.rect(x + 1.5, y0 + 1.5, x + w, y0 + 14, col)
+            c.rect(x + 1.5, y0 + 1.5, x + w, y0 + 3, shade(col, 1.16), alpha=0.8)
+            c.rect(x + 1.5, y0 + 13, x + w, y0 + 14, shade(col, 0.72), alpha=0.8)
+            for _ in range(10):
+                c.stroke(x + c.r(3, w - 3), y0 + c.r(4, 12), c.r(-0.3, 0.3), c.r(2, 6), c.pick([1, 1.5]), col * c.pick([0.88, 1.1]), alpha=0.6)
+            if c.r() < 0.35:  # chipped corner
+                c.dab(x + c.pick([2.5, w - 1]), y0 + c.pick([2.5, 13]), c.r(1.2, 2), 0xc8bca8)
+    c.quantize(16)
+    c.save(os.path.join(OUT, 'brick.png'))
+
+
+PLASTERS = {'cream': 0xf0e2c0, 'mint': 0xa8d8b8, 'rose': 0xf0b0a8, 'sky': 0xa8ccec, 'butter': 0xf6d878}
+
+
+def plaster(name, col, seed):
+    """lime plaster: trowel strokes, hairline cracks, a chip showing the brick under it.
+    128 px at 80 tpu, the brick's size: plaster walls are the brick walls' geometry retextured"""
+    c = Canvas(128, 128, seed=seed)
+    c.fill(col)
     c.tint_noise(3, 0.04)
-    c.quantize(18)
-    c.save(os.path.join(OUT, 'stone.png'))
+    for _ in range(420):
+        c.stroke(c.r(0, 128), c.r(0, 128), c.r(-0.5, 0.5), c.r(5, 18), c.pick([2, 3, 4]), shade(col, c.pick([0.95, 0.97, 1.03, 1.05])), alpha=0.6, taper=0.8)
+    for _ in range(5):
+        c.stroke(c.r(0, 128), c.r(0, 128), c.r(0.8, 2.3), c.r(4, 12), 1, shade(col, 0.72), alpha=0.8, taper=0.8, wobble=0.8)
+    for _ in range(2):
+        x, y = c.r(10, 118), c.r(10, 118)
+        c.dab(x, y, 2.8, shade(col, 0.8), squash=0.7)
+        c.dab(x, y, 1.7, 0xb8583a, squash=0.6)
+    c.quantize(8)
+    c.save(os.path.join(OUT, name + '.png'))
+
+
+def flags():
+    """a flagstone floor: big squarish slabs, a lit top-left edge, dark joints"""
+    c = Canvas(128, 128, seed=43)
+    c.fill(0x4e4a44)
+    ST = [0xa8a296, 0x9a958a, 0xb2ac9e, 0x938d82, 0xa0998c]
+    # rows of slabs of random width, row heights random: rectangles that don't line up
+    y = 0
+    while y < 128:
+        hgt = c.ri(26, 40) if y + 40 < 128 else 128 - y
+        x = c.ri(-12, 0)
+        while x < 128:
+            w = c.ri(28, 46)
+            col = c.jitter(c.pick(ST), 0.05)
+            c.rect(x + 2, y + 2, x + w - 1, y + hgt - 1, col)
+            c.rect(x + 2, y + 2, x + w - 1, y + 3, shade(col, 1.15), alpha=0.8)
+            c.rect(x + 2, y + 2, x + 3, y + hgt - 1, shade(col, 1.1), alpha=0.7)
+            c.rect(x + 2, y + hgt - 2, x + w - 1, y + hgt - 1, shade(col, 0.78), alpha=0.8)
+            for _ in range(int(w * hgt / 25)):
+                c.stroke(x + c.r(4, w - 4), y + c.r(4, hgt - 4), c.r(-0.6, 0.6), c.r(2, 6), c.pick([1, 1.5, 2]), col * c.pick([0.9, 0.94, 1.06, 1.1]), alpha=0.6)
+            if c.r() < 0.3:
+                c.stroke(x + c.r(6, w - 6), y + c.r(6, hgt - 6), c.r(0, 3), c.r(5, 12), 1, 0x5c5852, alpha=0.8, taper=0.8, wobble=0.6)
+            x += w
+        y += hgt
+    c.quantize(16)
+    c.save(os.path.join(OUT, 'flags.png'))
+
+
+def checker():
+    """red and cream tiles (0.25 units), glazed: a light glint, chipped corners, grout lines"""
+    c = Canvas(64, 64, seed=47)
+    c.fill(0x8a8278)
+    for j in range(4):
+        for i in range(4):
+            col = c.jitter(0xd84a3a if (i + j) % 2 else 0xf2e8d4, 0.04)
+            x, y = i * 16, j * 16
+            c.rect(x + 1, y + 1, x + 16, y + 16, col)
+            c.rect(x + 1, y + 1, x + 16, y + 2, shade(col, 1.12), alpha=0.8)
+            c.rect(x + 15, y + 1, x + 16, y + 16, shade(col, 0.8), alpha=0.7)
+            for _ in range(6):
+                c.stroke(x + c.r(3, 13), y + c.r(3, 13), c.r(-0.4, 0.4), c.r(2, 5), 1, shade(col, c.pick([0.92, 1.06])), alpha=0.6)
+            c.stroke(x + c.r(3, 6), y + c.r(3, 6), 0.5, c.r(2, 4), 1, shade(col, 1.25), alpha=0.8)
+            if c.r() < 0.25:
+                c.dab(x + c.pick([2, 15]), y + c.pick([2, 15]), 1.4, 0x8a8278)
+    c.quantize(10)
+    c.save(os.path.join(OUT, 'checker.png'))
+
+
+def straw():
+    """a woven straw mat: rows of plaited diagonal strands"""
+    c = Canvas(64, 64, seed=53)
+    c.fill(0xb8984e)
+    for row in range(8):
+        y0 = row * 8
+        d = 1 if row % 2 else -1
+        for k in range(-2, 18):
+            x0 = k * 4
+            col = c.jitter(c.pick([0xe0c87a, 0xd8be6e, 0xeed890, 0xd0b464]), 0.04)
+            c.stroke(x0, y0 + (0 if d > 0 else 7), d * 1.1, 8, 2.4, col, alpha=1.0, taper=0.3)
+            c.stroke(x0 + 1, y0 + (1 if d > 0 else 6), d * 1.1, 5, 1, shade(col, 1.15), alpha=0.7, taper=0.3)
+        c.rect(0, y0 + 7, 64, y0 + 8, 0x9a7a38, alpha=0.8)
+    c.quantize(10)
+    c.save(os.path.join(OUT, 'straw.png'))
+
+
+def moss():
+    """a soft moss carpet: clumps of dark and light green, a few tiny white flowers"""
+    c = Canvas(64, 64, seed=59)
+    c.fill(0x5e8a44)
+    for _ in range(260):
+        c.dab(c.r(0, 64), c.r(0, 64), c.r(1, 2.6), c.pick([0x4a7438, 0x6a9a4c, 0x7aa856, 0x557f3e]), alpha=0.9)
+    for _ in range(120):
+        c.dab(c.r(0, 64), c.r(0, 64), c.r(0.5, 1), c.pick([0x8ab862, 0x3e6430]), alpha=0.9)
+    for _ in range(7):
+        x, y = c.r(0, 64), c.r(0, 64)
+        c.dab(x, y, 0.9, 0xf6f2e4)
+        c.dab(x + 0.6, y + 0.6, 0.5, 0xf3c335)
+    c.quantize(10)
+    c.save(os.path.join(OUT, 'moss.png'))
+
+
+def plaid():
+    """red plaid wool (sofa, armchair), woven: dark bands, a cream thread"""
+    c = Canvas(32, 32, seed=67)
+    c.fill(0xc8423a)
+    for k in (4, 20):
+        c.rect(k, 0, k + 6, 32, 0x8e2a26, alpha=0.75)
+        c.rect(0, k, 32, k + 6, 0x8e2a26, alpha=0.75)
+    for k in (14,):
+        c.rect(k, 0, k + 1, 32, 0xf0dcb8, alpha=0.8)
+        c.rect(0, k, 32, k + 1, 0xf0dcb8, alpha=0.8)
+    for y in range(0, 32, 2):
+        c.rect(0, y, 32, y + 1, (0, 0, 0), alpha=0.05)
+    c.quantize(8)
+    c.save(os.path.join(OUT, 'plaid.png'))
 
 
 # ------------------------------------------------------------------ vertical boards
@@ -259,6 +393,24 @@ FONT = {  # chunky 5-row pixel letters (the game's sign font, 3 wide + 1 gap)
     'R': ['##.', '#.#', '##.', '#.#', '#.#'], 'S': ['.##', '#..', '.#.', '..#', '##.'], 'Y': ['#.#', '#.#', '.#.', '.#.', '.#.'],
     'Z': ['###', '..#', '.#.', '#..', '###'], ' ': ['...', '...', '...', '...', '...'],
 }
+# the rest of the game's 3x5 sign font (src/entities/structureDecals.js GLYPHS), for sign() boards
+for _k, _g in {
+    'C': ['.##', '#..', '#..', '#..', '.##'], 'F': ['###', '#..', '##.', '#..', '#..'], 'G': ['.##', '#..', '#.#', '#.#', '.##'],
+    'H': ['#.#', '#.#', '###', '#.#', '#.#'], 'J': ['..#', '..#', '..#', '#.#', '.#.'], 'K': ['#.#', '#.#', '##.', '#.#', '#.#'],
+    'L': ['#..', '#..', '#..', '#..', '###'], 'M': ['#...#', '##.##', '#.#.#', '#...#', '#...#'], 'O': ['.#.', '#.#', '#.#', '#.#', '.#.'],
+    'P': ['##.', '#.#', '##.', '#..', '#..'], 'Q': ['.#.', '#.#', '#.#', '##.', '.##'], 'T': ['###', '.#.', '.#.', '.#.', '.#.'],
+    'U': ['#.#', '#.#', '#.#', '#.#', '###'], 'V': ['#.#', '#.#', '#.#', '#.#', '.#.'], 'W': ['#...#', '#...#', '#.#.#', '##.##', '#...#'],
+    'X': ['#.#', '#.#', '.#.', '#.#', '#.#'],
+    '0': ['.#.', '#.#', '#.#', '#.#', '.#.'], '1': ['.#.', '##.', '.#.', '.#.', '###'], '2': ['##.', '..#', '.#.', '#..', '###'],
+    '3': ['##.', '..#', '.#.', '..#', '##.'], '4': ['#.#', '#.#', '###', '..#', '..#'], '5': ['###', '#..', '##.', '..#', '##.'],
+    '6': ['.##', '#..', '##.', '#.#', '.#.'], '7': ['###', '..#', '.#.', '.#.', '.#.'], '8': ['.#.', '#.#', '.#.', '#.#', '.#.'],
+    '9': ['.#.', '#.#', '.##', '..#', '##.'],
+    '.': ['.', '.', '.', '.', '#'], ',': ['..', '..', '..', '.#', '#.'], ':': ['.', '#', '.', '#', '.'], '!': ['#', '#', '#', '.', '#'],
+    "'": ['#', '#', '.', '.', '.'], '-': ['...', '...', '###', '...', '...'], '+': ['...', '.#.', '###', '.#.', '...'],
+    '/': ['..#', '..#', '.#.', '#..', '#..'], '?': ['##.', '..#', '.#.', '...', '.#.'], '&': ['.#.', '#.#', '.#.', '#.#', '.##'],
+    '$': ['.##', '##.', '.#.', '.##', '##.'], '#': ['#.#', '###', '#.#', '###', '#.#'],
+}.items():
+    FONT.setdefault(_k, _g)
 
 
 class Atlas:
@@ -287,52 +439,149 @@ def card(w, h, seed):
     return Canvas(w, h, seed=seed, wrap=False, alpha=True)
 
 
-def logend(seed, big=False):
-    c = card(32, 32, seed)
-    cx, cy, R = 16, 16, 15.5
-    c.dab(cx, cy, R, 0x6e4426)  # bark rim
-    c.dab(cx, cy, R - 2.2, 0xd9aa70)
-    for i, r in enumerate((11.5, 8.5, 5.5, 3)):
-        for k in range(int(r * 6)):
-            a = k / (r * 6) * math.pi * 2
-            rr = r + c.r(-0.4, 0.4)
-            c.dab(cx + math.cos(a) * rr, cy + math.sin(a) * rr, 0.7, 0xc28d56 if i % 2 == 0 else 0xb27c48)
-    c.dab(cx - 3, cy - 3, 4, 0xeac08a, alpha=0.6)  # sun on the cut face
-    c.dab(cx + 0.5, cy + 0.5, 1.4, 0x8a5a32)  # pith
+def logend_sq(seed, birchy=False):
+    """the end grain of a squared log (24 x 24): bark rim, squarish growth rings, pith, a check"""
+    c = card(24, 24, seed)
+    rim = 0xd8d0c4 if birchy else 0x6e4426
+    c.rect(0, 0, 24, 24, rim)
+    c.rect(2, 2, 22, 22, 0xd9aa70)
+    cx, cy = 12 + c.r(-1.5, 1.5), 12 + c.r(-1.5, 1.5)
+    for i, r in enumerate((9.5, 7, 4.6, 2.4)):
+        col = 0xc28d56 if i % 2 == 0 else 0xb27c48
+        for k in range(int(r * 9)):  # a rounded square ring: |x|^4 + |y|^4 = r^4
+            a = k / (r * 9) * math.pi * 2
+            ca, sa = math.cos(a), math.sin(a)
+            d = (abs(ca) ** 4 + abs(sa) ** 4) ** -0.25
+            c.dab(cx + ca * r * d, cy + sa * r * d, 0.6, col)
+    c.rect(2, 2, 12, 5, 0xeac08a, alpha=0.5)
+    c.rect(2, 2, 5, 12, 0xeac08a, alpha=0.4)
+    c.dab(cx, cy, 1.2, 0x8a5a32)
     a = c.r(0, math.pi * 2)
-    c.line(cx, cy, cx + math.cos(a) * 12, cy + math.sin(a) * 12, 0x6a4325, 1)  # a check
+    c.line(cx, cy, cx + math.cos(a) * 9, cy + math.sin(a) * 9, 0x6a4325, 1)
+    c.rect(0, 21, 24, 24, shade(rim, 0.8), alpha=0.6)
     c.quantize(8)
     return c
 
 
 def sign_reynard(glow=False):
-    """REYNARD board on the roof: dark plank board, brass studs, cream letters (glow: letters only)"""
+    """REYNARD board on the roof (252 x 64): three dark planks, iron nails, cream letters with a lit
+    top edge, a shaded foot, an ink outline and a drop shadow (glow: the letters only, for night)"""
     text = 'REYNARD'
-    S = 3  # px per font pixel
-    w = 4 + sum((len(FONT[ch][0]) + 1) * S for ch in text) + 4 - S + 3
-    h = 5 * S + 10
+    S = 8  # px per font pixel
+    w = 14 * 2 + sum((len(FONT[ch][0]) + 1) * S for ch in text) - S
+    h = 5 * S + 24
     c = card(w, h, 7)
     if not glow:
         c.fill(0x4a3020)
-        for y in range(0, h, 5):
-            c.rect(0, y, w, y + 1, 0x3a2416, alpha=0.8)
-        for _ in range(70):
-            c.stroke(c.r(0, w), c.r(1, h - 1), c.r(-0.03, 0.03), c.r(6, 30), 1, c.pick([0x553724, 0x5e3e28, 0x42291b]), alpha=0.7)
-        c.rect(0, 0, w, 2, 0x2e1e14); c.rect(0, h - 2, w, h, 0x2e1e14); c.rect(0, 0, 2, h, 0x2e1e14); c.rect(w - 2, 0, w, h, 0x2e1e14)
-        for (x, y) in ((3, 3), (w - 4, 3), (3, h - 4), (w - 4, h - 4)):
-            c.dab(x, y, 1.3, 0xe8bc48)
-    x = 5
+        for k, y in enumerate((0, h // 3, 2 * h // 3)):
+            col = c.jitter(c.pick([0x4a3020, 0x52341f, 0x45301f]), 0.04)
+            c.rect(0, y, w, y + h // 3, col)
+            c.rect(0, y, w, y + 1, 0x2e1e14)
+            c.rect(0, y + 1, w, y + 2, shade(col, 1.2), alpha=0.7)
+        for _ in range(160):
+            c.stroke(c.r(0, w), c.r(1, h - 1), c.r(-0.02, 0.02), c.r(8, 40), 1, c.pick([0x553724, 0x5e3e28, 0x42291b, 0x6a4630]), alpha=0.7)
+        c.rect(0, 0, w, 3, 0x2e1e14); c.rect(0, h - 3, w, h, 0x2e1e14); c.rect(0, 0, 3, h, 0x2e1e14); c.rect(w - 3, 0, w, h, 0x2e1e14)
+        for (x, y) in ((6, 6), (w - 7, 6), (6, h - 7), (w - 7, h - 7), (w // 2, 5), (w // 2, h - 6)):
+            c.rect(x - 1.5, y - 1.5, x + 1.5, y + 1.5, 0x2a2a30)
+            c.rect(x - 1.5, y - 1.5, x + 0.5, y - 0.5, 0x9a9aa4)
+    L = card(w, h, 8)  # letters on their own layer: outline + shadow first
+    x = 14
+    cells = []
     for ch in text:
         g = FONT[ch]
         for r in range(5):
             for col in range(len(g[0])):
                 if g[r][col] == '#':
-                    y0 = 5 + r * S
-                    if not glow:
-                        c.rect(x + col * S + 1, y0 + 1, x + col * S + S + 1, y0 + S + 1, 0x2a1a10)  # drop shadow
-                    c.rect(x + col * S, y0, x + col * S + S, y0 + S, 0xfff0c4 if glow else 0xf6e6b4)
+                    cells.append((x + col * S, 12 + r * S, r, col, g))
         x += (len(g[0]) + 1) * S
-    c.quantize(10)
+    cream, lit, foot = (0xfff2c8, 0xffffff, 0xffd890) if glow else (0xf6e6b4, 0xfffbe6, 0xd8c08a)
+    for (x0, y0, r, col, g) in cells:
+        L.rect(x0, y0, x0 + S, y0 + S, cream)
+        up = r == 0 or g[r - 1][col] != '#'
+        dn = r == 4 or g[r + 1][col] != '#'
+        lf = col == 0 or g[r][col - 1] != '#'
+        if up:
+            L.rect(x0, y0, x0 + S, y0 + 2, lit)
+        if lf:
+            L.rect(x0, y0, x0 + 1, y0 + S, lit, alpha=0.8)
+        if dn:
+            L.rect(x0, y0 + S - 2, x0 + S, y0 + S, foot)
+    if not glow:
+        for _ in range(14):  # worn paint
+            x0, y0, *_ = cells[c.ri(0, len(cells) - 1)]
+            L.dab(x0 + c.r(1, S - 1), y0 + c.r(1, S - 1), c.r(0.6, 1.2), 0xc8b48a)
+        sh = card(w, h, 9)
+        sh.a[:] = 0.09
+        for (x0, y0, *_ ) in cells:
+            sh.rect(x0 + 2, y0 + 3, x0 + S + 2, y0 + S + 3, 0x1a100a)
+        c.a = c.a * (1 - sh.alpha[..., None] * 0.85) + sh.a * sh.alpha[..., None] * 0.85
+        L.outline_alpha(0x23160e, 1.0)
+    m = L.alpha[..., None]
+    c.a = c.a * (1 - m) + L.a * m
+    c.alpha = np.maximum(c.alpha, L.alpha)
+    c.quantize(14)
+    return c
+
+
+def sign(text, S=8, seed=7, board=(0x4a3020, 0x52341f, 0x45301f), edge=0x2e1e14, ink=(0xf6e6b4, 0xfffbe6, 0xd8c08a),
+         outline=0x23160e, glow=False, nails=True, wear=14, pad=14):
+    """a painted sign card in the game's chunky sign font (the REYNARD board, for any text): planks,
+    nails, letters with a lit top edge, a shaded foot, an ink outline and a drop shadow.
+    S: card px per font pixel (8 = the hut's sign; at 96 texels / unit a font pixel is 1/12 unit, so
+    the letters stay crisp next to the low-res world). board=None: letters only (to lay on a model's
+    own board). glow=True: lit letters only, for a 'cards_lamp' twin that shines at night."""
+    text = text.upper()
+    w = pad * 2 + sum((len(FONT[ch][0]) + 1) * S for ch in text) - S
+    h = 5 * S + 24
+    c = card(w, h, seed)
+    if board and not glow:
+        c.fill(board[0])
+        for k, y in enumerate((0, h // 3, 2 * h // 3)):
+            col = c.jitter(c.pick(list(board)), 0.04)
+            c.rect(0, y, w, y + h // 3, col)
+            c.rect(0, y, w, y + 1, edge)
+            c.rect(0, y + 1, w, y + 2, shade(col, 1.2), alpha=0.7)
+        for _ in range(w * 2 // 3):
+            c.stroke(c.r(0, w), c.r(1, h - 1), c.r(-0.02, 0.02), c.r(8, 40), 1, c.jitter(c.pick(list(board)), 0.08), alpha=0.7)
+        c.rect(0, 0, w, 3, edge); c.rect(0, h - 3, w, h, edge); c.rect(0, 0, 3, h, edge); c.rect(w - 3, 0, w, h, edge)
+        if nails:
+            for (x, y) in ((6, 6), (w - 7, 6), (6, h - 7), (w - 7, h - 7)):
+                c.rect(x - 1.5, y - 1.5, x + 1.5, y + 1.5, 0x2a2a30)
+                c.rect(x - 1.5, y - 1.5, x + 0.5, y - 0.5, 0x9a9aa4)
+    L = card(w, h, seed + 1)
+    x = pad
+    cells = []
+    for ch in text:
+        g = FONT[ch]
+        for r in range(5):
+            for col in range(len(g[0])):
+                if g[r][col] == '#':
+                    cells.append((x + col * S, 12 + r * S, r, col, g))
+        x += (len(g[0]) + 1) * S
+    cream, lit, foot = (0xfff2c8, 0xffffff, 0xffd890) if glow else ink
+    for (x0, y0, r, col, g) in cells:
+        L.rect(x0, y0, x0 + S, y0 + S, cream)
+        if r == 0 or g[r - 1][col] != '#':
+            L.rect(x0, y0, x0 + S, y0 + 2, lit)
+        if col == 0 or g[r][col - 1] != '#':
+            L.rect(x0, y0, x0 + 1, y0 + S, lit, alpha=0.8)
+        if r == 4 or g[r + 1][col] != '#':
+            L.rect(x0, y0 + S - 2, x0 + S, y0 + S, foot)
+    if not glow:
+        for _ in range(wear if cells else 0):  # worn paint
+            x0, y0, *_ = cells[c.ri(0, len(cells) - 1)]
+            L.dab(x0 + c.r(1, S - 1), y0 + c.r(1, S - 1), c.r(0.6, 1.2), shade(ink[0], 0.82))
+        if board:
+            sh = card(w, h, seed + 2)
+            sh.a[:] = 0.09
+            for (x0, y0, *_ ) in cells:
+                sh.rect(x0 + 2, y0 + 3, x0 + S + 2, y0 + S + 3, 0x1a100a)
+            c.a = c.a * (1 - sh.alpha[..., None] * 0.85) + sh.a * sh.alpha[..., None] * 0.85
+        L.outline_alpha(outline, 1.0)
+    m = L.alpha[..., None]
+    c.a = c.a * (1 - m) + L.a * m
+    c.alpha = np.maximum(c.alpha, L.alpha)
+    c.quantize(14)
     return c
 
 
@@ -449,20 +698,25 @@ def flowers(seed):
 
 
 def daisy_logo():
-    """Daisy Beer's daisy, painted on the bar's counter front (cut-out 26 x 26)"""
-    c = card(26, 26, 7)
-    m = 13
+    """Daisy Beer's daisy, painted on the bar's counter front (cut-out 52 x 52)"""
+    c = card(52, 52, 7)
+    m = 26
     for a in range(12):
-        ang = a * math.pi / 6
-        for t in (3.5, 6, 8.2):
-            c.dab(m + math.cos(ang) * t + 0.4, m + math.sin(ang) * t + 0.6, 2.3 - t * 0.12, 0xb8b0a0)
-        for t in (3.5, 6, 8.2):
-            c.dab(m + math.cos(ang) * t, m + math.sin(ang) * t, 2.1 - t * 0.12, 0xfaf6ea)
-    c.dab(m + 0.6, m + 0.8, 4.2, 0xc8901c)
-    c.dab(m, m, 3.8, 0xf3c335)
-    c.dab(m - 1.2, m - 1.3, 1.6, 0xfbe08a)
-    c.outline_alpha(0x2a3050, 0.9)
-    c.quantize(8)
+        ang = a * math.pi / 6 + 0.12
+        for t in (7, 11, 15, 18):
+            c.dab(m + math.cos(ang) * t + 0.8, m + math.sin(ang) * t + 1.2, 4.6 - t * 0.12, 0xb8b0a0)
+    for a in range(12):
+        ang = a * math.pi / 6 + 0.12
+        for t in (7, 11, 15, 18):
+            c.dab(m + math.cos(ang) * t, m + math.sin(ang) * t, 4.2 - t * 0.12, 0xfaf6ea)
+        c.line(m + math.cos(ang) * 8, m + math.sin(ang) * 8, m + math.cos(ang) * 16, m + math.sin(ang) * 16, 0xe2dccc, 1)
+    c.dab(m + 1.2, m + 1.6, 8.4, 0xc8901c)
+    c.dab(m, m, 7.6, 0xf3c335)
+    for _ in range(18):
+        c.dab(m + c.r(-5, 5), m + c.r(-5, 5), 0.8, c.pick([0xd8a020, 0xfbe08a]))
+    c.dab(m - 2.4, m - 2.6, 2.8, 0xfbe08a)
+    c.outline_alpha(0x2a3050, 1.0)
+    c.quantize(10)
     return c
 
 
@@ -550,45 +804,281 @@ def lantern_glow():
     return c
 
 
+def quilt():
+    """the patchwork quilt on the bed (84 x 160, ~96 texels / unit), stitched squares, a border"""
+    c = card(84, 160, 71)
+    PAT = [0xd8584a, 0xf2e2c4, 0x5a8ac8, 0xf3c335, 0x6aa858, 0xf09ab0]
+    c.fill(0x8e2a26)
+    for j in range(13):
+        for i in range(7):
+            col = c.jitter(c.pick(PAT), 0.04)
+            x, y = 4 + i * 11, 4 + j * 11.7
+            c.rect(x, y, x + 10, y + 10.7, col)
+            k = c.ri(0, 3)
+            if k == 0:
+                for d in range(2):
+                    c.dab(x + 3 + d * 4, y + 3 + d * 4, 1.0, shade(col, 0.7))
+            elif k == 1:
+                c.rect(x, y + 4, x + 10, y + 6, shade(col, 0.78))
+            elif k == 2:
+                c.poly([(x + 5, y + 1), (x + 9, y + 5), (x + 5, y + 9), (x + 1, y + 5)], shade(col, 1.15))
+            c.rect(x, y, x + 10, y + 1, shade(col, 1.2), alpha=0.6)
+    for x in range(0, 84, 3):  # running stitches on the border
+        c.rect(x, 1, x + 2, 2, 0xf2e2c4)
+        c.rect(x, 157, x + 2, 158, 0xf2e2c4)
+    c.quantize(16)
+    return c
+
+
+def rug():
+    """a braided rag rug (176 x 88): rounded-rectangle rings of braid, cut out"""
+    c = card(176, 88, 73)
+    RINGS = [0x3a5a9a, 0xd84a3a, 0xf2e2c4, 0x6aa858, 0xf3c335, 0xd84a3a, 0x3a5a9a, 0xf2e2c4, 0x8a5a9a, 0xd8584a]
+    for i, col in enumerate(RINGS):
+        inset = i * 4.2
+        rx, ry = 88 - inset, 44 - inset
+        if ry < 3:
+            break
+        for k in range(int((rx + ry) * 3)):
+            a = k / ((rx + ry) * 3) * math.pi * 2
+            ca, sa = math.cos(a), math.sin(a)
+            d = (abs(ca) ** 4 + abs(sa) ** 4) ** -0.25
+            x, y = 88 + ca * (rx - 2) * d, 44 + sa * (ry - 2) * d
+            c.dab(x, y, 2.4, shade(col, 0.8))
+            c.dab(x - 0.5, y - 0.6, 1.6, col if k % 2 else shade(col, 1.14))
+    c.outline_alpha(0x2a2030, 0.8)
+    c.quantize(16)
+    return c
+
+
+def books(seed):
+    """a shelf row of books and a jar or two (96 x 26, cut-out)"""
+    c = card(96, 26, seed)
+    BK = [0xb03a32, 0x3a5a9a, 0x4a7a3a, 0xd0a030, 0x8a4a8a, 0x2a6a6a, 0xc8703e, 0xe8dcc0]
+    x = 1
+    while x < 92:
+        if c.r() < 0.12 and x < 84:
+            col = c.pick([0xc8e4ea, 0xd8c090])
+            c.rect(x, 12, x + 9, 26, col); c.rect(x + 1, 10, x + 8, 12, 0xb07a3a); c.rect(x + 2, 15, x + 4, 24, 0xffffff, alpha=0.6)
+            c.rect(x + 2, 18, x + 7, 24, c.pick([0xd84a3a, 0xf3c335, 0x6aa858]))
+            x += 10
+            continue
+        w = c.ri(4, 7)
+        hgt = c.ri(15, 24)
+        col = c.jitter(c.pick(BK), 0.05)
+        lean = c.r() < 0.1
+        c.rect(x, 26 - hgt, x + w, 26, col)
+        c.rect(x, 26 - hgt, x + 1, 26, shade(col, 1.3), alpha=0.8)
+        c.rect(x, 26 - hgt + 3, x + w, 26 - hgt + 5, c.pick([0xf3c335, 0xf2e2c4, shade(col, 0.6)]))
+        if c.r() < 0.5:
+            c.rect(x, 26 - 6, x + w, 26 - 5, 0xf3c335)
+        x += w + (1 if lean else 0)
+    c.outline_alpha(0x1e1a18, 0.6)
+    c.quantize(16)
+    return c
+
+
+def clock_face():
+    """the cuckoo clock's dial (28 x 28): an octagonal cream face, ticks, hands"""
+    c = card(28, 28, 75)
+    o = [(9, 1), (19, 1), (27, 9), (27, 19), (19, 27), (9, 27), (1, 19), (1, 9)]
+    c.poly(o, 0xc89a40)
+    c.poly([(x * 0.84 + 2.2, y * 0.84 + 2.2) for (x, y) in o], 0xf6ecd4)
+    for k in range(12):
+        a = k * math.pi / 6
+        r = 9.5
+        c.rect(14 + math.cos(a) * r - 0.5, 14 + math.sin(a) * r - 0.5, 14 + math.cos(a) * r + 1, 14 + math.sin(a) * r + 1, 0x2a2420)
+    c.line(14, 14, 14, 6.5, 0x2a2420, 1.5)
+    c.line(14, 14, 19, 16, 0x2a2420, 1.5)
+    c.dab(14, 14, 1.2, 0xb03a32)
+    c.quantize(8)
+    return c
+
+
+def rosemal():
+    """rosemaling for the dresser drawers (44 x 14, cut-out): a red rose, white scrolls, yellow dots"""
+    c = card(44, 14, 77)
+    c.dab(22, 7, 4.2, 0xd84a3a)
+    c.dab(21, 6, 2.4, 0xf06a5a)
+    c.dab(22.5, 7.5, 1.2, 0xf3c335)
+    for sgn in (-1, 1):
+        for k in range(12):
+            t = k / 11
+            x = 22 + sgn * (6 + t * 14)
+            y = 7 + math.sin(t * math.pi * 1.6) * 3.4
+            c.dab(x, y, 1.1 - t * 0.4, 0xf6f2e4)
+        c.dab(22 + sgn * 12, 3, 1.0, 0xf3c335)
+        c.dab(22 + sgn * 17, 11, 1.0, 0xf3c335)
+        c.dab(22 + sgn * 9, 11.5, 1.6, 0x6aa858, squash=0.5)
+    c.quantize(8)
+    return c
+
+
+def fire():
+    """firelight in a stove window (24 x 16, glow): logs, flames, embers"""
+    c = card(24, 16, 79)
+    c.fill(0x3a1a10)
+    c.rect(2, 12, 22, 15, 0x6a2a14)
+    for (x, h) in ((5, 8), (9, 11), (13, 9), (17, 12), (20, 7)):
+        c.poly([(x - 3, 13), (x + 3, 13), (x, 13 - h)], 0xff8a2a)
+        c.poly([(x - 1.5, 13), (x + 1.5, 13), (x, 13 - h * 0.6)], 0xffd060)
+    for _ in range(6):
+        c.dab(c.r(3, 21), c.r(12, 14), 0.7, 0xfff0a0)
+    c.quantize(6)
+    return c
+
+
+def fern(seed):
+    """a potted fern's fronds (60 x 44, cut-out): fat arching fronds of leaflets, dark under light"""
+    c = card(60, 44, seed)
+    fr = []
+    for k in range(9):
+        a = -math.pi / 2 + (k - 4) * 0.33 + c.r(-0.06, 0.06)
+        fr.append((a, c.r(30, 38), (k - 4) * 0.07, c.pick([0x4f8b3c, 0x5c9a44, 0x3f7a31, 0x6aa84a])))
+    fr.sort(key=lambda f: -abs(f[0] + math.pi / 2))  # outer fronds first, the upright ones on top
+    for (a, L, bend, col) in fr:
+        for i in range(18):
+            t = i / 17
+            ang = a + bend * t * 5
+            x = 30 + math.cos(ang) * L * t
+            y = 43 + math.sin(ang) * L * t + (t * t) * 7
+            sz = 4.6 * (1 - t * 0.7)
+            for sg in (-1, 1):
+                lx = x - sg * math.sin(ang) * sz * 0.7
+                ly = y + sg * math.cos(ang) * sz * 0.7
+                c.dab(lx, ly + 0.7, sz * 0.62, shade(col, 0.7), squash=0.55, angle=ang + sg * 0.9)
+                c.dab(lx, ly, sz * 0.58, col if sg < 0 else shade(col, 1.14), squash=0.55, angle=ang + sg * 0.9)
+            c.dab(x, y, 0.7, shade(col, 0.62))
+    c.outline_alpha(0x1e3a1a, 0.9)
+    c.quantize(10)
+    return c
+
+
+def tools():
+    """the workbench's tool wall (72 x 30, cut-out): saw, hammer, wrench, chisels, a coil of rope"""
+    c = card(72, 30, 81)
+    c.poly([(3, 4), (24, 4), (24, 10), (6, 18)], 0xc4ccd4)  # saw blade
+    for x in range(7, 24, 2):
+        c.rect(x, 10, x + 1, 11, 0x8a929a)
+    c.rect(22, 2, 29, 12, 0xb07a3a); c.rect(24, 5, 27, 9, 0x6e4628)
+    c.rect(33, 4, 35, 26, 0xc0905a); c.rect(29, 2, 39, 7, 0x5a5a62); c.rect(29, 2, 31, 7, 0x8a8a92)  # hammer
+    c.rect(44, 3, 46, 24, 0x9aa2aa); c.dab(45, 4, 3, 0x9aa2aa); c.dab(45, 4, 1.3, (0, 0, 0)); c.clear(44, 0, 47, 4)  # wrench
+    for i, col in enumerate((0xd84a3a, 0x3a5a9a, 0xf3c335)):  # chisels
+        x = 51 + i * 4
+        c.rect(x, 4, x + 2, 13, col); c.rect(x, 13, x + 2, 22, 0xc4ccd4)
+    for r in (6, 4.5, 3):  # rope
+        for k in range(30):
+            a = k / 30 * math.pi * 2
+            c.dab(66 + math.cos(a) * r, 15 + math.sin(a) * r, 0.9, 0xd8b878 if k % 3 else 0xa88a4a)
+    c.outline_alpha(0x1e1a18, 0.7)
+    c.quantize(14)
+    return c
+
+
 def build_atlas():
     A = Atlas(512, 512)
-    A.add('logend_a', logend(1))
-    A.add('logend_b', logend(2))
-    A.add('round_window', round_window())
-    A.add('heart_window', heart_window())
-    A.add('lantern', lantern_glow())
-    A.add('puff_s', puff(6, 3))
-    A.add('puff_m', puff(9, 4))
-    A.add('puff_l', puff(12, 5))
-    A.add('steam_m', puff(9, 6, (0xffffff, 0xeef6fc, 0xd4e4ee)))
-    A.add('flag', flag())
-    A.add('flowers_a', flowers(31))
-    A.add('flowers_b', flowers(32))
     A.add('sign_reynard', sign_reynard())
     A.add('sign_reynard_glow', sign_reynard(glow=True))
-    A.add('bottles_a', bottles(41))
-    A.add('bottles_b', bottles(42))
     A.add('room_living', room('living', 51))
     A.add('room_kitchen', room('kitchen', 52))
     A.add('room_hall', room('hall', 53))
     A.add('room_lab', room('lab', 54))
     A.add('curtain_red', curtains((0xc8423a, 0xf2e4d2), 61))
     A.add('curtain_green', curtains((0x4a8a5a, 0xeef0e2), 62))
+    A.add('quilt', quilt())
+    A.add('rug', rug())
+    A.add('logend_sq_a', logend_sq(1))
+    A.add('logend_sq_b', logend_sq(2))
+    A.add('logend_birch', logend_sq(3, birchy=True))
+    A.add('round_window', round_window())
+    A.add('heart_window', heart_window())
+    A.add('clock_face', clock_face())
+    A.add('fire', fire())
     A.add('daisy_logo', daisy_logo())
+    A.add('flowers_a', flowers(31))
+    A.add('flowers_b', flowers(32))
+    A.add('flag', flag())
+    A.add('puff_s', puff(6, 3))
+    A.add('puff_m', puff(9, 4))
+    A.add('puff_l', puff(12, 5))
+    A.add('steam_m', puff(9, 6, (0xffffff, 0xeef6fc, 0xd4e4ee)))
+    A.add('bottles_a', bottles(41))
+    A.add('bottles_b', bottles(42))
+    A.add('books_a', books(43))
+    A.add('books_b', books(44))
+    A.add('fern_a', fern(45))
+    A.add('tools', tools())
+    A.add('rosemal', rosemal())
     A.c.save(os.path.join(OUT, 'cards.png'))
     with open(os.path.join(OUT, 'cards.json'), 'w') as f:
         json.dump({'size': [A.c.w, A.c.h], 'cards': A.layout}, f, separators=(',', ':'))
+    print('atlas used to y =', max(v[1] + v[3] for v in A.layout.values()))
 
+
+# ------------------------------------------------------------------ per-helper card sheets
+SHEET_DIR = os.path.join(HERE, 'sheets')
+
+
+def build_sheets(only=None):
+    """tools/blender/sheets/<tag>.py -> tex/cards_<tag>.png + .json (see sheets/_example.py, STYLE.md).
+    Each module has SIZE = (w, h) and cards(T) yielding (name, canvas) with T = this module (card(),
+    sign(), Canvas, FONT, flowers()...). Packed in the order yielded: append new cards at the end."""
+    import importlib.util
+    if not os.path.isdir(SHEET_DIR):
+        return
+    me = sys.modules[__name__]
+    for fn in sorted(os.listdir(SHEET_DIR)):
+        if not fn.endswith('.py') or fn.startswith('_'):
+            continue
+        tag = fn[:-3]
+        if only and tag != only:
+            continue
+        spec = importlib.util.spec_from_file_location('sheet_' + tag, os.path.join(SHEET_DIR, fn))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        A = Atlas(*getattr(mod, 'SIZE', (256, 256)))
+        for name, cv in mod.cards(me):
+            assert name not in A.layout, 'card %s twice on sheet %s' % (name, tag)
+            A.add(name, cv)
+        nm = 'cards_' + tag
+        A.c.save(os.path.join(OUT, nm + '.png'))
+        with open(os.path.join(OUT, nm + '.json'), 'w') as f:
+            json.dump({'size': [A.c.w, A.c.h], 'cards': A.layout}, f, separators=(',', ':'))
+        print('sheet %s: %d cards, used to y = %d of %d' % (nm, len(A.layout), max([v[1] + v[3] for v in A.layout.values()] or [0]), A.c.h))
+
+
+if __name__ == '__main__' and '--sheet' in sys.argv:
+    # one helper's sheet only (nothing else is rewritten): textures.py --sheet <tag>
+    build_sheets(sys.argv[sys.argv.index('--sheet') + 1])
+    sys.exit(0)
 
 if __name__ == '__main__':
-    logs()
-    shingles()
-    stone()
+    for fn in os.listdir(OUT):  # rebuilt from scratch: no stale textures ship in the bundle
+        if fn.endswith('.png') or (fn.startswith('cards_') and fn.endswith('.json')):
+            os.remove(os.path.join(OUT, fn))
+    hewn('logs', 0xc88e56, 11)
+    birch()
+    for i, (k, ramp) in enumerate(ROOF_RAMPS.items()):
+        nm = 'shingles' if k == 'red' else 'shingles_' + k
+        (thatch if k == 'thatch' else slabs)(nm, ramp, 23 + i)
+    rock()
+    brick()
+    for i, (k, col) in enumerate(PLASTERS.items()):
+        plaster('plaster_' + k, col, 31 + i)
+    flags()
+    checker()
+    straw()
+    moss()
+    plaid()
     boards('wood', [0xc0905a, 0xb48452, 0xb88a58, 0xc69a62], 0x5a3a20, 0x8a5a32, 81)
     boards('boards', [0xece4d4, 0xe4dccc, 0xf2ebdc, 0xe8e0d0], 0x8a8070, 0x9a7a5a, 82, light=True)
     trim()
     metal()
     water()
     build_atlas()
+    build_sheets()
+    tot = 0
     for fn in sorted(os.listdir(OUT)):
+        tot += os.path.getsize(os.path.join(OUT, fn))
         print(fn, os.path.getsize(os.path.join(OUT, fn)))
+    print('total', tot)

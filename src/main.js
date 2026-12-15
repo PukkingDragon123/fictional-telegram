@@ -77,7 +77,10 @@ function bootGame() {
     window.__tbmeLoad?.(0.42); // [v33 title]
     if (!autostart) { await breathe(); nature.buildNatureAtlas(); await breathe(); } // the world's sprites, in their own task
     window.__tbmeLoad?.(0.55); // [v33 title]
+    const painted = await import('./world/painted.js'); // [v34 paint] the painted buildings are decoded before the world is built (no voxel flash)
+    await Promise.race([painted.preloadPainted(), new Promise((r) => setTimeout(r, 6000))]); // [v34 paint]
     game = new Game(canvas, { renderer });
+    painted.paintedClock(game); // [v34 paint] their window glow follows the game's own day / night
     window.__tbmeLoad?.(0.75); // [v33 title]
     game.titleMode = !autostart;
     game.resize = resize;

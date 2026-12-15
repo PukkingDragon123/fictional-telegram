@@ -55,7 +55,7 @@ function fallbackNest(kind) {
   };
 }
 import { blinkOn } from '../world/world.js';
-import { paintRestaurant } from '../world/painted.js'; // [v34 paint]
+import { paintRestaurant, paintStructure, paintedDamage } from '../world/painted.js'; // [v34 paint]
 
 export const PLATFORM_DECK_Y = 0.6;
 const geoCache = new Map();
@@ -313,6 +313,7 @@ export class StructureSystem {
     s.obj.traverse((o) => {
       if (o.isMesh && o.userData.tintable) o.material = dmg ? bm || this.damagedMat() : voxelMaterial();
     });
+    paintedDamage(s.obj, dmg ? this.game.breakage?.level?.(s) || 1 : 0); // [v34 paint] painted meshes take the damage look too
     this.game.breakage?.pose?.(s, dmg); // [v26 resort] broken builds lean, roofs skew, signs hang
   }
 
@@ -680,6 +681,7 @@ export class StructureSystem {
         break;
       }
     }
+    paintStructure(s, obj); // [v34 paint] src/assets/models/<type>.glb.gz swaps in over the voxel model (tools/blender/STYLE.md)
     // 2D pixel details on the 3D builds: menus, posters, labels, signs
     if (s.built && !s.preview) {
       try {

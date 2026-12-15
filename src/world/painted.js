@@ -7,7 +7,9 @@
 //   paintedModelSync(id)   -> THREE.Object3D | null     the same, once loaded (null before)
 //   paintedReady(id)       -> boolean
 //   preloadPainted(ids?)   -> Promise                   loads (all by default); await it at boot to skip the swap-in
-//   paintedTick(time, night)                           day / night glow, glass, water scroll (world.update -> hut fx)
+//   paintedTick(time, night)                           day / night glow, glass, water scroll
+//   paintedClock(game)                                 drive paintedTick from the game's own clock (main.js, once)
+//   paintedDamage(obj, level)                          damage look on painted meshes (StructureSystem.tint): 0 = healthy, 1..3
 //   PAINTED_ON                                         false with ?painted=0 (the old voxel buildings)
 //   PAINTED_IDS                                        every id: 'hut', 'bar', 'hottub', kit pieces ('wall', ...)
 //
@@ -15,16 +17,23 @@
 //   paintHut(g)                          hut.js buildHut: swaps the voxel cottage for the painted one
 //   paintRestaurant(s, obj)              StructureSystem.addRestaurant: the Daisy Beer bar
 //   paintFacility(type, root, opts)      resortModels makeFacility: the hot tub
+//   paintStructure(s, obj)               StructureSystem.makeObject: ANY structure whose id (def.painted ||
+//                                        def.model || type) has a src/assets/models/<id>.glb.gz (STYLE.md)
+//   paintObject(id, group, opts)         the same swap for any other voxel group (landmarks, one-offs)
 // Each one keeps the voxel model when the painted GLB is missing or still loading, and swaps in
 // place the moment it lands (same object, same parts / seats / decals).
 //
-// Ids: models are src/assets/models/<id>.glb plus the construction kit (src/assets/models/kit,
-// manifest.js KIT: { id: { url, size, snap } }); 'kit/<id>' works too.
+// Ids: models are src/assets/models/<id>.glb.gz (gzipped GLB) plus the construction kit (src/assets/models/kit,
+// manifest.js KIT: { id: { url, size, snap } }); 'kit/<id>' works too. A kit entry can be a
+// variant of another one with no GLB of its own: { base: 'wall_brick', retex: { brick: 'plaster_mint' },
+// tint: { boards: 0x9a7058 } } shares the base's geometry and swaps its textures / multiplies a colour.
 //
-// GLB format (tools/blender/lib/pt.py quantize_glb): positions int16 (node scale), normals int8,
-// UVs int16 (asset.extras.paintq.uv), vertex colours ubyte display-space / paintq.col. Decoded to
-// floats here once per model. Materials carry extras { tex, kind } only: no images in the GLBs,
-// the texture set is shared. kind: lit | cutout | glow_room | glow_lamp | glass | water.
+// GLB format (tools/blender/lib/pt.py quantize_glb, tools/blender/STYLE.md): one vertex set per node,
+// positions int16 (node scale), UVs int16 (asset.extras.paintq.uv), vertex colours ubyte display-space
+// / paintq.col, no normals (flat-shaded faces: recomputed here). Decoded to floats once per model.
+// Materials carry extras { tex, kind } only: no images in the GLBs, the texture set is shared
+// (tex/*.png; card atlases are 'cards' and the per-helper sheets 'cards_<tag>', alpha cut-outs).
+// kind: lit | cutout | glow_room | glow_lamp | glass | water.
 // Node extras { cast, receive } set the shadows; empties named '@name' are anchors
 // (root.userData.anchors.name = [x, y, z]).
 import * as THREE from 'three';
@@ -32,16 +41,24 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { patchVoxelMaterial } from './weatherFx.js';
 import CARDS from '../assets/models/tex/cards.json';
 
-const GLB = import.meta.glob('../assets/models/*.glb', { eager: true, query: '?url', import: 'default' });
+const GLB = import.meta.glob(['../assets/models/*.glb.gz', '../assets/models/*.glb'], { eager: true, query: '?url', import: 'default' });
 const TEX = import.meta.glob('../assets/models/tex/*.png', { eager: true, query: '?url', import: 'default' });
 const KIT_MOD = import.meta.glob('../assets/models/kit/manifest.js', { eager: true });
 const KIT = Object.values(KIT_MOD)[0]?.KIT || {};
 
-const base = (p) => p.split('/').pop().replace(/\.[^.]+$/, '');
+const base = (p) => p.split('/').pop().replace(/\.glb(\.gz)?$/, '').replace(/\.[^.]+$/, '');
 const URLS = {};
-for (const [p, u] of Object.entries(GLB)) URLS[base(p)] = u;
-for (const [id, k] of Object.entries(KIT)) if (k?.url) URLS[id] = k.url;
-export const PAINTED_IDS = Object.keys(URLS);
+for (const [p, u] of Object.entries(GLB)) { URLS[base(p)] = u; URLS['model/' + base(p)] = u; }
+const ALIAS = {}; // kit variants: id -> { base, retex, tint }
+for (const [id, k] of Object.entries(KIT)) { if (k?.url) URLS[id] = k.url; else if (k?.base) { ALIAS[id] = k; delete URLS[id]; } }
+// 'kit/<id>' is a kit piece; 'model/<id>' a top-level model even where a kit piece has the same bare
+// name ('chair'); a bare id is the kit piece if there is one, else the model
+const keyOf = (id) => {
+  id = String(id).replace(/^kit\//, '');
+  if (id.startsWith('model/') && URLS[id.slice(6)] === URLS[id]) return id.slice(6);
+  return id;
+};
+export const PAINTED_IDS = [...Object.keys(URLS).filter((k) => keyOf(k) === k), ...Object.keys(ALIAS)];
 
 export const PAINTED_ON = (() => {
   try { return new URLSearchParams(globalThis.location?.search || '').get('painted') !== '0'; } catch (e) { return true; }
@@ -50,6 +67,7 @@ export const PAINTED_ON = (() => {
 // ------------------------------------------------------------------ textures
 const texCache = new Map();
 const texLoader = new THREE.TextureLoader();
+const isSheet = (name) => /^cards(_|$)/.test(name || ''); // card atlases: 'cards' + per-helper sheets 'cards_<tag>'
 function texture(name) {
   if (texCache.has(name)) return texCache.get(name);
   const url = TEX[`../assets/models/tex/${name}.png`];
@@ -60,7 +78,7 @@ function texture(name) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = THREE.NearestFilter; // crisp painted texels up close
     t.minFilter = THREE.LinearMipmapLinearFilter; // averaged into the low-res pixels from afar (no shimmer)
-    t.wrapS = t.wrapT = name === 'cards' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    t.wrapS = t.wrapT = isSheet(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   }
   texCache.set(name, t);
   return t;
@@ -101,11 +119,11 @@ const matCache = new Map();
 const nightMats = []; // [material, day colour, night colour]
 let waterTex = null;
 
-function material(tex, kind) {
-  const key = tex + '|' + kind;
+function material(tex, kind, tint = null) {
+  const key = tex + '|' + kind + (tint != null ? '|' + tint : '');
   if (matCache.has(key)) return matCache.get(key);
   const map = tex ? texture(tex) : null;
-  const cut = tex === 'cards';
+  const cut = isSheet(tex);
   let m;
   if (kind === 'glow_room' || kind === 'glow_lamp') {
     const room = kind === 'glow_room';
@@ -121,6 +139,12 @@ function material(tex, kind) {
     m = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: kind === 'cutout' || cut ? 0.5 : 0, side: kind === 'cutout' ? THREE.DoubleSide : THREE.FrontSide });
     try { patchVoxelMaterial(m); } catch (e) { /* no snow on this one */ }
   }
+  if (tint != null) {
+    const k = new THREE.Color(tint);
+    m.color.multiply(k);
+    const e = nightMats.find((x) => x[0] === m);
+    if (e) { e[1] = e[1].clone().multiply(k); e[2] = e[2].clone().multiply(k); }
+  }
   m.name = 'painted:' + key;
   m.userData.painted = kind;
   matCache.set(key, m);
@@ -128,7 +152,21 @@ function material(tex, kind) {
 }
 
 let lastNight = -1;
-/** per frame: glow / glass by day and night, the water drifting (called from the hut's fx.update) */
+let clockGame = null, clockRaf = 0;
+/** drive the day / night glow from the game's own clock (sky.state.night), every frame, whatever is
+ *  on screen (main.js calls this once the game exists; until then the cottage's fx drives it) */
+export function paintedClock(game) {
+  clockGame = game || null;
+  if (clockRaf || typeof requestAnimationFrame !== 'function') return;
+  const tick = () => {
+    clockRaf = requestAnimationFrame(tick);
+    const g = clockGame;
+    if (!g) return;
+    paintedTick(performance.now() / 1000, g.sky?.state?.night ?? 0);
+  };
+  clockRaf = requestAnimationFrame(tick);
+}
+/** per frame: glow / glass by day and night, the water drifting */
 export function paintedTick(time = 0, night = 0) {
   const n = Math.max(0, Math.min(1, night));
   if (Math.abs(n - lastNight) > 0.002) {
@@ -144,21 +182,38 @@ const loader = new GLTFLoader();
 const templates = new Map(); // id -> Object3D (decoded)
 const pending = new Map(); // id -> Promise<Object3D>
 
+// the GLBs ship gzipped (<id>.glb.gz, tools/blender/lib/pt.py gzip_glb): inflate when the bytes say so
+// (a dev server may already have done it)
+async function fetchGLB(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('[painted] ' + res.status + ' ' + url);
+  const buf = await res.arrayBuffer();
+  const b = new Uint8Array(buf, 0, 2);
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
+  if (typeof DecompressionStream === 'undefined') throw new Error('[painted] no DecompressionStream');
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 function decode(gltf) {
   const q = gltf.asset?.extras?.paintq || gltf.parser?.json?.asset?.extras?.paintq;
   const root = gltf.scene;
   root.updateMatrixWorld(true);
   const anchors = {};
-  const done = new Set();
+  const conv = new Map(); // quantized attribute -> float attribute (the primitives of a node share them)
+  const byPos = new Map(); // float position attribute -> geometries using it (for the normals)
   root.traverse((o) => {
     if (o.name?.startsWith('@')) { anchors[o.name.slice(1)] = [o.position.x, o.position.y, o.position.z]; return; }
     if (q && Math.abs(o.scale.x - q.pos) < 1e-7) o.scale.set(1, 1, 1); // the position quantum, baked below
     if (!o.isMesh) return;
     const g = o.geometry;
-    if (q && !done.has(g)) { done.add(g); dequantize(g, q); }
+    if (q && !g.userData.dq) { dequantize(g, q, conv); g.userData.dq = true; }
+    if (!g.attributes.normal) { const pa = g.attributes.position; if (!byPos.has(pa)) byPos.set(pa, []); byPos.get(pa).push(g); }
     const ex = o.material?.userData || {};
-    o.material = material(ex.tex || '', ex.kind || 'lit');
+    o.userData.ptex = ex.tex || '';
+    o.userData.pkind = ex.kind || 'lit';
+    o.material = material(o.userData.ptex, o.userData.pkind);
   });
+  for (const [pa, geos] of byPos) flatNormals(pa, geos);
   // shadows per node (extras cast / receive), never on glass / unlit room boxes
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -178,37 +233,88 @@ function decode(gltf) {
   return root;
 }
 
-function dequantize(g, q) {
-  const n = g.attributes.position.count;
-  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), C = new Float32Array(n * 3);
-  const pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, ca = g.attributes.color;
-  for (let i = 0; i < n; i++) {
-    P[i * 3] = pa.getX(i) * q.pos; P[i * 3 + 1] = pa.getY(i) * q.pos; P[i * 3 + 2] = pa.getZ(i) * q.pos;
-    if (na) { let x = na.getX(i), y = na.getY(i), z = na.getZ(i); const l = Math.hypot(x, y, z) || 1; N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; }
-    if (ua) { U[i * 2] = ua.getX(i) * q.uv; U[i * 2 + 1] = ua.getY(i) * q.uv; }
-    if (ca) for (let k = 0; k < 3; k++) C[i * 3 + k] = Math.pow(ca.getComponent(i, k) * q.col, 2.2);
-    else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1;
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  if (na) g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); else g.computeVertexNormals();
-  g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+// a kit variant: the base model's geometry with textures swapped / a colour multiplied
+function variant(t, a) {
+  const v = t.clone(true);
+  v.userData = { ...t.userData, anchors: { ...t.userData.anchors } };
+  v.traverse((o) => {
+    if (!o.isMesh || o.userData.ptex == null) return;
+    const tex = a.retex?.[o.userData.ptex] || o.userData.ptex;
+    const tint = a.tint?.[o.userData.ptex] ?? null;
+    o.material = material(tex, o.userData.pkind, tint);
+    o.userData.ptex = tex;
+  });
+  return v;
+}
+
+function dequantize(g, q, conv) {
+  const f = (a, fn) => { if (!a) return null; if (!conv.has(a)) conv.set(a, fn(a)); return conv.get(a); };
+  const pos = f(g.attributes.position, (pa) => {
+    const n = pa.count, P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { P[i * 3] = pa.getX(i) * q.pos; P[i * 3 + 1] = pa.getY(i) * q.pos; P[i * 3 + 2] = pa.getZ(i) * q.pos; }
+    return new THREE.BufferAttribute(P, 3);
+  });
+  const uv = f(g.attributes.uv, (ua) => {
+    const n = ua.count, U = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { U[i * 2] = ua.getX(i) * q.uv; U[i * 2 + 1] = ua.getY(i) * q.uv; }
+    return new THREE.BufferAttribute(U, 2);
+  });
+  const col = f(g.attributes.color, (ca) => {
+    const n = ca.count, C = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) C[i * 3 + k] = Math.pow(ca.getComponent(i, k) * q.col, 2.2);
+    return new THREE.BufferAttribute(C, 3);
+  });
+  const nrm = f(g.attributes.normal, (na) => {
+    const n = na.count, N = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const x = na.getX(i), y = na.getY(i), z = na.getZ(i), l = Math.hypot(x, y, z) || 1; N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; }
+    return new THREE.BufferAttribute(N, 3);
+  });
+  g.setAttribute('position', pos);
+  if (uv) g.setAttribute('uv', uv);
+  if (col) g.setAttribute('color', col);
+  else { const C = new Float32Array(pos.count * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); }
+  if (nrm) g.setAttribute('normal', nrm); else g.deleteAttribute('normal');
   g.computeBoundingBox();
   g.computeBoundingSphere();
 }
 
+// area-weighted normals over every primitive sharing one vertex set (vertices only merge across
+// faces of one normal at export, so flat faces stay flat and the few smooth runs stay smooth)
+function flatNormals(pa, geos) {
+  const P = pa.array, N = new Float32Array(P.length);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const g of geos) {
+    const I = g.index ? g.index.array : null;
+    const n = I ? I.length : pa.count;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const i0 = I ? I[t] : t, i1 = I ? I[t + 1] : t + 1, i2 = I ? I[t + 2] : t + 2;
+      a.fromArray(P, i0 * 3); b.fromArray(P, i1 * 3); c.fromArray(P, i2 * 3);
+      c.sub(b); a.sub(b); c.cross(a);
+      for (const i of [i0, i1, i2]) { N[i * 3] += c.x; N[i * 3 + 1] += c.y; N[i * 3 + 2] += c.z; }
+    }
+  }
+  for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  const attr = new THREE.BufferAttribute(N, 3);
+  for (const g of geos) g.setAttribute('normal', attr);
+}
+
 function load(id) {
-  id = String(id).replace(/^kit\//, '');
+  id = keyOf(id);
   if (templates.has(id)) return Promise.resolve(templates.get(id));
   if (pending.has(id)) return pending.get(id);
-  const url = URLS[id];
-  if (!url) return Promise.reject(new Error('[painted] no model ' + id));
-  const p = loader.loadAsync(url).then((gltf) => {
-    const t = decode(gltf);
-    t.name = 'painted:' + id;
-    templates.set(id, t);
-    return t;
-  });
+  let p;
+  if (ALIAS[id]) {
+    p = load(ALIAS[id].base).then((t) => { const v = variant(t, ALIAS[id]); v.name = 'painted:' + id; templates.set(id, v); return v; });
+  } else {
+    const url = URLS[id];
+    if (!url) return Promise.reject(new Error('[painted] no model ' + id));
+    p = fetchGLB(url).then((buf) => loader.parseAsync(buf, '')).then((gltf) => {
+      const t = decode(gltf);
+      t.name = 'painted:' + id;
+      templates.set(id, t);
+      return t;
+    });
+  }
   p.catch((e) => console.warn('[painted]', id, e));
   pending.set(id, p);
   return p;
@@ -220,10 +326,10 @@ export async function paintedModel(id) {
   return cloneOf(t);
 }
 export function paintedModelSync(id) {
-  const t = templates.get(String(id).replace(/^kit\//, ''));
+  const t = templates.get(keyOf(id));
   return t ? cloneOf(t) : null;
 }
-export function paintedReady(id) { return templates.has(String(id).replace(/^kit\//, '')); }
+export function paintedReady(id) { return templates.has(keyOf(id)); }
 export function preloadPainted(ids = PAINTED_IDS) {
   return Promise.allSettled(ids.map((id) => load(id))).then(() => true);
 }
@@ -232,12 +338,12 @@ function cloneOf(t) {
   c.userData = { ...t.userData, anchors: { ...t.userData.anchors } };
   return c;
 }
-// start loading the buildings right away (the kit loads when free-build asks for it)
+// start loading the buildings right away (main.js awaits preloadPainted() before the world is built)
 if (PAINTED_ON) for (const id of ['hut', 'bar', 'hottub']) if (URLS[id]) load(id).catch(() => {});
 
 // swap now if loaded, else as soon as it lands (the voxel model stays when it never does)
 function whenReady(id, fn) {
-  if (!PAINTED_ON || !URLS[id]) return false;
+  if (!PAINTED_ON || !(URLS[keyOf(id)] || ALIAS[keyOf(id)])) return false;
   const now = paintedModelSync(id);
   if (now) { fn(now); return true; }
   load(id).then(() => fn(paintedModelSync(id))).catch(() => {});
@@ -292,7 +398,9 @@ export function smokePuffs(at, { n = 5, cards = ['puff_s', 'puff_m', 'puff_l', '
 }
 
 // ------------------------------------------------------------------ hooks
-/** hut.js buildHut(): the painted cottage replaces the voxel layers (pools stay: warm light spill at night) */
+/** hut.js buildHut(): the painted cottage replaces the voxel layers (pools stay: warm light spill at night).
+ *  Decals (structureDecals.js hutDecals, added after this) move to the model's '@decal:<key>' anchors,
+ *  where it has them (the e-Buy plaque hangs on the door: no porch gable in front of it any more) */
 export function paintHut(g) {
   if (!PAINTED_ON || !g) return false;
   const voxel = g.children.filter((o) => o.name !== 'hutPools');
@@ -303,14 +411,26 @@ export function paintHut(g) {
     g.add(smoke.group);
     g.userData.painted = m;
     const fx = g.userData.fx;
+    let decalsDone = false;
+    const moveDecals = () => {
+      const dg = g.getObjectByName('hutDecals');
+      if (!dg) return false;
+      for (const [k, p] of Object.entries(m.userData.anchors)) {
+        if (!k.startsWith('decal:')) continue;
+        const d = dg.getObjectByName(k);
+        if (d) d.position.set(p[0], p[1], p[2]);
+      }
+      return true;
+    };
     if (fx && !fx.paintWrapped) {
       const prev = fx.update;
       const flag = m.getObjectByName('flag');
       fx.update = (time, night) => {
         prev.call(fx, time, night);
         smoke.update(time);
+        if (!decalsDone) decalsDone = moveDecals();
         if (flag) { const t = time || 0; flag.rotation.y = Math.sin(t * 1.3) * 0.12 + Math.sin(t * 3.1) * 0.04; }
-        paintedTick(time, night);
+        if (!clockGame) paintedTick(time, night);
       };
       fx.paintWrapped = true;
     }
@@ -374,6 +494,96 @@ export function paintFacility(type, root, opts = {}) {
   return whenReady(id, apply);
 }
 
+// ------------------------------------------------------------------ any structure (STYLE.md "Hooking a model in")
+// src/assets/models/<id>.glb.gz with id = def.painted || def.model || type replaces that structure's
+// voxel model, no code needed. Kit pieces (models/kit) never match: they are not structure models.
+const TOP = new Set(Object.keys(GLB).map(base));
+const OWN_HOOK = new Set(['hut', 'bar', 'hottub']); // swapped by paintHut / paintRestaurant / paintFacility
+const STATIC_NODES = new Set(['body', 'glow', 'glass']); // the model's fixed base nodes, never ride an old object
+const HIDDEN = new THREE.MeshStandardMaterial({ visible: false }); // (Standard: old update code may still poke .color / .emissive / .opacity on it)
+HIDDEN.name = 'painted:hidden';
+const _m4 = new THREE.Matrix4(), _id = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1);
+
+/** the painted id a structure would use, or null (no GLB / not a whole-model structure) */
+export function structurePaintId(s) {
+  const d = s?.def || {};
+  if (d.painted === false || d.cx || d.connect) return null; // free-build furniture, fences / dams (masks)
+  if ((d.sprite || d.crop) && !d.painted) return null; // 2D sprite plants
+  const id = d.painted || d.model || s?.type;
+  return id && TOP.has(id) && !OWN_HOOK.has(id) ? 'model/' + id : null; // ('model/': never a kit piece of the same name)
+}
+
+// obj-space matrix of o; part holders count at rest (their animation is not baked in)
+function restRel(o, root, rest) {
+  const chain = [];
+  for (let p = o; p && p !== root; p = p.parent) chain.push(p);
+  const m = new THREE.Matrix4();
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const c = chain[i];
+    if (rest.has(c)) m.multiply(rest.get(c));
+    else { c.updateMatrix(); m.multiply(c.matrix); }
+  }
+  return m;
+}
+
+/** StructureSystem.makeObject: swap the voxel model for the painted one (paintObject below). */
+export function paintStructure(s, obj) {
+  if (!PAINTED_ON || !obj || obj.userData.paintClaim) return false;
+  const id = structurePaintId(s);
+  if (!id) return false;
+  return paintObject(id, obj, { preview: !!s.preview, ghost: s.built === false });
+}
+
+/** Swap any voxel group for painted model `id` (structures go through paintStructure; a landmark,
+ *  NPC house or other one-off can call this from its own builder with one marked line).
+ *  Painted nodes named 'part<i>' ride obj.userData.parts[i].holder (decor / restaurant animation),
+ *  any other node named like an object of the old model rides that object (gate 'board', feeder
+ *  'arm', berries 'full'...), at the painted position. The old meshes stay (logic keeps its
+ *  references) but never draw; decals (signs, posters: userData.decals) stay.
+ *  opts.preview: swap only if already loaded (no later swap); opts.ghost: an unbuilt ghost (the
+ *  painted meshes take the old meshes' ghost material). Returns true if swapped right away. */
+export function paintObject(id, obj, opts = {}) {
+  if (!PAINTED_ON || !obj || !(URLS[keyOf(id)] || ALIAS[keyOf(id)])) return false;
+  obj.userData.paintClaim = id;
+  const apply = (m) => {
+    if (!m || obj.userData.painted) return;
+    const old = [], rest = new Map();
+    obj.traverse((o) => {
+      if (o.userData.decals) return; // (its children are skipped below)
+      if (o.isMesh || o.isSprite || o.isLine || o.isPoints) old.push(o);
+    });
+    const inDecals = (o) => { for (let p = o; p && p !== obj; p = p.parent) if (p.userData.decals) return true; return false; };
+    const parts = obj.userData.parts || [];
+    parts.forEach((p) => rest.set(p.holder, new THREE.Matrix4().compose(new THREE.Vector3(p.holder.position.x, p.y0 ?? p.holder.position.y, p.holder.position.z), _id, _one)));
+    const ghost = opts.ghost ? old.find((o) => o.isMesh)?.material : null; // still under construction
+    const riders = [];
+    for (const node of m.children.slice()) {
+      if (!node.name || node.name.startsWith('@') || STATIC_NODES.has(node.name)) continue;
+      const pi = /^part(\d+)$/.exec(node.name);
+      const target = pi ? parts[+pi[1]]?.holder : obj.getObjectByName(node.name);
+      if (!target || inDecals(target)) continue;
+      node.updateMatrix();
+      _m4.copy(restRel(target, obj, rest)).invert().multiply(node.matrix);
+      node.removeFromParent();
+      _m4.decompose(node.position, node.quaternion, node.scale);
+      riders.push([target, node]);
+    }
+    for (const o of old) {
+      if (inDecals(o)) continue;
+      o.userData.tintable = false; // StructureSystem.tint would put the voxel material back
+      o.castShadow = false;
+      if (o.isMesh) o.material = HIDDEN; // drawn by nothing, shadows included; also holds if logic toggles .visible
+      if (!riders.some(([t]) => t === o)) o.visible = false; // (a mesh carrying a rider stays on: its children draw)
+    }
+    for (const [target, node] of riders) target.add(node);
+    obj.add(m);
+    if (ghost) m.traverse((o) => { if (o.isMesh) { o.material = ghost; o.castShadow = false; } });
+    obj.userData.painted = m;
+  };
+  if (opts.preview) { const m = paintedModelSync(id); if (m) apply(m); return !!m; }
+  return whenReady(id, apply);
+}
+
 // the hot tub: steam cards rising, the duck bobbing, bubbles glinting
 function hotTubFx(root, m) {
   const water = root.userData.rs?.parts?.water || root;
@@ -388,4 +598,58 @@ function hotTubFx(root, m) {
     steam.update(t);
     if (duck) { duck.position.y = y0 + Math.sin(t * 2.2) * 0.012; duck.rotation.z = Math.sin(t * 1.7) * 0.08; duck.rotation.y = Math.sin(t * 0.3) * 0.5; }
   };
+}
+
+// ------------------------------------------------------------------ damage look (StructureSystem.tint)
+// the same idea as Breakage.brokenMat for the voxel builds: redder, chipped, cracked (world-space
+// cells, so the cracks run across the painted strokes), on a clone of each painted material
+const dmgOf = new Map(); // base material -> [lv1, lv2, lv3]
+const baseOf = new WeakMap(); // damaged clone -> base material
+function damagedMat(m, lv) {
+  const kind = m.userData.painted;
+  if (kind !== 'lit' && kind !== 'cutout') return m;
+  let arr = dmgOf.get(m);
+  if (!arr) { arr = []; dmgOf.set(m, arr); }
+  if (arr[lv]) return arr[lv];
+  const c = m.clone();
+  c.color.multiply(new THREE.Color(1, 0.84 - lv * 0.06, 0.8 - lv * 0.07));
+  c.userData = { ...c.userData, seaPatched: false }; // the clone has none of m's shader hooks yet
+  try { patchVoxelMaterial(c); } catch (e) { /* no snow */ }
+  const prev = c.onBeforeCompile;
+  const hole = [0, 0.05, 0.1, 0.16][lv], crack = [0, 0.018, 0.03, 0.045][lv];
+  c.onBeforeCompile = (shader, r) => {
+    prev?.call(c, shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPdW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPdW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vPdW;
+float pdH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float h = pdH(floor(vPdW * 6.0));
+  if (h < ${hole.toFixed(3)}) diffuseColor.rgb *= 0.55;
+  vec3 q = floor(vPdW * 20.0) / 20.0;
+  float c1 = abs(fract(q.y * 1.7 + sin(q.x * 6.0 + q.z * 5.0) * 0.32) - 0.5);
+  float c2 = abs(fract((q.x + q.z) * 1.3 + sin(q.y * 7.0) * 0.3) - 0.5);
+  if (min(c1, c2) < ${crack.toFixed(3)}) diffuseColor.rgb *= 0.42;
+}`);
+  };
+  const pk = c.customProgramCacheKey ? c.customProgramCacheKey.bind(c) : null;
+  c.customProgramCacheKey = () => (pk ? pk() : '') + '|pdmg' + lv;
+  c.name = m.name + '|dmg' + lv;
+  arr[lv] = c;
+  baseOf.set(c, m);
+  return c;
+}
+/** damage look on every painted mesh under obj: level 0 (healthy) .. 3 (nearly smashed) */
+export function paintedDamage(obj, level = 0) {
+  if (!obj) return;
+  const lv = Math.max(0, Math.min(3, Math.round(level)));
+  obj.traverse((o) => {
+    if (!o.isMesh || !o.userData.painted || Array.isArray(o.material)) return;
+    const base = baseOf.get(o.material) || o.material;
+    o.material = lv > 0 ? damagedMat(base, lv) : base;
+  });
 }

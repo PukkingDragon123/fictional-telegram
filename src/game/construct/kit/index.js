@@ -21,7 +21,7 @@ import { glassMaterial } from '../../../entities/extra/facilityModels.js';
 import { WALL_MATS, FLOOR_MATS, WALL_H, ROOF_COLS } from '../../../data/construct.js';
 import { wallModel, windowGlass, doorLeaf, postModel, floorModel, VF } from './tempPieces.js';
 import { roofModel, chimneyModel } from './tempRoof.js';
-import { TEMP_FURNITURE } from './tempFurniture.js';
+import { TEMP_FURNITURE, TEMP_FURNITURE_FOOTPRINTS } from './tempFurniture.js'; // [v34 paint] footprints: painted 2-tile pieces keep their size
 
 const PAINTED_MOD = import.meta.glob('../../../world/painted.js', { eager: true });
 const KIT_MANIFEST = import.meta.glob('../../../assets/models/kit/manifest.js', { eager: true });
@@ -38,16 +38,20 @@ const PAINTED_IDS = {
   roof_end: ['roof_end', 'gable_end', 'roof_gable_end'],
   cx_table: ['table'],
   cx_chair: ['chair'],
+  // [v34 paint] the rest of the painted kit (tools/blender/kit.py)
+  door_leaf: ['door_leaf'], roof_hip: ['roof_hip'], roof_flat: ['roof_flat'], roof_flat_edge: ['roof_flat_edge'], roof_flat_corner: ['roof_flat_corner'], chimney: ['chimney'],
+  cx_counter: ['cx_counter'], cx_stove: ['cx_stove'], cx_bed: ['cx_bed'], cx_shelf: ['cx_shelf'], cx_lamp: ['cx_lamp'], cx_rug: ['cx_rug'], cx_sofa: ['cx_sofa'],
+  cx_armchair: ['cx_armchair'], cx_plant: ['cx_plant'], cx_tub: ['cx_tub'], cx_bench: ['cx_bench'], cx_dresser: ['cx_dresser'], cx_clock: ['cx_clock'],
 };
 /** pieces still drawn by TEMP stand-ins (reported in the hand-over; empty entries = painted) */
-export const TEMP_PIECES = ['roof_hip', 'roof_flat', 'chimney', 'door_leaf', 'cx_counter', 'cx_stove', 'cx_bed', 'cx_shelf', 'cx_lamp', 'cx_rug', 'cx_sofa', 'cx_armchair', 'cx_plant', 'cx_tub', 'cx_bench', 'cx_dresser', 'cx_clock'];
+export const TEMP_PIECES = []; // [v34 paint] every piece has painted art now (src/assets/models/kit); TEMP only when the kit can't load
 
 // the material a painted base piece is drawn in: a piece asked for in another material uses its
 // `<id>_<mat>` variant when the kit has one, else the TEMP voxel piece in that material (a stone
 // wall must read as stone, not as tinted planks). null = any material (the gable end caps).
 // The painted gable's shingles are red: other roof colours use `roof_gable_<col>` when the kit has
 // it, else a palette swap of the red shingles.
-const NATIVE = { wall: 'planks', door: 'planks', window: 'planks', post: 'planks', floor: 'planks', roof_gable: 'red', roof_end: null };
+const NATIVE = { wall: 'planks', door: 'planks', window: 'planks', post: 'planks', floor: 'planks', roof_gable: 'red', roof_end: null, roof_hip: 'red', roof_flat_edge: 'red', roof_flat_corner: 'red' }; // [v34 paint] + hip / flat
 
 class Kit {
   constructor() {
@@ -134,7 +138,18 @@ class Kit {
     const p = this.paintedFor(kind === 'door' ? 'door' : kind === 'window' ? 'window' : 'wall', mat);
     if (p) {
       const obj = this.fit(p, 'edge');
-      return { obj, leaf: null };
+      // [v34 paint] the painted door leaf: hinge at the opening's left edge (x -0.3), 0.6 x 1.2, colour by variant
+      let leaf = null;
+      const lp = kind === 'door' ? this.paintedFor('door_leaf', [null, 'red', 'green'][variant % 3]) || this.paintedFor('door_leaf') : null;
+      if (lp) {
+        leaf = new THREE.Group();
+        leaf.position.set(-0.3, 0, 0);
+        const l = this.fit(lp, 'box', [0.6, 1.2, 0.07]);
+        l.position.x = 0.3;
+        leaf.add(l);
+        obj.add(leaf);
+      }
+      return { obj, leaf };
     }
     // TEMP (squashed to the painted wall height once the kit is in, so mixed rooms line up)
     const obj = new THREE.Group();
@@ -184,6 +199,8 @@ class Kit {
 
   /** roof over a w x d rect: Group, origin at the rect's min corner, base at the wall top */
   roof(w, d, style, col, wallMat, opts = {}) {
+    if (style === 'hip') { const r = this.paintedHip(w, d, col, opts); if (r) return r; } // [v34 paint]
+    if (style === 'flat') { const r = this.paintedFlat(w, d, col); if (r) return r; } // [v34 paint]
     const g = new THREE.Group();
     let gable = style === 'gable' ? this.paintedFor('roof_gable', col) : null;
     if (style === 'gable' && !gable) { const b = this.paintedFor('roof_gable'), rc = recolorSpec(col); if (b && rc) gable = { ...b, recolor: rc }; }
@@ -204,7 +221,7 @@ class Kit {
         g.add(e);
       }
       g.userData.peak = rise;
-      if (opts.chimney) {
+      if (opts.chimney && !this.paintedChimney(g, rise, opts)) { // [v34 paint] the painted stack when the kit has one
         // TEMP brick stack through the painted roof, over the stove (the kit has no chimney piece)
         const [tx, tz] = opts.chimney;
         const ch = Math.round(rise * 10) + 3;
@@ -232,10 +249,65 @@ class Kit {
     return g;
   }
 
+  // [v34 paint] painted hip roof: a hip end at each end of the ridge, gable sections between (none on a square room)
+  paintedHip(w, d, col, opts) {
+    const end = this.paintedFor('roof_hip', col), sec = this.paintedFor('roof_gable', col);
+    if (!end || !sec) return null;
+    const g = new THREE.Group();
+    const alongX = w >= d;
+    const n = alongX ? w : d, span = (alongX ? d : w) + 0.4;
+    const rise = Math.min(2.2, span * 0.5), he = span / 2;
+    const place = (o, a, rot) => {
+      if (alongX) { o.position.set(a, 0, d / 2); o.rotation.y = rot; } else { o.position.set(w / 2, 0, a); o.rotation.y = rot - Math.PI / 2; }
+      g.add(o);
+    };
+    place(this.fit(end, 'box', [he, rise, span]), -0.2 + he / 2, 0);
+    place(this.fit(end, 'box', [he, rise, span]), n + 0.2 - he / 2, Math.PI);
+    const mid = n + 0.4 - 2 * he;
+    if (mid > 0.01) {
+      const k = Math.max(1, Math.round(mid));
+      for (let i = 0; i < k; i++) place(this.fit(sec, 'box', [mid / k, rise, span]), -0.2 + he + (i + 0.5) * mid / k, 0);
+    }
+    g.userData.peak = rise;
+    this.paintedChimney(g, rise, opts);
+    return g;
+  }
+
+  // [v34 paint] painted flat roof: deck tiles, a parapet round the edge in the roof colour, corner blocks
+  paintedFlat(w, d, col) {
+    const deck = this.paintedFor('roof_flat'), edge = this.paintedFor('roof_flat_edge', col), corner = this.paintedFor('roof_flat_corner', col);
+    if (!deck || !edge || !corner) return null;
+    const g = new THREE.Group();
+    const put = (o, x, z, ry = 0) => { o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); };
+    for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) put(this.fit(deck, 'box', [1, 0.1, 1]), i + 0.5, j + 0.5);
+    const E = 0.05; // the parapet sits just outside the wall line, over the wall tops
+    const ed = () => this.fit(edge, 'box', [1, 0.3, 0.18]);
+    for (let i = 0; i < w; i++) { put(ed(), i + 0.5, d + E); put(ed(), i + 0.5, -E, Math.PI); }
+    for (let j = 0; j < d; j++) { put(ed(), w + E, j + 0.5, Math.PI / 2); put(ed(), -E, j + 0.5, -Math.PI / 2); }
+    for (const [x, z] of [[-E, -E], [w + E, -E], [-E, d + E], [w + E, d + E]]) put(this.fit(corner, 'box', [0.22, 0.32, 0.22]), x, z);
+    g.userData.peak = 0.32;
+    return g;
+  }
+
+  // [v34 paint] painted chimney stack over the stove's tile, up past the ridge
+  paintedChimney(g, rise, opts) {
+    if (!opts?.chimney) return false;
+    const p = this.paintedFor('chimney');
+    if (!p) return false;
+    const [tx, tz] = opts.chimney;
+    const h = rise + 0.5;
+    const c = this.fit(p, 'box', [0.48, h + 0.06, 0.48]);
+    c.position.set(tx + 0.5, 0, tz + 0.5);
+    g.add(c);
+    g.userData.chimneyTop = [tx + 0.5, h + 0.12, tz + 0.5];
+    return true;
+  }
+
   /** furniture model for a cx_* structure (StructureSystem hook) */
   furniture(type, base, { variant = 0, seed = 1, preview = false } = {}) {
     const p = this.paintedFor(base);
-    if (p) return this.fit(p, 'tile', [0.96]);
+    const fp = TEMP_FURNITURE_FOOTPRINTS[base]; // [v34 paint] a 2-tile piece fits its footprint, not one tile
+    if (p) return this.fit(p, 'tile', [0.96 * Math.max(fp?.w || 1, fp?.d || 1)]);
     const make = TEMP_FURNITURE[base];
     if (!make) return null;
     const m = make({ variant, seed, preview });
