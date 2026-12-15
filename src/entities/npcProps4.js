@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { VS, FV, VoxelModel, tone, hash3, buildGeo, matFor, grainMaterial, pixTex, sin, abs, max, min, PI, floor } from './critterKit.js';
 import { mulberry32 } from '../core/rng.js';
+import { paintObject } from '../world/painted.js'; // [v34 world]
 
 // ------------------------------------------------------------------ prop plumbing
 const geoMemo = new Map();
@@ -540,6 +541,7 @@ export function makeLumberMill() {
     },
   };
   g.userData.update(0);
+  wheel.name = 'wheel'; blade.name = 'blade'; needle.name = 'needle'; drops.name = 'drops'; paintObject('w_lumbermill', g); // [v34 world] painted mill; the named nodes ride the voxel groups
   return g;
 }
 

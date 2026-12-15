@@ -11,6 +11,7 @@ import { WaterFX } from './water.js'; // [v20 water]
 import { pineModel, mapleModel, birchModel, boulderModel, tuftModel, flowerModel } from './models.js';
 import { officeModel } from './buildings.js';
 import { buildHut } from './hut.js'; // [v28 house] Reynard's new cottage
+import { paintObject } from './painted.js'; // [v34 world]
 import { voxelMaterial, linearRGB } from '../core/voxel.js';
 import { fbm2, hash2 } from '../core/rng.js';
 import { WATER_Y, KIND } from './grid.js';
@@ -549,6 +550,7 @@ float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 
       grp.position.set(L.x + L.w / 2, y, L.z + L.d / 2);
       if (m.smoke) (this.smokePoints ||= []).push(...m.smoke.map(([x, yy, z]) => [x + L.x + L.w / 2, yy + y, z + L.z + L.d / 2]));
       grp.userData.parts = parts;
+      paintObject('w_' + L.id, grp); // [v34 world] painted landmark (src/assets/models/w_<id>.glb.gz) where there is one
       this.scene.add(grp);
       this.landmarkObjs[L.id] = grp;
     }
@@ -877,6 +879,7 @@ float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 
     ob.castShadow = true; ob.receiveShadow = true;
     const ow = new THREE.Mesh(off.glow.build({ scale: 0.25, ao: false }), this.glowMat);
     og.add(ob, ow);
+    paintObject('w_office', og); // [v34 world]
     og.position.set(OFFICE.x, OFFICE.h, OFFICE.z);
     this.scene.add(og);
     this.office = og;

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { VS, FV, VoxelModel, rbox, ell, tone, hash3, buildGeo, matFor, grainMaterial, sin, cos, abs, PI, TAU, clamp, lerp } from './critterKit.js';
 import { FIND_BY_ID } from '../data/digFinds.js';
+import { paintObject } from '../world/painted.js'; // [v34 world]
 
 const P = {
   grass: 0x5e9a3c, grassD: 0x467a2e, grassL: 0x7cb84a, soil: 0x5a3e26, soilD: 0x402a18, soilL: 0x74523a, root: 0x8a6a44,
@@ -239,6 +240,7 @@ export function makeLabHut() {
   for (let x = 12; x <= 24; x++) for (let y = 22; y <= 34; y++) if (Math.hypot(x - 18, y - 28) <= 5.8) g.set(x, y, 29, (x === 18 || y === 28) ? 0x6a4a2a : y > 28 ? 0xffe6a0 : 0xffd070);
   const win = new THREE.Mesh(memo('hutWin', () => g), new THREE.MeshBasicMaterial({ vertexColors: true }));
   root.add(win);
+  paintObject('w_labhut', root); // [v34 world]
   return root;
 }
 

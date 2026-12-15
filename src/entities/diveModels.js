@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import { VoxelModel } from '../core/voxel.js';
 import { VS, FV, buildGeo, matFor, tone, hash3 } from './critterKit.js';
+import { paintObject } from '../world/painted.js'; // [v34 world]
 
 const { abs, min, max, floor, sin, cos, sqrt, PI, round, hypot } = Math;
 const TAU = PI * 2;
@@ -800,6 +801,7 @@ export function makeDiveShack() {
   hm.material = matFor(hm.geometry);
   hm.scale.setScalar(0.7); hm.position.set(-0.99, 0.58 + 0.27, 0.77); hm.rotation.y = 0.5; hm.castShadow = true;
   g.add(hm);
+  paintObject('w_diveshack', g); // [v34 world]
   return g;
 }
 /** The dive flag buoy: a red flag with the white diagonal stripe on a bobbing float. userData.flag = the flag (flutters). */

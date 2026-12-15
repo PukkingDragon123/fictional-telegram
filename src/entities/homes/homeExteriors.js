@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { VS, VoxelModel, ell, tone, hash3, buildGeo, matFor, grainMaterial } from '../critterKit.js';
 import { shade, mix } from '../../core/voxel.js';
+import { paintObject } from '../../world/painted.js'; // [v34 world]
 
 const memo = new Map();
 const geoOf = (key, build, scale = VS) => { let g = memo.get(key); if (!g) { g = buildGeo(build(), [0, 0, 0], scale); memo.set(key, g); } return g; };
@@ -175,6 +176,7 @@ export function makeHomeHouse(id) {
   const [ax, ay, az] = parts.info.door.at;
   hinge.position.set(ax * VS, ay * VS, az * VS);
   g.add(hinge);
+  hinge.name = 'door'; paintObject('w_home_' + id, g); // [v34 world] painted house; its 'door' node rides the hinge
   g.userData.parts = { door: hinge };
   g.userData.door = new THREE.Vector3((ax + parts.info.door.hw) * VS, 0, (parts.info.front) * VS);
   return g;

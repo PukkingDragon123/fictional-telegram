@@ -8,6 +8,7 @@ import { VoxelModel } from '../core/voxel.js';
 import { hash2 } from '../core/rng.js';
 import { BIOME, BARRIERS, DEEP_HOUSE, WATERFALL } from './worldgen.js';
 import { cutVoxelMaterial } from './cutaway.js';
+import { paintObject } from './painted.js'; // [v34 world]
 
 // ------------------------------------------------------------------ trees
 // procedural tree for a forest tile of the new biomes: { name, sc, sway }
@@ -232,6 +233,7 @@ export class DeepZone {
       const hx = (DEEP_HOUSE.x0 + DEEP_HOUSE.x1 + 1) / 2, hz = DEEP_HOUSE.z1 + 0.95;
       grp.position.set(hx, DEEP_HOUSE.y, hz);
       grp.userData.house = true;
+      paintObject('w_deephouse', grp); // [v34 world]
       this.group.add(grp);
       this.house = grp;
       (world.smokePoints ||= []).push(...H.smoke.map(([x, y, z]) => [hx + x, DEEP_HOUSE.y + y, hz + z]));

@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { VoxelModel, voxelMaterial } from '../../core/voxel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { P, VC, VF, defineModels, tufts, text, textW, pick, toneOf, tone, ball, log, sparkle, fw, glowMaterial } from './facilityModels.js';
+import { paintObject } from '../../world/painted.js'; // [v34 world]
 
 const { WOOD, WOOD_D, WOOD_M, WOOD_L, STONE, METAL, METAL_D, METAL_L, IRON, IRON_L, BRASS, BRASS_D, BRASS_L, RED, RED_D, WARM, PAPER, CREAM, ROPE } = P;
 const PI = Math.PI;
@@ -285,6 +286,7 @@ export function makeMineEntrance() {
     flame.scale.set(1 - n * 0.08, 1 + n * 0.16, 1 - n * 0.08);
   };
   root.userData.door = new THREE.Vector3(0, 0, 0.6);
+  lantern.name = 'lantern'; paintObject('w_mine', root); // [v34 world] painted mine mouth; its 'lantern' node rides the swaying lantern
   return root;
 }
 
@@ -314,6 +316,7 @@ export function makeOldAdit() {
     text(v, s, x0 + 2, 19, 5, RED_D);
     return v;
   }, VF));
+  paintObject('w_adit', root); // [v34 world]
   return root;
 }
 
@@ -579,6 +582,7 @@ export function makeFlintShack() {
   root.add(cachedMesh('shack:glow', () => { const v = new VoxelModel(); v.set(4, 6, 4, 0xffe6a0); v.set(3, 5, 4, 0xffd070); return v; }, VC, true));
   root.userData.door = new THREE.Vector3(-0.05, 0, 0.5);
   root.userData.chimney = new THREE.Vector3(0.55, 1.8, -0.25);
+  paintObject('w_flintshack', root); // [v34 world]
   return root;
 }
 
