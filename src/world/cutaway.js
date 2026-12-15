@@ -137,6 +137,29 @@ export function cutVoxelMaterial() {
 
 const _box = new THREE.Box3();
 
+// [v34 world] painted models (src/world/painted.js) cut too: each shared painted material gets one
+// see-through twin that keeps the base's own shader hooks (snow / wet) and shares its colour (painted.js
+// drives the glow / glass day-night colour on the base, in place). Damage clones ('|dmg<n>') are left
+// alone: painted.js swaps them back to their base (here: the twin) itself.
+const cutTwin = new Map(); // painted material -> its cut twin
+const isTwin = new WeakSet();
+function cutPaintedMaterial(m) { // [v34 world]
+  if (isTwin.has(m)) return m;
+  let c = cutTwin.get(m);
+  if (c) return c;
+  const kind = m.userData?.painted;
+  if (typeof kind !== 'string' || /\|dmg\d$/.test(m.name || '')) return null;
+  c = m.clone();
+  c.color = m.color;
+  c.onBeforeCompile = m.onBeforeCompile;
+  c.customProgramCacheKey = m.customProgramCacheKey;
+  patchCutawayMaterial(c, 'painted:' + kind, 1.0);
+  c.name = m.name + '|cut';
+  cutTwin.set(m, c);
+  isTwin.add(c);
+  return c;
+}
+
 export class Cutaway {
   constructor(world) {
     this.world = world;
@@ -160,6 +183,7 @@ export class Cutaway {
     this.adopted.add(obj);
     const glow = this.world.glowMat;
     obj.traverse((o) => {
+      if (o.isMesh && o.userData.painted && !Array.isArray(o.material)) { const c = o.material && cutPaintedMaterial(o.material); if (c) o.material = c; return; } // [v34 world] (checked every scan: painted models land late)
       if (!o.isMesh || this.swapped.has(o)) return;
       this.swapped.add(o);
       const m = o.material;

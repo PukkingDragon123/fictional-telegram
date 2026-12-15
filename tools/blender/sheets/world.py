@@ -274,3 +274,12 @@ def cards(T):  # noqa: F811  (append-only: the world-building batch 2 signs)
     yield 'world_dive', T.sign('DIVE', S=5, ink=(0xf6f2ea, 0xffffff, 0xc8c4b8), board=(0x24324e, 0x2a3a5a, 0x202c46), edge=0xe8c050)
     yield 'world_pips', T.sign("PIP'S", S=4, ink=(0x3a2414, 0x5a3a22, 0x24160c), outline=0xd8b888, board=None, wear=0)
     yield 'world_lumber', T.sign('LUMBER', S=4, ink=(0x3a2414, 0x5a3a22, 0x24160c), outline=0xd8b888, board=None, wear=0)
+
+
+_cards3 = cards
+
+
+def cards(T):  # noqa: F811  (append-only: batch 3, the quarry canteen)
+    yield from _cards3(T)
+    yield 'world_lunch', T.sign('LUNCH', S=5, ink=(0xf2f0e6, 0xffffff, 0xc8c8bc), outline=0x141a18,
+                                board=(0x2a3a34, 0x2e403a, 0x26342e), edge=0x6a4428, wear=8)

@@ -269,8 +269,9 @@ function instance(rec, parentPiv, anims) {
   for (const l of rec.layers) g.add(meshOf(l));
   for (const p of rec.parts) g.add(instance(p, rec.piv, anims));
   if (rec.o.anim) anims.push({ h: g, o: rec.o, x0: g.position.x, y0: g.position.y, z0: g.position.z });
-  if (rec.o.name) g.name = rec.o.name; // [v34 resort] painted node of the same name rides this part (src/world/painted.js)
-  if (rec.o.anim && rec.o.name) g.userData.rest = [g.position.x, g.position.y, g.position.z]; // [v34 resort] rest pose for those riders
+  const nm = rec.o.name || (rec.o.anim ? 'anim' + (anims.length - 1) : null); // [v34 deco] an explicit name wins; else anim<k> (k: push order)
+  if (nm) g.name = nm; // [v34 resort] painted node of the same name rides this part (src/world/painted.js)
+  if (rec.o.anim && nm) g.userData.rest = [g.position.x, g.position.y, g.position.z]; // [v34 resort] rest pose for those riders // [v34 deco] + anim<k>
   if (rec.o.keep) g.userData.keepVox = true; // [v34 resort] stays voxel under a painted model
   return g;
 }

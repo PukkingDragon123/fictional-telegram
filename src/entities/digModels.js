@@ -290,6 +290,7 @@ export function makeFieldTent() {
   const t = lit(memo('camptable', campTableModel));
   t.position.set(-1.25, 0, 0.95); t.rotation.y = 0.3;
   root.add(t);
+  paintObject('w_fieldtent', root); // [v34 world]
   return root;
 }
 

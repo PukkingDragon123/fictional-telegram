@@ -28,6 +28,7 @@
 // Events: veinMarked veinMined oreStocked mineStarted mineBuilt mineHired lunchRun mineMachine mineOre mineStrike oreSold needOreShed
 import * as THREE from 'three';
 import { KIND } from '../world/grid.js';
+import { paintObject } from '../world/painted.js'; // [v34 world]
 import { QUARRY, QUARRY_VEINS } from '../world/quarry.js';
 import { ZONE_BY_ID } from '../data/zones.js';
 import { FOOD_ITEMS, STORAGE } from '../data/foods.js';
@@ -873,6 +874,7 @@ export class Mining {
     else site.adit = put(MM.makeOldAdit(), Q.mine.x, Q.mine.z);
     if (M.built) {
       site.canteen = put(MM.makeCanteen(), Q.canteen.x, Q.canteen.z);
+      site.canteen.children.filter((m) => !m.visible).forEach((m, i) => { m.name = 'pail' + i; }); paintObject('w_canteen', site.canteen); // [v34 world] painted canteen; its 'pail<i>' nodes ride the lunch pails (setMeals)
       site.bin = put(MM.makeOreBin(), Q.bin.x, Q.bin.z);
       if (this.has('r_mine_lunch')) site.pailLine = put(MM.makePailLine(), Q.canteen.x + 1.25, Q.canteen.z + 0.9);
       if (this.machine('drill')) site.drill = put(MM.makeOreDrill(), Q.drill.x, Q.drill.z);

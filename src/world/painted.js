@@ -581,7 +581,9 @@ export function paintObject(id, obj, opts = {}) {
       const target = pi ? parts[+pi[1]]?.holder : obj.getObjectByName(node.name) || namedPart(obj, node.name); // [v34 world] + named machine parts
       if (!target || inDecals(target)) continue;
       node.updateMatrix();
-      _m4.copy(restRel(target, obj, rest)).invert().multiply(node.matrix);
+      _m4.copy(restRel(target, obj, rest)).invert();
+      if (obj.userData.paintDy) _m4.multiply(new THREE.Matrix4().makeTranslation(0, obj.userData.paintDy, 0)); // [v34 deco] riders shift with the model too (paintDy below)
+      _m4.multiply(node.matrix);
       node.removeFromParent();
       _m4.decompose(node.position, node.quaternion, node.scale);
       riders.push([target, node]);
