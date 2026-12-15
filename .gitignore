@@ -26,3 +26,4 @@ steam/output/
 
 # [v33 steamart] GIF frame scratch
 tools/promo/steam/shots/gif_*/
+__pycache__/
