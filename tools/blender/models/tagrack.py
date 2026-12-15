@@ -1,6 +1,6 @@
 """Tag Rack (1x1, facilityModels.tagrack): two honey-wood posts on feet, the DO NOT / EAT! header
-board between them, a dowel with four red tags hanging off it (they sway in the voxel build: an
-unnamed animated part, static here), a shelf with a stack of spare tags, a twine ball and a pencil.
+board between them, a dowel with four red tags hanging off it (nodes tag0..tag3, pivot x, 0.7, 0.075, ride the voxel
+tags: [v34 resort] names, they sway), a shelf with a stack of spare tags, a twine ball and a pencil.
     <bvenv python> tools/blender/models/tagrack.py
 """
 import os, sys  # noqa: E401
@@ -21,11 +21,12 @@ sign(B, 'resort_donoteat', (0.0, 1.2, 0.078), size=(1.06, 0.66))
 # dowel + four red tags (a white eyelet, a white stripe, dark backs)
 B.beam((-0.42, 0.725, 0.075), (0.42, 0.725, 0.075), 0.05, 0.05, 'wood', bev=0.01, tint=(0.85, 0.68, 0.52))
 for i, cx in enumerate((-0.275, -0.075, 0.125, 0.325)):
-    a = (-6, 4, -3, 7)[i]
-    B.box((cx, 0.68, 0.075), (0.012, 0.05, 0.012), 'rs_rope')
-    B.blk((cx, 0.49, 0.075), (0.15, 0.34, 0.04), 'rs_redc', bev=0.012, rot=(0, 0, a), tint=(1.0, 0.95, 0.95))
-    B.box((cx, 0.61, 0.098), (0.05, 0.05, 0.01), 'paint_white', rot=(0, 0, a), drop=('nz',))
-    B.box((cx, 0.47, 0.098), (0.1, 0.03, 0.01), 'paint_white', rot=(0, 0, a), drop=('nz',))
+    a = (-3, 2, -2, 3)[i]
+    T = M.obj('tag%d' % i, pivot=(cx, 0.7, 0.075))
+    T.box((cx, 0.68, 0.075), (0.012, 0.05, 0.012), 'rs_rope')
+    T.blk((cx, 0.49, 0.075), (0.15, 0.34, 0.04), 'rs_redc', bev=0.012, rot=(0, 0, a), tint=(1.0, 0.95, 0.95))
+    T.box((cx, 0.61, 0.098), (0.05, 0.05, 0.01), 'paint_white', rot=(0, 0, a), drop=('nz',))
+    T.box((cx, 0.47, 0.098), (0.1, 0.03, 0.01), 'paint_white', rot=(0, 0, a), drop=('nz',))
 # shelf: spare tags, twine ball, pencil
 B.blk((0.0, 0.175, 0.025), (0.8, 0.05, 0.25), 'wood_honey', bev=0.012, tint=HONEY)
 for k in range(3):

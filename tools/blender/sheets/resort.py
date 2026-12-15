@@ -62,6 +62,7 @@ def cards(T):
     # tiling textures of this helper (not cards): striped awning canvas
     stripe_tex(T, 'resort_stripes_red', 0xd23a2e, 91)
     stripe_tex(T, 'resort_stripes_blue', 0x3a7ad0, 92)
+    stripe_tex(T, 'resort_stripes_green', 0x2a9a6a, 93)  # [v34 resort] seed colour variants
     # ------------------------------------------------------------------ signs (8 px / font pixel)
     RED_INK = ink(0xc8342a, 0xe8604a, 0x8a2018)
     NAVY_INK = ink(0x2a4a8a, 0x4a6ab0, 0x1e3668)

@@ -513,6 +513,13 @@ export function structurePaintId(s) {
   return id && TOP.has(id) && !OWN_HOOK.has(id) ? 'model/' + id : null; // ('model/': never a kit piece of the same name)
 }
 
+// [v34 world] a machine part by name from any userData.parts map under obj (named map, not an array)
+function namedPart(obj, name) {
+  let hit = null;
+  obj.traverse((o) => { const p = o.userData.parts; if (!hit && p && !Array.isArray(p) && p[name]?.isObject3D) hit = p[name]; });
+  return hit;
+}
+
 // obj-space matrix of o; part holders count at rest (their animation is not baked in)
 function restRel(o, root, rest) {
   const chain = [];
@@ -521,6 +528,7 @@ function restRel(o, root, rest) {
   for (let i = chain.length - 1; i >= 0; i--) {
     const c = chain[i];
     if (rest.has(c)) m.multiply(rest.get(c));
+    else if (c.userData.rest) m.multiply(new THREE.Matrix4().compose(new THREE.Vector3().fromArray(c.userData.rest), _id, _one)); // [v34 resort] rig part's rest pose [x, y, z]
     else { c.updateMatrix(); m.multiply(c.matrix); }
   }
   return m;
@@ -531,7 +539,7 @@ export function paintStructure(s, obj) {
   if (!PAINTED_ON || !obj || obj.userData.paintClaim) return false;
   const id = structurePaintId(s);
   if (!id) return false;
-  return paintObject(id, obj, { preview: !!s.preview, ghost: s.built === false });
+  return paintObject(id, obj, { preview: !!s.preview, ghost: s.built === false, seed: s.seed }); // [v34 resort] seed: colour variants
 }
 
 /** Swap any voxel group for painted model `id` (structures go through paintStructure; a landmark,
@@ -549,18 +557,28 @@ export function paintObject(id, obj, opts = {}) {
     if (!m || obj.userData.painted) return;
     const old = [], rest = new Map();
     obj.traverse((o) => {
-      if (o.userData.decals) return; // (its children are skipped below)
+      if (o.userData.decals || o.userData.keepVox) return; // (its children are skipped below) // [v34 resort] keepVox: a live rig part stays voxel
       if (o.isMesh || o.isSprite || o.isLine || o.isPoints) old.push(o);
     });
-    const inDecals = (o) => { for (let p = o; p && p !== obj; p = p.parent) if (p.userData.decals) return true; return false; };
-    const parts = obj.userData.parts || [];
+    const inDecals = (o) => { for (let p = o; p && p !== obj; p = p.parent) if (p.userData.decals || p.userData.keepVox) return true; return false; }; // [v34 resort] + keepVox
+    const parts = Array.isArray(obj.userData.parts) ? obj.userData.parts : []; // [v34 world] machine roots keep a named map in userData.parts, not an array
     parts.forEach((p) => rest.set(p.holder, new THREE.Matrix4().compose(new THREE.Vector3(p.holder.position.x, p.y0 ?? p.holder.position.y, p.holder.position.z), _id, _one)));
+    obj.traverse((o) => { const np = o.userData.parts; if (np && !Array.isArray(np)) for (const h of Object.values(np)) if (h?.isObject3D && h.userData.base?.isVector3) rest.set(h, new THREE.Matrix4().compose(h.userData.base, _id, _one)); }); // [v34 world] named machine parts rest at their base pose
     const ghost = opts.ghost ? old.find((o) => o.isMesh)?.material : null; // still under construction
+    // [v34 resort] seed colour variants: of sibling nodes '<name>~v0', '<name>~v1'... only the one for seed % count
+    // stays, renamed '<name>' (so it rides like any other node)
+    const vn = m.children.filter((n) => /~v\d+$/.test(n.name || ''));
+    const vbase = (n) => n.name.replace(/~v\d+$/, '');
+    for (const n of vn) {
+      const b = vbase(n), cnt = vn.filter((o) => vbase(o) === b).length;
+      if (+n.name.slice(n.name.lastIndexOf('~v') + 2) !== ((opts.seed | 0) % cnt + cnt) % cnt) n.removeFromParent();
+      else n.name = b;
+    }
     const riders = [];
     for (const node of m.children.slice()) {
       if (!node.name || node.name.startsWith('@') || STATIC_NODES.has(node.name)) continue;
       const pi = /^part(\d+)$/.exec(node.name);
-      const target = pi ? parts[+pi[1]]?.holder : obj.getObjectByName(node.name);
+      const target = pi ? parts[+pi[1]]?.holder : obj.getObjectByName(node.name) || namedPart(obj, node.name); // [v34 world] + named machine parts
       if (!target || inDecals(target)) continue;
       node.updateMatrix();
       _m4.copy(restRel(target, obj, rest)).invert().multiply(node.matrix);
@@ -576,6 +594,7 @@ export function paintObject(id, obj, opts = {}) {
       if (!riders.some(([t]) => t === o)) o.visible = false; // (a mesh carrying a rider stays on: its children draw)
     }
     for (const [target, node] of riders) target.add(node);
+    if (obj.userData.paintDy) m.position.y += obj.userData.paintDy; // [v34 resort] (StructureSystem: the lodge's water depth)
     obj.add(m);
     if (ghost) m.traverse((o) => { if (o.isMesh) { o.material = ghost; o.castShadow = false; } });
     obj.userData.painted = m;

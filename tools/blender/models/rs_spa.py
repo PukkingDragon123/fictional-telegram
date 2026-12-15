@@ -6,7 +6,10 @@ along z at x -0.5 / 0.45 (padded top y 0.45, a teal-striped towel: the bears lie
 with two candles and a stack of river stones, a little table with a bowl of cucumbers and a jug, a
 robe on a hook (left wall), bamboo in a square pot (front right), stepping stones out front.
 Nodes ride the facility's named parts:
-  roof (pivot 0, 1.4, -0.1)    the open pergola: beams, side rails, a striped shade over the back
+  roof (pivot 0, 1.4, -0.1)        the open pergola: beams and side rails (no slats: as the voxel)
+  roof~v0..2 (same pivot)          the striped shade over the back, one per seed colour (painted.js keeps
+                                   seed % 3 and renames it 'roof', so it rides the roof part too)
+  spawall~v0..2                    the walls in the seed's colour (static)
   sign (pivot 0, 1.55, 0.95)   the SPA board on the front beam, lotus either side
   closed                        the CLOSED sign
 """
@@ -16,29 +19,38 @@ from _resort_kit import *  # noqa: F401,F403,E402
 
 ID = 'rs_spa'
 M, B, G, rnd = model(ID, seed=44)
-ROOF = M.obj('roof', pivot=(0, 1.4, -0.1))
 SIGN = M.obj('sign', pivot=(0, 1.55, 0.95))
 CLOSED = M.obj('closed', pivot=(0, 1.25, 1.0), cast=False)
 TEAL = (0.7, 1.0, 0.98)
 
-# ------------------------------------------------------------------ deck, walls with windows, columns
-B.blk((0.0, 0.05, -0.02), (2.0, 0.1, 1.96), 'wood_honey', bev=0.025, axis='x', drop=('ny',), tint=(1.0, 0.96, 0.9), uv_rot90=True)
-for z in (-0.6, 0.2, 0.92):
-    B.box((0.0, 0.103, z), (1.96, 0.012, 0.04), 'wood_dark', drop=('ny',), tint=(0.95, 0.9, 0.85))
-B.blk((0.0, 0.72, -0.94), (2.0, 1.24, 0.12), 'rs_tealb', bev=0.02, axis='x', drop=('ny',), tint=TEAL)
-B.blk((0.0, 1.38, -0.94), (2.04, 0.08, 0.15), 'enamel', bev=0.018, axis='x', tint=(1, 1, 1))
+# ------------------------------------------------------------------ deck, columns
+B.blk((0.0, 0.05, -0.02), (2.0, 0.1, 1.96), 'rs_butterb', bev=0.025, axis='x', drop=('ny',), tint=(0.9, 0.89, 0.95), uv_rot90=True)  # 0xe0c898
+for z in (-0.65, -0.35, -0.05, 0.25, 0.55, 0.85):  # the darker board every third row
+    B.box((0.0, 0.102, z), (1.96, 0.008, 0.07), 'rs_butterb', drop=('ny',), tint=(0.8, 0.75, 0.75))
+B.blk((0.0, 0.05, 1.0), (1.6, 0.08, 0.12), 'rs_butterb', bev=0.02, axis='x', drop=('ny', 'nz'), tint=(0.84, 0.8, 0.82))  # the front step
 for s in (-1, 1):
-    x = s * 0.94
-    B.blk((x, 0.35, -0.2), (0.12, 0.5, 1.48), 'rs_tealb', bev=0.02, axis='z', drop=('ny',), tint=TEAL)  # below the windows
-    B.blk((x, 1.25, -0.2), (0.12, 0.26, 1.48), 'rs_tealb', bev=0.02, axis='z', tint=TEAL)  # above
-    for (z0, z1) in ((-0.88, -0.6), (0.2, 0.48)):
-        B.blk((x, 0.85, (z0 + z1) / 2), (0.12, 0.5, z1 - z0), 'rs_tealb', bev=0.015, axis='y', drop=('ny', 'py'), tint=TEAL)
-    for y in (0.6, 1.12):  # white sills
-        B.blk((x, y, -0.2), (0.17, 0.05, 0.86), 'enamel', bev=0.012, axis='z', tint=(1, 1, 1))
-    B.blk((x, 1.38, -0.2), (0.16, 0.08, 1.52), 'enamel', bev=0.018, axis='z', tint=(1, 1, 1))
     post(B, s * 0.95, 0.85, 0.1, 1.4, 0.12, 'enamel', bev=0.025)  # front columns
     B.blk((s * 0.95, 0.14, 0.85), (0.18, 0.08, 0.18), 'enamel', bev=0.02, tint=(0.9, 0.92, 0.92))
     B.blk((s * 0.95, 1.36, 0.85), (0.18, 0.08, 0.18), 'enamel', bev=0.02, tint=(0.9, 0.92, 0.92))
+# ------------------------------------------------------------------ the walls, in the seed's colour (voxel WALLC: aqua, blush, cream)
+# [v34 resort] painted.js keeps the one 'spawall~v<seed % 3>'
+for v, (mat, tw, tb) in enumerate((('rs_tealb', (1.1, 1.03, 1.03), (0.88, 0.92, 0.92)),
+                                   ('rs_pinkb', (0.98, 1.35, 1.2), (0.89, 1.2, 1.08)),
+                                   ('rs_creamb', (0.94, 0.96, 0.96), (0.85, 0.86, 0.85)))):
+    W = M.obj('spawall~v%d' % v, pivot=(0, 0, 0))
+    W.blk((0.0, 0.7, -0.95), (2.0, 1.2, 0.1), mat, bev=0.02, axis='x', drop=('ny',), tint=tw)  # back wall
+    for y in (0.45, 0.85, 1.25):  # the darker plank every fourth row
+        W.box((0.0, y, -0.897), (1.96, 0.09, 0.008), mat, drop=('ny', 'nz'), tint=tb)
+    W.blk((0.0, 1.35, -0.95), (2.04, 0.1, 0.13), 'enamel', bev=0.018, axis='x', tint=(1, 1, 1))  # white top row
+    for s in (-1, 1):
+        x = s * 0.95
+        W.blk((x, 0.35, -0.2), (0.1, 0.5, 1.6), mat, bev=0.02, axis='z', drop=('ny',), tint=tw)  # below the windows
+        W.blk((x, 1.2, -0.2), (0.1, 0.2, 1.6), mat, bev=0.02, axis='z', tint=tw)  # above
+        for (z0, z1) in ((-1.0, -0.6), (0.2, 0.6)):  # the jambs
+            W.box((x, 0.85, (z0 + z1) / 2), (0.1, 0.5, z1 - z0), mat, drop=('ny', 'py'), tint=tw)
+        for y in (0.575, 1.125):  # white sills
+            W.box((x, y, -0.2), (0.14, 0.05, 0.84), 'enamel', drop=('ny',), tint=(1, 1, 1))
+        W.blk((x, 1.35, -0.2), (0.13, 0.1, 1.64), 'enamel', bev=0.018, axis='z', tint=(1, 1, 1))  # white top row
 # ------------------------------------------------------------------ the massage tables
 for cx in (-0.5, 0.45):
     for (dx, dz) in ((-0.18, -0.62), (0.18, -0.62), (-0.18, 0.52), (0.18, 0.52)):
@@ -48,11 +60,10 @@ for cx in (-0.5, 0.45):
     B.blk((cx, 0.47, 0.02), (0.52, 0.05, 0.62), 'fabric_white', bev=0.02, axis='z', drop=('ny',), tint=(1, 1, 1))
     for z in (-0.18, 0.02, 0.22):
         B.box((cx, 0.497, z), (0.53, 0.006, 0.05), 'rs_teal', drop=('ny',))
-# back shelf: candles (lit flames), stacked river stones
+# back shelf: candles (their flames are the voxel flicker parts, kept: [v34 resort]), stacked river stones
 B.blk((0.0, 0.72, -0.84), (0.62, 0.05, 0.1), 'wood', bev=0.012, axis='x', tint=(0.85, 0.72, 0.6))
-for x in (-0.24, 0.17):
-    B.blk((x, 0.8, -0.84), (0.07, 0.12, 0.07), 'enamel', bev=0.012, drop=('ny',), tint=(1, 0.96, 0.88))
-    G.box((x, 0.885, -0.84), (0.03, 0.05, 0.03), 'rs_flame', drop=('ny',))
+for x in (-0.225, 0.175):
+    B.blk((x, 0.82, -0.875), (0.07, 0.16, 0.07), 'enamel', bev=0.012, drop=('ny',), tint=(1, 0.96, 0.88))
 for (y, w) in ((0.775, 0.2), (0.825, 0.15), (0.87, 0.09)):
     B.blk((-0.03, y, -0.84), (w, 0.05, w * 0.7), 'stone_dark', bev=0.02, drop=('ny',), tint=B.tint(0.06, (0.75, 0.75, 0.78)),
           rot=(0, rnd.uniform(-15, 15), 0))
@@ -82,14 +93,22 @@ for (x, z, a) in ((-0.07, 0.86, 5), (0.17, 0.96, -10), (0.01, 1.0, 20)):
     B.blk((x, 0.02, z), (0.14, 0.04, 0.1), 'stone', bev=0.02, rot=(0, a, 0), drop=('ny',), tint=B.tint(0.06))
 tufts(B, [(-0.98, 0.98), (0.55, 0.98), (-0.6, 0.98)], s=0.85)
 
-# ------------------------------------------------------------------ pergola: beams, side rails, a striped shade at the back
+# ------------------------------------------------------------------ pergola: beams and side rails only (open, as the voxel)
+ROOF = M.obj('roof', pivot=(0, 1.4, -0.1))
 for z in (-0.98, 0.85):
     ROOF.blk((0.0, 1.45, z), (2.24, 0.1, 0.1), 'enamel', bev=0.025, axis='x', tint=(0.98, 0.98, 0.95), sag=0.01, segs=2)
 for x in (-1.06, 1.06):
     ROOF.blk((x, 1.45, -0.06), (0.1, 0.1, 2.08), 'enamel', bev=0.025, axis='z', tint=(1, 1, 1))
-for z in (-0.6, -0.2, 0.2, 0.55):
-    ROOF.box((0.0, 1.52, z), (2.1, 0.05, 0.06), 'enamel', drop=('ny',), tint=(0.92, 0.92, 0.9))
-stripes(ROOF, -1.1, 1.1, 11, 1.58, -1.12, 1.53, -0.8, ['rs_teal_d', 'rs_teal'], thick=0.04, valance=0.09)
+# the striped shade over the back in the seed's colour (voxel T: teal, rose, tan); [v34 resort] painted.js keeps
+# 'roof~v<seed % 3>' and renames it 'roof', so it rides the roof part with the beams
+SW = 0.2
+for v, pair in enumerate((['rs_teal_d', 'rs_teal'], ['rs_rose_d', 'rs_rose'], ['rs_tan_d', 'rs_tan'])):
+    R = M.obj('roof~v%d' % v, pivot=(0, 1.4, -0.1))
+    for i in range(11):
+        x, m, dy = -1.1 + SW * (i + 0.5), pair[i % 2], rnd.uniform(-0.01, 0.01)
+        R.box((x, 1.555 + dy, -0.96), (SW + 0.004, 0.04, 0.33), m, rot=(8.9, 0, 0), drop=('ny',), tint=B.tint(0.04))
+        L = 0.09 if i % 2 == 0 else 0.056  # the scalloped valance
+        R.box((x, 1.53 + dy - L / 2, -0.792), (SW + 0.004, L, 0.024), m, drop=('py', 'nz'), tint=B.tint(0.04))
 
 # ------------------------------------------------------------------ SPA board (gold frame), lotus either side
 for x in (-0.38, 0.38):

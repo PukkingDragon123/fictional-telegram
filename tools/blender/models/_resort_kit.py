@@ -20,14 +20,15 @@ __all__ = ['pt', 'bk', 'Vector', 'math', 'model', 'finish', 'sign', 'tuft', 'tuf
            'beaver_bust', 'fw', 'post', 'crate', 'rope', 'glass_box', 'oct_prism']
 
 # this helper's tiling textures (written by sheets/resort.py): 8 px strips, 64 texels / unit
-for _t in ('resort_stripes_red', 'resort_stripes_blue'):
+for _t in ('resort_stripes_red', 'resort_stripes_blue', 'resort_stripes_green'):
     pt.TEX[_t] = (64, 64, 64)
 pt.MATS.update({
     'rs_stripe_red': ('resort_stripes_red', 'lit', 0xffffff), 'rs_shingle_cedar': ('shingles_cedar', 'lit', 0xffffff),
     'rs_shingle_green': ('shingles_green', 'lit', 0xffffff), 'rs_shingle_slate': ('shingles_slate', 'lit', 0xffffff),
-    'rs_shingle_teal': ('shingles_teal', 'lit', 0xffffff), 'rs_thatch': ('shingles_thatch', 'lit', 0xffffff), 'rs_stripe_blue': ('resort_stripes_blue', 'lit', 0xffffff),
+    'rs_shingle_teal': ('shingles_teal', 'lit', 0xffffff), 'rs_thatch': ('shingles_thatch', 'lit', 0xffffff), 'rs_stripe_blue': ('resort_stripes_blue', 'lit', 0xffffff), 'rs_stripe_green': ('resort_stripes_green', 'lit', 0xffffff), 'rs_butterb': ('boards', 'lit', 0xf8e0a0), 'rs_skyb': ('boards', 'lit', 0xa8e0f0),
     # resort paint (src/entities/extra/resortModels.js palette)
     'rs_teal': ('trim', 'lit', 0x5ab8b0), 'rs_teal_d': ('trim', 'lit', 0x2a7a78),
+    'rs_rose': ('trim', 'lit', 0xc86a8a), 'rs_rose_d': ('trim', 'lit', 0xb85a7a), 'rs_tan': ('trim', 'lit', 0x9a7a4a), 'rs_tan_d': ('trim', 'lit', 0x8a6a3a),
     'rs_mint': ('boards', 'lit', 0x7cc8a4), 'rs_boards': ('boards', 'lit', 0xc8956a), 'rs_redc': ('trim', 'lit', 0xd8453b), 'rs_pinkb': ('boards', 'lit', 0xf4a0bc), 'rs_sky': ('boards', 'lit', 0xa8d8ec),
     'rs_yellowb': ('boards', 'lit', 0xf2c230), 'rs_blueb': ('boards', 'lit', 0x3a8ae8), 'rs_redb': ('boards', 'lit', 0xd23a2e),
     'rs_creamb': ('boards', 'lit', 0xf6ead0), 'rs_plumb': ('boards', 'lit', 0x4a2a44), 'rs_tealb': ('boards', 'lit', 0x8ad0c8),

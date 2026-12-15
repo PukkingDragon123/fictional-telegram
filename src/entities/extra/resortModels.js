@@ -491,7 +491,7 @@ function rs_campfire(d, rnd, v) {
 }
 sub('rs_campfire_fire', (d) => {
   // flames (glow, flickering) + embers
-  const p = d.part({ pivot: [0, 0.15, 0], anim: 'flicker', speed: 7 });
+  const p = d.part({ pivot: [0, 0.15, 0], anim: 'flicker', speed: 7, name: 'flames' }); // [v34 resort] name
   for (let y = 4; y <= 14; y++) {
     const r = 3.6 * (1 - (y - 4) / 12);
     for (let x = -4; x <= 3; x++) for (let z = -4; z <= 3; z++) {
@@ -500,9 +500,9 @@ sub('rs_campfire_fire', (d) => {
       p.gf.set(x, y, z, y > 10 ? FLAME[0] : dd < r * 0.45 ? FLAME[0] : y > 7 ? FLAME[1] : FLAME[2]);
     }
   }
-  const q = d.part({ pivot: [0.02, 0.5, 0.01], anim: 'float', period: 1.6, rise: 0.6, wiggle: 0.05 });
+  const q = d.part({ pivot: [0.02, 0.5, 0.01], anim: 'float', period: 1.6, rise: 0.6, wiggle: 0.05, keep: true }); // [v34 resort] keep
   q.gf.set(0, 10, 0, 0xffd060);
-  const q2 = d.part({ pivot: [-0.08, 0.5, 0.05], anim: 'float', period: 2.1, phase: 0.9, rise: 0.7, wiggle: 0.06 });
+  const q2 = d.part({ pivot: [-0.08, 0.5, 0.05], anim: 'float', period: 2.1, phase: 0.9, rise: 0.7, wiggle: 0.06, keep: true }); // [v34 resort] keep
   q2.gf.set(-2, 10, 1, 0xffa040);
 });
 
@@ -743,7 +743,7 @@ sub('rs_sauna_roof', (d) => {
 });
 sub('rs_sauna_steam', (d) => {
   for (let i = 0; i < 3; i++) {
-    const s = d.part({ pivot: fw(6, 43, -6), anim: 'float', period: 2.2 + i * 0.5, phase: i * 0.75, rise: 0.9, wiggle: 0.08 });
+    const s = d.part({ pivot: fw(6, 43, -6), anim: 'float', period: 2.2 + i * 0.5, phase: i * 0.75, rise: 0.9, wiggle: 0.08, keep: true }); // [v34 resort] keep
     s.f.box(5, 43 + i, -7, 7, 45 + i, -5, STEAM);
   }
 });
@@ -784,7 +784,7 @@ function rs_spa(d, rnd, v) {
   // back shelf: candles (flicker), stacked river stones, a bowl of cucumbers + jug
   f.box(-6, 14, -18, 5, 14, -17, WOOD_M);
   for (const x of [-5, 3]) { f.box(x, 15, -18, x + 1, 17, -17, 0xf8f0e0); }
-  for (const x of [-5, 3]) { const fl = d.part({ pivot: fw(x, 18, -18), anim: 'flicker', speed: 9 + x }); fl.gf.set(x, 18, -18, FLAME[1]); fl.gf.set(x, 19, -18, FLAME[0]); }
+  for (const x of [-5, 3]) { const fl = d.part({ pivot: fw(x, 18, -18), anim: 'flicker', speed: 9 + x, keep: true }); fl.gf.set(x, 18, -18, FLAME[1]); fl.gf.set(x, 19, -18, FLAME[0]); } // [v34 resort] keep
   for (const [y, w] of [[15, 3], [17, 2], [19, 1]]) f.box(-1 - w, y, -18, w - 1, y + 1, -17, (x) => toneOf([0x6a6a70, 0x7a7a80, 0x5a5a60], x, y, 0));
   f.box(-3, 0, -2, 2, 6, 2, WOOD_D); f.box(-4, 7, -3, 3, 7, 3, WOOD_M);
   rbox(f, -3, 0, 8, 9, -2, 1, 0.8, WHITE); for (const [x, z] of [[-3, -1], [-2, 0], [-1, -1]]) f.set(x, 10, z, 0x5aa83a); f.set(-2, 10, -1, 0xc8f0a0);

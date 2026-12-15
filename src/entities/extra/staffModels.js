@@ -52,7 +52,7 @@ function st_tent(d, rnd, variant) {
   c.box(9, 1, 8, 9, 1, 9, WOOD_D);
   f.box(-19, 15, 15, -17, 18, 16, (x, y) => (y === 15 || y === 18 ? IRON : 0xffe6a0));
   gf.set(-18, 16, 16, WARM); gf.set(-18, 17, 16, 0xfff0b0);
-  sparkle(d, -18, 19, 16, { period: 3.4 });
+  sparkle(d, -18, 19, 16, { period: 3.4, keep: true }); // [v34 resort] keep
   tufts(c, rnd, 8, { w: 2, d: 2 }, (x, z) => x >= -10 && x <= 9 && z >= -9 && z <= 8);
 }
 
@@ -162,7 +162,7 @@ function st_cabin(d, rnd, variant) {
   for (let y = 1; y <= 16; y++) for (const x of [-10, -9]) for (const z of [-5, -4]) c.set(x, y, z, toneOf(STONE, x, y, z));
   // rocking chair + quilt on the porch
   f.box(8, 2, 13, 11, 6, 13, WOOD_M); f.box(8, 2, 14, 11, 2, 16, WOOD_M); f.box(9, 3, 14, 10, 3, 15, [0xf08aa8, 0x6ab0f0, 0xf2c23a][variant]);
-  sparkle(d, -10, 16, 12, { period: 4 });
+  sparkle(d, -10, 16, 12, { period: 4, keep: true }); // [v34 resort] keep
   tufts(c, rnd, 8, { w: 2, d: 2 }, (x, z) => z >= -9 && z <= 9 && x >= -10 && x <= 9);
 }
 

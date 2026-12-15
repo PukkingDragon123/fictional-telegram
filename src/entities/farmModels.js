@@ -125,6 +125,7 @@ class Slot {
     this.scale = scale;
     this.key = null;
     this.mesh = vmesh(null, { shadow });
+    this.mesh.userData.keepVox = true; // [v34 resort] the fill (food pile, goods, sack) stays voxel under a painted model
     parent.add(this.mesh);
   }
   set(key, make) {
@@ -1053,6 +1054,7 @@ function pantry(seed, o) {
   const doors = [-1, 1].map((side) => {
     const piv = new THREE.Group();
     piv.position.set(side * 0.3, 0, 0.1);
+    piv.name = side < 0 ? 'doorL' : 'doorR'; piv.userData.rest = [side * 0.3, 0, 0.1]; // [v34 resort] painted door rides it (rest: closed)
     piv.add(vmesh(sgeo(`pantrydoor:${side}`, () => pantryDoor(side))));
     root.add(piv);
     return piv;
@@ -1064,10 +1066,10 @@ function pantry(seed, o) {
   mouse.add(vmesh(sgeo('pantrymouse', () => mouseModel(), VF / 2), { shadow: false }));
   mouse.position.set(0.17, 0, 0.1);
   mouse.visible = false;
+  mouse.userData.keepVox = true; // [v34 resort]
   root.add(mouse);
   if (o.decals) {
-    decal(root, 'pantry:sign', 66, [0, 1.345, fP(0)]);
-    decal(root, 'pantry:hole', 40, [0.22, 0.05, fP(0)]);
+    for (const dm of [decal(root, 'pantry:sign', 66, [0, 1.345, fP(0)]), decal(root, 'pantry:hole', 40, [0.22, 0.05, fP(0)])]) if (dm) dm.userData.keepVox = true; // [v34 resort] the decals stay on the painted pantry
   }
   let state = 'idle', t = 0;
   const setDoors = (k) => {
@@ -1214,6 +1216,7 @@ function beaverbar(seed, o) {
     picket.add(board);
   }
   picket.visible = false;
+  picket.userData.keepVox = true; // [v34 resort] the strike picket stays voxel under the painted bar
   root.add(picket);
   if (o.decals) {
     decal(root, 'bar:sign', 60, [-0.05, 1.445, fP(-2)]);
@@ -1390,12 +1393,14 @@ function sackModel(level, bulge) {
 function buggrinder(seed, o) {
   const root = new THREE.Group();
   const shaker = new THREE.Group(); // everything that rattles while grinding
+  shaker.name = 'shaker'; shaker.userData.rest = [0, 0, 0]; // [v34 resort] the painted grinder rides it
   root.add(shaker);
   shaker.add(vmesh(sgeo('grinder', () => grinderBody())));
   shaker.add(vmesh(sgeo('grinderdet', () => grinderDetails(), VF)));
   // zapper tube: own material so it can flicker
   const tubeMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xffffff });
   const tube = gmesh(sgeo('grindertube', () => grinderTube(), VF), tubeMat);
+  tube.userData.keepVox = true; // [v34 resort] the flickering zapper tube stays voxel
   shaker.add(tube);
   // soft glow halo (additive sprite) round the lamp
   let halo = null, haloMat = null;
@@ -1405,6 +1410,7 @@ function buggrinder(seed, o) {
     halo.scale.set(0.55, 0.55, 1);
     halo.position.set(-0.05, 1.32, 0.12);
     halo.userData.glow = true;
+    halo.userData.keepVox = true; // [v34 resort]
     halo.renderOrder = 30;
     shaker.add(halo);
   }
@@ -1413,6 +1419,7 @@ function buggrinder(seed, o) {
   const mkGear = (r, teeth, x, y, key) => {
     const g = new THREE.Group();
     g.position.set(x, y, 0.235);
+    g.name = key; g.userData.rest = [x, y, 0.235]; // [v34 resort] painted gear rides it ('gear4' / 'gear2')
     g.add(vmesh(sgeo(key, () => gearModel(r, teeth), VF)));
     shaker.add(g);
     gears.push({ g, r });
@@ -1429,17 +1436,18 @@ function buggrinder(seed, o) {
   const light = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), lightMat);
   light.position.set(0.22, 0.825, 0.12);
   light.userData.glow = true; light.userData.tintable = false;
+  light.userData.keepVox = true; // [v34 resort] the status light stays voxel
   shaker.add(light);
   // sack (outside the shaker), geometry by fullness
   const sackG = new THREE.Group();
   sackG.position.set(-0.47, 0, 0.47);
+  sackG.userData.keepVox = true; // [v34 resort] the sack (fill) and its label stay voxel
   root.add(sackG);
   const sack = new Slot(sackG, VF);
   let sackLabel = null;
   if (o.decals) {
-    decal(shaker, 'grinder:plate', 90, [-0.07, 0.31, fP(1)]);
-    decal(shaker, 'grinder:port', 56, [-0.17, 0.6, fP(1)]);
-    decal(shaker, 'grinder:hazard', 40, [-0.05, 0.955, 0.205 + EPS], { n: [0, 0.35, 0.94] });
+    for (const dm of [decal(shaker, 'grinder:plate', 90, [-0.07, 0.31, fP(1)]), decal(shaker, 'grinder:port', 56, [-0.17, 0.6, fP(1)]),
+      decal(shaker, 'grinder:hazard', 40, [-0.05, 0.955, 0.205 + EPS], { n: [0, 0.35, 0.94] })]) if (dm) dm.userData.keepVox = true; // [v34 resort] decals stay
     sackLabel = decal(sackG, 'grinder:label', 110, [0.15, 0.13, 0.05 + EPS]);
   }
   // steam puffs from the exhaust + bites dropping down the chute
@@ -1448,6 +1456,7 @@ function buggrinder(seed, o) {
   const puffs = [0, 1, 2, 3].map((i) => {
     const m = new THREE.Mesh(puffGeo, puffMat);
     m.visible = false; m.castShadow = false; m.userData.tintable = false;
+    m.userData.keepVox = true; // [v34 resort] steam puffs stay
     shaker.add(m);
     return { m, ph: i / 4 };
   });
@@ -1455,6 +1464,7 @@ function buggrinder(seed, o) {
   const bites = [0, 1].map((i) => {
     const m = new THREE.Mesh(puffGeo, biteMat);
     m.scale.setScalar(0.35); m.visible = false; m.userData.tintable = false;
+    m.userData.keepVox = true; // [v34 resort] falling bites stay
     root.add(m);
     return { m, ph: i * 0.5 };
   });
@@ -1656,13 +1666,13 @@ function rabbithutch(seed, o) {
     const m = vmesh(sgeo(`bunny:${(ci + sv) % 4}`, () => bunnyHead((ci + sv) % 4), VF), { shadow: false });
     g.add(m);
     g.visible = false;
+    g.userData.keepVox = true; // [v34 resort] the peeking bunnies stay voxel under the painted hutch
     root.add(g);
     return { g, y, ph: i * 1.7 };
   });
   if (o.decals) {
-    decal(root, 'hutch:mesh', 52, [-0.2, 0.54, fP(0)]);
-    decal(root, 'hutch:heart', 40, [-0.2, 1.0, fP(0)]);
-    decal(root, `hutch:name:${BUNNY_NAMES[seed % BUNNY_NAMES.length]}`, 64, [0, 1.335, fP(0)]);
+    for (const dm of [decal(root, 'hutch:mesh', 52, [-0.2, 0.54, fP(0)]), decal(root, 'hutch:heart', 40, [-0.2, 1.0, fP(0)]),
+      decal(root, `hutch:name:${BUNNY_NAMES[seed % BUNNY_NAMES.length]}`, 64, [0, 1.335, fP(0)])]) if (dm) dm.userData.keepVox = true; // [v34 resort] decals stay
   }
   let n = 0, t = 0;
   return {

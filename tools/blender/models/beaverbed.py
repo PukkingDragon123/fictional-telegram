@@ -2,7 +2,7 @@
 headboard and footboard, side rails), a straw-ticking mattress, a fluffy pillow, a folded sheet,
 a patchwork quilt draping over the sides with the sleeper's lump under it, a plush fish, a candle on
 the left head post, slippers on a rug. (Variant 0 quilt. The candle flicker and the floating z's are
-animated parts the hook cannot ride: the flame stands still, the z's are dropped; report.)
+animated parts: node 'flame' rides the voxel candle flicker, the z's stay voxel ([v34 resort]).)
     <bvenv python> tools/blender/models/beaverbed.py
 """
 import os, sys  # noqa: E401
@@ -54,10 +54,11 @@ B.prism((0.3, 0.62, 0.1), (0.36, 0.62, 0.1), [(-0.05, -0.02), (0.05, -0.02), (0.
 B.box((0.13, 0.635, 0.128), (0.02, 0.02, 0.01), 'soot')
 
 # ------------------------------------------------------------------ the candle on the left head post
-B.blk((-0.45, 1.095, -0.45), (0.1, 0.03, 0.1), 'brass', bev=0.008)
-B.lathe((-0.45, 1.11, -0.45), [(0.025, 0), (0.025, 0.16)], 'paper', sides=8, phase=22.5, close_top=True, tint=(1.05, 1.0, 0.92))
-G.blk((-0.45, 1.31, -0.45), (0.04, 0.07, 0.04), 'rs_flame', bev=0.012)
-G.box((-0.45, 1.36, -0.45), (0.02, 0.03, 0.02), 'rs_bulb')
+B.blk((-0.475, 1.095, -0.475), (0.1, 0.03, 0.1), 'brass', bev=0.008)
+B.lathe((-0.475, 1.11, -0.475), [(0.025, 0), (0.025, 0.16)], 'paper', sides=8, phase=22.5, close_top=True, tint=(1.05, 1.0, 0.92))
+FLAME = M.obj('flame', pivot=(-0.475, 1.325, -0.475), cast=False)  # rides the voxel flicker part ([v34 resort] name)
+FLAME.blk((-0.475, 1.31, -0.475), (0.04, 0.07, 0.04), 'rs_flame', bev=0.012)
+FLAME.box((-0.475, 1.36, -0.475), (0.02, 0.03, 0.02), 'rs_bulb')
 
 # ------------------------------------------------------------------ slippers on the rug
 B.blk((-0.18, 0.01, 0.43), (0.26, 0.02, 0.16), 'fabric_red', bev=0.005, drop=('ny',), tint=(0.95, 0.6, 0.45))

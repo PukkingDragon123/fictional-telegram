@@ -10,7 +10,7 @@ import math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))
 import pt  # noqa: E402
 
-ID, BUDGET_KB = 'fountain', 20
+ID, BUDGET_KB = 'fountain', 15
 pt.MATS.setdefault('deco_bronze', ('metal', 'lit', 0xb0682a))
 pt.MATS.setdefault('deco_verdi', ('metal', 'lit', 0x5aa890))
 M = pt.Model(ID, seed=89)
@@ -27,7 +27,7 @@ for (x, z, sx, sz, y, h, r) in ((0.0, 0.0, 0.62, 0.56, SURF + 0.07, 0.16, -10), 
                                 (-0.1, 0.0, 0.26, 0.26, SURF + 0.32, 0.12, 5)):
     B.blk((CX + x, y, CZ + z), (sx, h, sz), 'stone', bev=0.045, wonk=0.01, rot=(0, r, 0), tint=B.tint(0.07))
 for (x, z, s, y) in ((0.2, 0.18, 0.18, SURF + 0.155), (-0.24, 0.12, 0.14, SURF + 0.155), (0.0, -0.2, 0.16, SURF + 0.28), (-0.12, 0.08, 0.12, SURF + 0.39)):
-    B.blk((CX + x, y, CZ + z), (s, 0.022, s * 0.8), 'moss', bev=0.008, rot=(0, rnd.uniform(0, 90), 0), wonk=0.004, tint=B.tint(0.08))
+    B.box((CX + x, y, CZ + z), (s, 0.022, s * 0.8), 'moss', rot=(0, rnd.uniform(0, 90), 0), tint=B.tint(0.08), drop=('ny',))
 # ------------------------------------------------------------------ the bronze fish: tail on the rock, arcing up to the mouth
 FY = SURF + 0.4
 B.blk((-0.3, FY + 0.12, CZ), (0.06, 0.2, 0.16), BZ, bev=0.02, rot=(0, 0, 20), tint=(0.95, 0.9, 0.9))   # tail fin
@@ -46,7 +46,7 @@ for s in (-1, 1):
     B.box((0.205, FY + 0.926, CZ + s * 0.069), (0.01, 0.01, 0.004), 'enamel', tint=(1, 1, 1))
     B.blk((0.02, FY + 0.5, CZ + s * 0.11), (0.1, 0.05, 0.05), BZ, bev=0.015, rot=(0, 0, -40), tint=(0.9, 0.85, 0.8))  # side fins
 B.blk((-0.12, FY + 0.48, CZ), (0.1, 0.05, 0.03), BZ, bev=0.012, rot=(0, 0, 60), tint=(0.9, 0.85, 0.8))  # dorsal fin
-for (x, y, l) in ((-0.15, FY + 0.27, 0.08), (0.04, FY + 0.56, 0.1), (0.13, FY + 0.76, 0.06)):  # verdigris streaks
+for (x, y, l) in ((-0.15, FY + 0.27, 0.08), (0.06, FY + 0.6, 0.1)):  # verdigris streaks
     for s in (-1, 1):
         B.box((x, y, CZ + s * 0.088), (l, 0.03, 0.004), 'deco_verdi', rot=(0, 0, 50), tint=(1, 1, 1))
 # ------------------------------------------------------------------ the spout (part0): jet up, arc over, fall, splash
@@ -58,10 +58,10 @@ for k in range(len(jet) - 1):
     SP.beam((x0, y0, CZ), (x1, y1, CZ), w, w, mat='glassware', bev=0.01, tint=(0.85, 1.0, 1.1) if k % 2 else (1.05, 1.1, 1.15))
 for (x, y) in ((0.1, FY + 1.18), (0.42, FY + 1.33), (0.66, FY + 1.02), (0.52, FY + 0.7)):  # droplets
     SP.box((x, y, CZ + rnd.uniform(-0.06, 0.06)), (0.025, 0.025, 0.025), 'foam', tint=(1, 1, 1))
-for a in range(0, 360, 45):  # splash ring
+for a in range(0, 360, 60):  # splash ring
     t = math.radians(a)
-    SP.blk((0.6 + math.cos(t) * 0.1, SURF + 0.025, CZ + math.sin(t) * 0.1), (0.045, 0.05, 0.03), 'foam', bev=0.01,
-           rot=(0, -a, 0), tint=(1, 1, 1))
+    SP.box((0.6 + math.cos(t) * 0.1, SURF + 0.025, CZ + math.sin(t) * 0.1), (0.05, 0.05, 0.035), 'foam', rot=(0, -a, 0), tint=(1, 1, 1),
+           drop=('ny',))
 
 M.bake_opts = dict(ao_dist=0.35, ao_rays=20, ao_strength=0.45, base_dark=0.9, base_h=0.3, top_light=0.08)
 M.export(pt.model_out(ID), budget_kb=BUDGET_KB)

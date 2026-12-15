@@ -152,6 +152,7 @@ function garage(opts = {}) {
   // the log pile: one mesh per rack slot, shown bottom-up as the stock grows
   const pile = new THREE.Group();
   pile.name = 'logPile';
+  pile.userData.keepVox = true; // [v34 resort] the stock logs stay drawn under the painted garage
   root.add(pile);
   const mat = voxelMaterial();
   const logs = SLOTS.map((s) => {

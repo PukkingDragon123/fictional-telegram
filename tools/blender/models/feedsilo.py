@@ -1,8 +1,8 @@
 """Feed Silo (1x1, facilityModels.feedsilo): a corrugated mini silo (an octagon, darker bands) on a
 stone footing, a red cone roof with a vent and the fish weather vane, the white panel with the
 orange fish on the front, a ladder on the left, a feed chute down to a trough of pellets on the
-front right, a feed sack leaning on the left. (The vane spins in the voxel build: an unnamed
-animated part, static here.)
+front right, a feed sack leaning on the left. Node 'vane' (pivot -0.05, 0, -0.15) rides the voxel
+vane part ([v34 resort] name): it spins round y.
     <bvenv python> tools/blender/models/feedsilo.py
 """
 import os, sys  # noqa: E401
@@ -13,6 +13,7 @@ ID = 'feedsilo'
 M, B, G, rnd = model(ID, seed=181)
 oct8 = dict(sides=8, phase=22.5)
 CX, CZ, R = 0.0, -0.1, 0.36
+VANE = M.obj('vane', pivot=(-0.05, 0.0, -0.15))
 
 B.lathe((CX, 0, CZ), [(R + 0.06, 0), (R + 0.06, 0.1)], 'stone', close_top=True, tint=(1.0, 0.98, 0.95), wonk=0.008, **oct8)
 B.lathe((CX, 0.1, CZ), [(R, 0), (R, 1.2)], 'chrome', uv='cylY90', tint=(0.74, 0.8, 0.86), **oct8)
@@ -27,11 +28,12 @@ B.lathe((CX, 1.3, CZ), [(R + 0.08, 0.0), (R + 0.08, 0.05), (0.3, 0.12), (0.22, 0
         'rs_redc', tint=(1.0, 0.95, 0.95), **oct8)
 B.lathe((CX, 1.66, CZ), [(0.05, 0), (0.05, 0.1)], 'iron', close_top=True, tint=(1.2, 1.2, 1.25), **oct8)
 # fish weather vane: pole, arrow fish, gold eye and tip
-B.box((CX - 0.025, 1.95, CZ - 0.025), (0.03, 0.4, 0.03), 'iron', drop=('ny',))
-B.blk((CX - 0.025, 2.3, CZ - 0.025), (0.3, 0.12, 0.03), 'iron', bev=0.02, tint=(1.4, 1.4, 1.45))
-B.prism((CX + 0.12, 2.3, CZ - 0.025), (CX + 0.2, 2.3, CZ - 0.025), [(-0.08, -0.015), (0.08, -0.015), (0.08, 0.015), (-0.08, 0.015)],
-        'iron', tint=(1.4, 1.4, 1.45))
-G.box((CX - 0.13, 2.32, CZ - 0.008), (0.03, 0.03, 0.01), 'rs_bulb')
+VANE.box((CX - 0.025, 1.95, CZ - 0.025), (0.03, 0.4, 0.03), 'iron', drop=('ny',))
+VANE.blk((CX - 0.025, 2.3, CZ - 0.025), (0.3, 0.12, 0.03), 'iron', bev=0.02, tint=(1.4, 1.4, 1.45))
+VANE.prism((CX + 0.12, 2.3, CZ - 0.025), (CX + 0.2, 2.3, CZ - 0.025), [(-0.08, -0.015), (0.08, -0.015), (0.08, 0.015), (-0.08, 0.015)],
+           'iron', tint=(1.4, 1.4, 1.45))
+for zz in (0.018, -0.018):
+    VANE.box((CX - 0.13, 2.32, CZ - 0.025 + zz), (0.03, 0.03, 0.008), 'brass', tint=(1.3, 1.2, 0.7))
 # the fish panel on the front
 B.box((0.0, 0.75, CZ + R + 0.01), (0.5, 0.3, 0.03), 'paint_white', drop=('nz',))
 sign(B, 'resort_fishpanel', (0.0, 0.75, CZ + R + 0.027), size=(0.5, 0.3))

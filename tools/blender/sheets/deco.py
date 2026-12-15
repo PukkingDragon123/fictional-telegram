@@ -505,6 +505,22 @@ def _cart_tag(T):
     return c
 
 
+def _dry_sign(T):
+    """the rain shelter's little board: cream paint, a wood frame, DRY in dark ink (S 4)"""
+    S = 4
+    w, h = _tw(T, 'DRY', S) + 12, 5 * S + 12
+    c = T.card(w, h, 116)
+    c.fill(0xf0e6cc)
+    for _ in range(24):
+        c.dab(c.r(0, w), c.r(0, h), c.r(0.5, 1.1), c.pick([0xe4d8b8, 0xf8f0dc]))
+    c.rect(0, 0, w, 2, 0x8a5a32); c.rect(0, h - 2, w, h, 0x6a4424); c.rect(0, 0, 2, h, 0x8a5a32); c.rect(w - 2, 0, w, h, 0x6a4424)
+    _glyphs(T, c, 'DRY', 6, 6, S, 0x2a1a14)
+    for (x, y) in ((4, 4), (w - 5, 4)):
+        c.rect(x, y, x + 1, y + 1, 0x6a6a72)
+    c.quantize(8)
+    return c
+
+
 def cards(T):
     yield 'deco_tuft_a', _tuft(T, 7)
     yield 'deco_tuft_b', _tuft(T, 8, flowers=False)
@@ -533,3 +549,4 @@ def cards(T):
     yield 'deco_fragile', _fragile(T)
     yield 'deco_dial', _dial(T)
     yield 'deco_cart_tag', _cart_tag(T)
+    yield 'deco_dry', _dry_sign(T)

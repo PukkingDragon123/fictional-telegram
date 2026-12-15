@@ -9,7 +9,7 @@ import math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))
 import pt  # noqa: E402
 
-ID, BUDGET_KB = 'wd_bench', 20
+ID, BUDGET_KB = 'wd_bench', 15
 M = pt.Model(ID, seed=103)
 B = M.obj('body')
 rnd = M.rng
@@ -43,7 +43,7 @@ for x in (-0.85, 0.85):
     B.blk((x, 0.8, -0.25), (0.09, 0.8, 0.09), 'logs', bev=0.02, axis='y', uv_rot90=True, tint=B.tint(0.05))
 B.beam((-0.82, 0.75, -0.25), (0.82, 0.75, -0.25), 0.06, 0.06, 'logs', bev=0.015, tint=B.tint(0.05))
 for x in (-0.55, -0.25, 0.25, 0.55):
-    B.blk((x, 0.9, -0.25), (0.05, 0.22, 0.05), 'logs', bev=0.012, axis='y', uv_rot90=True, tint=B.tint(0.06))
+    B.box((x, 0.9, -0.25), (0.05, 0.22, 0.05), 'logs', uv_rot90=True, tint=B.tint(0.06))
 B.beam((-0.92, 1.1, -0.29), (0.92, 1.1, -0.29), 0.14, 0.2, 'wood_honey', bev=0.03, ends='logend_sq_b', tint=B.tint(0.04, HON))
 B.beam((-0.9, 1.1, -0.38), (0.9, 1.1, -0.38), 0.06, 0.18, 'logs', bev=0.02, tint=B.tint(0.04))  # bark back
 pix(['.#.#.', '#...#', '.###.', '#####', '.###.'], -0.125, 1.18, -0.218, 0.05, 'wood_deep', (0.85, 0.65, 0.5))
@@ -61,7 +61,7 @@ B.blk((0.62, 0.575, -0.08), (0.3, 0.04, 0.22), 'plaid', bev=0.016, rot=(0, 6, 0)
 B.lathe((-0.72, 0.5, 0.05), [(0.04 * K, 0.0), (0.05 * K, 0.06), (0.05 * K, 0.08)], 'wood', close_top=True, top_mat='wood_deep',
         tint=(0.8, 0.6, 0.4), sides=8, phase=22.5)
 B.lathe((-0.72, 0.58, 0.05), [(0.055 * K, 0.0), (0.04 * K, 0.03), (0.0, 0.035)], 'wood_deep', tint=(0.7, 0.55, 0.45), sides=8, phase=22.5)
-for (x, z, c) in ((-0.95, 0.35, 'deco_tuft_a'), (0.95, 0.34, 'deco_tuft_b'), (0.3, 0.38, 'deco_tuft_b'), (-0.4, -0.42, 'deco_tuft_a')):
+for (x, z, c) in ((-0.95, 0.35, 'deco_tuft_a'), (0.95, 0.34, 'deco_tuft_b'), (0.3, 0.38, 'deco_tuft_b')):
     tuft(B, x, z, rnd.uniform(0.85, 1.05), c, rnd.uniform(0, 3))
 
 M.bake_opts = dict(ao_dist=0.35, ao_rays=20, ao_strength=0.45, base_dark=0.9, base_h=0.3, top_light=0.08)

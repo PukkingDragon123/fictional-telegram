@@ -189,14 +189,17 @@ export function makeNest(kind = 'duck', { shadows = true } = {}) {
   root.add(nest);
   const puff = new THREE.Mesh(G.puff, matFor(G.puff, 0.06));
   puff.castShadow = shadows; puff.receiveShadow = true; puff.visible = false;
+  puff.userData.keepVox = true; // [v34 resort] live rig parts stay voxel under a painted nest
   root.add(puff);
   const feathers = [0, 1, 2].map((i) => {
     const m = new THREE.Mesh(G.feather, matFor(G.feather, 0.04));
     m.visible = false; m.castShadow = false;
+    m.userData.keepVox = true; // [v34 resort]
     root.add(m);
     return { m, ph: i / 3, a: hash3(i, 3, kind.length) * TAU };
   });
   const eggsG = new THREE.Group();
+  eggsG.userData.keepVox = true; // [v34 resort]
   root.add(eggsG);
   const eggs = [];
   for (let i = 0; i < 6; i++) {
@@ -208,6 +211,7 @@ export function makeNest(kind = 'duck', { shadows = true } = {}) {
   }
   const spark = new THREE.Sprite(spriteMat(SPARK_ROWS));
   spark.visible = false;
+  spark.userData.keepVox = true; // [v34 resort]
   root.add(spark);
   const floorY = 2 * FV - 0.004;
   let count = 0, brooding = false, time = 0;

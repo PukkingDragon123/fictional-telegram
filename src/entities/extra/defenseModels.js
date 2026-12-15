@@ -90,12 +90,14 @@ function honeytrap() {
           v.set(x, 0, z, d < 0.45 && hash(x, 1, z) < 0.35 ? HONEY_L : tone(HONEY, x, 0, z));
         }
     }), false);
+    m.name = 'puddle' + i; // [v34 resort] painted puddle rides it
     root.add(m);
     return m;
   });
   const dry = mesh(geo('honeydry', (v) => {
     for (let x = -3; x <= 2; x++) for (let z = -2; z <= 3; z++) if (hash(x, 9, z) < 0.55) v.set(x, 0, z, 0xb08850);
   }), false);
+  dry.userData.keepVox = true; // [v34 resort] (no painted twin: the voxel stain stays)
   root.add(dry);
   // a tipped-over clay honey pot with a dipper
   root.add(mesh(geo('honeypot', (v) => {
@@ -127,6 +129,7 @@ function scarecrow() {
   })));
   const body = new THREE.Group();
   body.position.y = 0.6;
+  body.name = 'sway'; body.userData.rest = [0, 0.6, 0]; // [v34 resort] painted rider + its rest pose
   root.add(body);
   body.add(mesh(geo('scbody', (v) => {
     const o = -6; // local y offset (body pivot sits at y = 6 voxels)
@@ -176,6 +179,7 @@ function nettrap() {
     for (let x = -3; x <= 2; x++) for (let y = 0; y <= 1; y++) for (let z = -5; z <= -4; z++) v.set(x, y, z, tone(ROPE, x, y, z));
     v.set(-4, 0, -5, 0xb89a60); v.set(3, 0, -5, 0xb89a60);
   }));
+  spread.name = 'net'; rolled.name = 'netroll'; // [v34 resort] painted riders
   root.add(spread, rolled);
   root.userData.setArmed = (on) => { spread.visible = !!on; rolled.visible = !on; };
   root.userData.setArmed(true);
@@ -237,11 +241,13 @@ function watchtower() {
   const P = beaverParts();
   const bv = new THREE.Group();
   bv.position.set(0, 1.9, 0);
+  bv.name = 'beaver'; bv.userData.rest = [0, 1.9, 0]; // [v34 resort] painted rider + its rest pose
   root.add(bv);
   const body = mesh(P.body);
   bv.add(body);
   const armPivot = new THREE.Group();
   armPivot.position.set(0.2, 0.55, 0.05);
+  armPivot.name = 'throwarm'; armPivot.userData.rest = [0.2, 0.55, 0.05]; // [v34 resort] painted rider + its rest pose
   bv.add(armPivot);
   armPivot.add(mesh(P.arm, false));
   const muzzle = new THREE.Object3D();
@@ -284,6 +290,7 @@ function sprinklercannon() {
   })));
   const turret = new THREE.Group();
   turret.position.set(0, 1.1, 0);
+  turret.name = 'turret'; turret.userData.rest = [0, 1.1, 0]; // [v34 resort] painted rider + its rest pose
   root.add(turret);
   turret.add(mesh(geo('cannonnozzle', (v) => {
     for (let x = -1; x <= 0; x++) for (let z = -1; z <= 0; z++) for (let y = 0; y <= 1; y++) v.set(x, y, z, BRASS_D);

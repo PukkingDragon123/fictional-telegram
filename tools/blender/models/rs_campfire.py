@@ -4,8 +4,8 @@ Same layout as the voxel pit (src/entities/extra/resortModels.js rs_campfire): a
 of chunky stones round the centre, two crossed square logs, four square-log seats (z -0.75 / 0.65,
 x -0.75 / 0.65: the bears sit on them at y 0.12 facing the fire), a marshmallow bag (front right),
 a kettle on a stone (front left), toasting sticks leaning at the back right.
-Node 'fire' rides the facility's fire part: blocky glow flames + the painted fire card (the game adds
-smoke and sparks round it).
+Node 'flames' rides the flicker part inside the facility's fire part ([v34 resort] name): blocky glow
+flames + the painted fire card; the two floating embers stay voxel (keep).
 """
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ from _resort_kit import *  # noqa: F401,F403,E402
 
 ID = 'rs_campfire'
 M, B, G, rnd = model(ID, seed=39)
-FIRE = M.obj('fire', pivot=(0, 0, 0), cast=False)
+FLAMES = M.obj('flames', pivot=(0, 0.15, 0), cast=False)  # rides the voxel flicker part inside 'fire' ([v34 resort] name)
 oct8 = dict(sides=8, phase=22.5)
 
 # ------------------------------------------------------------------ ash bed + a ring of hand-placed stones
@@ -49,10 +49,10 @@ tufts(B, [(-0.9, -0.9), (0.9, -0.55), (-0.88, 0.2), (0.3, 0.9), (-0.3, -0.92), (
 # ------------------------------------------------------------------ fire: stepped glow flames + the painted fire card
 for (x, z, h, w, m) in ((0.0, 0.0, 0.32, 0.14, 'rs_flame'), (-0.06, 0.04, 0.22, 0.1, 'rs_ember'), (0.07, -0.03, 0.2, 0.09, 'rs_ember'),
                         (0.0, 0.0, 0.46, 0.06, 'rs_bulb')):
-    FIRE.box((x, 0.1 + h / 2, z), (w, h, w), m, rot=(0, rnd.uniform(-20, 20), 0), drop=('ny',))
+    FLAMES.box((x, 0.1 + h / 2, z), (w, h, w), m, rot=(0, rnd.uniform(-20, 20), 0), drop=('ny',))
 fw_, fh_ = pt.card_size('fire', 96)
 for a in (0.4, 0.4 + math.pi / 2):
-    FIRE.card((0.0, 0.1 + fh_ * 1.6 / 2, 0.0), (fw_ * 1.6, fh_ * 1.6), 'fire', normal=(math.sin(a), 0, math.cos(a)),
+    FLAMES.card((0.0, 0.1 + fh_ * 1.6 / 2, 0.0), (fw_ * 1.6, fh_ * 1.6), 'fire', normal=(math.sin(a), 0, math.cos(a)),
               mat='cards_lamp', double=True)
 
 finish(M, ID, 20)

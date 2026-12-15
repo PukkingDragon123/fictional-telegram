@@ -681,6 +681,7 @@ export class StructureSystem {
         break;
       }
     }
+    if (s.type === 'lodge') obj.userData.paintDy = (this.depthVox(s) - 7) * 0.1; // [v34 resort] the painted lodge is built for water depth 7
     paintStructure(s, obj); // [v34 paint] src/assets/models/<type>.glb.gz swaps in over the voxel model (tools/blender/STYLE.md)
     // 2D pixel details on the 3D builds: menus, posters, labels, signs
     if (s.built && !s.preview) {

@@ -269,6 +269,9 @@ function instance(rec, parentPiv, anims) {
   for (const l of rec.layers) g.add(meshOf(l));
   for (const p of rec.parts) g.add(instance(p, rec.piv, anims));
   if (rec.o.anim) anims.push({ h: g, o: rec.o, x0: g.position.x, y0: g.position.y, z0: g.position.z });
+  if (rec.o.name) g.name = rec.o.name; // [v34 resort] painted node of the same name rides this part (src/world/painted.js)
+  if (rec.o.anim && rec.o.name) g.userData.rest = [g.position.x, g.position.y, g.position.z]; // [v34 resort] rest pose for those riders
+  if (rec.o.keep) g.userData.keepVox = true; // [v34 resort] stays voxel under a painted model
   return g;
 }
 
@@ -369,8 +372,8 @@ export function defineModels(builders, footprints = {}) {
 }
 
 // pop-in sparkle (fine glow cross) at fine voxel (x, y, z)
-export function sparkle(d, x, y, z, { period = 3, phase = 0, big = false, col = 0xfff8d0 } = {}) {
-  const p = d.part({ pivot: fw(x, y, z), anim: 'glint', period, phase });
+export function sparkle(d, x, y, z, { period = 3, phase = 0, big = false, col = 0xfff8d0, keep = false } = {}) { // [v34 resort] keep
+  const p = d.part({ pivot: fw(x, y, z), anim: 'glint', period, phase, keep });
   p.gf.set(x, y, z, 0xffffff);
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) p.gf.set(x + dx, y + dy, z, col);
   if (big) for (const [dx, dy] of [[0, 2], [0, -2]]) p.gf.set(x + dx, y + dy, z, col);
@@ -860,7 +863,7 @@ function tagrack(d, rnd) {
   // dowel + swinging tags
   f.box(-8, 14, 1, 7, 14, 1, WOOD_M);
   [-6, -2, 2, 6].forEach((cx, i) => {
-    const t = d.part({ pivot: [(cx + 0.5) * VF, 14 * VF, 1.5 * VF], anim: 'sway', axis: 'z', amp: 0.16, speed: 1.6 + i * 0.13, phase: i * 1.7 });
+    const t = d.part({ pivot: [(cx + 0.5) * VF, 14 * VF, 1.5 * VF], anim: 'sway', axis: 'z', amp: 0.16, speed: 1.6 + i * 0.13, phase: i * 1.7, name: 'tag' + i }); // [v34 resort] name
     t.f.set(cx, 13, 1, TWINE);
     pix(t.f, ['.#.', '#o#', '###', '#w#', '.w.', '#w#', '###'], cx - 1, 12, 1, { '#': RED, o: WHITE, w: WHITE });
     t.f.set(cx - 1, 6, 1, RED_D); t.f.set(cx + 1, 6, 1, RED_D);
@@ -915,7 +918,7 @@ function feedsilo(d, rnd) {
   f.box(-9, 8, 4, -7, 8, 6, 0xb8945a); f.set(-8, 9, 5, TWINE);
   pix(f, ['.#.#', '####', '.#.#'], -9, 5, 8, { '#': 0x3a6ac0 });
   // fish weather vane on top (spins)
-  const vane = d.part({ pivot: [CX * VC, 0, CZ * VC], anim: 'spin', axis: 'y', speed: 0.6 });
+  const vane = d.part({ pivot: [CX * VC, 0, CZ * VC], anim: 'spin', axis: 'y', speed: 0.6, name: 'vane' }); // [v34 resort] name
   vane.f.box(-1, 36, -3, -1, 41, -3, IRON);
   pix(vane.f, ['..##...#', '.######.', '#o#####.', '.######.', '..##...#'], -5, 44, -3, { '#': IRON_L, o: 0xffd040 });
   vane.f.set(-1, 45, -3, 0xffd040);
@@ -1036,10 +1039,10 @@ function whispershell(d, rnd) {
   const HEART = ['#.#', '###', '.#.'];
   [0, 1, 2].forEach((i) => {
     const hx = 2 + (i === 1 ? -2 : i === 2 ? 2 : 0);
-    const h = d.part({ pivot: fw(hx, 17, 4), anim: 'float', period: 3.6, phase: i * 1.2, rise: 0.75, wiggle: 0.04 });
+    const h = d.part({ pivot: fw(hx, 17, 4), anim: 'float', period: 3.6, phase: i * 1.2, rise: 0.75, wiggle: 0.04, keep: true }); // [v34 resort] keep
     pix(h.gf, HEART, hx - 1, 18, 4, { '#': i === 1 ? 0xff9ac0 : 0xff6aa0 });
   });
-  sparkle(d, -3, CY + 4, 5, { period: 3.4, col: 0xffe8f0 });
+  sparkle(d, -3, CY + 4, 5, { period: 3.4, col: 0xffe8f0, keep: true }); // [v34 resort] keep
 }
 
 // ================================================================ BEAVER TOOL BOX (1x1)
@@ -1106,19 +1109,19 @@ function gearstation(d, rnd) {
   f.box(-10, 2, 1, -1, 6, 6, (x, y, z) => (x === -10 || x === -1 || z === 1 || z === 6 || y === 2 ? WOOD_M : null));
   f.box(-9, 3, 2, -2, 5, 5, (x, y) => (y === 5 ? 0x7ac8e8 : 0x4a9ac8));
   // grinding wheel (spins round z)
-  const wheel = d.part({ pivot: [-4.5 * VF, 13.5 * VF, 0], anim: 'spin', axis: 'z', speed: -2.4 });
+  const wheel = d.part({ pivot: [-4.5 * VF, 13.5 * VF, 0], anim: 'spin', axis: 'z', speed: -2.4, name: 'wheel' }); // [v34 resort] name
   const SANDS = [0xb8b0a0, 0xa89f8e, 0xc8c0b0];
   gear(wheel.f, -4.5, 13.5, 0, 2, 6.2, 6.2, 0, (x, y, r) => (r > 5.3 ? 0x8a8478 : toneOf(SANDS, x, y, 0)), { hub: IRON });
   for (let k = 2; k <= 5; k++) { wheel.f.set(Math.round(-4.5 + k) - 1, 13, 3, RED); wheel.f.set(Math.round(-4.5 + k) - 1, 13, 2, RED); }
   wheel.f.set(-8, 17, 3, 0x6a645a); wheel.f.set(-2, 9, 3, 0x6a645a);
   // gears (8 and 7 teeth, meshed; ratio 8/7)
-  const gA = d.part({ pivot: [5 * VF, 17 * VF, 0], anim: 'spin', axis: 'z', speed: 1.1 });
+  const gA = d.part({ pivot: [5 * VF, 17 * VF, 0], anim: 'spin', axis: 'z', speed: 1.1, name: 'gearA' }); // [v34 resort] name
   gear(gA.f, 5, 17, -4, -3, 2.9, 3.9, 8, (x, y, r) => (r > 2.9 ? BRASS : r > 2.1 ? BRASS_D : BRASS_L), { spokes: 4 });
-  const gB = d.part({ pivot: [5 * VF, 10.6 * VF, 0], anim: 'spin', axis: 'z', speed: -1.1 * (8 / 7) });
+  const gB = d.part({ pivot: [5 * VF, 10.6 * VF, 0], anim: 'spin', axis: 'z', speed: -1.1 * (8 / 7), name: 'gearB' }); // [v34 resort] name
   gear(gB.f, 5, 10.6, -4, -3, 2.4, 3.4, 7, (x, y, r) => (r > 2.4 ? 0xc8763a : 0xa85a28), { phase: 0.674, hub: BRASS_D });
   // lever: pivots at the bottom right, knob rocks back and forth
   f.box(7, 2, 1, 9, 4, 3, IRON);
-  const lev = d.part({ pivot: [8.5 * VF, 4.5 * VF, 2.5 * VF], anim: 'sway', axis: 'z', amp: 0.3, speed: 1.3 });
+  const lev = d.part({ pivot: [8.5 * VF, 4.5 * VF, 2.5 * VF], anim: 'sway', axis: 'z', amp: 0.3, speed: 1.3, name: 'lever' }); // [v34 resort] name
   lev.f.box(8, 5, 2, 8, 14, 2, METAL);
   ball(lev.f, 8.5, 16, 2.5, 1.6, RED);
   lev.f.set(7, 16, 3, RED_L);
@@ -1128,7 +1131,7 @@ function gearstation(d, rnd) {
   const SPK = [0xffe070, 0xffb030, 0xfff4b0];
   [0, 1, 2].forEach((i) => {
     const sx = -12 - i, sy = 12 + i;
-    const sp = d.part({ pivot: fw(sx, sy, 3), anim: 'glint', period: 0.55 + i * 0.13, phase: i * 0.21 });
+    const sp = d.part({ pivot: fw(sx, sy, 3), anim: 'glint', period: 0.55 + i * 0.13, phase: i * 0.21, keep: true }); // [v34 resort] keep
     sp.gf.set(sx, sy, 3, SPK[i]); sp.gf.set(sx - 1, sy + 1, 3, SPK[(i + 1) % 3]); sp.gf.set(sx + 1, sy + 2, 4, SPK[2]);
   });
   // spare gear + tooth file on the deck
@@ -1178,11 +1181,11 @@ function beaverbed(d, rnd, v) {
   // bedside candle on the left headboard post (fine top of post = y 22)
   f.box(-10, 22, -10, -9, 22, -9, BRASS);
   f.box(-10, 23, -10, -10, 25, -10, 0xf6eedc);
-  const fl = d.part({ pivot: [-9.5 * VF, 26 * VF, -9.5 * VF], anim: 'flicker', speed: 9 });
+  const fl = d.part({ pivot: [-9.5 * VF, 26 * VF, -9.5 * VF], anim: 'flicker', speed: 9, name: 'flame' }); // [v34 resort] name
   fl.gf.set(-10, 26, -10, FLAME[1]); fl.gf.set(-10, 27, -10, FLAME[0]);
   // floating z's
   [0, 1].forEach((i) => {
-    const z = d.part({ pivot: fw(-4 + i * 4, 12, -7), anim: 'float', period: 3.2, phase: i * 1.6, rise: 0.6, wiggle: 0.05 });
+    const z = d.part({ pivot: fw(-4 + i * 4, 12, -7), anim: 'float', period: 3.2, phase: i * 1.6, rise: 0.6, wiggle: 0.05, keep: true }); // [v34 resort] keep
     pix(z.gf, ['###', '.#.', '###'], -5 + i * 4, 13, -7, { '#': i ? 0xb8ccff : 0xd8e4ff });
   });
   // fuzzy slippers on the rug
