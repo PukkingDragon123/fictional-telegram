@@ -374,9 +374,9 @@ export function harvestPopup({ root, items = [], from, to, sfx } = {}) {
     anims.push(ban.animate([
       { transform: 'translate(-50%, -50%) scale(0) rotate(-12deg)', opacity: 0 },
       { transform: 'translate(-50%, -50%) scale(1.25) rotate(3deg)', opacity: 1, offset: 0.12 },
-      { transform: 'translate(-50%, -50%) scale(1) rotate(-2deg)', opacity: 1, offset: 0.2 },
-      { transform: 'translate(-50%, -50%) scale(1) rotate(-2deg)', opacity: 1, offset: 0.82 },
-      { transform: 'translate(-50%, -50%) scale(0.8) rotate(-2deg)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1, offset: 0.2 }, // [v35 ui-hud] holds square, not tilted
+      { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1, offset: 0.82 },
+      { transform: 'translate(-50%, -50%) scale(0.8) rotate(0deg)', opacity: 0 },
     ], { duration: 2100, fill: 'forwards' }));
     play('harvest_special', { volume: 0.5 });
     t0 = 650;

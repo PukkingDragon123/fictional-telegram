@@ -3,7 +3,7 @@
 // build, fishdex, reviews), modals, fox dialogue, toasts, comic speech
 // bubbles above bears, cinematic letterbox, night overlay, and hooks for the
 // big components (egg hatching, daily ledger, morning summary, lab tree).
-import { pixIcon } from '../game/BuildMove.js';
+// [v35 ui-hud] removed the unused `pixIcon` import from '../game/BuildMove.js' (the cam pad uses the sprite set now)
 import { OFFICE, MEADOW } from '../world/worldgen.js';
 const MEADOW_C = { x: (MEADOW.x0 + MEADOW.x1) / 2, z: (MEADOW.z0 + MEADOW.z1) / 2 - 2 };
 import * as THREE from 'three';

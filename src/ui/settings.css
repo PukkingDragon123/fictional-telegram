@@ -18,7 +18,7 @@
   filter: drop-shadow(var(--u) var(--u) 0 rgba(10, 4, 2, .55)); transition: transform .14s;
 }
 .stg-back canvas, .stg-head canvas { image-rendering: pixelated; display: block; }
-.stg-back:hover, .stg-back:focus-visible { transform: translateX(calc(var(--u) * -2)) rotate(2deg); outline: none; }
+.stg-back:hover, .stg-back:focus-visible { transform: translateX(calc(var(--u) * -2)); outline: none; } /* [v35 ui-hud] no rotate on pixel art */
 .stg-back:active { transform: scale(.94); }
 .stg-head { position: relative; padding-top: max(18px, 3vh); filter: drop-shadow(calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(10, 4, 2, .5)); transform-origin: 50% 0; }
 .stg--in .stg-head { animation: stg-swing 1s cubic-bezier(.3,.7,.3,1) both; }
@@ -44,7 +44,7 @@
   content: ''; position: absolute; left: 10px; top: 50%; width: calc(var(--u) * 2); height: calc(var(--u) * 2); margin-top: calc(var(--u) * -1);
   background: #d8dde6; box-shadow: 0 0 0 calc(var(--u) * 1) var(--ink);
 }
-.stg-tab:hover, .stg-tab:focus-visible { transform: translateX(6px) rotate(-1.5deg); filter: brightness(1.1); outline: none; }
+.stg-tab:hover, .stg-tab:focus-visible { transform: translateX(6px); filter: brightness(1.1); outline: none; } /* [v35 ui-hud] no rotate */
 .stg-tab:active { transform: translateX(4px) scale(.97); }
 .stg-tab.is-on { transform: translateX(16px); filter: brightness(1.18) saturate(1.1); color: #ffe08a; }
 .stg-tab.is-on::after { /* points at the sheet */
@@ -55,7 +55,7 @@
   position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
   background: #f4e8c8 var(--parch); background-size: calc(var(--u) * var(--parch-w, 96)) auto; image-rendering: pixelated; max-height: 100%; min-height: min(440px, 100%); align-self: start;
   box-shadow: 0 0 0 calc(var(--u) * 1) var(--ink), calc(var(--u) * 3) calc(var(--u) * 3) 0 calc(var(--u) * 1) rgba(10, 4, 2, .5), inset 0 calc(var(--u) * -2) 0 rgba(160, 120, 60, .35);
-  rotate: -.4deg;
+  /* [v35 ui-hud] square to the pixel grid (was rotate: -.4deg, which smeared every slider and letter on it) */
 }
 .stg--in .stg-sheet { animation: stg-drop .5s cubic-bezier(.3,1.4,.5,1) .05s backwards; }
 .stg-sheet.is-flip .stg-pages { animation: stg-flip .28s cubic-bezier(.3,1.4,.5,1); }
@@ -112,8 +112,8 @@
   font-family: var(--font-title); font-size: 18px; padding: 6px 12px 8px; border: 0; cursor: pointer; color: var(--ink);
   background: #e6d2a2; box-shadow: 0 0 0 3px var(--ink), 2px 3px 0 3px rgba(10, 4, 2, .25); transition: transform .1s;
 }
-.stg-seg button:hover, .stg-seg button:focus-visible { transform: translateY(-2px) rotate(-1.5deg); outline: none; background: #f2e2b8; }
-.stg-seg button.is-on { background: #5ca84a; color: #fff4dc; text-shadow: 2px 2px 0 var(--ink); transform: rotate(-2deg); }
+.stg-seg button:hover, .stg-seg button:focus-visible { transform: translateY(-2px); outline: none; background: #f2e2b8; } /* [v35 ui-hud] no rotate */
+.stg-seg button.is-on { background: #5ca84a; color: #fff4dc; text-shadow: 2px 2px 0 var(--ink); transform: translateY(-2px); }
 .stg-seg button.is-stamp { animation: stg-stamp .25s cubic-bezier(.3,1.6,.5,1); }
 .stg-act {
   font-family: var(--font-title); font-size: 19px; padding: 7px 16px 9px; border: 0; cursor: pointer; color: #fff4dc;
@@ -122,7 +122,7 @@
 }
 .stg-act.is-red { background: #c8402e; }
 .stg-act.is-armed { animation: stg-shake .3s steps(2) infinite; background: #e8402e; }
-.stg-act:hover, .stg-act:focus-visible { transform: translateY(-2px) rotate(-1deg); filter: brightness(1.1); outline: none; }
+.stg-act:hover, .stg-act:focus-visible { transform: translateY(-2px); filter: brightness(1.1); outline: none; } /* [v35 ui-hud] no rotate */
 .stg-act:active { transform: translateY(1px) scale(.96); }
 .stg-done { font-style: normal; font-size: 16px; color: #3f7a2c; }
 .stg-done.is-pop { animation: stg-pop .3s; }
@@ -140,8 +140,10 @@
 /* Reynard's sticky note */
 .stg-note {
   align-self: flex-end; margin: 6px 22px 16px; max-width: 380px; padding: 10px 14px 12px; font-size: 17px; line-height: 1.25;
-  background: #ffe878; box-shadow: 0 0 0 2px var(--ink), 3px 4px 0 2px rgba(10, 4, 2, .3), inset 0 -4px 0 #f2c83c; rotate: 1.5deg;
+  background: #ffe878; box-shadow: 0 0 0 2px var(--ink), 3px 4px 0 2px rgba(10, 4, 2, .3), inset 0 -4px 0 #f2c83c;
+  position: relative; /* [v35 ui-hud] straight, held up by a painted strip of tape (was rotate: 1.5deg) */
 }
+.stg-note::before { content: ''; position: absolute; left: 50%; top: calc(var(--u) * -4); width: calc(var(--u) * 20); height: calc(var(--u) * 7); margin-left: calc(var(--u) * -10); background: var(--stg-tape) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .stg-note::after { content: '  - R.'; color: #a0401e; }
 .stg-note.is-in { animation: stg-note .4s cubic-bezier(.3,1.6,.5,1); }
 /* ---------- small / tall screens: tabs in a row on top */
@@ -164,7 +166,7 @@
 @keyframes stg-drop { from { transform: translateY(110vh) rotate(4deg); } }
 @keyframes stg-flip { from { opacity: 0; transform: translateY(8px) rotate(.6deg); } }
 @keyframes stg-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
-@keyframes stg-stamp { 0% { transform: scale(1.35) rotate(-6deg); } 100% { transform: rotate(-2deg); } }
+@keyframes stg-stamp { 0% { transform: scale(1.35) rotate(-6deg); } 100% { transform: translateY(-2px); } } /* [v35 ui-hud] lands square */
 @keyframes stg-shake { 0% { translate: -2px 0; } 100% { translate: 2px 0; } }
 @keyframes stg-note { from { transform: translateY(14px) rotate(-6deg); opacity: 0; } }
 /* [v27 knobs] pixel sliders (pxSlider.js) on the sheet: wider rail, the % plate next to it.

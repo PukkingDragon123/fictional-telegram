@@ -52,7 +52,7 @@
 .hud2-charm {
   display: flex; align-items: center; gap: 3px; padding: 2px 7px 2px 4px; pointer-events: auto;
   background: #fbe6ea; border: 3px solid #3b2414; box-shadow: inset 0 -3px 0 #f0b4c0, 0 3px 0 rgba(30, 16, 8, .4);
-  transform: rotate(-3deg);
+  /* [v35 ui-hud] square (was rotate(-3deg)) */
 }
 .hud2-charm b { font-size: 16px; line-height: 18px; color: #a03c68; }
 .hud2-heart { line-height: 0; }
@@ -71,7 +71,7 @@
 .hud2-out { animation: hud2-out .25s ease-in both; }
 @keyframes hud2-out { to { transform: scale(0); opacity: 0; } }
 .hud2-charm.hud2-pop { animation-name: hud2-popc; }
-@keyframes hud2-popc { 0% { transform: rotate(-3deg) scale(0); opacity: 0; } 100% { transform: rotate(-3deg); opacity: 1; } }
+@keyframes hud2-popc { 0% { transform: scale(0); opacity: 0; } 100% { transform: none; opacity: 1; } } /* [v35 ui-hud] lands square */
 
 @media (prefers-reduced-motion: reduce) {
   .hud2 * { animation-duration: 1ms !important; }

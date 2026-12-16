@@ -177,6 +177,7 @@ export class Blueprint {
       <div class="bp-sheet">
         <div class="bp-title"><b></b><i></i></div>
         <div class="bp-tabs"></div>
+        <div class="bp-legend"><b></b></div>
         <div class="bp-items"></div>
       </div>
       <div class="bp-tip"></div>`;
@@ -222,12 +223,18 @@ export class Blueprint {
     requestAnimationFrame(() => mountBuildPicker(this)); // [v34 skins] skin tags over the selected skinned build
     const tabs = this.visibleTabs();
     if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id || 'inv';
-    this.showTip(null); // [v35 ui-hud] the old tip never outlives the buttons it was for
+    this.fitSheet(); // [v35 ui-hud] clear of the corner fox
+    this.legendMode = null; // [v35 ui-hud] set below for item sheets (placing hint); tool sheets keep the line for tab names
+    this.showTip(null);
     const cur = TABS.find((t) => t.id === this.tab);
     const tb = this.el.querySelector('.bp-title');
     if (tb) { tb.querySelector('b').textContent = cur?.name || ''; tb.querySelector('i').textContent = `SHEET ${String(tabs.indexOf(cur) + 1).padStart(2, '0')} / ${String(tabs.length).padStart(2, '0')}`; } // [v35 ui-hud] the title block names the tab
     const te = this.el.querySelector('.bp-tabs');
     te.innerHTML = tabs.map((t) => `<button class="bp-tab ${t.id === this.tab ? 'on' : ''}" data-tab="${t.id}" data-name="${t.name}" aria-label="${t.name}">${this.tico(t.icon, 2)}${t.id === 'inv' && this.itemsFor('inv').length ? `<i class="bp-badge">${this.itemsFor('inv').reduce((a, b) => a + b.n, 0)}</i>` : ''}</button>`).join('');
+    // [v35 ui-hud] balanced rows (11 + 10, not 16 + 5): the tab strip is only as wide as it needs to be
+    const sheetMax = Math.min(880, this._avail || window.innerWidth - 24);
+    const perRow = Math.max(1, Math.floor((sheetMax - 26) / 52)), rows = Math.ceil(tabs.length / perRow);
+    te.style.maxWidth = rows > 1 ? `${Math.ceil(tabs.length / rows) * 52}px` : '';
     te.querySelectorAll('[data-tab]').forEach((b) => {
       b.addEventListener('click', () => { game.audio.play('page', { volume: 0.35 }); this.tab = b.dataset.tab; this.render(); this.selectTabTool(); });
       b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') { this.showTip(b); game.audio.play('hover', { volume: 0.1 }); } }); // [v35 ui-hud] the tab's name on the paper tip
@@ -278,9 +285,37 @@ export class Blueprint {
         game.setTool({ kind: 'build', type, free });
         this.render();
       });
-      b.addEventListener('pointerenter', () => this.showTip(b));
+      b.addEventListener('pointerenter', (e) => { this.showTip(b); if (e.pointerType !== 'touch') game.audio.play('hover', { volume: 0.08 }); }); // [v35 ui-hud]
       b.addEventListener('pointerleave', () => this.showTip(null));
     });
+    const selB = box.querySelector('.bp-item.sel');
+    this.legendMode = { sel: selB ? STRUCTURES[selB.dataset.type]?.name : null, inv: this.tab === 'inv' }; // [v35 ui-hud]
+    this.showTip(null);
+  }
+
+  // [v35 ui-hud] the sheet never runs under the corner fox (FoxNotifier): it is centred in the free span
+  // beside it (left / right insets); with no fox in the way that is the whole screen. The camera pad moves
+  // out of its way by itself (campadLayout).
+  fitSheet() {
+    const sheet = this.el?.querySelector('.bp-sheet');
+    if (!sheet) return;
+    const W = window.innerWidth, H = window.innerHeight;
+    let l = 12, r = 12;
+    for (const sel of ['.fox-notifier']) {
+      const e = document.querySelector(sel);
+      if (!e) continue;
+      const b = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      if (b.width < 4 || b.height < 4 || b.bottom < H - 260 || cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) continue;
+      if (b.left > W / 2) r = Math.max(r, W - b.left + 8);
+      else if (b.right < W / 2) l = Math.max(l, b.right + 8);
+    }
+    if (W - l - r < 470) { const k = Math.max(0, (W - 470) / (l + r)); l = Math.max(12, l * k); r = Math.max(12, r * k); } // never squeeze it under its minimum
+    this._side = Math.round(l + r);
+    this._avail = Math.round(W - l - r);
+    const lv = `${Math.round(l)}px`, rv = `${Math.round(r)}px`;
+    if (sheet.style.getPropertyValue('--bp-l') !== lv) sheet.style.setProperty('--bp-l', lv);
+    if (sheet.style.getPropertyValue('--bp-r') !== rv) sheet.style.setProperty('--bp-r', rv);
   }
 
   selectTabTool() {
@@ -294,19 +329,25 @@ export class Blueprint {
     else if (['clear', 'dig', 'remove', 'terraform', 'path', 'construct'].includes(g.tool.kind)) g.setTool({ kind: 'feed' }); // [v26 resort] + path [v34 build] + construct
   }
 
+  // [v35 ui-hud] names go on the sheet's legend line, between the tabs and the builds, under the hovered
+  // tab / over the hovered build: a floating tip covered the tab row. With nothing hovered the line says
+  // what is being placed, or how to place. (The old floating .bp-tip stays in the markup, unused.)
   showTip(b) {
-    const tip = this.el?.querySelector('.bp-tip');
-    if (!tip) return;
-    if (!b) { tip.classList.remove('on'); return; }
-    const r = b.getBoundingClientRect();
-    tip.textContent = b.dataset.name;
-    tip.style.left = `${r.left + r.width / 2}px`;
-    tip.style.top = `${r.top - 6}px`;
-    tip.classList.add('on');
+    const leg = this.el?.querySelector('.bp-legend'), t = leg?.firstElementChild;
+    if (!leg || !t) return;
+    const m = this.legendMode;
+    leg.classList.toggle('hot', !!b);
+    if (!m && !b) { t.textContent = ''; return; }
+    t.textContent = b ? b.dataset.name : m.sel ? `Placing: ${m.sel}. Tap the ground` : m.inv ? 'Pick a parcel, then tap the ground' : 'Pick a build, then tap the ground';
+    const lr = leg.getBoundingClientRect(), tw = t.offsetWidth;
+    let x = (lr.width - tw) / 2;
+    if (b) { const r = b.getBoundingClientRect(); x = r.left + r.width / 2 - lr.left - tw / 2; }
+    t.style.left = `${Math.round(Math.max(0, Math.min(lr.width - tw, x)))}px`;
   }
 
   update(dt) {
     const game = this.game;
+    if (this.open && this.el && (this._fitT = (this._fitT || 0) + dt) > 0.5) { this._fitT = 0; const was = this._side; this.fitSheet(); if (was !== this._side) this.render(); } // [v35 ui-hud] the fox comes and goes
     if (this.el && this._skpType !== (game.tool?.kind === 'build' ? game.tool.type : null)) mountBuildPicker(this); // [v34 skins] tool changed elsewhere
     else if (this._skpType && this.open) this._skpPlace?.(); // [v34 skins] follow the sheet (it slides in)
     // terraforming wants to see the real colours: only a light blueprint wash

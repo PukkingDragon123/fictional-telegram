@@ -112,7 +112,7 @@
 /* ---------- the folded paper tacked to the signpost (TitleMenu) */
 .tm-paper {
   position: absolute; left: calc(100% + var(--s) * 4); top: calc(var(--s) * 40); padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto;
-  transform-origin: 50% calc(var(--s) * 2); rotate: 4deg;
+  transform-origin: 50% calc(var(--s) * 2); /* [v35 ui-hud] the 4deg lean is painted into the paper (TitleMenu.js), not CSS-rotated */
   animation: tm-paper-in .6s cubic-bezier(.3,1.5,.5,1) 1.6s both;
   transition: transform .14s;
 }
@@ -122,7 +122,7 @@
 @keyframes tm-paper-in { 0% { translate: 0 -40px; opacity: 0; } 50% { opacity: 1; } 100% { translate: 0 0; } }
 @keyframes tm-paper-rustle { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-5deg); } 45% { transform: rotate(4deg); } 70% { transform: rotate(-2deg); } }
 @media (max-aspect-ratio: 5/4) {
-  .tm-paper { left: calc(var(--s) * 30); top: auto; bottom: calc(100% + var(--s) * 4); rotate: -3deg; }
+  .tm-paper { left: calc(var(--s) * 30); top: auto; bottom: calc(100% + var(--s) * 4); } /* [v35 ui-hud] no CSS rotate */
 }
 
 /* ---------- [v33 title] devlog + feedback (the simplified paper) */

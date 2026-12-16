@@ -12,6 +12,7 @@ import { SLOTS, slotKey, deleteSlot, anySave } from '../game/saveSlots.js';
 import { cv, scaleEl, wood, arrowPlank, board, FONTS } from './titleArt.js';
 import { paperTile } from './paper.js';
 import { upgradeSliders } from './pxSlider.js'; // [v27 knobs] pixel sliders
+import { tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] painted tape on the sticky note
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -97,6 +98,7 @@ export function openSettings({ sfx, onClose, inGame = false } = {}) {
   if (inGame) el.classList.add('stg--game');
   const u = window.innerWidth < 560 || window.innerHeight < 520 ? 2 : 3;
   el.style.setProperty('--u', `${u}px`);
+  try { el.style.setProperty('--stg-tape', `url(${tapeURL(20, 7, 5, 1)})`); } catch { /* optional */ } // [v35 ui-hud]
   el.style.setProperty('--wall', `url(${wallTile().toDataURL()})`);
   el.style.setProperty('--tab', `url(${tabTile().toDataURL()})`);
   const parch = paperTile('cream');

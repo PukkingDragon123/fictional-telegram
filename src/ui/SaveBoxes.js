@@ -13,6 +13,7 @@ import { SLOTS, slotInfo, deleteSlot, boxItems } from '../game/saveSlots.js';
 import { createBoxStage } from './BoxStage3D.js';
 import { ynPair } from './ynButtons.js'; // [v27 knobs] painted YES / NO planks
 import { INK, FONTS, cv, scaleEl, text, measure, wood, arrowPlank, board, paintBox, coinIcon, BOX_W, BOX_H } from './titleArt.js';
+import { tiltCanvas, tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] painted leans and tape (no CSS rotate on pixel art)
 
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +76,8 @@ export function openSaveBoxes(root, { sfx, onPick, onBack } = {}) {
   el.querySelector('.tbx-back').appendChild(back);
   const head = board(['PICK A BOX'], { font: FONTS.big, pad: 10, seed: 8 });
   el.querySelector('.tbx-head').appendChild(head);
-  const sign = napSign(); el.querySelector('.tbx-sign').appendChild(sign);
+  let sign = napSign(); try { sign = tiltCanvas(sign, 6); } catch { /* keep it straight */ } el.querySelector('.tbx-sign').appendChild(sign); // [v35 ui-hud] painted 6deg lean
+  try { el.style.setProperty('--tbx-tape', `url(${tapeURL(16, 6, 6, 1)})`); } catch { /* optional */ } // [v35 ui-hud]
   const coin = coinIcon().toDataURL();
   const toss = tossSticker().toDataURL();
 
@@ -106,7 +108,7 @@ export function openSaveBoxes(root, { sfx, onPick, onBack } = {}) {
     const ui = Math.max(2, Math.min(3, Math.round(s)));
     el.style.setProperty('--u', `${ui}px`);
     scaleEl(back, ui); scaleEl(head, ui);
-    scaleEl(sign, el.classList.contains('tbx--3d') ? Math.max(1.5, Math.round(s * 0.67 * 2) / 2) : s);
+    scaleEl(sign, el.classList.contains('tbx--3d') ? Math.max(1, Math.round(s * 0.75 * dpr)) / dpr : s); // [v35 ui-hud] whole device px per art px (was half steps: 1.5x smeared it)
     for (const sl of slots) scaleEl(sl.canvas, s);
     return s;
   }

@@ -129,9 +129,12 @@ async function centred(lines, ms, y = 0.13) { // eslint-disable-line no-unused-v
   }
   // [v31 dialogue] the news sits on a pixel panel, never as loose words on the world
   const top0 = Z.top + 8, boxW = Math.min(Z.maxW, Math.max(...hs.map((h) => h.width || 0)) + 22), boxH = top - top0 + 10; // [v35 ui-hud]
-  const off = noticePanel(() => ({ x: Math.round(W / 2 - boxW / 2), y: top0 - 8, w: boxW, h: boxH }));
+  let gone = 0; // [v35 ui-hud] the panel never stays up empty (e.g. after clearFloats): it goes with the last line
+  for (const h of hs) h.done?.then(() => { gone++; });
+  const off = noticePanel(() => (gone >= hs.length ? null : { x: Math.round(W / 2 - boxW / 2), y: top0 - 8, w: boxW, h: boxH }));
   const cine = () => !!(game?.director?.active || game?.cutscene?.active);
-  const until = async (p, s) => { let end = false; p.then(() => { end = true; }); for (let t = 0; t < s && !end && !cine(); t += 0.1) await wait(0.1); };
+  // [v35 ui-hud] by the clock: counting 0.1 s ticks ran long whenever frames were slow (a 3 s hold took 20 s+)
+  const until = async (p, s) => { let end = false; p.then(() => { end = true; }); const t1 = performance.now() + s * 1000; while (!end && !cine() && performance.now() < t1) await wait(0.1); };
   const chars = L.reduce((n, l) => n + String(l.text).length, 0);
   await until(Promise.all(hs.map((h) => h.typed)), 2 + chars / 20);
   if (!cine()) await until(new Promise(() => {}), ms / 1000);

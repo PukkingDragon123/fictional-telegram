@@ -175,8 +175,8 @@ export function tornEdgeURL(paper = '#fbf4e2', fibre = '#e0d0aa') {
 }
 
 // crinkled masking tape (cream, a darker crease, ragged ends): opaque, no smooth alpha
-export function tapeURL(w = 22, h = 7, seed = 1) {
-  return once(`tape${w}x${h}s${seed}` + devK(), () => {
+export function tapeURL(w = 22, h = 7, seed = 1, scale = 2) { // [v35 ui-hud] scale: 1 for callers that scale it by their own art px
+  return once(`tape${w}x${h}s${seed}k${scale}` + devK(), () => {
     const c = cv(w, h), put = painter(c);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const endL = x < 2 && hash(x, y, seed) < (x === 0 ? 0.6 : 0.25), endR = x > w - 3 && hash(x, y, seed + 5) < (x === w - 1 ? 0.6 : 0.25);
@@ -186,8 +186,42 @@ export function tapeURL(w = 22, h = 7, seed = 1) {
       if (hash(x, y, seed + 9) > 0.9 && y > 0 && y < h - 1) col = '#f8e8b8';
       put(x, y, col);
     }
-    return artURL(c, 2);
+    return artURL(c, scale);
   });
+}
+
+// ------------------------------------------------------------------ painted tilt
+// [v35 ui-hud] A lean painted into the art instead of a CSS rotate (which smears pixel edges): Paeth's three
+// shears with whole-pixel shifts per row / column, so every pixel moves intact (no doubled or dropped
+// pixels, rows of tiny text stay whole) and the edges step like hand-placed pixels. deg > 0 = clockwise.
+export function tiltCanvas(src, deg) {
+  if (!src || !deg) return src;
+  const a = (deg * Math.PI) / 180, t = -Math.tan(a / 2), sn = Math.sin(a);
+  const w = src.width, h = src.height;
+  const sd = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const cx = (w - 1) / 2, cy = (h - 1) / 2;
+  const X = [], Y = [], I = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (!sd[i + 3]) continue;
+    let px = x - cx, py = y - cy;
+    px += Math.round(t * py);
+    py += Math.round(sn * px);
+    px += Math.round(t * py);
+    X.push(px); Y.push(py); I.push(i);
+    if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+  }
+  if (!I.length) return src;
+  const W = Math.round(x1 - x0) + 1, H = Math.round(y1 - y0) + 1;
+  const out = cv(W, H), g = out.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  for (let n = 0; n < I.length; n++) {
+    const o = (Math.round(Y[n] - y0) * W + Math.round(X[n] - x0)) * 4, i = I[n];
+    d[o] = sd[i]; d[o + 1] = sd[i + 1]; d[o + 2] = sd[i + 2]; d[o + 3] = sd[i + 3];
+  }
+  g.putImageData(img, 0, 0);
+  if (src.className) out.className = src.className; // keeps e.g. the title's .tm-px (image-rendering: pixelated)
+  return out;
 }
 
 // ------------------------------------------------------------------ shelf labels (crisp bitmap digits)

@@ -18,9 +18,31 @@
 //   m.close();                      // animated, idempotent
 import './titlemenu.css';
 import { anySave, lastSlot, slotMeta, slotInfo } from '../game/saveSlots.js';
-import { INK, cv, scaleEl, wood, arrowPlank, board, WOOD } from './titleArt.js';
+import { INK, cv, scaleEl, wood, arrowPlank, board, WOOD, measure, FONTS, h1 } from './titleArt.js'; // [v35 ui-hud] + measure, FONTS, h1 (credit slip)
 import { paperProp, openPondTimes } from './PondTimes.js'; // [v33 title] THE POND TIMES: the newspaper of recent updates
 import { createTitleWords, wordsMetrics } from './TitleWords.js'; // [v27 title] the title as floating voxel words (the board is the no-WebGL fallback)
+import { tiltCanvas, tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] leans painted into the art, not CSS-rotated
+const tilt = (c, deg) => { try { return tiltCanvas(c, deg); } catch { return c; } };
+
+// [v35 ui-hud] the font credit as a little paper slip in the bitmap caps (was plain 13px web text at 70%)
+function creditSlip() {
+  const L = ['FONT: TBME GOOFY, MADE FROM CHEWY', 'BY FONT DINER / SIDESHOW (APACHE 2.0)'];
+  const bms = L.map((t) => measure(FONTS.small, t));
+  const W = Math.max(...bms.map((b) => b.w)) + 10, H = bms.reduce((a, b) => a + b.h, 0) + 3 + 9;
+  const c = cv(W, H), g = c.getContext('2d');
+  const R = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  R(INK, 1, 0, W - 2, H); R(INK, 0, 1, W, H - 2);
+  R('#fbf4e2', 1, 1, W - 2, H - 2);
+  R('#e0d0aa', 1, H - 2, W - 2, 1); R('#fffaf0', 1, 1, W - 2, 1);
+  for (let i = 0; i < W * H / 9; i++) { const x = 2 + Math.floor(h1(i * 3.1) * (W - 4)), y = 2 + Math.floor(h1(i * 7.7 + 2) * (H - 5)); R(h1(i) > 0.5 ? '#f0e6cc' : '#efe2c0', x, y); }
+  let y = 5;
+  bms.forEach((b, n) => {
+    const x = Math.round((W - b.w) / 2);
+    b.rows.forEach((row, v) => { for (let u = 0; u < row.length; u++) if (row[u] === '#') R(n ? '#6a4224' : '#3a2414', x + u, y + v); });
+    y += b.h + 3;
+  });
+  return c;
+}
 
 function soundTag(on) {
   const c = cv(15, 15), g = c.getContext('2d');
@@ -103,7 +125,8 @@ export function showTitleMenu(root, { onStart, sfx, onSound, isMuted } = {}) {
       <i class="tm-paw" aria-hidden="true"></i>
       <button class="tm-snd" aria-label="Sound" title="Sound"></button>
     </nav>
-    <div class="tm-credit">Font: TBME Goofy, made from Chewy by Font Diner / Sideshow (Apache 2.0)</div>`;
+    <div class="tm-credit" role="note" aria-label="Font: TBME Goofy, made from Chewy by Font Diner / Sideshow (Apache 2.0)"></div>`; // [v35 ui-hud] a taped paper slip (creditSlip)
+  try { el.style.setProperty('--tm-tape', `url(${tapeURL(18, 6, 4, 1)})`); el.querySelector('.tm-credit').appendChild(scaleEl(creditSlip(), 2)); } catch (e) { console.warn('credit slip', e); } // [v35 ui-hud]
   el.querySelector('.tm-logo').appendChild(logo);
   el.querySelector('.tm-pole').style.backgroundImage = `url(${postTile().toDataURL()})`;
   el.querySelector('.tm-paw').appendChild(scaleEl(pawPointer(), S));
@@ -141,7 +164,7 @@ export function showTitleMenu(root, { onStart, sfx, onSound, isMuted } = {}) {
   paper.className = 'tm-paper';
   paper.setAttribute('aria-label', 'The Pond Times: recent updates');
   paper.title = 'The Pond Times';
-  paper.appendChild(scaleEl(paperProp(), S));
+  paper.appendChild(scaleEl(tilt(paperProp(), 4), S)); // [v35 ui-hud] the 4deg lean is painted (was CSS rotate: 4deg)
   el.querySelector('.tm-post').appendChild(paper);
   root.appendChild(el);
   // [v27 title] floating words instead of the hanging board (they size the .tm-logo box themselves)
@@ -174,7 +197,7 @@ export function showTitleMenu(root, { onStart, sfx, onSound, isMuted } = {}) {
 
   const snd = el.querySelector('.tm-snd');
   const paintSnd = () => {
-    snd.replaceChildren(scaleEl(soundTag(soundOn), S));
+    snd.replaceChildren(scaleEl(tilt(soundTag(soundOn), -5), S)); // [v35 ui-hud] painted lean (was CSS rotate(-5deg))
     snd.classList.toggle('is-off', !soundOn);
   };
   paintSnd();
