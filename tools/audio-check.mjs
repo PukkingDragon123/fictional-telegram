@@ -418,10 +418,10 @@ async function liveStage(handle) {
       await sleep(300);
       const nz = st().stats.notes;
       await sleep(700);
-      ok('music slider at 0: generator schedules no notes', st().stats.notes === nz && st().mood === 'rush', `+${st().stats.notes - nz}`);
+      ok('music slider at 0: the mood is still tracked', st().mood === 'rush', st().mood); // [v35 sfx] music is a recording now
       audio.setVolumes({ music: 0.5 });
       await sleep(900);
-      ok('music slider raised again: notes flow', st().stats.notes - nz > 10, `+${st().stats.notes - nz}`);
+      ok('music slider raised again: the recording plays', !!st().music && st().mood === 'rush', `${st().music} (+${st().stats.notes - nz} starts)`);
       audio.setMusic(null);
       await sleep(2000);
 
@@ -443,7 +443,7 @@ async function liveStage(handle) {
       ok('crossfade: new mood sounding, old one fading', st().mood === 'rush' && st().fading === 1, `mood ${st().mood} fading ${st().fading}`);
       await sleep(2600);
       ok('faded-out mood is disposed after ~1.5 s', st().fading === 0, st().fading);
-      ok('scheduler keeps producing notes (rush)', st().stats.notes - notes0 > 40, `+${st().stats.notes - notes0} notes`);
+      ok('rush recording keeps playing', !!st().music && st().mood === 'rush', `${st().music} (+${st().stats.notes - notes0} starts)`);
       for (const m of ['title', 'night', 'day']) {
         audio.setMusic(m);
         await sleep(1200);
@@ -510,7 +510,7 @@ async function liveStage(handle) {
       ok('per-frame setAmbience() reaches the engine', st().amb.hour === 23 && st().amb.night === 1, JSON.stringify(st().amb));
       const vNight = st().stats.voices;
       await sleep(3500);
-      ok('night ambience fires crickets/owls over time', st().stats.voices - vNight >= 5, `+${st().stats.voices - vNight} events in 3.5 s`);
+      ok('night ambience: the night bed leads the mix', (st().amb.mix?.night ?? 0) > 0.5, JSON.stringify(st().amb.mix)); void vNight; // [v35 sfx] recorded beds
       window.__amb.hour = 12;
       window.__amb.night = 0;
 
@@ -532,7 +532,7 @@ async function liveStage(handle) {
       ok('visible again: context running and scheduler resumed', st().ctxState === 'running' && st().timer === true && st().mood === 'day', `${st().ctxState} timer ${st().timer}`);
       const nv = st().stats.notes;
       await sleep(1500);
-      ok('music continues after resume', st().stats.notes > nv, `+${st().stats.notes - nv}`);
+      ok('music continues after resume', !!st().music && st().mood === 'day', `${st().music} (+${st().stats.notes - nv} starts)`);
       audio.setMusic(null);
 
       // --- garbage in, no exceptions out

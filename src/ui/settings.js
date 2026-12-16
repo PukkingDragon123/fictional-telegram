@@ -19,7 +19,9 @@
 //   panSpeed  drag / pinch / WASD pan speed multiplier;  invertDrag  flips the drag
 //   rotButtons  the on-screen turn buttons (Q / E still work)
 //   textSpeed speech bubble typing speed (slow / normal / fast / instant)
-//   voiceLines  [v32] characters speak their dialogue lines out loud (browser speech), else babble
+//   voiceTTS  [v32] characters speak their dialogue lines out loud (browser speech), else babble.
+//             [v35 sfx] off by default: every sound in the game is a recording, and browser speech is
+//             generated. Renamed from voiceLines so a stored old 'on' does not carry over.
 //   reduceMotion  prefers-reduced-motion for every UI module that checks it (read at
 //             load by some: full effect after a reload), no camera shake, CSS
 //             animations cut short
@@ -27,7 +29,7 @@ const KEY = 'tbme.settings.v1';
 export const SETTING_DEFAULTS = Object.freeze({
   shadows: true, glow: true, particles: 1, panSpeed: 1, invertDrag: false, rotButtons: true,
   textSpeed: 1, reduceMotion: false, lang: 'en',
-  voiceLines: true, // [v32] spoken voice lines (src/audio/voiceLines.js)
+  voiceTTS: false, // [v32] spoken voice lines (src/audio/voiceLines.js); [v35 sfx] off by default, recorded babble instead
 });
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -183,6 +185,6 @@ const settings = {
 
 /** typewriter speed multiplier for speech bubbles (Infinity-ish = instant) */
 export function textSpeed() { return S.textSpeed || 1; }
-export function voiceLinesOn() { return S.voiceLines !== false; } // [v32]
+export function voiceLinesOn() { return S.voiceTTS === true; } // [v32] [v35 sfx] opt-in
 if (typeof window !== 'undefined') window.__settings = settings;
 export default settings;

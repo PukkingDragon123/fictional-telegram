@@ -50,6 +50,13 @@ export const BABBLE_VOICES = {
   bear: { bank: 'bear', rate: 0.8, speed: 0.94, trim: 0.63 },
   cub: { bank: 'beaver', rate: 1.62, speed: 1.12, trim: 0.33 },
   ceo: { bank: 'bear', rate: 0.64, speed: 0.7, trim: 0.47 },
+  // [v35 sfx] the animal voices the game already asks for (silent before): same recorded banks, own pitch
+  beaver: { bank: 'beaver', rate: 1.45, speed: 1.08, trim: 0.33 },
+  moose: { bank: 'bear', rate: 0.58, speed: 0.72, trim: 0.5 },
+  turtle: { bank: 'bear', rate: 0.7, speed: 0.6, trim: 0.42 },
+  duck: { bank: 'fox', rate: 1.7, speed: 1.15, trim: 0.38 },
+  otter: { bank: 'beaver', rate: 1.3, speed: 1.1, trim: 0.36 },
+  deer: { bank: 'fox', rate: 1.1, speed: 0.9, trim: 0.42 },
 };
 
 // ---- music: one seamless loop per mood group (music/*.mp3) ----------------------------------------------------

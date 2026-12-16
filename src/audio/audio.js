@@ -971,7 +971,7 @@ function syncMusic() {
     S.cur.trim[0].gain.setTargetAtTime(MOODS[S.want].level, now, XFADE / 3);
     return;
   }
-  const back = S.fading.findIndex((f) => f.track === track);
+  const back = track ? S.fading.find((f) => f.track === track) : null;
   if (S.cur) {
     const old = S.cur;
     fadeMood(old, ctx, clamp(old.dry.gain.value, 0, 1), 0, XFADE, now);
@@ -980,9 +980,9 @@ function syncMusic() {
     S.cur = null;
   }
   while (S.fading.length > 3) disposeMood(S.fading.shift());
-  if (S.want && back >= 0) {
+  if (S.want && back && S.fading.includes(back)) {
     // [v34 sfx] the wanted recording is still fading out: bring it back instead of restarting it
-    const m = S.fading.splice(back, 1)[0];
+    const m = S.fading.splice(S.fading.indexOf(back), 1)[0];
     m.name = S.want;
     m.disposeAt = Infinity;
     m.trim[0].gain.setTargetAtTime(MOODS[S.want].level, now, XFADE / 3);

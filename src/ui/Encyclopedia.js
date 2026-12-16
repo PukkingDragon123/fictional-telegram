@@ -14,7 +14,7 @@
 //
 // Options: { game, root, sfx(name, opts), onOpen(), onClose() }. Without sfx it
 // plays through game.audio. "Last seen" lives in game.state.dexSeen (see
-// encyclopediaData.js). Sounds come from src/audio/extra/bookSfx.js.
+// encyclopediaData.js). Sounds are recordings (src/audio/sampleMap.js).
 import './fonts.css';
 import './encyclopedia.css';
 import { buildEncyclopedia, commitDexSeen, CHAPTERS, encArt, medalArt } from './encyclopediaData.js';
