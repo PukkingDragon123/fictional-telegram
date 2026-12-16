@@ -179,3 +179,14 @@ body.feast-focus .fe-arrow, body.feast-intro .fe-arrow { display: none; }
   .fe-ring { left: 6px; top: 3px; width: 78px; height: 78px; }
   .fe-pips { top: 104px; }
 }
+
+/* [v35 ui-panels] the feast card's small print up to card size (was 12-14 px) */
+.fe-card-t i { font-size: 16px; }
+.fe-choice b { font-size: 19px; }
+.fe-hint2 { font-size: 15px; line-height: 1.1; }
+.fe-cost { font-size: 16px; }
+.fe-cost > span { line-height: 20px; padding: 0 5px; border-width: 2px; }
+.fe-cost .c-broke { font-size: 15px; }
+.fe-key { font-size: 14px; min-width: 18px; height: 18px; line-height: 16px; border-width: 2px; opacity: .85; }
+.fe-chip i { font-size: 15px; }
+.fe-choice { animation-timing-function: steps(5); }

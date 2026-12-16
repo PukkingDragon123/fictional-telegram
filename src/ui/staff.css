@@ -183,3 +183,17 @@
 /* [v35 ui-panels] staff sheet buttons at a readable size */
 .sf-btn { font-size: 17px; padding: 4px 11px 5px; gap: 5px; }
 .sf-btn.big { font-size: 19px; padding: 6px 14px 7px; }
+/* [v35 ui-panels] the beaver sheet (staff card) at card size, 15-18 px like the other cards */
+.sf-card .sf-lbl { font-size: 15px; }
+.sf-card .sf-sec .pc-pr-l { font-size: 21px; }
+.sf-card .sf-sec .pc-pr-s, .sf-card .sf-sec .sf-dim { font-size: 16px; }
+.sf-card .sf-skills { gap: 2px 18px; margin-top: 4px; }
+.sf-card .sf-sk { font-size: 17px; min-height: 26px; gap: 6px; }
+.sf-card .sf-sk b { width: 60px; }
+.sf-card .sf-opts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 8px; }
+.sf-card .sf-opt { min-height: 38px; gap: 6px; }
+.sf-card .sf-ot { line-height: 1.1; }
+.sf-card .sf-ot b { font-size: 18px; }
+.sf-card .sf-ot small { font-size: 15px; }
+.sf-card .sf-chip, .sf-card .sf-perstag { font-size: 16px; padding: 1px 7px 2px; }
+.sf-card .sf-stats .pc-pr { font-size: 17px; }
