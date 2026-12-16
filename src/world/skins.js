@@ -27,11 +27,10 @@ const ICON_COLORS = {
 };
 const ALL = ['classic', 'forest', 'berry'];
 // opt-in per type: add the type here once its model has the skin nodes (STYLE.md "Skins")
-export const SKINNED = {
-  rs_icecream: ALL,
-  mailbox: ALL,
-  shovelshed: ALL,
-};
+// [v36] user: "remove skin". Skins are off: every build shows its classic look, old saves included.
+// The skin nodes stay in the models; put types back here to bring skins back.
+export const SKINNED = {};
+void ALL;
 export function skinsFor(type) { return SKINNED[type] || []; }
 export function skinOf(s) {
   const k = s?.skin;

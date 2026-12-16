@@ -21,7 +21,7 @@ const TOOLS = [
   { id: 'paint', icon: 'paint', name: 'Paint', key: 'Brush over walls or floors. Tap a roof to recolour it' },
   { id: 'furniture', icon: 'furniture', name: 'Furniture', key: 'Tap to place. R turns it' },
   { id: 'facility', icon: 'facility', name: 'Facilities', key: 'Your indoor builds: bars, spa tubs, beds, benches...' },
-  { id: 'move', sprite: 'hand', name: 'Move', key: 'Tap a build to pick it up, tap again to drop it' },
+  // [v36] the Move tool is gone with the building move UI (BuildMove.MOVE_UI)
   { id: 'erase', sprite: 'trash', name: 'Erase', key: 'Tap a piece, or drag a box. Half the cost back' },
 ];
 const EXTRA = [

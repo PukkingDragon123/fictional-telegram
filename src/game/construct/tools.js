@@ -21,7 +21,7 @@ import { kit } from './kit/index.js';
 
 const TAP = 9;
 const MAX_ROOM = 12;
-export const TOOL_IDS = ['room', 'wall', 'floor', 'roof', 'paint', 'furniture', 'facility', 'move', 'erase'];
+export const TOOL_IDS = ['room', 'wall', 'floor', 'roof', 'paint', 'furniture', 'facility', 'erase']; // [v36] 'move' removed (BuildMove.MOVE_UI)
 
 export const wallCost = (kind, mat) => (WALL_MATS[mat]?.cost || 3) + (WALL_KINDS[kind]?.extra || 0);
 export const floorCost = (mat) => FLOOR_MATS[mat]?.cost || 1;

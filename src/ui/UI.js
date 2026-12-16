@@ -1988,8 +1988,11 @@ export class UI {
     });
   }
 
-  showStructureInfo(s) {
+  showStructureInfo(s, { sell = false } = {}) {
     const d = s.def;
+    const bm = this.game.buildMove;
+    const refund = bm ? bm.refund(s) : Math.floor((s.paid || 0) * 0.5);
+    const lodge = d.beavers ? (this.game.beavers?.list || []).filter((b) => b.lodge === s).length : 0;
     let extra = '';
     if (d.food) extra += `<span>${WANT_INFO[d.food.kind] ? WANT_INFO[d.food.kind].name : d.food.kind}</span><b>${Math.floor(s.stock)} / ${d.food.max}</b>`;
     if (d.beauty) extra += `<span>Beauty</span><b>+${d.beauty}</b>`;
@@ -1998,11 +2001,28 @@ export class UI {
     const html = `
       <div class="who"><span class="iconbox f-slot_gold">${ico(d.icon, 3)}</span><div><h2>${esc(d.name)}</h2><div class="mut">${esc(d.desc)}</div></div></div>
       <div class="kv">${extra}</div>
-      <div class="btns">${d.gate ? `<button class="btn" id="m-gate">${s.open ? 'Close gate' : 'Open gate'}</button>` : ''}<button class="btn red" id="m-del">${ico('coin', 1)} Sell (+${this.game.buildMove ? this.game.buildMove.refund(s) : Math.floor((s.paid || 0) * 0.5)})</button><button class="btn green" id="m-ok">OK</button></div>`;
+      <div class="btns">${d.gate ? `<button class="btn" id="m-gate">${s.open ? 'Close gate' : 'Open gate'}</button>` : ''}<button class="btn red" id="m-del">${ico('coin', 1)} Sell (+${refund})</button><button class="btn green" id="m-ok">OK</button></div>`;
     this.showModal(html, {
       onBind: (c) => {
         $('#m-ok', c).onclick = () => { this.click(); this.closeModal(); };
-        $('#m-del', c).onclick = () => { this.closeModal(); this.game.buildMove ? this.game.buildMove.openCard(s, { sell: true }) : this.game.demolishAt(s.x, s.z); }; // [v19 buildings] never a one-tap delete: sell asks first
+        // [v36] the building tap card is gone (BuildMove.MOVE_UI): selling asks right here, a second press sells
+        const del = $('#m-del', c);
+        const arm = () => {
+          del.dataset.armed = '1';
+          del.innerHTML = `${ico('coin', 1)} Sure? Sell +${refund}`;
+          if (lodge) del.closest('.btns')?.insertAdjacentHTML('beforebegin', `<p class="bad"><b>The ${lodge} beaver${lodge > 1 ? 's' : ''} inside move out!</b></p>`);
+        };
+        del.onclick = () => {
+          if (!del.dataset.armed) { this.click(); arm(); this.game.audio.play('coins', { volume: 0.15, pitch: 1.4 }); return; }
+          this.closeModal();
+          if (bm) bm.sell(s); else this.game.demolishAt(s.x, s.z);
+        };
+        if (sell) arm();
+        // [v36] workers / residents / upgrades used to sit on the tap card
+        const reopen = () => { if (!s.removed) this.showStructureInfo(s); };
+        this.game.staff?.decorateCard?.(c, s, { closeCard: () => this.closeModal(), renderCard: () => { this.closeModal(); reopen(); } });
+        const sb = $('.st-bm', c), btns = $('.btns', c);
+        if (sb && btns) btns.before(sb);
         const g = $('#m-gate', c);
         if (g) g.onclick = () => { this.game.tapStructure(s); this.closeModal(); };
       },

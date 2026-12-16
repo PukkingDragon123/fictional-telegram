@@ -7,9 +7,12 @@
 //    them until you pay the beaver contract once for the lot.
 import * as THREE from 'three';
 import '../ui/buildmove.css';
-import { mountCardPicker } from '../ui/construct/SkinPicker.js'; // [v34 skins]
 
 export const HOLD_MS = 450;
+// [v36] user: the building move UI (tap card, hold-to-lift, drag ghost, hover tip) is removed.
+// A tap on a build opens its info sheet (UI.showStructureInfo: sell asks first, staff + upgrades).
+// Set true to bring the card and moving back.
+export const MOVE_UI = false;
 
 // ---------------------------------------------------------------- tiny pixel icons
 const PAL = { k: '#2a1a14', o: '#ff7a1a', O: '#c8501a', w: '#fff6e0', y: '#ffd23a', Y: '#d89a1a', b: '#a86a3a', B: '#7a4a24', l: '#d8a060', g: '#6ad04a', G: '#3a8a2a', s: '#7ac8ff', S: '#3a7ac8', r: '#ff5a4a' };
@@ -132,6 +135,7 @@ export class BuildMove {
   openCard(s, { sell = false } = {}) {
     const game = this.game;
     if (!s || s.removed) return;
+    if (!MOVE_UI) { s.popT = 0.45; this.ui?.showStructureInfo?.(s, { sell }); game.emit?.('buildCard', s); return; }
     this.closeCard(true);
     const el = document.createElement('div');
     el.className = 'bm-card';
@@ -174,7 +178,6 @@ export class BuildMove {
     }
     el.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.act(b.dataset.a); }));
     if (view === 'main') game.staff?.decorateCard?.(el, s, this); // [v26 staff] workers / residents + Assign / Upgrade
-    if (view === 'main') mountCardPicker(el, s, game); // [v34 skins] reskin tags (src/ui/construct/SkinPicker.js)
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
   }
 
@@ -268,6 +271,7 @@ export class BuildMove {
   // ------------------------------------------------------------ move mode
   startMove(s, { held = false } = {}) {
     const game = this.game;
+    if (!MOVE_UI) return false;
     const mv = this.movable(s);
     if (!mv.ok) { game.notify(mv.reason, 'no'); game.audio.play('error', { volume: 0.4 }); return false; }
     this.cancelMove(true);
@@ -395,6 +399,7 @@ export class BuildMove {
 
   // ------------------------------------------------------------ press & hold
   pressStart(s, sx, sy, pointerId) {
+    if (!MOVE_UI) return;
     if (!this.movable(s).ok || this.moving) return;
     this.hold = { s, t0: performance.now(), x: sx, y: sy, id: pointerId };
   }
@@ -528,6 +533,7 @@ export class BuildMove {
     this.hoverT -= dt;
     if (this.hoverT > 0) return;
     this.hoverT = 0.15;
+    if (!MOVE_UI) return;
     if (!this.tipEl) { this.tipEl = document.createElement('div'); this.tipEl.className = 'bm-hovertip hidden'; this.overlay().appendChild(this.tipEl); }
     let s = null;
     if (inp?.hover && !inp.drag && !this.moving && !this.card && !game.inputLocked && !game.lab?.active && game.state.phase !== 'title') {
