@@ -6,7 +6,7 @@
 // This pass draws every painted mesh into its own target whose pixel is `ART.px` world units on
 // screen (half a sprite texel; never finer than the low-res pixel), on a grid locked to the world
 // (no crawl while panning), then copies it into the main target with its depth, adding a one-pixel
-// outline around each silhouette (the building's colour, darkened and cooled) and a softer inner
+// outline around each silhouette (the object's own colour, richer and darker) and a softer inner
 // line where a nearer part overlaps (an awning over a counter, a roof over a wall).
 //
 // Order each frame (PixelRenderer.render):
@@ -56,8 +56,9 @@ uniform sampler2D tArtDepth;
 uniform vec2 off; // main-target px -> art-target px: floor((fragCoord + off) / k)
 uniform float k;
 uniform float crease; // depth step (0..1 units) that draws an inner line
-uniform vec3 lineTint; // the outline: the building's own colour, darkened and cooled (never flat black)
+uniform vec3 lineTint; // the outline: the object's own colour, richer and darker (never flat black)
 uniform vec3 creaseTint;
+vec3 shade(vec3 c, float sat, vec3 k) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, sat), 0.0) * k; }
 uniform float bias;
 ivec2 lim;
 float D(ivec2 q) { return texelFetch(tArtDepth, clamp(q, ivec2(0), lim), 0).r; }
@@ -72,7 +73,7 @@ void main() {
     vec3 c = C(p);
     // an inner line just behind the edge of a nearer part (an awning over the counter, a roof over a wall)
     float dn = min(min(d0, d1), min(d2, d3));
-    if (d - dn > crease) c *= creaseTint;
+    if (d - dn > crease) c = shade(c, 1.15, creaseTint);
     gl_FragColor = vec4(c, 1.0);
     gl_FragDepth = d;
     return;
@@ -83,7 +84,7 @@ void main() {
   if (d2 < dn) { dn = d2; qn = q2; }
   if (d3 < dn) { dn = d3; qn = q3; }
   if (dn >= 1.0) discard;
-  gl_FragColor = vec4(C(qn) * lineTint + vec3(0.004, 0.003, 0.006), 1.0);
+  gl_FragColor = vec4(shade(C(qn), 1.4, lineTint), 1.0);
   gl_FragDepth = max(0.0, dn - bias);
 }`;
 const COPY_VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -105,7 +106,7 @@ export class ArtPass {
       uniforms: {
         tArt: { value: null }, tArtDepth: { value: null }, off: { value: new THREE.Vector2() }, k: { value: 1 },
         crease: { value: 0.001 }, bias: { value: 0.0002 },
-        lineTint: { value: new THREE.Vector3(0.1, 0.085, 0.13) }, creaseTint: { value: new THREE.Vector3(0.42, 0.38, 0.48) },
+        lineTint: { value: new THREE.Vector3(0.34, 0.33, 0.35) }, creaseTint: { value: new THREE.Vector3(0.6, 0.58, 0.62) },
       },
       depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, blending: THREE.NoBlending, // (depth only writes with the test on)
     });

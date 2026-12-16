@@ -147,7 +147,7 @@ The world's plants, trees, flowers and rocks are sprites at 24 texels per unit. 
 painted mesh in its own pass whose pixel is **1/48 unit on screen** (half a sprite texel, never finer
 than the low-res pixel; `src/core/artPixel.js`), so zoomed in the buildings pixelate between sharp
 and the plants' chunky pixels. The pass also draws a one-pixel outline around each silhouette (the
-building's own colour, darkened) and a softer inner line where a nearer part overlaps another.
+object's own colour, richer and darker) and a softer inner line where a nearer part overlaps another.
 
 - Anything thinner than about **1/48 unit (0.021)** breaks up or vanishes when zoomed in: wires,
   string lights, 1-texel seams. Make a detail at least that wide, or leave it out.
