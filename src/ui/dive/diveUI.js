@@ -7,6 +7,7 @@
 //   in world   : status tags over the farms (a pixel progress bar, READY! stamp), the farm card
 // No emoji, no smooth gradients: hard pixel borders, 2 px offsets for depth, pixel fonts.
 import { spriteImg } from '../sprites.js';
+import { injectPanelKit, pkX, pkWire } from '../physical/panelKit.js'; // [v35 ui-panels]
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ico = (n, s = 2) => spriteImg(n, s);
@@ -47,6 +48,8 @@ body.dive-mode .qn, body.dive-mode .fogtag, body.dive-mode .campad { display: no
 .dv-lesson li.ok { color: #7a6a52; text-decoration: line-through; text-decoration-thickness: 2px; }
 .dv-lesson li.ok::after { content: ''; position: absolute; left: 3px; top: 0; width: 6px; height: 11px; border-right: 3px solid #2a8a3a; border-bottom: 3px solid #2a8a3a; transform: rotate(40deg); }
 .dv-lesson.hidden, .dv-kit.hidden, .dv-card.hidden { display: none; }
+/* [v35 ui-panels] Chief Buff's card at a readable size */
+.dv-lesson { width: 264px; } .dv-lesson h4 { font-size: 21px; } .dv-lesson h4 span { font-size: 15px; } .dv-lesson ul { font-size: 17px; line-height: 1.2; } .dv-lesson li::before { top: 4px; }
 .dv-kit { position: absolute; left: 50%; bottom: calc(10px + var(--safe-b, 0px)); transform: translateX(-50%); display: flex; gap: 6px; padding: 6px 8px 8px;
   background: #3a2a1e; border: 3px solid #1a120c; box-shadow: inset 0 3px 0 #5a4232, 3px 3px 0 rgba(6, 18, 24, .7); pointer-events: auto; }
 .dv-kit .lbl { writing-mode: vertical-rl; transform: rotate(180deg); color: #e8c890; font-size: 13px; letter-spacing: 2px; margin-right: 2px; }
@@ -66,18 +69,20 @@ body.dive-mode .qn, body.dive-mode .fogtag, body.dive-mode .campad { display: no
 .dv-tag .rdy { padding: 0 5px 2px; font-size: 14px; color: #fff6d8; background: #2a8a3a; border: 2px solid #0b1e28; transform: rotate(-4deg); animation: dv-bob .8s steps(2) infinite; }
 .dv-tag .rdy.gold { background: #c8901a; }
 @keyframes dv-bob { 50% { transform: rotate(-4deg) translateY(-3px); } }
-.dv-card { position: absolute; width: 250px; padding: 12px 12px 10px; pointer-events: auto; transform: translate(-50%, -100%);
-  background: #f4ead0; color: #2a1a14; border: 3px solid #2a1a14; box-shadow: 4px 4px 0 rgba(6, 18, 24, .7); font-size: 14px; }
-.dv-card h4 { margin: 0 0 2px; font-size: 19px; font-weight: normal; display: flex; align-items: center; gap: 6px; color: #1c3a6a; }
-.dv-card p { margin: 2px 0 6px; line-height: 1.25; color: #4a3a2a; }
-.dv-card .x { position: absolute; right: 4px; top: 2px; width: 22px; height: 22px; background: #d8403a; color: #fff; border: 2px solid #2a1a14; font-size: 14px; line-height: 14px; padding: 0; }
-.dv-card .row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.dv-card .row button, .dv-card .act { display: flex; align-items: center; gap: 4px; padding: 3px 6px 4px; font-size: 13px; color: #2a1a14;
+/* [v35 ui-panels] the farm card is a kit parchment sheet: red close knob, plank buttons, readable type */
+.dv-card { position: absolute; width: 300px; padding: 0 6px 4px; pointer-events: auto; transform: translate(-50%, -100%); color: #2a1a14; font-size: 17px; }
+.dv-card:not(.pk-sheet) { background: #f4ead0; border: 3px solid #2a1a14; box-shadow: 4px 4px 0 rgba(6, 18, 24, .7); }
+.dv-card.pk-sheet { filter: drop-shadow(4px 4px 0 rgba(6, 18, 24, .6)); }
+.dv-card h4 { margin: 0 30px 4px 0; font-size: 21px; font-weight: normal; display: flex; align-items: center; gap: 6px; color: #1c3a6a; }
+.dv-card p { margin: 2px 0 6px; line-height: 1.2; color: #4a3a2a; }
+.dv-card > .pk-x { position: absolute; right: -20px; top: -20px; z-index: 2; }
+.dv-card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dv-card .row button:not(.pk-btn), .dv-card .act:not(.pk-btn) { display: flex; align-items: center; gap: 4px; padding: 3px 6px 4px; font-size: 15px; color: #2a1a14;
   background: #fffaf0; border: 2px solid #2a1a14; box-shadow: 0 2px 0 #2a1a14; }
-.dv-card .row button:hover, .dv-card .act:hover { background: #ffe8a0; transform: translateY(-1px); }
-.dv-card .row button:disabled { opacity: .45; cursor: default; transform: none; }
-.dv-card .act.go { background: #7ad04a; } .dv-card .act.sell { background: #ffd23a; } .dv-card .act.rm { background: #e8b0a0; margin-left: auto; }
-.dv-card .meter { display: flex; gap: 2px; height: 12px; margin: 4px 0; } .dv-card .meter i { flex: 1; background: #d8c8a0; border: 1px solid #a89870; }
+.dv-card .row .pk-btn { height: 40px; padding: 0 4px; font-size: 17px; }
+.dv-card .row .pk-btn img { image-rendering: pixelated; }
+.dv-card .row .pk-btn.rm { margin-left: auto; }
+.dv-card .meter { display: flex; gap: 2px; height: 14px; margin: 6px 0; } .dv-card .meter i { flex: 1; background: #d8c8a0; border: 2px solid #a89870; }
 .dv-card .meter i.on { background: #4aa0d8; border-color: #1c5a8a; }
 .dv-card img.fish { image-rendering: pixelated; }
 .dv-float { position: absolute; transform: translate(-50%, -50%); font-size: 20px; color: #fff3a0; pointer-events: none; white-space: nowrap;
@@ -123,6 +128,7 @@ function drawDial(cv, depth, maxDepth = 12) {
 export class DiveUI {
   constructor(handlers) {
     css();
+    injectPanelKit(); // [v35 ui-panels]
     this.h = handlers;
     const el = (this.el = document.createElement('div'));
     el.className = 'diveui';
@@ -136,6 +142,7 @@ export class DiveUI {
       <div class="dv-tip hidden" data-h="tip"></div>
       <div class="dv-card hidden" data-h="card"></div>`;
     (document.getElementById('ui') || document.body).appendChild(el);
+    pkWire(this.$card = el.querySelector('[data-h="card"]'), (n, o) => handlers?.sfx?.(n, o)); // [v35 ui-panels] (hover ticks when the mode passes sfx)
     this.$ = (k) => el.querySelector(`[data-h="${k}"]`);
     this.tags = new Map();
     el.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .dv-card, .dv-kit')) e.stopPropagation(); });
@@ -234,8 +241,12 @@ export class DiveUI {
   card(html, x, y) {
     const C = this.$('card');
     if (!html) { C.classList.add('hidden'); this.cardOpen = false; return; }
-    C.innerHTML = `<button class="x" data-a="cardx">x</button>` + html;
-    const w = 250, h = C.offsetHeight || 180;
+    // [v35 ui-panels] kit pieces: parchment sheet, red knob, plank buttons (green / gold / red)
+    C.classList.add('pk-sheet');
+    C.innerHTML = pkX() + html;
+    C.querySelector('.pk-x').dataset.a = 'cardx';
+    C.querySelectorAll('.row button').forEach((b) => { b.classList.add('pk-btn', 'sm'); if (b.classList.contains('rm')) b.classList.add('stop'); });
+    const w = 300, h = C.offsetHeight || 180;
     C.style.left = `${Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x))}px`;
     C.style.top = `${Math.max(h + 70, Math.min(innerHeight - 90, y))}px`;
     C.classList.remove('hidden');

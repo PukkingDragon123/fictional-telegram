@@ -14,6 +14,7 @@ import { FIND_BY_ID, RARITY_COLORS, RARITY_NAMES, condOf } from '../../data/digF
 import { Grid, render } from '../bagArt.js';
 import { spriteImg, hasSprite } from '../sprites.js';
 import { injectDigCSS } from './digCss.js';
+import { injectPanelKit, pkWire } from '../physical/panelKit.js'; // [v35 ui-panels]
 
 const AW = 136, AH = 94; // art size (frame included)
 const TX = 8, TY = 8, TW = 120, TH = 78; // the tray inside the crate
@@ -92,7 +93,8 @@ class DigGame {
     const el = (this.el = document.createElement('div'));
     el.className = 'dg-wrap';
     const R = this.F.r;
-    const tool = (id, icon, label, key) => `<button class="dg-tool${id === this.tool ? ' on' : ''}" data-t="${id}">${hasSprite(icon) ? spriteImg(icon, 2, 'dg-ico') : ''}<span>${label}</span><kbd>${key}</kbd></button>`;
+    injectPanelKit(); // [v35 ui-panels] plank buttons: the tools are wooden plaques (the one in hand is gold), Leave is red, the result is green
+    const tool = (id, icon, label, key) => `<button class="dg-tool pk-btn${id === this.tool ? ' on' : ' wood'}" data-t="${id}">${hasSprite(icon) ? spriteImg(icon, 2, 'dg-ico') : ''}<span>${label}</span><kbd>${key}</kbd></button>`;
     el.innerHTML = `
       <div class="dg-box">
         <div class="dg-head">
@@ -103,10 +105,11 @@ class DigGame {
         <div class="dg-foot">
           <div class="dg-tools">${tool('brush', 'dig_brush', 'Brush', '1')}${tool('pick', 'dig_pick', 'Pick', '2')}${this.has('r_dig_lamp') ? tool('lamp', 'dig_lamp', 'UV Lamp', '3') : ''}</div>
           <div class="dg-tape"><canvas class="dg-tapecv" width="80" height="9"></canvas><span class="dg-pct">0%</span></div>
-          <button class="dg-leave">Leave it <kbd>Esc</kbd></button>
+          <button class="dg-leave pk-btn stop">Leave it <kbd>Esc</kbd></button>
         </div>
       </div>`;
     (game0(this.game)).appendChild(el);
+    pkWire(el, (n, o) => this.game.audio?.play?.(n, o)); // [v35 ui-panels]
     this.cv = el.querySelector('.dg-cv');
     this.ctx = this.cv.getContext('2d');
     this.img = this.ctx.createImageData(AW, AH);
@@ -149,7 +152,7 @@ class DigGame {
   setTool(t) {
     if (this.done) return;
     this.tool = t;
-    this.el.querySelectorAll('.dg-tool').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    this.el.querySelectorAll('.dg-tool').forEach((b) => { b.classList.toggle('on', b.dataset.t === t); b.classList.toggle('wood', b.dataset.t !== t); }); // [v35 ui-panels] gold plank = in hand
     this.game.audio?.play?.('click', { volume: 0.3, pitch: t === 'pick' ? 0.8 : 1.2 });
   }
 
@@ -506,7 +509,7 @@ class DigGame {
       <div class="dg-rname">Unidentified find</div>
       <div class="dg-rstamp" style="--sc:${C.color}">${esc(C.stamp)}</div>
       <div class="dg-rline">Still crusted in rock. Take it to Snapp's lab bench to clean and identify it.</div>
-      <button class="dg-rok">Into the bag <kbd>Space</kbd></button>`;
+      <button class="dg-rok pk-btn go">Into the bag <kbd>Space</kbd></button>`;
     // keep the card clear of the find: the opposite corner of the tray
     const cx = this.fx + this.fp.w / 2, cy = this.fy + this.fp.h / 2;
     card.style.left = cx < AW / 2 ? 'auto' : '4%'; card.style.right = cx < AW / 2 ? '4%' : 'auto';

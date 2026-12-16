@@ -7,6 +7,8 @@
 //     sfx, onPick(id), onWear(id), onClose(), onTurn(dx) });
 //   wd.mirrorRect() -> CSS px rect of the glass;  wd.setCurrent(id);  wd.close()
 import './homepc.css';
+import { injectPanelKit, pkScrews, pkX, pkWire } from './physical/panelKit.js'; // [v35 ui-panels]
+import { spriteImg, hasSprite } from './sprites.js'; // [v35 ui-panels]
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -34,29 +36,93 @@ function garment(sw, locked) {
   return c;
 }
 
+// [v35 ui-panels] the gilded oval mirror frame, painted pixel by pixel (2 CSS px per art px) to fit
+// the glass: ink rim, bronze lip, a gold body lit top-left (ordered dither between tones), a bead
+// row, a bright inner bevel; and a two-streak glint on the glass. Replaces the smooth CSS border,
+// rings and gradient glint.
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const hx = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function mirrorFrame(wCss, hCss, border = 12, pad = 10) {
+  const P = 2;
+  const W = Math.round((wCss + pad * 2) / P), H = Math.round((hCss + pad * 2) / P);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  const set = (x, y, col, a = 255) => { const i = (y * W + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = a; };
+  const INK = hx('#2a1a08'), BRZ = hx('#6a4a14'), G0 = hx('#8a6420'), G1 = hx('#b8862a'), G2 = hx('#d8a83a'), G3 = hx('#f0c858'), HI = hx('#fff0a0'), WHT = hx('#ffffff');
+  const cx = W / 2, cy = H / 2;
+  const ax = (wCss / 2 + pad) / P, ay = (hCss / 2 + pad) / P, bx = (wCss / 2 - border) / P, by = (hCss / 2 - border) / P;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = x + 0.5 - cx, py = y + 0.5 - cy, len = Math.hypot(px, py) || 1e-6;
+    const so = Math.sqrt((px / ax) ** 2 + (py / ay) ** 2), si = Math.sqrt((px / bx) ** 2 + (py / by) ** 2);
+    if (so > 1) continue;
+    if (si < 1) {
+      // the glint: two short diagonal streaks up on the left of the glass
+      if (px < 0 && py < 0) {
+        const u = px / bx + py / by;
+        if (u > -1.06 && u < -0.98 && si > 0.55 && si < 0.86) set(x, y, WHT, 90);
+        else if (u > -0.9 && u < -0.86 && si > 0.6 && si < 0.8) set(x, y, WHT, 60);
+      }
+      continue;
+    }
+    const dOut = len * (1 / so - 1), dIn = len * (1 - 1 / si);
+    const lit = -(px / ax + py / ay) * 0.7; // -1.4 .. 1.4, top-left is lit
+    const th = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+    let col;
+    if (dOut < 1) col = INK;
+    else if (dOut < 2) col = BRZ;
+    else if (dIn < 1) col = INK;
+    else if (dIn < 2) col = G0;
+    else if (dIn < 3) col = lit > 0 ? HI : G1;
+    else if (dOut < 3) col = lit > 0.2 ? HI : G1;
+    else {
+      const t = lit * 0.5 + 0.5 + (th - 0.5) * 0.5; // dithered tone pick
+      col = t > 0.78 ? G3 : t > 0.45 ? G2 : t > 0.2 ? G1 : G0;
+      // a row of beads along the middle of the gold body
+      const mid = (dOut + dIn) / 2;
+      if (Math.abs(dOut - mid) < 0.75) {
+        const ang = Math.atan2(py, px), per = Math.round((ax + ay) * 1.1);
+        const k = ((ang + Math.PI) / (2 * Math.PI)) * per;
+        if ((k % 3) < 1.3) col = lit > -0.1 ? HI : G2;
+        else if ((k % 3) < 2) col = G0;
+      }
+    }
+    set(x, y, col);
+  }
+  g.putImageData(img, 0, 0);
+  c.className = 'wd-frame';
+  c.style.cssText = `left:${-(border + pad)}px;top:${-(border + pad)}px;width:${W * P}px;height:${H * P}px`;
+  return c;
+}
+
 class Wardrobe {
   constructor(root, o) {
     this.o = o;
     this.items = o.items || [];
     this.sel = o.current || 'default';
     this.worn = o.current || 'default';
+    injectPanelKit(); // [v35 ui-panels]
     const el = document.createElement('div');
     el.className = 'wd';
+    // [v35 ui-panels] the closet is a kit board (wood frame, brass screws, plaque title, red knob), the
+    // info card a parchment sheet, the button a painted plank; the mirror frame is painted (mirrorFrame)
     el.innerHTML = `
-      <div class="wd-closet">
-        <div class="wd-head"><b>WARDROBE</b><span class="wd-count"></span><button class="wd-x" data-a="close" aria-label="Close">✕</button></div>
+      <div class="wd-closet pk-board">${pkScrews()}
+        <div class="wd-head"><h2 class="pk-plaque">Wardrobe <span class="wd-count"></span></h2>${pkX()}</div>
         <div class="wd-rail"><i class="wd-bar"></i><div class="wd-hangers"></div></div>
-        <div class="wd-info"></div>
-        <div class="wd-btns"><button class="wd-btn" data-a="wear"></button></div>
+        <div class="wd-info pk-sheet"></div>
+        <div class="wd-btns"><button class="wd-btn pk-btn go" data-a="wear"></button></div>
       </div>
-      <div class="wd-mirror" data-a="mirror"><i class="wd-glint"></i><span class="wd-hint">&lsaquo; drag to turn &rsaquo;</span></div>`;
+      <div class="wd-mirror" data-a="mirror"><span class="wd-hint">&lsaquo; drag to turn &rsaquo;</span></div>`;
+    el.querySelector('.pk-x').dataset.a = 'close';
+    pkWire(el, (n, opt) => o.sfx?.(n, opt));
     root.appendChild(el);
     this.el = el;
     this.$hang = el.querySelector('.wd-hangers');
     this.$info = el.querySelector('.wd-info');
     this.$btn = el.querySelector('.wd-btn');
     this.$mirror = el.querySelector('.wd-mirror');
-    el.querySelector('.wd-count').textContent = `${this.items.filter((i) => !i.locked).length} / ${this.items.length}`;
+    el.querySelector('.wd-count').textContent = `${this.items.filter((i) => !i.locked).length}/${this.items.length}`;
     for (const it of this.items) {
       const b = document.createElement('button');
       b.className = `wd-hanger${it.locked ? ' locked' : ''}${it.isNew ? ' new' : ''}`;
@@ -66,6 +132,7 @@ class Wardrobe {
       const n = document.createElement('em');
       n.textContent = it.locked ? '???' : it.name;
       b.appendChild(n);
+      if (hasSprite('check')) b.insertAdjacentHTML('beforeend', `<span class="wd-tick">${spriteImg('check', 2)}</span>`); // [v35 ui-panels] painted tick (was a ✓ glyph)
       this.$hang.appendChild(b);
     }
     el.addEventListener('click', (e) => this._click(e));
@@ -95,6 +162,11 @@ class Wardrobe {
       const h = Math.min(vh * 0.42, 340), w = Math.min(vw - 60, h * 0.72);
       Object.assign(m, { left: `${Math.round((vw - w) / 2)}px`, top: '14px', width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
     }
+    // [v35 ui-panels] repaint the gilded frame for the glass size (even CSS sizes keep 2 px art pixels whole)
+    const mw = Math.round(parseFloat(m.width) / 2) * 2, mh = Math.round(parseFloat(m.height) / 2) * 2;
+    m.width = `${mw}px`; m.height = `${mh}px`;
+    this.$mirror.querySelector('.wd-frame')?.remove();
+    this.$mirror.prepend(mirrorFrame(mw, mh));
   }
 
   mirrorRect() { const r = this.$mirror.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }

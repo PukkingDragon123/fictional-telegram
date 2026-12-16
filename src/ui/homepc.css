@@ -314,3 +314,34 @@ body.pc-room .qn, body.pc-room .fox-notifier, body.pc-room .ev-pill { display: n
 @keyframes wd-in-n { from { transform: translateY(30px); opacity: 0; } }
 .wd-narrow .wd-closet { animation-name: wd-in-n; }
 body.wd-open .pcroom-ui .lab-top, body.wd-open .pcroom-mark { opacity: 0; pointer-events: none; }
+
+/* [v35 ui-panels] the wardrobe on the panel kit: the closet is a framed wooden board (planks inside the
+   frame), plaque title, red knob, parchment info sheet, plank button, painted tick; hard shadows only.
+   The mirror's gold rim is a painted canvas (.wd-frame, see Wardrobe.js mirrorFrame). */
+.wd .wd-closet.pk-board { padding: 4px 10px 10px; border-radius: 0; gap: 10px;
+  background: repeating-linear-gradient(90deg, #4a2c18 0 22px, #3e2414 22px 24px, #52321c 24px 46px, #3a2212 46px 48px) padding-box;
+  box-shadow: inset 0 6px 0 rgba(10, 4, 2, .45), 6px 8px 0 rgba(20, 10, 4, .5); animation: wd-in .3s steps(5) both; }
+.wd .wd-head { position: relative; z-index: 3; align-items: flex-start; gap: 8px; margin: -12px 0 0; color: inherit; text-shadow: none; }
+.wd .wd-head h2.pk-plaque { height: 40px; padding: 0 12px; font-size: 24px; letter-spacing: 1px; }
+.wd .wd-count { margin-left: 6px; font-size: 18px; color: #f0d898; }
+.wd .wd-head .pk-x { margin: -12px -20px 0 auto; }
+.wd .wd-bar { height: 6px; background: linear-gradient(#fff0a0 0 2px, #d8a83a 2px 4px, #8a6a20 4px 6px); border-bottom: 2px solid #2a160a; }
+.wd .wd-hanger { padding: 2px 2px 4px; }
+.wd .wd-hanger em { font-size: 16px; line-height: 1.05; text-shadow: 2px 2px 0 #1a0e06; }
+.wd .wd-hanger canvas { filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, .4)); }
+.wd .wd-hanger.on { background: rgba(255, 220, 140, .16); box-shadow: 0 0 0 2px #2a160a, 0 0 0 4px #e8c070; }
+.wd .wd-hanger:hover:not(.on) { animation: wd-swing .5s steps(5); }
+.wd .wd-hanger.worn::after { content: none; }
+.wd .wd-tick { display: none; position: absolute; right: 0; top: 2px; line-height: 0; }
+.wd .wd-hanger.worn .wd-tick { display: block; }
+.wd .wd-tick img { image-rendering: pixelated; }
+.wd .wd-hanger.new::before { font-size: 14px; padding: 1px 5px 2px; }
+.wd .wd-info.pk-sheet { min-height: 64px; padding: 0 6px; gap: 2px; border-radius: 0; background: none; }
+.wd .wd-info b { font-size: 21px; font-weight: 400; color: #2a160a; }
+.wd .wd-info span { font-size: 17px; line-height: 1.2; color: #4a2e18; }
+.wd .wd-btn.pk-btn { height: 46px; padding: 0 10px; font-size: 21px; border-radius: 0; box-shadow: none; }
+.wd .wd-btn.pk-btn:disabled { opacity: 1; }
+.wd .wd-btn.pk-btn:not(:disabled):active { box-shadow: none; }
+.wd .wd-mirror { border-color: transparent; box-shadow: 0 0 0 200vmax rgba(14, 8, 4, .55); animation: wd-in2 .32s steps(5) both; }
+.wd .wd-frame { position: absolute; z-index: 0; image-rendering: pixelated; pointer-events: none; }
+.wd .wd-hint { font-size: 18px; bottom: -40px; }

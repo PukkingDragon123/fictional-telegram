@@ -26,13 +26,17 @@ export function injectDigCSS() {
 .dg-tip.pop{animation:dgPop .3s steps(3)}
 @keyframes dgPop{0%{transform:translate(-50%,0) scale(1.25)}100%{transform:translate(-50%,0) scale(1)}}
 .dg-tools{display:flex;gap:6px}
-.dg-tool,.dg-leave,.dg-rok{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-title);font-size:17px;color:#2a1a14;background:#e8d4a8;border:3px solid #2a1a14;box-shadow:0 4px 0 #2a1a14;padding:3px 10px 2px;cursor:pointer;position:relative;top:0}
-.dg-tool:hover,.dg-leave:hover,.dg-rok:hover{background:#f6e6c0;top:-1px}
-.dg-tool:active,.dg-leave:active,.dg-rok:active{top:3px;box-shadow:0 1px 0 #2a1a14}
-.dg-tool.on{background:#ffd23f;box-shadow:0 4px 0 #2a1a14,inset 0 0 0 2px #fff6c0}
+.dg-tool:not(.pk-btn),.dg-leave:not(.pk-btn),.dg-rok:not(.pk-btn){display:inline-flex;align-items:center;gap:5px;font-family:var(--font-title);font-size:17px;color:#2a1a14;background:#e8d4a8;border:3px solid #2a1a14;box-shadow:0 4px 0 #2a1a14;padding:3px 10px 2px;cursor:pointer;position:relative;top:0}
+.dg-tool:not(.pk-btn):hover,.dg-leave:not(.pk-btn):hover,.dg-rok:not(.pk-btn):hover{background:#f6e6c0;top:-1px}
+.dg-tool:not(.pk-btn):active,.dg-leave:not(.pk-btn):active,.dg-rok:not(.pk-btn):active{top:3px;box-shadow:0 1px 0 #2a1a14}
+.dg-tool.on:not(.pk-btn){background:#ffd23f;box-shadow:0 4px 0 #2a1a14,inset 0 0 0 2px #fff6c0}
 .dg-tool kbd,.dg-leave kbd,.dg-rok kbd{font-family:var(--font-title);font-size:11px;background:#2a1a14;color:#f4e8c8;padding:0 3px;border-radius:0}
 .dg-ico{image-rendering:pixelated}
-.dg-leave{background:#c8a890}
+/* [v35 ui-panels] plank buttons (physical/panelKit.js): tools are wooden plaques, the one in hand is gold and sits pressed in */
+.dg-tool.pk-btn,.dg-leave.pk-btn,.dg-rok.pk-btn{height:46px;padding:0 6px;gap:6px;font-size:19px}
+.dg-tool.pk-btn.on{transform:translateY(2px)}
+.dg-tool.pk-btn kbd,.dg-leave.pk-btn kbd,.dg-rok.pk-btn kbd{font-family:var(--font-title);font-size:14px;line-height:1;background:#2a1a14;color:#f4e8c8;padding:2px 4px 1px;border-radius:0;text-shadow:none}
+.dg-leave:not(.pk-btn){background:#c8a890}
 .dg-tape{display:flex;align-items:center;gap:6px;font-family:var(--font-title);font-size:16px;color:#fff6e4;text-shadow:1px 1px 0 #2a1a14}
 .dg-result{position:absolute;display:flex;flex-direction:column;align-items:center;gap:4px;background:#f4e8c8;border:3px solid #2a1a14;box-shadow:4px 4px 0 #2a1a14;padding:8px 16px 10px;animation:dgCard .35s steps(5) both;max-width:46%}
 @keyframes dgCard{from{margin-top:30px;opacity:0}to{margin-top:0;opacity:1}}

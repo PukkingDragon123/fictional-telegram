@@ -2024,6 +2024,16 @@ export class RestaurantMenu {
     const swing = () => {
       if (held) return;
       held = true;
+      // [v35 ui-panels] the left page rides in on the back of the cover, so it never lands blank
+      // (it used to stay hidden until the cover was down, then fade in: a blank page on slow frames)
+      if (L.spread) {
+        const pg = this.pageL.cloneNode(true);
+        pg.style.opacity = '';
+        pg.classList.remove('rm-dim');
+        const src = this.pageL.querySelectorAll('canvas'), dst = pg.querySelectorAll('canvas');
+        dst.forEach((c, i) => { try { c.getContext('2d').drawImage(src[i], 0, 0); } catch { /* ignore */ } });
+        backF.insertBefore(pg, backF.querySelector('.rm-shade'));
+      }
       this._sfx('menu_open', { volume: 0.6 });
       this._tween(0.72, (u) => {
         const e = easeIO(u);
@@ -2038,7 +2048,8 @@ export class RestaurantMenu {
       }, () => {
         flap.remove();
         this.pageL.style.opacity = '';
-        this._tween(0.2, (u) => { this.pageL.querySelector('.rm-scroll') && (this.pageL.querySelector('.rm-scroll').style.opacity = String(u)); }, () => {
+        if (L.spread) { this.pageL.classList.remove('rm-dim'); const s0 = this.pageL.querySelector('.rm-scroll'); if (s0) s0.style.opacity = ''; } // [v35 ui-panels] already shown on the cover's back: no fade from blank
+        else this._tween(0.2, (u) => { this.pageL.querySelector('.rm-scroll') && (this.pageL.querySelector('.rm-scroll').style.opacity = String(u)); }, () => {
           this.pageL.classList.remove('rm-dim');
           const s = this.pageL.querySelector('.rm-scroll'); if (s) s.style.opacity = '';
         });

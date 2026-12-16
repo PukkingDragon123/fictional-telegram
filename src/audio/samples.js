@@ -2,10 +2,19 @@
 // Vite turns every clip into a URL (a hashed file in dist/, a data: URI in the single-file build); the clips are
 // fetched and decoded once, in the background right after the audio unlock, most-used names first. A name whose
 // clip is still decoding when it is played starts as soon as it is ready (or is skipped if that takes too long).
+// [v34 sfx] The long loops (./music/*.mp3, ./ambience/*.mp3) are lazy: decoded only when a mood / the ambience
+// asks for them (loadSample), never by loadAllSamples (unless { all: true }), and music can be released again.
 
 const URLS = import.meta.glob('./samples/*.mp3', { eager: true, query: '?url', import: 'default' });
+const LAZY_URLS = import.meta.glob(['./music/*.mp3', './ambience/*.mp3'], { eager: true, query: '?url', import: 'default' }); // [v34 sfx]
 const URL_BY_ID = {};
-for (const [p, u] of Object.entries(URLS)) URL_BY_ID[p.slice(p.lastIndexOf('/') + 1, -4)] = u;
+const EAGER_IDS = [];
+const idOf = (p) => p.slice(p.lastIndexOf('/') + 1, -4);
+for (const [p, u] of Object.entries(URLS)) {
+  URL_BY_ID[idOf(p)] = u;
+  EAGER_IDS.push(idOf(p));
+}
+for (const [p, u] of Object.entries(LAZY_URLS)) URL_BY_ID[idOf(p)] = u;
 
 const buffers = Object.create(null); // id -> AudioBuffer
 const loading = Object.create(null); // id -> Promise<AudioBuffer|null>
@@ -51,11 +60,12 @@ export function loadSample(id, ctx) {
   return loading[id];
 }
 
-/** start decoding every clip (a few at a time, `first` ids before the rest); resolves when all are done */
-export function loadAllSamples(ctx, first = []) {
+/** start decoding every clip (a few at a time, `first` ids before the rest); resolves when all are done.
+ *  The lazy music / ambience loops are left out unless opts.all (offline renders need them). */
+export function loadAllSamples(ctx, first = [], opts = {}) {
   if (ctx) decoder = decoder || ctx;
   const seen = new Set();
-  const order = [...first, ...Object.keys(URL_BY_ID)].filter((id) => URL_BY_ID[id] && !seen.has(id) && seen.add(id));
+  const order = [...first, ...EAGER_IDS, ...(opts.all ? Object.keys(URL_BY_ID) : [])].filter((id) => URL_BY_ID[id] && !seen.has(id) && seen.add(id));
   let i = 0;
   const worker = () => (i < order.length ? loadSample(order[i++], ctx).then(worker) : Promise.resolve());
   return Promise.all([worker(), worker(), worker(), worker()]).then(() => ({
@@ -67,6 +77,11 @@ export function loadAllSamples(ctx, first = []) {
 
 export const sampleIds = () => Object.keys(URL_BY_ID);
 export const sampleBuffer = (id) => buffers[id] || null;
+/** [v34 sfx] forget a decoded clip (a music loop nobody plays any more); it is decoded again on the next use */
+export function releaseSample(id) {
+  delete buffers[id];
+  loading[id] = null;
+}
 export const sampleFailures = () => ({ ...failed });
 
 const split = (s) => (Array.isArray(s) ? s : String(s || '').split(/\s+/).filter(Boolean));

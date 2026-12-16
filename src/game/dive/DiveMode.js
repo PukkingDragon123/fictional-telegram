@@ -375,6 +375,7 @@ export class DiveMode {
         else if (a === 'cardx') this.closeCard();
         else this.cardAction(a, ds);
       },
+      sfx: (n, o) => g.audio?.play?.(n, o), // [v35 ui-panels] hover ticks on the farm card's kit buttons
     });
     this.ui.setGear(this.G);
     this.refreshKit();
