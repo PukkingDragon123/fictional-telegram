@@ -498,7 +498,7 @@ export class StaffUI {
       + [4, -2].map((r) => `<div class="sf-pola sf-pola-empty" style="transform:rotate(${r}deg)"><div class="sf-pola-ph">${ico('staff', 4)}</div><div class="sf-pola-cap"><b>next?</b></div><i class="sf-tape"></i></div>`).join('');
     el.appendChild(e);
     this.dress(e);
-    const n = cb.sticky(`<b>Help Wanted!</b><br>Pin posters on the trees: more job seekers come, and better ones. A Recruiter at the tent helps too.`, { w: 150, h: 40, seed: 12, cls: 'sf-tip' });
+    const n = cb.sticky(`<b>Help Wanted!</b><br>Pin posters on the trees: more job seekers come, and better ones. A Recruiter at the tent helps too.`, { w: 150, h: 40, seed: 12, cls: 'sf-tip sf-empty-tip' });
     el.appendChild(n);
   }
   renderResume(el, c, i, n) {

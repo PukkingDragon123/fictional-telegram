@@ -179,7 +179,7 @@
 .sf-pola-empty.sf-poster .sf-pola-ph img { filter: none; opacity: 1; }
 .sf-pola-empty .sf-pola-cap b { font-family: var(--font2); font-weight: 400; font-size: 18px; color: #8d9cc0; }
 .sf-pola-empty.sf-poster .sf-pola-cap b { color: #b8282c; }
-.sf-empty-tip { margin-top: 18px; }
+.sf-empty-tip { margin: 26px auto 0 !important; }
 /* [v35 ui-panels] staff sheet buttons at a readable size */
 .sf-btn { font-size: 17px; padding: 4px 11px 5px; gap: 5px; }
 .sf-btn.big { font-size: 19px; padding: 6px 14px 7px; }
