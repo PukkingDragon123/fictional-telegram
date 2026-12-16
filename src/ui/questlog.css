@@ -251,3 +251,4 @@
 @keyframes qn-more-bob { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
 .qn-single .qn-more { right: -50px; width: 50px; }
 @media (prefers-reduced-motion: reduce) { .qn-more { animation: none; } }
+.qn-dd > .qn-dhide { visibility: hidden; } /* [v35 ui-panels] a doodle that would sit on the done list */

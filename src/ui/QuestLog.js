@@ -1013,8 +1013,21 @@ export function createQuestLog(root, o = {}) {
   }
   // the done list lives on the left page, or under the quests on a single page
   const doneBox = () => (L.spread ? stage.plc : stage.prc).querySelector('.qn-dlist');
+  // [v35 ui-panels] on a short page the done list runs into the doodles at the bottom ("MINE!" over
+  // "Gotcha!"): any doodle that touches a written line steps aside (hidden) for this layout
+  function declutter() {
+    const box = stage?.plc?.querySelector('.qn-dlist');
+    const dd = stage?.plc?.querySelector('.qn-dd');
+    if (!box || !dd) return;
+    const ink = [...box.querySelectorAll('.qn-w, img')].map((n) => n.getBoundingClientRect()).filter((r) => r.width && r.height);
+    for (const d of dd.children) {
+      d.classList.remove('qn-dhide');
+      const r = d.getBoundingClientRect();
+      if (ink.some((q) => r.left < q.right + 4 && r.right > q.left - 4 && r.top < q.bottom + 4 && r.bottom > q.top - 4)) d.classList.add('qn-dhide');
+    }
+  }
   function renderLeft() {
-    if (L.spread) { stage.plc.innerHTML = leftHTML(); return; }
+    if (L.spread) { stage.plc.innerHTML = leftHTML(); declutter(); return; }
     const box = doneBox();
     if (box) box.innerHTML = doneListHTML();
   }
@@ -1026,6 +1039,7 @@ export function createQuestLog(root, o = {}) {
     // DONE! stamps for quests finished while the book was open
     for (const id of completing) markDone(questEl(id), false);
     moreCheck(); requestAnimationFrame(moreCheck); // [v35 ui-panels]
+    if (L.spread) { declutter(); requestAnimationFrame(declutter); } // [v35 ui-panels]
   }
 
   // [v35 ui-panels] show the "more" flag while the right page has lines below the fold
@@ -1278,7 +1292,7 @@ export function createQuestLog(root, o = {}) {
       sfx('page', { volume: 0.4, pitch: 0.8 });
       if (L.spread) { const l = L.left; puff(l + 4, floor - 12, -80, -20, TL.flip1, 1, 0.6); puff(l + 4, L.top + 20, -70, -10, TL.flip1 + 0.03, 0, 0.5); }
     });
-    once('interactive', TL.flip1, () => { state = 'open'; S.el.classList.add('qn-open'); const w = waiters.open; waiters.open = []; w.forEach((r) => r()); });
+    once('interactive', TL.flip1, () => { state = 'open'; S.el.classList.add('qn-open'); if (L.spread) declutter(); moreCheck(); /* [v35 ui-panels] */ const w = waiters.open; waiters.open = []; w.forEach((r) => r()); });
     // ---- the fox
     if (fox?.ok) stepFox(now, dt, dx);
     stepPuffs(now);
