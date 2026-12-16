@@ -141,6 +141,20 @@ stroke is the same size on every building. This is what makes 150 models look li
 Don't scale textures per model. If a surface reads wrong, change its material or turn it with
 `uv_rot90`, or `uv='cylY90'` on a lathe.
 
+### The art pixel (zoomed in)
+
+The world's plants, trees, flowers and rocks are sprites at **24 texels per unit**. When the camera
+zooms in past the default, the game draws every painted mesh in a separate low-res pass whose pixel
+is one of those sprite texels (1/24 unit on screen, `src/core/artPixel.js`), so buildings pixelate
+exactly like the plants. At the default zoom nothing changes.
+
+- Anything thinner than about **1/24 unit (0.042)** breaks up or vanishes when zoomed in: wires,
+  string lights, thin rods, 1-texel seams. Make a detail at least one art pixel wide, or leave it
+  out.
+- Signs stay readable only when a font pixel is at least two art pixels: size sign cards at
+  `card_size(name, 96)` (8 px per font pixel = 1/12 unit). A shrunk sign turns into coloured blocks.
+- `?artpx=0` turns the pass off, to compare.
+
 ## 4. Cards and signs
 
 Cards are small hand-painted 2D cut-outs (alpha-tested, double-sided with `double=True`). Use them

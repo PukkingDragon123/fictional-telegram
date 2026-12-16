@@ -118,7 +118,7 @@ export class Sky {
       vertexShader: skyVert,
       fragmentShader: skyFrag,
       uniforms: this.uniforms,
-      depthTest: false,
+      depthTest: true, // [v35 artpx] at the far plane: it only fills what nothing has drawn yet (the art pass copies the painted buildings in first)
       depthWrite: false,
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);

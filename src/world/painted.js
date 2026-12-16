@@ -48,6 +48,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'; // [v34 skins] GLBs ship EXT_meshopt_compression (tools/blender/lib/meshopt_glb.mjs)
 import { patchVoxelMaterial } from './weatherFx.js';
 import { skinOf, skinsFor } from './skins.js'; // [v34 skins]
+import { artRegister } from '../core/artPixel.js'; // [v35 artpx]
 import { BeaverChibi } from '../entities/beaverChibi.js'; // [v34 skins] '@vendor' figures
 import { rollLook } from '../data/staffGen.js'; // [v34 skins]
 import { mulberry32 } from '../core/rng.js'; // [v34 skins]
@@ -89,7 +90,7 @@ function texture(name) {
     t.flipY = false; // glTF UVs (v from the top)
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = THREE.NearestFilter; // crisp painted texels up close
-    t.minFilter = THREE.LinearMipmapLinearFilter; // averaged into the low-res pixels from afar (no shimmer)
+    t.minFilter = THREE.NearestMipmapNearestFilter; // [v35 artpx] from afar: the nearest averaged mip, still one flat colour per texel (never a blur)
     t.wrapS = t.wrapT = isSheet(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   }
   texCache.set(name, t);
@@ -350,6 +351,7 @@ export function preloadPainted(ids = PAINTED_IDS) {
 function cloneOf(t) {
   const c = t.clone(true);
   c.userData = { ...t.userData, anchors: { ...t.userData.anchors } };
+  artRegister(c); // [v35 artpx] zoomed in, it pixelates like the sprites
   return c;
 }
 // start loading the buildings right away (main.js awaits preloadPainted() before the world is built)

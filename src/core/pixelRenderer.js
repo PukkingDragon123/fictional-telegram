@@ -19,6 +19,7 @@
 // dithered steps. At night lamps and windows bloom harder.
 import * as THREE from 'three';
 import { fitShadowScissor } from './shadowFit.js'; // [v26 perf]
+import { ArtPass } from './artPixel.js'; // [v35 artpx]
 
 const FS_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -678,11 +679,16 @@ export class PixelRenderer {
       sun.set(-e[0] * 0.75 + (fx / fl) * 0.65, 1.1, -e[2] * 0.75 + (fz / fl) * 0.65).normalize();
     }
     r.setRenderTarget(this.rt);
+    // [v35 artpx] zoomed in, the painted buildings go first at the sprites' pixel size (artPixel.js)
+    if (!this.art) this.art = new ArtPass();
+    let art = false;
+    try { art = this.art.before(r, scene, cam, cameraRig.wupp, this.rt); } catch (err) { console.warn('[artpx]', err); this.art.k = 1; r.setRenderTarget(this.rt); }
     // [v26 perf] only redraw the shadow-map texels that visible receivers can sample (see shadowFit.js)
     const fit = this.shadowFit !== false ? fitShadowScissor(r, scene, cam) : null;
     if (fit) scene.matrixWorldAutoUpdate = false; // fitShadowScissor just updated it
     this.shadowFitFrac = fit ? (fit.shadow.map.scissor.z * fit.shadow.map.scissor.w) / (fit.shadow.map.width * fit.shadow.map.height) : 1;
-    try { r.render(scene, cam); } finally { if (fit) { scene.matrixWorldAutoUpdate = true; fit.shadow.map.scissorTest = false; } }
+    if (art) this.art.hide(r); // [v35 artpx] no clearing; painted meshes only cast shadows here
+    try { r.render(scene, cam); } finally { if (art) this.art.restore(r); if (fit) { scene.matrixWorldAutoUpdate = true; fit.shadow.map.scissorTest = false; } }
     if (u.fogOn.value) {
       // the fog, once per low-res pixel
       const F = this.fogPass;

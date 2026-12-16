@@ -16,6 +16,7 @@
 // Until then: TEMP voxel stand-ins (./tempPieces.js, ./tempRoof.js, ./tempFurniture.js), in the
 // game's palette. TEMP_PIECES lists what still has no painted art.
 import * as THREE from 'three';
+import { artRegister } from '../../../core/artPixel.js'; // [v35 artpx]
 import { voxelMaterial, addGrain } from '../../../core/voxel.js';
 import { glassMaterial } from '../../../entities/extra/facilityModels.js';
 import { WALL_MATS, FLOOR_MATS, WALL_H, ROOF_COLS } from '../../../data/construct.js';
@@ -99,6 +100,7 @@ class Kit {
   // a fitted clone: mode 'edge' (1 along X, keep aspect) | 'tile' (1x1 footprint, keep aspect) | 'box' [w, h, d] (stretch)
   fit(p, mode, box = null) {
     const src = p.obj.clone(true);
+    artRegister(src); // [v35 artpx] painted kit pieces pixelate like the sprites when zoomed in
     const b = new THREE.Box3().setFromObject(src);
     const s = b.getSize(new THREE.Vector3());
     // the manifest's nominal size (world units: [x, y, z]) beats the bounding box when given
