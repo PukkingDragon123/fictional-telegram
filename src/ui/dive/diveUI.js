@@ -247,7 +247,7 @@ export class DiveUI {
     C.querySelector('.pk-x').dataset.a = 'cardx';
     C.querySelectorAll('.row button').forEach((b) => { b.classList.add('pk-btn', 'sm'); if (b.classList.contains('rm')) b.classList.add('stop'); });
     const w = 300, h = C.offsetHeight || 180;
-    C.style.left = `${Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x))}px`;
+    C.style.left = `${Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 26, x))}px`; // [v35 ui-panels] room for the knob
     C.style.top = `${Math.max(h + 70, Math.min(innerHeight - 90, y))}px`;
     C.classList.remove('hidden');
     this.cardOpen = true;

@@ -182,7 +182,7 @@ body.feast-focus .fe-arrow, body.feast-intro .fe-arrow { display: none; }
 
 /* [v35 ui-panels] the feast card's small print up to card size (was 12-14 px) */
 .fe-card-t i { font-size: 16px; }
-.fe-choice b { font-size: 19px; }
+.fe-choice b { font-size: 18px; padding: 0 20px; } /* clear of the number key on the left */
 .fe-hint2 { font-size: 15px; line-height: 1.1; }
 .fe-cost { font-size: 16px; }
 .fe-cost > span { line-height: 20px; padding: 0 5px; border-width: 2px; }
