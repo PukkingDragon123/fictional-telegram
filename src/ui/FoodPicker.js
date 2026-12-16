@@ -18,6 +18,7 @@ import { RARITIES } from '../data/species.js';
 import { bagCanvas, produceCanvas } from './bagArt.js';
 import { spriteImg, spriteCanvas, hasSprite } from './sprites.js';
 import { crispScale } from './uiScale.js'; // [v26 uiscale]
+import { plateImg, glowURL, silhouette, tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] shelf labels, dithered spotlights, stencils, tape
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const isBag = (id) => ['bag', 'made'].includes(FOOD_ITEMS[id]?.kind);
@@ -84,6 +85,12 @@ export class FoodPicker {
     el.className = 'fp ia';
     el.style.setProperty('--fp-plank', `url(${art.plank})`);
     el.style.setProperty('--fp-bracket', `url(${art.bracket})`);
+    // [v35 ui-hud] painted, dithered light pools and tape instead of smooth CSS gradients
+    try {
+      el.style.setProperty('--fp-glow', `url(${glowURL(60, 75)})`);
+      el.style.setProperty('--fp-glow-s', `url(${glowURL(37, 48)})`);
+      el.style.setProperty('--fp-tape', `url(${tapeURL(17, 6, 3)})`);
+    } catch (e) { console.warn('food shelf art', e); }
     el.innerHTML = `
       <div class="fp-plate" aria-live="polite"></div>
       <div class="fp-shelf">
@@ -101,6 +108,18 @@ export class FoodPicker {
     this.$num = el.querySelector('.fp-num');
     this.$items = el.querySelector('.fp-items');
     el.addEventListener('click', (e) => this.onClick(e));
+    // [v35 ui-hud] hovering a bag / crate shows its own paper nameplate (no browser tooltip); leaving puts the pick's back
+    el.addEventListener('pointerover', (e) => {
+      const it = e.target.closest?.('.fp-item');
+      if (!it || e.pointerType === 'touch' || it.dataset.id === this._hov) return;
+      this._hov = it.dataset.id;
+      this.renderPlate(it.dataset.id, true);
+      // the plate hangs over the item you point at, kept on screen
+      const r = it.getBoundingClientRect(), host = el.getBoundingClientRect(), pw = this.$plate.offsetWidth || 200;
+      const left = Math.max(6 - host.left, Math.min(innerWidth - 6 - pw - host.left, r.left + r.width / 2 - host.left - 40));
+      this.$plate.style.left = `${Math.round(left)}px`;
+    });
+    el.addEventListener('pointerleave', () => { if (this._hov) { this._hov = null; this.$plate.style.left = ''; this.renderPlate(); } });
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.appendChild(el);
     this.onResize = () => { this.anchor(); if (this.$hero && FOOD_ITEMS[this.sel]) this.renderHero(); }; // [v26 uiscale] re-fit the hero art (phone <-> wide)
@@ -194,24 +213,27 @@ export class FoodPicker {
       const f = FOOD_ITEMS[it.id];
       const bag = isBag(it.id);
       const empty = !it.locked && it.count <= 0;
+      const n = Math.floor(it.count);
       const b = document.createElement('button');
       b.className = `fp-item ${bag ? 'fp-bag' : 'fp-crate'}${it.id === this.sel ? ' sel' : ''}${empty ? ' empty' : ''}${it.locked ? ' locked' : ''}${f.kind === 'special' ? ' special' : ''}`;
       b.dataset.id = it.id;
-      b.title = it.locked ? `${f.name}: not in stock yet` : `${f.name} (${Math.floor(it.count)})`;
+      // [v35 ui-hud] the name shows on the paper nameplate on hover; screen readers get it here
+      b.setAttribute('aria-label', it.locked ? `${f.name}: not in stock yet` : empty && f.kind === 'bag' ? `${f.name}: empty, buy more on e-Buy` : `${f.name} (${n})`);
       b.setAttribute('role', 'option');
       const art = document.createElement('div');
       art.className = 'fp-art';
-      // cached canvases are shared: show a copy
-      art.appendChild(copyCanvas(bag ? bagCanvas(it.id, { scale: 1, fill: fillOf(it.id, it.count), ghost: it.locked }) : produceCanvas(it.id, 2)));
+      // cached canvases are shared: show a copy. [v35 ui-hud] a bag you've never had is a dark stencil of itself
+      const src = bag ? bagCanvas(it.id, { scale: 1, fill: it.locked ? 1 : fillOf(it.id, it.count) }) : produceCanvas(it.id, 2);
+      art.appendChild(it.locked ? silhouette(src) : copyCanvas(src));
       b.appendChild(art);
-      if (it.locked) b.insertAdjacentHTML('beforeend', `<span class="fp-lock">${this.ico('lock', 1)}</span><span class="fp-buy fp-cart" data-buy="${it.id}" title="Find it on e-Buy">${this.ico('shop', 1)}</span>`);
+      // [v35 ui-hud] one label per item, clipped to the shelf edge under it (never drawn over the art or a neighbour)
+      if (it.locked) b.insertAdjacentHTML('beforeend', `<span class="fp-lab fp-lab-lock">${plateImg('', 'lock', 'fp-lab-a')}${plateImg('', 'cart', 'fp-lab-b')}</span>`);
       else if (empty) {
         // [v33] no green Buy pill over the icon (the user hated it): tapping an empty bag opens e-Buy instead
-        b.title = f.kind === 'bag' ? 'Empty: tap to buy more on e-Buy' : b.title;
-        b.insertAdjacentHTML('beforeend', f.kind === 'bag'
-          ? ''
-          : f.kind === 'made' ? `<span class="fp-src" title="Made by the Bug Grinder">${this.ico('buggrinder', 1)}</span>` : '');
-      } else b.insertAdjacentHTML('beforeend', `<b class="fp-badge">${Math.floor(it.count)}</b>`);
+        b.insertAdjacentHTML('beforeend', f.kind === 'made'
+          ? `<span class="fp-lab fp-lab-src">${this.ico('buggrinder', 1)}</span>`
+          : `<span class="fp-lab">${plateImg('0', 'zero', 'fp-lab-a')}${f.kind === 'bag' ? plateImg('', 'cart', 'fp-lab-b') : ''}</span>`);
+      } else b.insertAdjacentHTML('beforeend', `<span class="fp-lab">${plateImg(n, 'paper')}</span>`);
       if (f.kind === 'special') b.insertAdjacentHTML('beforeend', '<i class="fp-glint"></i>');
       this.$items.appendChild(b);
     }
@@ -231,10 +253,11 @@ export class FoodPicker {
     }
     this.$hero.appendChild(art);
     this.el.querySelector('.fp-hero').classList.toggle('empty', n <= 0);
-    if (this.$num.textContent !== String(n)) this.$num.textContent = String(n);
+    if (this.$num.dataset.n !== String(n)) { this.$num.dataset.n = String(n); this.$num.innerHTML = plateImg(n, n > 0 ? 'brass' : 'zero'); } // [v35 ui-hud] a brass plate on the shelf edge
   }
-  renderPlate() {
-    const id = this.sel, f = FOOD_ITEMS[id];
+  renderPlate(id = this.sel, hover = false) { // [v35 ui-hud] + any item's plate on hover
+    const f = FOOD_ITEMS[id];
+    const rec = this.items.find((x) => x.id === id);
     if (!f) { this.$plate.innerHTML = ''; return; }
     const chips = [];
     if (f.fish) for (const [k, icon, tip] of FISH_CHIPS) {
@@ -250,7 +273,10 @@ export class FoodPicker {
     if (f.fish) where.push(`${this.ico('drop', 1)}water`);
     if (f.bear) where.push(`${this.ico('bowl', 1)}Snack Bowl`);
     if (f.beaver) where.push(`${this.ico('beaverbar', 1)}Snack Bar`);
-    const hint = where.length === 1 ? `tap the ${where[0]}` : `tap ${where.slice(0, -1).join(', ')} or ${where[where.length - 1]}`;
+    let hint = where.length === 1 ? `tap the ${where[0]}` : `tap ${where.slice(0, -1).join(', ')} or ${where[where.length - 1]}`;
+    if (rec?.locked) hint = `not in stock yet: ${this.ico('shop', 1)}e-Buy`; // [v35 ui-hud]
+    else if (rec && rec.count <= 0 && f.kind === 'bag') hint = `empty: more on ${this.ico('shop', 1)}e-Buy`;
+    else if (hover && id !== this.sel) hint = `tap to pick it`;
     const sub = f.brand ? `<span class="fp-brand">${esc(f.brand)}</span>${f.tagline ? ` <q>${esc(f.tagline)}</q>` : ''}` : `<span class="fp-brand">${f.kind === 'special' ? `<b style="color:${RARITIES[f.rarity || 0]?.color}">${esc(RARITIES[f.rarity || 0]?.name || '')}</b> find` : 'Fresh from the farm'}</span>`;
     this.$plate.innerHTML = `
       <div class="fp-tag">
@@ -259,10 +285,11 @@ export class FoodPicker {
         <div class="fp-chips">${chips.join('')}${who.length ? `<span class="fp-sep"></span>${who.join('')}` : ''}</div>
         <div class="fp-hint">${this.ico('cursor_hand', 1)}<span>${hint}</span></div>
       </div>`;
+    this.$plate.classList.toggle('fp-hov', hover); // [v35 ui-hud]
     this.$plate.classList.remove('fp-flip', 'fp-quiet'); void this.$plate.offsetWidth; this.$plate.classList.add('fp-flip');
     // the tag tucks itself away after a moment so it never blocks the pond
     clearTimeout(this._quietT);
-    this._quietT = setTimeout(() => this.$plate?.classList.add('fp-quiet'), 2800);
+    if (!hover) this._quietT = setTimeout(() => this.$plate?.classList.add('fp-quiet'), 2800);
   }
   hop(id) {
     const b = this.$items.querySelector(`.fp-item[data-id="${CSS.escape(id)}"]`);

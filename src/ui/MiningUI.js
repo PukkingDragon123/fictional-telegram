@@ -11,6 +11,7 @@
 import './mining.css';
 import { spriteImg, hasSprite } from './sprites.js';
 import { RES_INFO } from '../game/Resources.js';
+import { injectPanelKit, pkScrews, pkX, pkEmpty, pkWire } from './physical/panelKit.js'; // [v35 ui-panels] the shared wooden-board look
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ico = (n, s = 2) => (hasSprite(n) ? spriteImg(n, s, 'fsm-px') : '');
@@ -70,7 +71,9 @@ export class MiningUI {
     this.closeVein();
     this.closePanel();
     const el = document.createElement('div');
-    el.className = 'fsm-card pop';
+    el.className = 'fsm-card pk-sheet pop'; // [v35 ui-panels] a parchment card
+    injectPanelKit();
+    pkWire(el, (n, o) => this.game.audio?.play(n, o));
     el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.root.appendChild(el);
     this.vein = { v, el };
@@ -89,11 +92,11 @@ export class MiningUI {
       : block ? esc(block)
         : marked ? (working ? 'A beaver is hacking away!' : 'Marked: the next free beaver comes up.') : 'Mark it and a beaver will mine it (1 paid job a sack).';
     V.el.innerHTML = `
-      <div class="fsm-head">${ico(RES_INFO[v.kind].icon, 2)}<b>${VEIN_NAMES[v.kind]}</b><button class="fsm-x" title="Close">X</button></div>
+      <div class="fsm-head">${ico(RES_INFO[v.kind].icon, 2)}<b>${VEIN_NAMES[v.kind]}</b>${pkX()}</div>
       <div class="fsm-bar"><i style="width:${Math.round((left / cap) * 100)}%;background:${RES_INFO[v.kind].color}"></i><span>${left} / ${cap} ${esc(RES_INFO[v.kind].name)}</span></div>
       <div class="fsm-body">${status}${sacks ? `<br><span class="fsm-dim">${sacks} sack${sacks > 1 ? 's' : ''} waiting to be hauled</span>` : ''}</div>
-      <div class="fsm-btns">${m.has('r_mine_pick') ? `<button class="fsm-b ${marked ? 'stop' : 'go'}" ${!marked && block ? 'disabled' : ''}>${ico('pickaxe', 1)} ${marked ? 'Stop mining' : 'Mine it!'}</button>` : ''}</div>`;
-    V.el.querySelector('.fsm-x').onclick = () => this.closeVein();
+      <div class="fsm-btns">${m.has('r_mine_pick') ? `<button class="fsm-b pk-btn ${marked ? 'stop' : 'go'}" ${!marked && block ? 'disabled' : ''}>${ico('pickaxe', 1)} ${marked ? 'Stop mining' : 'Mine it!'}</button>` : ''}</div>`;
+    V.el.querySelector('.pk-x').onclick = () => { this.sfx('close', 0.3); this.closeVein(); };
     const b = V.el.querySelector('.fsm-b');
     if (b) b.onclick = () => { const on = m.toggleMark(v); this.sfx(on ? 'tag' : 'pop_in', 0.4); this.renderVein(); if (on) setTimeout(() => this.closeVein(), 600); };
     V.key = `${left}|${marked}|${working}|${sacks}|${block}`;
@@ -115,9 +118,11 @@ export class MiningUI {
     if (!this.panel) {
       const wrap = document.createElement('div');
       wrap.className = 'fsm-wrap';
-      wrap.innerHTML = '<div class="fsm-panel pop"><div class="fsm-ph"><span class="fsm-pi"></span><h2>The Bear Mine</h2><button class="fsm-x" title="Close">X</button></div><div class="fsm-tabs"></div><div class="fsm-pb"></div></div>';
+      injectPanelKit(); // [v35 ui-panels] a framed wooden board: nameplate, folder tabs, parchment sheet, plank buttons
+      wrap.innerHTML = `<div class="fsm-panel pk-board pk-pop">${pkScrews()}<div class="fsm-ph"><h2 class="pk-plaque"><span class="fsm-pi"></span>The Bear Mine</h2>${pkX()}</div><div class="fsm-tabs"></div><div class="fsm-pb pk-sheet"></div></div>`;
+      pkWire(wrap, (n, o) => this.game.audio?.play(n, o));
       wrap.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); if (ev.target === wrap) this.closePanel(); });
-      wrap.querySelector('.fsm-x').onclick = () => { this.closePanel(); this.sfx('close'); };
+      wrap.querySelector('.pk-x').onclick = () => { this.closePanel(); this.sfx('close'); };
       this.root.appendChild(wrap);
       this.panel = { el: wrap, tab };
       this.sfx('open');
@@ -135,19 +140,20 @@ export class MiningUI {
     const m = this.m, I = m.mineInfo();
     P.el.querySelector('.fsm-pi').innerHTML = ico('mine', 2);
     const tabs = [['crew', 'hardhat', 'Crew'], ['lunch', 'lunchbox', 'Lunch'], ['machines', 'drill', 'Machines'], ['trade', 'res_gold', 'Sell ore']];
-    P.el.querySelector('.fsm-tabs').innerHTML = tabs.map(([id, icon, name]) => `<button class="fsm-tab ${P.tab === id ? 'on' : ''}" data-t="${id}">${ico(icon, 1)}${name}</button>`).join('');
+    P.el.querySelector('.fsm-tabs').innerHTML = tabs.map(([id, icon, name]) => `<button class="fsm-tab pk-tab ${P.tab === id ? 'on' : ''}" data-t="${id}">${ico(icon, 1)}${name}</button>`).join('');
     P.el.querySelectorAll('.fsm-tab').forEach((b) => { b.onclick = () => { this.sfx('page', 0.3); this.openMine(b.dataset.t); }; });
     const body = P.el.querySelector('.fsm-pb');
     let html = '';
     if (P.tab === 'trade') html = this.tradeHtml();
-    else if (!I.open) html = `<div class="fsm-locked">${ico('mine', 3)}<p>Flint's Quarry is still in the fog.<br>Research the <b>Mountain Survey</b> in the Lab.</p></div>`;
-    else if (!I.unlocked) html = `<div class="fsm-locked">${ico('mine', 3)}<p>Flint says there's a fine seam right behind his shack.<br>Research <b>The Bear Mine</b> (Flint &amp; Steel) to dig it.</p></div>`;
+    else if (!I.open) html = pkEmpty({ icon: 'mine', scale: 3, title: 'Still in the fog', text: 'Flint\'s Quarry is hidden up the mountain. Research the <b>Mountain Survey</b> in the Lab.' }); // [v35 ui-panels]
+    else if (!I.unlocked) html = pkEmpty({ icon: 'mine', scale: 3, title: 'A fine seam', text: 'Flint says there\'s one right behind his shack. Research <b>The Bear Mine</b> (Flint &amp; Steel) to dig it.' }); // [v35 ui-panels]
     else if (!I.built && !I.building) html = `<div class="fsm-locked">${ico('mine', 3)}<p>Dig a mine into the quarry wall, then hire worker bears.<br>They dig ore all day. They also eat.</p><button class="fsm-b go big" data-a="build" ${this.game.canAfford(I.buildCost) ? '' : 'disabled'}>${ico('pickaxe', 1)} Dig the mine · ${ico('coin', 1)}${I.buildCost}</button></div>`;
     else if (I.building) html = `<div class="fsm-locked">${ico('hammer', 3)}<p>Digging... the beavers say it's "basically done".</p><div class="fsm-bar big"><i style="width:${Math.round((1 - Math.max(0, I.buildLeft) / I.buildTime) * 100)}%;background:#e8a030"></i><span>${Math.ceil(Math.max(0, I.buildLeft))} s</span></div></div>`;
     else if (P.tab === 'crew') html = this.crewHtml(I);
     else if (P.tab === 'lunch') html = this.lunchHtml(I);
     else html = this.machinesHtml(I);
     body.innerHTML = html + '<div class="fsm-msg"></div>';
+    body.querySelectorAll('.fsm-b').forEach((b) => b.classList.add('pk-btn', ...(b.classList.contains('go') || b.classList.contains('stop') ? [] : ['wood']))); // [v35 ui-panels]
     body.querySelectorAll('[data-a]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); this.act(b.dataset.a, b.dataset); }; });
     P.key = this.panelKey(I);
   }
@@ -183,7 +189,7 @@ export class MiningUI {
     }).join('');
     const room = I.workers.length < I.slots;
     return `<p class="fsm-intro">Worker bears dig ore all day and dump it in the bin. Keep the canteen stocked or they strike.</p>
-      ${rows || '<p class="fsm-dim center">Nobody here yet. Hire your first bear!</p>'}
+      ${rows || pkEmpty({ icon: 'hardhat', scale: 3, text: 'Nobody here yet. Hire your first bear!' })}
       <div class="fsm-foot"><span>${I.workers.length} / ${I.slots} bunks · dug today: <b>${I.dugToday}</b> · all time: <b>${I.dug}</b></span>
       ${room ? `<button class="fsm-b go" data-a="hire" ${this.game.canAfford(I.hirePrice) ? '' : 'disabled'}>${ico('hardhat', 1)} Hire a bear · ${ico('coin', 1)}${I.hirePrice}</button>` : '<span class="fsm-dim">Bunks full</span>'}</div>`;
   }
@@ -211,7 +217,7 @@ export class MiningUI {
       const n = game.res.count(id);
       return `<div class="fsm-row">${ico(R.icon, 2)}<div class="fsm-rc"><b>${esc(R.name)}</b><span>${ico('coin', 1)}${R.value} each · in storage: <b>${n}</b></span></div><button class="fsm-b sm" data-a="sell" data-id="${id}" data-n="1" ${n ? '' : 'disabled'}>Sell 1</button><button class="fsm-b sm go" data-a="sell" data-id="${id}" data-n="all" ${n ? '' : 'disabled'}>All · ${ico('coin', 1)}${n * R.value}</button></div>`;
     }).join('');
-    return `<p class="fsm-intro">Flint buys raw ore. "Fair price." He bites every coin first.</p>${rows || '<p class="fsm-dim center">No ore yet. Mine a vein!</p>'}`;
+    return `<p class="fsm-intro">Flint buys raw ore. "Fair price." He bites every coin first.</p>${rows || pkEmpty({ icon: 'pickaxe', scale: 3, title: 'No ore yet', text: 'Mine a vein, then bring Flint the sacks.' })}`;
   }
 
   // ------------------------------------------------------------------ per frame

@@ -166,6 +166,28 @@ export class Hotbar {
   }
   _hideLabel() { this.$label.classList.remove('on'); this.labelFor = null; }
 
+  // [v35 ui-hud] the same name tooltip for any other HUD button (the camera pad, the food shelf...): above
+  // the button, kept on screen. ms > 0 hides it again after that long (touch).
+  labelAt(el, name, key = '', sub = '', ms = 0) {
+    if (!el?.isConnected || !el.offsetParent) return;
+    clearTimeout(this.lblT);
+    const L = this.$label;
+    L.querySelector('b').textContent = name || '';
+    L.querySelector('kbd').textContent = key || '';
+    L.querySelector('small').textContent = sub || '';
+    L.classList.remove('new');
+    this.labelFor = { el, ext: true };
+    const r = el.getBoundingClientRect();
+    L.style.left = `${Math.round(r.left + r.width / 2)}px`;
+    L.style.top = `${Math.round(r.top - 6)}px`;
+    this._bump(L, 'on');
+    const w = L.offsetWidth, x = r.left + r.width / 2, m = 6;
+    const cx = Math.max(m + w / 2, Math.min(innerWidth - m - w / 2, x));
+    if (cx !== x) L.style.left = `${Math.round(cx)}px`;
+    if (ms > 0) this.lblT = setTimeout(() => this.hideLabelAt(el), ms);
+  }
+  hideLabelAt(el) { if (this.labelFor?.el === el) this._hideLabel(); }
+
   // ------------------------------------------------------------ state
   _onClass(b) {
     const s = this.slots.get(b);

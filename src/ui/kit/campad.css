@@ -1,0 +1,41 @@
+/* [v35 ui-hud] The camera pad as a wooden strip of brass keys (src/ui/kit/campad.js, art: hudArt.js).
+   Overrides the old flat white squares in style.css (.campad / .cp). 2 CSS px per art px, whole-pixel moves. */
+#ui .campad.cp35 {
+  gap: 0; padding: 0; align-items: center; flex-direction: row;
+  filter: drop-shadow(0 3px 0 rgba(20, 10, 4, .45));
+}
+#ui .campad.cp35 .cp-zoom, #ui .campad.cp35 .cp-rot { display: flex; flex-direction: row; gap: 4px; margin: -3px; align-items: flex-start; }
+/* a carved groove + two bolts between the zoom keys and the view keys */
+#ui .campad.cp35 .cp-rot { position: relative; margin-left: 15px; }
+#ui .campad.cp35 .cp-rot::before {
+  content: ''; position: absolute; left: -8px; top: 3px; bottom: 7px; width: 4px; pointer-events: none;
+  background: linear-gradient(90deg, #3b2414 0 2px, #c98f55 2px 4px);
+}
+#ui .campad.cp35 .cp {
+  position: relative; width: 44px; height: 48px; padding: 0 0 4px; margin: 0; border: 0; box-shadow: none; transform: none; opacity: 1;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#ui .campad.cp35 .cp:focus-visible { outline: 2px solid #ffd23f; outline-offset: 0; }
+#ui .campad.cp35 .cp > img { display: block; image-rendering: pixelated; pointer-events: none; transition: translate .08s steps(2); }
+#ui .campad.cp35 .cp:hover > img { translate: 0 -2px; }
+#ui .campad.cp35 .cp.cp-down > img, #ui .campad.cp35 .cp:active > img { translate: 0 4px; scale: 1.12 .88; transition: none; }
+#ui .campad.cp35 .cp.cp-spring > img { animation: cp35-spring .26s steps(4); }
+@keyframes cp35-spring { 0% { scale: .9 1.14; translate: 0 -3px; } 55% { scale: 1.06 .94; translate: 0 0; } 100% { scale: 1; } }
+/* the turn keys rock their arrow a little on hover */
+#ui .campad.cp35 .cp.rl:hover > img { animation: cp35-rl .5s steps(4); }
+#ui .campad.cp35 .cp.rr:hover > img { animation: cp35-rr .5s steps(4); }
+@keyframes cp35-rl { 0%, 100% { rotate: 0deg; } 40% { rotate: -20deg; } 75% { rotate: 6deg; } }
+@keyframes cp35-rr { 0%, 100% { rotate: 0deg; } 40% { rotate: 20deg; } 75% { rotate: -6deg; } }
+
+/* pop in, key by key, whenever the pad comes back (game start, after a cutscene) */
+body:not(.at-title):not(.cine) #ui .campad.cp35 .cp { animation: cp35-pop .42s steps(6) both; animation-delay: calc(var(--i, 0) * 60ms + 150ms); }
+@keyframes cp35-pop { 0% { transform: translateY(14px) scale(.3); opacity: 0; } 45% { transform: translateY(-4px) scale(1.12); opacity: 1; } 75% { transform: scale(.95); } 100% { transform: none; } }
+
+/* one column (phones, iPad portrait: src/ui/campadLayout.js) */
+#ui .campad.cp35.cp-col { flex-direction: column; align-items: center; }
+#ui .campad.cp35.cp-col .cp-zoom, #ui .campad.cp35.cp-col .cp-rot { flex-direction: column; }
+#ui .campad.cp35.cp-col .cp-rot { margin-left: -3px; margin-top: 15px; }
+#ui .campad.cp35.cp-col .cp-rot::before { left: 3px; right: 3px; top: -8px; bottom: auto; width: auto; height: 4px; background: linear-gradient(#3b2414 0 2px, #c98f55 2px 4px); }
+
+@media (prefers-reduced-motion: reduce) { #ui .campad.cp35 .cp, #ui .campad.cp35 .cp > img { animation-duration: 1ms !important; } }

@@ -9,6 +9,7 @@ import { natureCanvas } from '../art/natureArt.js';
 import { spriteImg, hasSprite } from './sprites.js';
 import './blueprint.css';
 import { mountBuildPicker } from './construct/SkinPicker.js'; // [v34 skins]
+import { tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] painted tape on the sheet
 
 const TABS = [
   { id: 'inv', icon: 'mailbox', name: 'Parcels' },
@@ -34,6 +35,17 @@ const TABS = [
 for (const c of BUILD_CATEGORIES) if (!TABS.some((t) => t.id === c.id)) TABS.splice(TABS.findIndex((t) => t.id === 'dig'), 0, { id: c.id, icon: c.icon || 'gear', name: c.name });
 
 const iconCache = new Map();
+
+// [v35 ui-hud] an icon that would sit tiny in its 56x52 well is shown at exactly 2x (nearest), never a fractional size
+function crisp2x(im) {
+  const fit = () => {
+    const w = im.naturalWidth, h = im.naturalHeight;
+    if (!w || !h || im.dataset.k2) return;
+    im.dataset.k2 = '1';
+    if (w * 2 <= 56 && h * 2 <= 52) { im.style.width = `${w * 2}px`; im.style.height = `${h * 2}px`; }
+  };
+  if (im.complete) fit(); else im.addEventListener('load', fit, { once: true });
+}
 
 export class Blueprint {
   constructor(ui) {
@@ -116,12 +128,14 @@ export class Blueprint {
       <div class="bp-back"></div>
       <div class="bp-stamp">BLUEPRINT</div>
       <div class="bp-sheet">
+        <div class="bp-title"><b></b><i></i></div>
         <div class="bp-tabs"></div>
         <div class="bp-items"></div>
       </div>
       <div class="bp-tip"></div>`;
     root.appendChild(el);
     this.el = el;
+    try { el.style.setProperty('--bp-tape-a', `url(${tapeURL(23, 8, 2)})`); el.style.setProperty('--bp-tape-b', `url(${tapeURL(23, 8, 7)})`); } catch { /* optional */ } // [v35 ui-hud]
     const back = this.ui.arrowButton ? this.ui.arrowButton('left') : Object.assign(document.createElement('button'), { textContent: '◀' });
     back.addEventListener('click', () => this.exit());
     el.querySelector('.bp-back').appendChild(back);
@@ -161,9 +175,17 @@ export class Blueprint {
     requestAnimationFrame(() => mountBuildPicker(this)); // [v34 skins] skin tags over the selected skinned build
     const tabs = this.visibleTabs();
     if (!tabs.some((t) => t.id === this.tab)) this.tab = tabs[0]?.id || 'inv';
+    this.showTip(null); // [v35 ui-hud] the old tip never outlives the buttons it was for
+    const cur = TABS.find((t) => t.id === this.tab);
+    const tb = this.el.querySelector('.bp-title');
+    if (tb) { tb.querySelector('b').textContent = cur?.name || ''; tb.querySelector('i').textContent = `SHEET ${String(tabs.indexOf(cur) + 1).padStart(2, '0')} / ${String(tabs.length).padStart(2, '0')}`; } // [v35 ui-hud] the title block names the tab
     const te = this.el.querySelector('.bp-tabs');
-    te.innerHTML = tabs.map((t) => `<button class="bp-tab ${t.id === this.tab ? 'on' : ''}" data-tab="${t.id}" title="${t.name}">${this.tico(t.icon, 2)}${t.id === 'inv' && this.itemsFor('inv').length ? `<i class="bp-badge">${this.itemsFor('inv').reduce((a, b) => a + b.n, 0)}</i>` : ''}</button>`).join('');
-    te.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { game.audio.play('page', { volume: 0.35 }); this.tab = b.dataset.tab; this.render(); this.selectTabTool(); }));
+    te.innerHTML = tabs.map((t) => `<button class="bp-tab ${t.id === this.tab ? 'on' : ''}" data-tab="${t.id}" data-name="${t.name}" aria-label="${t.name}">${this.tico(t.icon, 2)}${t.id === 'inv' && this.itemsFor('inv').length ? `<i class="bp-badge">${this.itemsFor('inv').reduce((a, b) => a + b.n, 0)}</i>` : ''}</button>`).join('');
+    te.querySelectorAll('[data-tab]').forEach((b) => {
+      b.addEventListener('click', () => { game.audio.play('page', { volume: 0.35 }); this.tab = b.dataset.tab; this.render(); this.selectTabTool(); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') { this.showTip(b); game.audio.play('hover', { volume: 0.1 }); } }); // [v35 ui-hud] the tab's name on the paper tip
+      b.addEventListener('pointerleave', () => this.showTip(null));
+    });
     const box = this.el.querySelector('.bp-items');
     const tool = game.tool;
     const sysTab = TABS.find((t) => t.id === this.tab)?.sys; // [v26 resort] a system draws its own tool panel (the Path tool)
@@ -183,7 +205,8 @@ export class Blueprint {
     }
     const items = this.itemsFor(this.tab);
     if (!items.length) {
-      box.innerHTML = `<div class="bp-mode">${this.tico('mailbox', 3)}<span>Empty! ${this.tico('shop', 2)}</span></div>`;
+      const inv = this.tab === 'inv';
+      box.innerHTML = `<div class="bp-mode bp-empty">${this.tico(inv ? 'mailbox' : (cur?.icon || 'mailbox'), 3)}<span><b>${inv ? 'No parcels yet' : 'Nothing on this sheet yet'}</b><small>${inv ? `Builds you buy on ${this.tico('shop', 1)} e-Buy wait here` : `Research and ${this.tico('shop', 1)} e-Buy add more`}</small></span></div>`; // [v35 ui-hud]
       return;
     }
     const beaverless = !this.hasBeavers();
@@ -198,6 +221,7 @@ export class Blueprint {
         <span class="bp-ico">${this.icon(type)}</span>${cost}${needB ? `<i class="bp-lock">${this.tico('beaver', 1)}</i>` : ''}${d.builder === 'beaver' && !free ? '<i class="bp-bv"></i>' : ''}
       </button>`;
     }).join('');
+    for (const im of box.querySelectorAll('.bp-ico img')) crisp2x(im); // [v35 ui-hud] tiny renders at a whole 2x, like the rest of the HUD
     box.querySelectorAll('.bp-item').forEach((b) => {
       b.addEventListener('click', () => {
         const type = b.dataset.type, free = b.dataset.free === '1';

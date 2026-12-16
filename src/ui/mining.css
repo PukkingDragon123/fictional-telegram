@@ -71,3 +71,43 @@ em.lock { font-style: normal; font-size: 12px; opacity: .7; max-width: 120px; te
 .fsm-msg { min-height: 18px; margin-top: 6px; text-align: center; font-family: var(--font-title); font-size: 14px; color: #2a7a1a; }
 .fsm-msg.bad { color: #c03020; }
 @media (max-width: 640px) { .fsm-strip { left: 10px; top: 112px; max-width: 70vw; } .fsm-chip { font-size: 13px; } }
+
+/* [v35 ui-panels] the Bear Mine is a framed wooden board (src/ui/physical/panelKit.js): a nameplate, folder tabs,
+   a parchment sheet, ledger rows, plank buttons; the vein card is a parchment card. Text at the face's crisp sizes. */
+.fsm-panel.pk-board { width: min(640px, calc(100vw - 24px)); max-height: min(86vh, 660px); padding: 0 6px 8px; font-size: 18px; }
+.fsm-panel .fsm-ph { position: relative; z-index: 3; display: flex; align-items: flex-start; justify-content: center; gap: 8px; padding: 0; margin: -26px 0 2px; background: none; border: 0; box-shadow: none; }
+.fsm-panel .fsm-ph h2.pk-plaque { flex: none; height: 44px; padding: 0 12px; font-size: 24px; letter-spacing: 0; }
+.fsm-panel .fsm-ph .pk-x { position: absolute; right: -16px; top: 8px; }
+.fsm-panel .fsm-pi { display: inline-flex; }
+.fsm-panel .fsm-tabs { gap: 4px; padding: 4px 10px 0; margin-bottom: -4px; position: relative; z-index: 2; }
+.fsm-panel .fsm-tab.pk-tab { font-size: 18px; padding: 0 4px 2px; color: #6a4a2a; }
+.fsm-panel .fsm-tab.pk-tab.on { color: #2a1a14; transform: translateY(2px); }
+.fsm-panel .fsm-pb.pk-sheet { margin: 0; padding: 4px 6px; background: none; border-width: 12px 12px 14px 12px; scrollbar-width: none; }
+.fsm-panel .fsm-pb::-webkit-scrollbar { display: none; }
+.fsm-panel .fsm-intro { font-size: 18px; line-height: 1.25; margin: 2px 0 10px; opacity: 1; color: #5a3a1a; }
+.fsm-panel .fsm-row { background: none; border: 0; padding: 6px 4px 7px; margin: 0; gap: 10px;
+  background-image: repeating-linear-gradient(90deg, #c8b088 0 4px, transparent 4px 8px); background-size: 100% 2px; background-position: left bottom; background-repeat: no-repeat; }
+.fsm-panel .fsm-row.mach.built { background-color: #e6f2d0; box-shadow: inset 4px 0 0 #6cae4a; }
+.fsm-panel .fsm-rc b { font-size: 20px; }
+.fsm-panel .fsm-rc span { font-size: 17px; opacity: 1; color: #6a4a2a; }
+.fsm-panel em.hungry, .fsm-panel em.ok, .fsm-panel em.lock { font-size: 16px; }
+.fsm-panel em.ok.big { font-size: 18px; transform: rotate(-4deg); box-shadow: 0 0 0 2px #2a7a1a; padding: 1px 5px 0; }
+.fsm-panel em.strike { font-size: 16px; }
+.fsm-panel .fsm-foot { font-size: 17px; border-top: 0; padding-top: 8px; background-image: repeating-linear-gradient(90deg, #c8b088 0 4px, transparent 4px 8px); background-size: 100% 2px; background-repeat: no-repeat; }
+.fsm-panel .fsm-bar, .fsm-card .fsm-bar { border: 0; box-shadow: 0 0 0 2px #2a1a14; background: #d8c4a0; }
+.fsm-panel .fsm-bar i, .fsm-card .fsm-bar i { box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), inset 0 2px 0 rgba(255,255,255,.35); }
+.fsm-panel .fsm-pails { background: none; border: 0; gap: 6px; }
+.fsm-panel .fsm-pail { border: 0; box-shadow: 0 0 0 2px #9a8a6a; }
+.fsm-panel .fsm-pail.on { box-shadow: 0 0 0 2px #2a1a14; }
+.fsm-panel .pk-btn, .fsm-card .pk-btn { height: 42px; font-size: 19px; }
+.fsm-panel .pk-btn.sm { height: 36px; font-size: 17px; }
+.fsm-panel .fsm-b.big { height: 48px; margin-top: 6px; font-size: 21px; }
+.fsm-panel .fsm-msg { font-size: 18px; }
+.fsm-panel .fsm-warn { font-size: 19px; }
+.fsm-panel .pk-empty { margin: 14px auto 10px; }
+.fsm-card.pk-sheet { width: 300px; padding: 0 2px 2px; background: none; border-width: 12px 12px 14px 12px; font-size: 17px; box-shadow: 0 5px 0 rgba(26, 14, 6, .45); }
+.fsm-card .fsm-head { font-size: 21px; }
+.fsm-card .fsm-head .pk-x { width: 26px; height: 28px; margin: -4px -4px 0 0; }
+.fsm-card .fsm-body { font-size: 17px; line-height: 1.25; }
+.fsm-panel .fsm-b.pk-btn, .fsm-card .fsm-b.pk-btn, .fsm-panel .fsm-b.pk-btn:hover:not(:disabled), .fsm-card .fsm-b.pk-btn:hover:not(:disabled), .fsm-panel .fsm-b.pk-btn:active:not(:disabled) { box-shadow: none; filter: none; }
+.fsm-panel .fsm-b.pk-btn:disabled, .fsm-card .fsm-b.pk-btn:disabled { opacity: 1; }

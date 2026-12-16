@@ -411,6 +411,44 @@ function starURL(filled) {
     return p.url();
   });
 }
+// [v35 ui-panels] the empty reviews page: a clean dinner plate, fork and knife laid out on the cloth, waiting for 5 PM
+function emptyPlateURL() {
+  return cached('emptyplate', () => {
+    const W = 48, H = 16, p = new Pix(W, H), C = (h) => rgb(h);
+    const OL = C('#5a4636'), RIM = C('#fffaf0'), PL = C('#f2ead8'), SH = C('#d6c8aa'), WELL = C('#e6dcc4'), WSH = C('#cbbd9e'), CLOTH = C('#c9b48a');
+    const X0 = 10; // plate left
+    const OUT = [[8, 19], [5, 22], [3, 24], [2, 25], [1, 26], [1, 26], [1, 26], [2, 25], [3, 24], [5, 22], [8, 19]];
+    const IN = { 3: [9, 18], 4: [7, 20], 5: [6, 21], 6: [7, 20], 7: [9, 18] };
+    // soft-edged shadow on the cloth (2 rows, hard pixels)
+    for (let x = 4; x <= 23; x++) p.set(X0 + x, 11, CLOTH);
+    for (let x = 8; x <= 19; x++) p.set(X0 + x, 12, CLOTH);
+    OUT.forEach(([a, b], y) => {
+      for (let x = a; x <= b; x++) {
+        const edge = x === a || x === b || y === 0 || y === 10 || x < OUT[Math.max(0, y - 1)][0] || x > OUT[Math.max(0, y - 1)][1] || x < OUT[Math.min(10, y + 1)][0] || x > OUT[Math.min(10, y + 1)][1];
+        let c = PL;
+        if (edge) c = OL;
+        else if (y <= 2 || (y <= 4 && x <= a + 2)) c = RIM;
+        else if (y >= 8 || (y >= 6 && x >= b - 2)) c = SH;
+        const w = IN[y];
+        if (!edge && w && x >= w[0] && x <= w[1]) c = (y === 3 || x === w[0]) ? WSH : WELL;
+        p.set(X0 + x, y, c);
+      }
+    });
+    p.set(X0 + 11, 4, RIM); p.set(X0 + 12, 4, RIM); p.set(X0 + 16, 6, RIM); // a glint in the well
+    // fork (left), tines up
+    const ST = C('#d4d8e2'), SS = C('#8a90a0'), SO = C('#3a3e4a');
+    const fork = ['o.o.o', 'o.o.o', 'oSoSo', 'ooooo', '.oSo.', '..o..', '..o..', '.oSo.', '.oSo.', '.oSo.', '.ooo.'];
+    fork.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== '.') p.set(2 + x, 1 + y, ch === 'o' ? (y < 4 && x % 2 === 0 ? ST : SO) : SS); }));
+    for (let y = 1; y <= 3; y++) for (const x of [2, 4, 6]) p.set(x, y, ST);
+    p.set(2, 0, SO); p.set(4, 0, SO); p.set(6, 0, SO);
+    // knife (right), blade up, wooden handle
+    const WD = C('#8a5a2a'), WL = C('#b07a3a');
+    const knife = ['.o.', 'oSo', 'oSo', 'oSo', 'oSo', 'oSo', 'ooo', 'oWo', 'oWo', 'oWo', 'oWo', 'ooo'];
+    knife.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '.') return; p.set(41 + x, y, ch === 'o' ? SO : ch === 'S' ? (y < 3 ? ST : SS) : (y % 2 ? WD : WL)); }));
+    for (let y = 1; y <= 5; y++) p.set(42, y, y < 3 ? ST : C('#b8bcca'));
+    return p.url();
+  });
+}
 function dotsURL() {
   return cached('dots', () => { const p = new Pix(6, 3); p.set(1, 1, rgb('#b08a4a')); p.set(2, 1, rgb('#c8a464')); return p.url(); });
 }
@@ -1774,7 +1812,7 @@ export class RestaurantMenu {
     const cw = L.pw - (L.single ? 40 : 56);
     sc.innerHTML = this._html(kind, cw);
     this._wire(sc, kind, cw, live);
-    if (kind === 'cabinet') sc.classList.add('rm-noscroll');
+    if (kind === 'cabinet') sc.classList.add('rm-cabscroll'); // [v35 ui-panels] the 45-trophy cabinet scrolls (was clipped)
     return el;
   }
 
@@ -1837,7 +1875,7 @@ export class RestaurantMenu {
   _reviewsHTML(st) {
     const reviews = (st.reviews || []).slice(0, 30);
     let h = this._head('Les critiques', 'The Reviews');
-    if (!reviews.length) return h + '<div class="rm-empty">No reviews yet.<br>The first suits arrive at 5 PM.</div>';
+    if (!reviews.length) return h + `<div class="rm-empty"><img class="rm-empty-art" src="${emptyPlateURL()}" alt="" width="192" height="64"><b>No reviews yet.</b><span>The table is set. The first suits arrive at 5 PM.</span><span class="rm-empty-sig">- Chef Reynard</span></div>`; // [v35 ui-panels]
     for (const c of COURSES) {
       const list = reviews.filter((r) => c.test(r.stars | 0));
       if (!list.length) continue;
@@ -1863,8 +1901,10 @@ export class RestaurantMenu {
     const top = 26, base = 9;
     const colW = Math.floor((w - 12) / cols);
     const fx = Math.floor((w - colW * cols) / 2);
-    const bandH = single ? 50 : clamp(Math.floor((ah / S - top - base) / rows), 40, 56);
-    const plateH = 15;
+    // [v35 ui-panels] 45 trophies no longer fit one page: the cabinet scrolls, every shelf band is tall enough
+    // for its trophy and a two-line name plate (plates used to spill over the next shelf's trophy)
+    const bandH = single ? 58 : clamp(Math.floor((ah / S - top - base) / rows), 54, 60);
+    const plateH = 21;
     const shelfY = bandH - plateH - 2;
     return { w, h: top + base + bandH * rows, fx, top, base, cols, rows, colW, bandH, shelfY, plateH };
   }
@@ -1895,7 +1935,7 @@ export class RestaurantMenu {
       const plateTop = (g.shelfY + 3) * S;
       inner += done
         ? `<span class="rm-plate rm-name ${a.name.length > 13 ? 'rm-long' : ''}" style="top:${plateTop}px">${esc(a.name)}</span>`
-        : `<span class="rm-plate rm-how" style="top:${plateTop}px"><i>How to get:</i> ${esc(a.hidden ? "It's a secret." : a.desc)}</span>`; // [v33 steam] spoilers
+        : `<span class="rm-plate rm-how" style="top:${plateTop}px"><i>No.</i> ${String(a.n ?? i + 1).padStart(2, '0')}</span>`; // [v35 ui-panels] a short brass number (tap: the "How to get" plaque; the list on the right has it too)
       inner += `<span class="rm-tag ${done ? 'rm-got' : ''}" style="top:${Math.max(4, ty + ih * 0.35) | 0}px"><img src="${coinURL()}" alt="" style="width:14px;height:14px">${a.reward}</span>`;
       h += `<button class="rm-slot" data-id="${a.id}" title="${esc(a.name)}" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px">${inner}</button>`;
     });

@@ -305,3 +305,15 @@
 /* phones: tighter padding */
 .rm-root.rm-single .rm-scroll { padding: 20px 20px 70px; }
 .rm-root.rm-single .rm-plaque-in { padding: 18px 18px 18px; }
+
+/* [v35 ui-panels] cabinet plates: one height for every shelf (fits two lines), text centred; locked = a short brass number */
+.rm-slot .rm-plate { height: 38px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.rm-plate.rm-how { left: 50%; right: auto; transform: translateX(-50%); padding: 3px 10px 4px; font-family: var(--font-title); font-size: 18px; line-height: 19px; white-space: nowrap; color: #4a2e0e; }
+.rm-plate.rm-name.rm-long { left: 4px; right: 4px; }
+.rm-cabscroll { overflow-y: auto; overflow-x: hidden; }
+/* [v35 ui-panels] the empty reviews page: a laid table setting instead of two lonely lines */
+.rm-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 34px 10px; }
+.rm-empty-art { display: block; image-rendering: pixelated; margin-bottom: 10px; }
+.rm-empty b { font-family: var(--font-title); font-weight: 400; font-size: 21px; color: #5a2a14; }
+.rm-empty span { font-family: var(--font-body); font-size: 18px; line-height: 21px; color: #8a6038; max-width: 280px; }
+.rm-empty .rm-empty-sig { font-family: var(--font-title); color: #a0361e; transform: rotate(-3deg); margin-top: 4px; }

@@ -2,14 +2,15 @@
 .bp { position: absolute; inset: 0; pointer-events: none; z-index: 30; font-family: var(--font-body); }
 .bp-back { position: absolute; left: 14px; top: 14px; pointer-events: auto; animation: bp-pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
 .bp-stamp {
-  position: absolute; top: 18px; left: 50%; transform: translateX(-50%) rotate(-2deg);
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
   font-family: var(--font-title); font-size: 36px; letter-spacing: 6px; color: #e8f4ff;
-  padding: 2px 14px; border: 3px solid #e8f4ff; box-shadow: 3px 3px 0 #0b2a5a; background: #1d4f9a;
+  padding: 2px 14px; border: 3px solid #e8f4ff; outline: 3px solid #0b2a5a; box-shadow: 3px 6px 0 #0b2a5a; background: #1d4f9a;
   text-shadow: 2px 2px 0 #0b2a5a; animation: bp-stamp .5s .1s cubic-bezier(.3, 1.8, .5, 1) both;
 }
 .bp-sheet {
-  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
-  width: min(880px, calc(100vw - 24px)); pointer-events: auto;
+  position: absolute; left: 0; right: 0; margin: 0 auto; bottom: 10px; /* [v35 ui-hud] centred by auto margins: no half-pixel translate on the pixel art */
+  /* [v35 ui-hud] the sheet is as wide as what is on it (was a fixed 880px slab with a few slots in a corner) */
+  width: max-content; min-width: min(460px, calc(100vw - 24px)); max-width: min(880px, calc(100vw - 24px)); pointer-events: auto;
   /* blueprint paper: deep blue with a fine chalk grid, a heavier grid every 5 */
   background-color: #1f5aa8;
   background-image:
@@ -19,23 +20,34 @@
     linear-gradient(90deg, rgba(220, 240, 255, .1) 1px, transparent 1px);
   background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
   border: 3px solid #e8f4ff; outline: 3px solid #0b2a5a; box-shadow: 0 6px 0 #0b2a5a, inset 0 0 0 3px #2a6cc0;
-  padding: 8px 10px 10px; animation: bp-up .45s cubic-bezier(.25, 1.5, .5, 1) both;
+  padding: 18px 10px 10px; animation: bp-up .45s cubic-bezier(.25, 1.5, .5, 1) both;
 }
 .bp.out .bp-sheet { animation: bp-down .3s ease-in both; }
 .bp.out .bp-stamp, .bp.out .bp-back { opacity: 0; transition: opacity .2s; }
-.bp-sheet::before, .bp-sheet::after { /* corner tape */
-  content: ''; position: absolute; top: -10px; width: 46px; height: 16px; background: rgba(255, 236, 170, .85);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, .25); transform: rotate(-6deg); left: 18px;
+.bp-sheet::before, .bp-sheet::after { /* corner tape [v35 ui-hud] painted crinkled tape, square to the pixel grid */
+  content: ''; position: absolute; top: -11px; width: 46px; height: 16px; left: 14px;
+  background: var(--bp-tape-a) no-repeat 0 0 / 46px 16px; image-rendering: pixelated;
 }
-.bp-sheet::after { left: auto; right: 18px; transform: rotate(5deg); }
+.bp-sheet::after { left: auto; right: 14px; top: -9px; background-image: var(--bp-tape-b); }
+/* [v35 ui-hud] title block: the tab's name and sheet number on a chalk-ruled plate over the top edge */
+.bp-title {
+  position: absolute; left: 50%; top: -19px; transform: translateX(-50%); display: flex; align-items: stretch; white-space: nowrap;
+  background: #1d4f9a; border: 3px solid #e8f4ff; outline: 3px solid #0b2a5a; box-shadow: 0 3px 0 3px #0b2a5a; pointer-events: none;
+  animation: bp-tpop .3s .12s cubic-bezier(.3, 1.6, .5, 1) both;
+}
+.bp-title b { font-family: var(--font-title); font-weight: normal; font-size: 18px; line-height: 22px; color: #e8f4ff; padding: 0 10px; letter-spacing: 1px; text-shadow: 2px 2px 0 #0b2a5a; }
+.bp-title i { font-style: normal; font-size: 14px; line-height: 22px; color: #b8dcff; padding: 0 7px; border-left: 3px solid #e8f4ff; letter-spacing: 1px; }
+.bp-title b:empty, .bp-title b:empty + i { display: none; }
 .bp-tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
 .bp-tab {
   position: relative; width: 46px; height: 42px; display: grid; place-items: center; cursor: pointer;
-  background: rgba(10, 40, 90, .55); border: 2px dashed #b8dcff; color: #e8f4ff; image-rendering: pixelated;
-  transition: transform .12s;
+  background: #164789; border: 2px solid #7fb2e8; color: #e8f4ff; image-rendering: pixelated;
+  box-shadow: inset 0 -3px 0 #0f3a78, inset 0 2px 0 #2a6cc0; /* [v35 ui-hud] hard stepped bevel, no dashed outline */
+  transition: transform .12s cubic-bezier(.3, 1.6, .5, 1);
 }
-.bp-tab:hover { transform: translateY(-3px) rotate(-3deg); }
-.bp-tab.on { background: #e8f4ff; border-style: solid; border-color: #e8f4ff; box-shadow: 0 3px 0 #0b2a5a; transform: translateY(-3px); }
+.bp-tab:hover { transform: translateY(-3px); border-color: #e8f4ff; }
+.bp-tab:active { transform: translateY(1px) scale(1.06, .9); }
+.bp-tab.on { background: #e8f4ff; border-color: #fff; box-shadow: 0 3px 0 #0b2a5a, inset 0 -3px 0 #b8dcff; transform: translateY(-3px); }
 .bp-tab img { filter: drop-shadow(1px 1px 0 #0b2a5a); }
 .bp-badge { position: absolute; top: -8px; right: -8px; font-style: normal; background: #ff5a3a; color: #fff; font-size: 16px; line-height: 16px; padding: 1px 5px; border: 2px solid #fff; animation: bp-bob 1s infinite; }
 .bp-items { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; min-height: 86px; scrollbar-width: thin; }
@@ -46,7 +58,8 @@
 }
 .bp-item:nth-child(2) { animation-delay: .03s } .bp-item:nth-child(3) { animation-delay: .06s } .bp-item:nth-child(4) { animation-delay: .09s }
 .bp-item:nth-child(5) { animation-delay: .12s } .bp-item:nth-child(6) { animation-delay: .15s } .bp-item:nth-child(n+7) { animation-delay: .18s }
-.bp-item:hover { transform: translateY(-4px) rotate(-2deg) scale(1.05); }
+.bp-item:hover { transform: translateY(-4px); border-color: #e8f4ff; background: rgba(30, 80, 150, .5); } /* [v35 ui-hud] lift, no fractional scale on pixel art */
+.bp-item:active { transform: translateY(0) scale(1.04, .94); }
 .bp-item.sel { background: rgba(232, 244, 255, .25); border: 3px solid #fff; box-shadow: 0 0 0 3px #ffd84a; transform: translateY(-4px); }
 .bp-item.need { opacity: .55; filter: grayscale(.4); }
 .bp-item.shake { animation: bp-shake .35s; }
@@ -59,17 +72,23 @@
 .bp-bv { position: absolute; top: 3px; left: 3px; width: 8px; height: 8px; background: #c08040; border: 1px solid #fff; }
 .bp-mode { display: flex; align-items: center; gap: 12px; color: #e8f4ff; font-size: 32px; padding: 6px 12px; text-shadow: 2px 2px 0 #0b2a5a; }
 .bp-mode .bp-sub { font-size: 16px; opacity: .85; margin-left: auto; }
+/* [v35 ui-hud] empty sheet: a headline and a hint, not a lone 'Empty!' */
+.bp-empty { gap: 14px; padding: 6px 14px 6px 6px; animation: bp-pop .3s cubic-bezier(.3, 1.6, .5, 1) both; }
+.bp-empty > span { display: flex; flex-direction: column; gap: 2px; }
+.bp-empty b { font-family: var(--font-title); font-weight: normal; font-size: 26px; line-height: 28px; color: #fff3c0; }
+.bp-empty small { display: flex; align-items: center; gap: 5px; font-size: 16px; line-height: 18px; color: #b8dcff; text-shadow: 1px 1px 0 #0b2a5a; }
 .bp-tip {
-  position: fixed; transform: translate(-50%, -100%) rotate(-2deg); pointer-events: none; opacity: 0;
-  background: #fffbea; color: #3a2a1a; font-size: 16px; padding: 2px 8px; border: 2px solid #3a2a1a; box-shadow: 2px 2px 0 rgba(0, 0, 0, .3);
+  position: fixed; transform: translate(-50%, -100%); pointer-events: none; opacity: 0; white-space: nowrap; z-index: 2;
+  background: #fffbea; color: #3a2a1a; font-size: 16px; padding: 2px 8px; border: 2px solid #3a2a1a; box-shadow: 2px 2px 0 #0b2a5a;
   transition: opacity .12s;
 }
 .bp-tip.on { opacity: 1; }
 body.blueprint #toolbar, body.blueprint .hud-left, body.blueprint .bigclock-host { opacity: 0; pointer-events: none; transition: opacity .25s; }
-@keyframes bp-up { from { transform: translate(-50%, 120%) rotate(3deg); } to { transform: translate(-50%, 0) rotate(0); } }
-@keyframes bp-down { to { transform: translate(-50%, 130%) rotate(-3deg); } }
+@keyframes bp-up { from { transform: translateY(120%) rotate(3deg); } to { transform: none; } } /* [v35 ui-hud] no -50% (auto-margin centring) */
+@keyframes bp-down { to { transform: translateY(130%) rotate(-3deg); } }
+@keyframes bp-tpop { from { transform: translateX(-50%) scale(0); } to { transform: translateX(-50%); } }
 @keyframes bp-pop { from { transform: scale(0); } to { transform: scale(1); } }
-@keyframes bp-stamp { from { transform: translateX(-50%) scale(2.4) rotate(-12deg); opacity: 0; } to { transform: translateX(-50%) rotate(-2deg); opacity: 1; } }
+@keyframes bp-stamp { from { transform: translateX(-50%) scale(2.4) rotate(-12deg); opacity: 0; } 70% { transform: translateX(-50%) rotate(-2deg); opacity: 1; } to { transform: translateX(-50%); opacity: 1; } } /* [v35 ui-hud] lands square */
 @keyframes bp-bob { 50% { transform: translateY(-3px); } }
 @keyframes bp-shake { 25% { transform: translateX(-5px) rotate(-4deg); } 75% { transform: translateX(5px) rotate(4deg); } }
 @media (max-width: 640px) {

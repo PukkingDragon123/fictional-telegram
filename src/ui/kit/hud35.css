@@ -1,0 +1,32 @@
+/* [v35 ui-hud] HUD polish that sits on top of pieces whose base CSS lives in shared files
+   (questlog.css: the quest slip; style.css: the creature-cam chip). Runtime art (torn edge, slate frame)
+   is injected by src/ui/kit/hud35.js. */
+
+/* ---- the quest slip next to the notebook: wraps and sizes to fit (was one line, "Research the Beaver Sn...") */
+.qn .qn-peek {
+  height: auto; width: max-content; max-width: 236px; min-height: 26px; padding: 5px 8px 6px 22px;
+  white-space: normal; overflow: visible; clip-path: none; rotate: 0deg; /* straight: pixel text stays crisp */
+  line-height: 17px; text-align: left; box-shadow: inset 0 -2px 0 #e0d0aa;
+  filter: drop-shadow(2px 3px 0 rgba(30, 16, 8, .35));
+}
+.qn .qn-peek-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }
+/* the torn right edge, painted (hudArt.tornEdgeURL), repeats down however tall the slip is */
+.qn .qn-peek::after { content: ''; position: absolute; right: -6px; top: 0; bottom: 0; width: 6px; background: var(--qn-torn) repeat-y 0 0 / 6px 16px; image-rendering: pixelated; pointer-events: none; }
+.qn .qn-peek:hover { transform: translateX(3px) rotate(0deg); }
+
+/* ---- the creature cam chip: a walnut slate with a REC light, the camera, the name and a close key */
+#ui .trackchip.tc35 {
+  gap: 8px; padding: 0 2px; background: none; box-shadow: none; color: #fdf4d8;
+  font-family: var(--font-title), sans-serif; font-size: 20px; line-height: 24px;
+  filter: drop-shadow(0 3px 0 rgba(20, 10, 4, .5));
+  pointer-events: auto; /* the chip always had a click-to-stop handler, but #ui is pointer-events:none, so it never got the click */
+}
+#ui .trackchip.tc35:not(.on) { pointer-events: none; }
+#ui .trackchip.tc35 .tc-rec { display: flex; align-items: center; gap: 3px; font: 400 13px/14px var(--font-title), sans-serif; color: #ff8a7a; letter-spacing: 1px; }
+#ui .trackchip.tc35 .tc-rec img { animation: tc35-blink 1.2s steps(1) infinite; }
+@keyframes tc35-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .15; } }
+#ui .trackchip.tc35 b { font-weight: 400; white-space: nowrap; text-shadow: 2px 2px 0 #1f120a; }
+#ui .trackchip.tc35 .tc-x { display: grid; place-items: center; width: 22px; height: 22px; background: #6b4220; box-shadow: 0 0 0 2px #1f120a, inset 0 2px 0 #8b5a2b; transition: transform .08s steps(2); }
+#ui .trackchip.tc35:hover .tc-x { background: #8b5a2b; transform: rotate(90deg); }
+#ui .trackchip.tc35:active .tc-x { transform: translateY(2px); }
+#ui .trackchip.tc35 > img { display: block; }

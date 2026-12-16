@@ -13,6 +13,7 @@ import { SNAPP } from '../../data/digDialogue.js';
 import { findPix, crustPix, findURL, silhouettePix, pixURL } from './findArt.js';
 import { spriteImg, hasSprite } from '../sprites.js';
 import { injectDigCSS } from './digCss.js';
+import { injectPanelKit, pkScrews, pkX, pkEmpty, pkWire } from '../physical/panelKit.js'; // [v35 ui-panels]
 
 const NT = import.meta.glob('../NpcTalk3D.js', { eager: true })['../NpcTalk3D.js'] || {};
 const BW = 112, BH = 76;
@@ -32,6 +33,7 @@ export const labBenchOpen = () => !!current;
 class LabBench {
   constructor(sys, { tab = 'bench' } = {}) {
     injectDigCSS();
+    injectPanelKit(); // [v35 ui-panels]
     this.sys = sys;
     this.game = sys.game;
     this.tab = tab;
@@ -39,18 +41,20 @@ class LabBench {
     this.state = 'idle'; // idle | cleaning | done
     const el = (this.el = document.createElement('div'));
     el.className = 'lb-wrap';
-    el.innerHTML = `<div class="lb-box">
-      <div class="lb-top"><div class="lb-face"></div><h2>Snapp's Lab Bench</h2><div class="lb-tabs"></div><button class="lb-x">✕</button></div>
-      <div class="lb-body"></div></div>`;
+    // [v35 ui-panels] a framed wooden board: Snapp's portrait in a brass slot, a nameplate, folder tabs, a parchment sheet
+    el.innerHTML = `<div class="lb-box pk-board pk-pop">${pkScrews()}
+      <div class="lb-top"><div class="lb-face pk-slate"></div><h2 class="pk-plaque">Snapp's Lab Bench</h2><div class="lb-tabs"></div>${pkX()}</div>
+      <div class="lb-body pk-sheet"></div></div>`;
     (this.game.ui?.root || document.body).appendChild(el);
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.addEventListener('wheel', (e) => e.stopPropagation());
-    el.querySelector('.lb-x').addEventListener('click', () => this.close());
+    el.querySelector('.pk-x').addEventListener('click', () => this.close());
+    pkWire(el, (n, o) => this.game.audio?.play?.(n, o)); // [v35 ui-panels] hover ticks
     el.addEventListener('click', (e) => { if (e.target === el) this.close(); });
     this.onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); } };
     window.addEventListener('keydown', this.onKey, true);
     // a live 3D Snapp in the corner (the neighbours' portrait renderer)
-    try { const f = el.querySelector('.lb-face'); f.style.cssText = 'position:relative;overflow:hidden;width:64px;height:64px;flex:none;border:3px solid #2a1a14;background:#c8a46a'; this.face = NT.createNpcTalk?.(f, { npc: 'snapp', frame: 'bust', ps: 2 }) || null; } catch { this.face = null; }
+    try { const f = document.createElement('div'); f.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;width:64px;height:64px;background:#c8a46a'; el.querySelector('.lb-face').appendChild(f); this.face = NT.createNpcTalk?.(f, { npc: 'snapp', frame: 'bust', ps: 2 }) || null; } catch { this.face = null; }
     this.wasPaused = this.game.state.paused;
     this.game.state.paused = true;
     this.game.audio?.play?.('open', { volume: 0.35 });
@@ -69,7 +73,8 @@ class LabBench {
   render() {
     const tabs = [['bench', 'Bench'], ['collection', 'Collection'], ...(this.sys.has('r_dig_vial') ? [['vial', 'Vial']] : [])];
     const T = this.el.querySelector('.lb-tabs');
-    T.innerHTML = tabs.map(([id, n]) => `<button class="lb-tab${id === this.tab ? ' on' : ''}" data-t="${id}">${n}</button>`).join('');
+    const TI = { bench: 'dig_survey', collection: 'dig_museum', vial: 'dig_vial' }; // [v35 ui-panels] folder tabs with their icons
+    T.innerHTML = tabs.map(([id, n]) => `<button class="lb-tab pk-tab${id === this.tab ? ' on' : ''}" data-t="${id}">${ico(TI[id], 1)}${n}</button>`).join('');
     T.querySelectorAll('.lb-tab').forEach((b) => b.addEventListener('click', () => { this.tab = b.dataset.t; this.game.audio?.play?.('page', { volume: 0.35 }); this.render(); }));
     const B = this.el.querySelector('.lb-body');
     if (this.tab === 'collection') this.renderCollection(B);
@@ -84,11 +89,11 @@ class LabBench {
     const specs = crate.map((it) => {
       const F = FIND_BY_ID[it.id];
       return `<div class="lb-spec${it.uid === this.sel ? ' on' : ''}" data-u="${it.uid}"><img src="${pixURL(crustPix(it.id, it.uid % 97, 1), 2)}" width="36" height="36" alt=""><span><i style="background:${RARITY_COLORS[F.r]}"></i>${esc(it.from || 'Dig site')}</span></div>`;
-    }).join('') || '<div class="lb-empty">Empty. Go dig! Tap a flagged mound at a dig site.</div>';
+    }).join('') || pkEmpty({ icon: 'dig_brush', scale: 3, text: 'Empty. Go dig! Tap a flagged mound at a dig site.' }); // [v35 ui-panels]
     B.innerHTML = `
-      <div class="lb-crate"><h3>The crate (${crate.length})</h3>${specs}</div>
+      <div class="lb-crate f-wood_dark"><h3>The crate (${crate.length})</h3>${specs}</div>
       <div class="lb-mid">
-        <div class="lb-say">${esc(crate.length ? pick(SNAPP.bench) : 'Nothing to clean. Bring me rocks. Interesting ones.')}</div>
+        <div class="lb-say pk-say">${esc(crate.length ? pick(SNAPP.bench) : 'Nothing to clean. Bring me rocks. Interesting ones.')}</div>
         <canvas class="lb-cv" width="${BW}" height="${BH}"></canvas>
         <div class="lb-under"></div>
       </div>`;
@@ -134,15 +139,15 @@ class LabBench {
     const val = findValue(it.id, it.cond);
     const room = this.sys.displayRoom();
     U.innerHTML = `
-      <div class="lb-card"><img src="${findURL(it.id, 1, 3)}" width="72" height="72" alt="">
-        <div><div class="nm">${esc(F.name)} <span style="font-size:13px;color:#fff;background:${RARITY_COLORS[F.r]};border:2px solid #2a1a14;padding:0 5px">${RARITY_NAMES[F.r]}</span>
-        <span style="font-family:var(--font-title);font-size:14px;color:${C.color};border:2px solid ${C.color};padding:0 4px;display:inline-block;transform:rotate(-5deg)">${C.stamp}</span></div>
+      <div class="lb-card"><img src="${findURL(it.id, 1, 3)}" width="72" height="72" alt="" class="pk-slate" style="width:84px;height:84px;padding:0">
+        <div><div class="nm">${esc(F.name)} <span style="font-size:16px;color:#fff;background:${RARITY_COLORS[F.r]};box-shadow:0 0 0 2px #2a1a14;padding:1px 6px 0;text-shadow:1px 1px 0 #2a1a14">${RARITY_NAMES[F.r]}</span>
+        <span style="font-family:var(--font-title);font-size:17px;color:${C.color};box-shadow:0 0 0 2px ${C.color};padding:1px 5px 0;margin-left:4px;display:inline-block;transform:rotate(-5deg)">${C.stamp}</span></div>
         <div class="er">${esc(F.era)} · ${F.kind === 'amber' ? 'Amber' : esc(GROUP_NAMES[F.group] || 'Fossil')}</div>
         <div class="fc">"${esc(F.fact)}"</div></div></div>
       <div class="lb-btns">
-        <button class="lb-b gold" data-a="show" ${room ? '' : 'disabled title="The case is full: take something down in Collection"'}>${ico('dig_museum', 1)} Display</button>
-        <button class="lb-b green" data-a="sell">${ico('coin', 1)} Sell ${val}</button>
-        <button class="lb-b" data-a="keep">${ico('dig_vial', 1)} Keep${this.sys.has('r_dig_vial') ? ' (for vials)' : ''}</button>
+        <button class="lb-b pk-btn gold" data-a="show" ${room ? '' : 'disabled title="The case is full: take something down in Collection"'}>${ico('dig_museum', 1)} Display</button>
+        <button class="lb-b pk-btn go" data-a="sell">${ico('coin', 1)} Sell ${val}</button>
+        <button class="lb-b pk-btn wood" data-a="keep">${ico('dig_vial', 1)} Keep${this.sys.has('r_dig_vial') ? ' (for vials)' : ''}</button>
       </div>`;
     U.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => this.act(b.dataset.a)));
   }
@@ -181,8 +186,8 @@ class LabBench {
     };
     const tickets = this.sys.has('r_dig_museum') ? `Museum open: about ${this.sys.ticketCoins()} coins of tickets each morning.` : 'Research the Museum Wing and the display sells tickets every morning.';
     B.innerHTML = `<div class="lb-mid" style="align-items:stretch">
-      <div class="lb-say">On display: ${shownN}/9. ${esc(tickets)}</div>
-      ${Object.entries(groups).map(([g, list]) => `<div style="font-family:var(--font-title);font-size:15px;color:#6a3a14;margin-top:4px">${esc(GROUP_NAMES[g] || g)}</div><div class="lb-grid">${list.map(cell).join('')}</div>`).join('')}
+      <div class="lb-say pk-say" style="align-self:center">On display: ${shownN}/9. ${esc(tickets)}</div>
+      ${Object.entries(groups).map(([g, list]) => `<div class="lb-group">${esc(GROUP_NAMES[g] || g)}</div><div class="lb-grid">${list.map(cell).join('')}</div>`).join('')}
     </div>`;
     B.querySelectorAll('.lb-cell[data-id]').forEach((c) => c.addEventListener('click', () => {
       const id = c.dataset.id;
@@ -195,12 +200,12 @@ class LabBench {
 
   renderVial(B) {
     const R = this.sys.vialPlan();
-    const slot = (it, kind) => `<div class="lb-slot${it ? ' ok' : ''}">${it ? `<img src="${findURL(it.id, 1, 2)}" width="48" height="48" alt="">` : `<span style="font-size:12px;font-family:var(--font-title);color:#8a6a44">${kind}</span>`}</div>`;
-    B.innerHTML = `<div class="lb-mid"><div class="lb-say">${esc(pick(SNAPP.vial))}</div>
+    const slot = (it, kind) => `<div class="lb-slot${it ? ' ok' : ''}">${it ? `<img src="${findURL(it.id, 1, 2)}" width="48" height="48" alt="">` : `<span style="font-size:15px;font-family:var(--font-title);color:#8a6a44">${kind}</span>`}</div>`;
+    B.innerHTML = `<div class="lb-mid"><div class="lb-say pk-say">${esc(pick(SNAPP.vial))}</div>
       <div class="lb-vial">
         <div class="lb-slots">${slot(R.amber, 'amber')}<span>+</span>${R.fossils.map((f) => slot(f, 'fossil')).join('')}${[0, 1, 2].slice(R.fossils.length).map(() => slot(null, 'fossil')).join('')}<span>=</span><div class="lb-slot ok">${ico('dig_vial', 3)}</div></div>
         <div class="lb-note">One amber and three cleaned fossils from the drawer (not the ones on display). You have <b>${this.sys.vials()}</b> vial${this.sys.vials() === 1 ? '' : 's'}.<br>To use one: tap an adult fish in your pond, then the green <b>Vial</b> button.</div>
-        <button class="lb-b gold" data-a="brew" ${R.ok ? '' : 'disabled'}>${ico('dig_vial', 1)} Brew a Primordial Vial</button>
+        <button class="lb-b pk-btn gold" data-a="brew" ${R.ok ? '' : 'disabled'}>${ico('dig_vial', 1)} Brew a Primordial Vial</button>
       </div></div>`;
     B.querySelector('[data-a="brew"]').addEventListener('click', () => {
       if (!this.sys.brew()) return;

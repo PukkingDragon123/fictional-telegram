@@ -133,6 +133,22 @@ html body .ind-pc .btn:hover { transform: translateY(calc(var(--P) * -1)); backg
 html body .ind-pc .btn:active { transform: translateY(var(--P)); border-image: none; box-shadow: inset 0 var(--P) 0 #fff6d8, 0 0 0 var(--P) #4a3020; }
 html body .ind-pc .btn.red { background: #f8b8a6; } html body .ind-pc .btn.green { background: #b4e48a; } html body .ind-pc .btn.gold { background: #ffd860; }
 .ind-airstamp { right: calc(var(--P) * 14); top: calc(var(--P) * 16); }
+/* [v35 ui-panels] the card header: title on top, the status light under it (was squashed onto one line under the stamp);
+   print sizes up to the face's readable sizes; bigger form buttons */
+.ind-pc .who { align-items: flex-start; padding-right: 120px; }
+.ind-pc .who > div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.ind-pc .st { font-size: 17px; }
+.ind-pc .sec > b { font-size: 15px; }
+.ind-pc .row { font-size: 17px; }
+.ind-pc .small { font-size: 15px; line-height: 1.25; }
+.ind-pc .eff { font-size: 17px; }
+.ind-pc .ord, .ind-pc .rcp { font-size: 16px; }
+.ind-pc .rcp .tm, .ind-pc .ord .tm { font-size: 14px; }
+.ind-pc .ib { width: 60px; height: 60px; }
+.ind-pc .ib img { width: 48px; height: 48px; }
+.ind-airstamp { top: calc(var(--P) * 20); }
+html body .ind-pc .btn { font-size: 18px; padding: 5px 14px 6px; gap: 6px; }
+html body .ind-pc .btn img { width: 18px; height: 18px; }
 `;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

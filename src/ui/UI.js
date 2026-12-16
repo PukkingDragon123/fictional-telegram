@@ -39,6 +39,8 @@ import { ynPair, confirmHTML } from './ynButtons.js'; // [v27 knobs] painted YES
 import { speakLine } from '../audio/voiceLines.js'; // [v32] voice lines
 import { StatusBubbles } from './statusBubbles.js'; // [v33 bubble] round status bubbles over eggs / dates / fry
 import { Hotbar } from './kit/hotbar.js'; // [v33 kit] hotbar polish: hover / press / unlock ceremony, the tutorial's kitIntroduce
+import { dressCamPad } from './kit/campad.js'; // [v35 ui-hud] the camera pad's look and feel
+import { glyphImg } from './kit/hudArt.js'; // [v35 ui-hud]
 import { SHIP as SHIP_TIERS } from '../game/Delivery.js'; // [v33 kit] e-Buy shipping tiers
 const VOICE_WHO = { fox: 'fox', bear: 'bear', cub: 'cub', ceo: 'ceo', moose: 'bear', beaver: 'cub', deer: 'fox', turtle: 'turtle', otter: 'otter', duck: 'duck' };
 const C = (name) => comp[`./${name}.js`] || null;
@@ -361,12 +363,12 @@ export class UI {
     this.flashTransition?.('zoom');
     if (!this.trackChip) {
       const c = document.createElement('div');
-      c.className = 'trackchip';
+      c.className = 'trackchip tc35'; // [v35 ui-hud] a walnut slate (src/ui/kit/hud35.css)
       c.addEventListener('click', () => this.stopTracking());
       this.root.appendChild(c);
       this.trackChip = c;
     }
-    this.trackChip.innerHTML = `${hasSprite('camera') ? ico('camera', 2) : ''}<b>${esc(label)}</b><i>✕</i>`;
+    this.trackChip.innerHTML = `<span class="tc-rec">${glyphImg('rec', 2)}REC</span>${hasSprite('camera') ? ico('camera', 2) : ''}<b>${esc(label)}</b><i class="tc-x">${glyphImg('close', 2)}</i>`; // [v35 ui-hud] painted REC light + close key (was a system-font ✕)
     this.trackChip.classList.add('on');
     game.audio.play('click', { volume: 0.35, pitch: 1.3 });
   }
@@ -393,8 +395,9 @@ export class UI {
     pad.className = 'campad';
     const b = (cls, icon, title) => `<button class="cp ${cls}" title="${title}">${hasSprite(icon) ? ico(icon, 2) : ''}</button>`;
     pad.innerHTML = `<div class="cp-zoom">${b('zin', 'zoom_in', 'Zoom in (Z / wheel)')}${b('zout', 'zoom_out', 'Zoom out (X / wheel)')}</div>
-      <div class="cp-rot"><button class="cp rl" title="Turn the view left (Q)"><img class="cp-rimg" src="${pixIcon('rotate', 2)}" alt=""></button>${b('home', 'home', 'Back to the pond')}<button class="cp rr" title="Turn the view right (E)"><img class="cp-rimg" src="${pixIcon('rotate', 2)}" alt=""></button></div>`;
+      <div class="cp-rot">${b('rl', 'rotate_left', 'Turn the view left (Q)')}<button class="cp home" title="Back to the pond">${glyphImg('home', 2)}</button>${b('rr', 'rotate_right', 'Turn the view right (E)')}</div>`; // [v35 ui-hud] the game's own ring-arrow sprites + a painted cabin glyph
     this.root.appendChild(pad);
+    dressCamPad(pad, this); // [v35 ui-hud] brass keys on a wooden strip, hover names, press squash (src/ui/kit/campad.js)
     this.campadStop = autoPlaceCamPad(pad); // [v26 uiscale] never on the toolbar / food shelf (phones, iPad portrait)
     const act = {
       zin: () => game.rig.zoom(0.94), zout: () => game.rig.zoom(1.065),

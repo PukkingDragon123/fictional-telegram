@@ -12,6 +12,7 @@
 import './hud.css';
 import { spriteImg } from './sprites.js';
 import { paperTexture, PX } from './paper.js';
+import { injectHud35 } from './kit/hud35.js'; // [v35 ui-hud] quest slip + creature-cam slate art
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const fmt = (n) => Math.round(Math.max(0, Number(n) || 0)).toLocaleString('en-US');
@@ -37,7 +38,7 @@ function tagURL(tw, th) {
     const inside = (i, j) => {
       if (i < 0 || j < 0 || i >= tw || j >= th) return false;
       if (j < N && (i < N - j || i > tw - 1 - (N - j))) return false;
-      if (Math.hypot(i - cx, j - cy) < 1.6) return false; // hole
+      if (Math.hypot(i - cx, j - cy) < 1.2) return false; // hole (the string shows through it)
       return true;
     };
     const ink = [59, 36, 20];
@@ -46,10 +47,10 @@ function tagURL(tw, th) {
       if (!inside(i, j)) { p[k + 3] = 0; continue; }
       const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1);
       const r = Math.hypot(i - cx, j - cy);
-      if (edge && r > 2.4) { p[k] = ink[0]; p[k + 1] = ink[1]; p[k + 2] = ink[2]; continue; }
-      if (r < 3.2) { // brass grommet
-        const lit = (i - cx) + (j - cy) < 0;
-        const col = lit ? [246, 230, 172] : [141, 108, 50];
+      if (edge && r > 3.4) { p[k] = ink[0]; p[k + 1] = ink[1]; p[k + 2] = ink[2]; continue; }
+      if (r < 3.5) { // [v35 ui-hud] a round brass grommet: dark inner rim, a lit ring, an ink outline (was a muddy half-dark blob)
+        const lit = (i - cx) + (j - cy) <= 0;
+        const col = r < 1.5 ? [92, 66, 25] : r < 2.5 ? (lit ? [246, 230, 172] : [220, 189, 114]) : r < 2.9 ? (lit ? [220, 189, 114] : [141, 108, 50]) : ink;
         p[k] = col[0]; p[k + 1] = col[1]; p[k + 2] = col[2];
         continue;
       }
@@ -70,6 +71,7 @@ function tagURL(tw, th) {
 export class Hud {
   constructor(container, opts = {}) {
     this.opts = opts;
+    injectHud35(); // [v35 ui-hud]
     this.icon = typeof opts.icon === 'function' ? opts.icon : (n, s) => spriteImg(n, s);
     this.sfx = (n, o) => { if (typeof opts.sfx === 'function') { try { opts.sfx(n, o); } catch { /* optional */ } } };
     this.v = { coins: 0, rating: 0, charm: 0 };

@@ -263,7 +263,16 @@ export class StaffUI {
       meta.appendChild(note);
     }
     const rows = el.querySelector('.sf-rows');
-    if (!L.length) rows.appendChild(cb.hand('No staff yet. Build a Beaver Lodge, or an Interview Tent and hire some.', { maxW: 600, color: INK_BLUE }));
+    if (!L.length) {
+      rows.appendChild(cb.hand('No staff yet. Build a Beaver Lodge, or an Interview Tent and hire some.', { maxW: 600, color: INK_BLUE }));
+      // [v35 ui-panels] the empty binder: three taped-in photo slots waiting for a face, and a how-to sticky note
+      const e = document.createElement('div');
+      e.className = 'sf-empty';
+      e.innerHTML = [-5, 3, -2].map((r, i) => `<div class="sf-pola sf-pola-empty" style="transform:rotate(${r}deg)"><div class="sf-pola-ph">${ico('staff', 4)}</div><div class="sf-pola-cap"><b>No. ${i + 1}?</b></div><i class="sf-tape"></i></div>`).join('');
+      rows.appendChild(e);
+      this.dress(e);
+      rows.appendChild(cb.sticky(`${ico('st_tent', 2)} <b>How to hire</b><br>Build an Interview Tent (Build, Beaver Works), then tap it.`, { w: 132, h: 40, seed: 5, cls: 'sf-tip sf-empty-tip' }));
+    }
     for (const r of L) {
       const home = sys.byKey(r.home);
       const hurt = r.hurt && (r.hurt.state === 'down' || r.hurt.state === 'limp');
@@ -482,7 +491,14 @@ export class StaffUI {
     const cb = this.cb;
     el.appendChild(cb.title('Interviews'));
     this.headStrip(el);
-    const n = cb.sticky(`<b>Help Wanted!</b><br>Pin posters on the trees: more job seekers come, and better ones. A Recruiter at the tent helps too.`, { w: 130, h: 44, seed: 12, cls: 'sf-tip' });
+    // [v35 ui-panels] an empty line outside the tent: a taped-up Help Wanted poster, two empty chairs worth of photo slots, the tip
+    const e = document.createElement('div');
+    e.className = 'sf-empty sf-empty-line';
+    e.innerHTML = `<div class="sf-pola sf-pola-empty sf-poster" style="transform:rotate(-3deg)"><div class="sf-pola-ph">${ico('st_poster', 5)}</div><div class="sf-pola-cap"><b>HELP WANTED</b></div><i class="sf-tape"></i></div>`
+      + [4, -2].map((r) => `<div class="sf-pola sf-pola-empty" style="transform:rotate(${r}deg)"><div class="sf-pola-ph">${ico('staff', 4)}</div><div class="sf-pola-cap"><b>next?</b></div><i class="sf-tape"></i></div>`).join('');
+    el.appendChild(e);
+    this.dress(e);
+    const n = cb.sticky(`<b>Help Wanted!</b><br>Pin posters on the trees: more job seekers come, and better ones. A Recruiter at the tent helps too.`, { w: 150, h: 40, seed: 12, cls: 'sf-tip' });
     el.appendChild(n);
   }
   renderResume(el, c, i, n) {
