@@ -12,6 +12,7 @@
 //   .pk-say           a speech bubble (frames 'bubble_bw') with a tail (.up / .left)
 //   .pk-slate         a dark inset slot (frames 'slot_brass') for portraits and pictures
 //   .pk-pop           pop-in (stepped)
+//   .pk-rod           a scroll rod with brass finials (top and bottom of a hanging scroll)
 //   pkEmpty({ icon, title, text })   an empty state: a pinned sticky note with a big painted icon
 //   pkWire(root, sfx)  hover ticks on every kit button inside root (click sounds stay with the panel)
 //
@@ -74,6 +75,38 @@ function screwURL(slot) {
   });
 }
 
+// a scroll rod: a turned wooden dowel (tile 16 x 10 art px, grain flecks hand-set) and two brass
+// finials (8 x 10, row spans hand-set), mirrored for the right end.
+function rodURLs() {
+  const O = INK, H = hex('#d29a5e'), M = hex('#a8743e'), D = hex('#7e5230'), S = hex('#5a3820');
+  const mid = paint(16, 10, (set) => {
+    for (let x = 0; x < 16; x++) {
+      set(x, 2, O); set(x, 3, H); set(x, 4, M); set(x, 5, M); set(x, 6, D); set(x, 7, S); set(x, 8, O);
+    }
+    for (const [x, y] of [[2, 4], [3, 4], [9, 5], [10, 5], [11, 5], [6, 6], [13, 4], [14, 6]]) set(x, y, D);
+    for (const [x, y] of [[5, 3], [12, 3]]) set(x, y, M);
+  });
+  const ROWS = [[2, 5], [1, 6], [0, 7], [0, 7], [0, 7], [0, 7], [0, 7], [0, 7], [1, 6], [2, 5]];
+  const B = hex('#c9a04e'), BH = hex('#f4dc92'), BD = hex('#8a6a28');
+  const cap = (flip) => paint(10, 10, (set) => {
+    const X = (x) => (flip ? 9 - x : x);
+    ROWS.forEach(([a, b], y) => {
+      for (let x = a; x <= b; x++) {
+        const edge = x === a || x === b || y === 0 || y === 9 || (y > 0 && (x < ROWS[y - 1][0] || x > ROWS[y - 1][1])) || (y < 9 && (x < ROWS[y + 1][0] || x > ROWS[y + 1][1]));
+        let c = B;
+        if (edge) c = O;
+        else if (y >= 6 || x >= b - 1) c = BD;
+        else if (y <= 2 || x <= a + 1) c = BH;
+        set(X(x), y, c);
+      }
+    });
+    // the collar where the finial meets the dowel
+    for (let y = 2; y <= 8; y++) { set(X(8), y, O); set(X(9), y, y === 2 || y === 8 ? O : y <= 4 ? BH : BD); }
+    set(X(4), 3, hex('#fff6c8'));
+  });
+  return { mid, l: cap(false), r: cap(true) };
+}
+
 let injected = false;
 export function injectPanelKit() {
   if (injected || typeof document === 'undefined') return;
@@ -82,6 +115,7 @@ export function injectPanelKit() {
   const F = (n, s = 2) => { try { return frameStyle(n, s); } catch { return ''; } };
   const knob = knobURL('#d9453b', '#ff9a7a', '#b0303a', '#80202e', '#fff3dc');
   const knobHi = knobURL('#ef5a46', '#ffc0a0', '#c8383e', '#8e2632', '#ffffff');
+  const rod = rodURLs();
   const screws = [screwURL([[1, 2], [2, 2], [3, 2]]), screwURL([[2, 1], [2, 2], [2, 3]]), screwURL([[1, 1], [2, 2], [3, 3]]), screwURL([[3, 1], [2, 2], [1, 3]])];
   const css = `
 .pk-board { position: relative; box-sizing: border-box; ${F('wood')}; background: none; box-shadow: 0 6px 0 rgba(26, 14, 6, .55); color: #2a1a14; font-family: var(--font); }
@@ -132,6 +166,7 @@ export function injectPanelKit() {
 .pk-empty .pk-art img { image-rendering: pixelated; display: block; }
 .pk-empty b { font-family: var(--font2); font-weight: 400; font-size: 21px; color: #6a3a14; }
 .pk-empty span { font-family: var(--font); font-size: 18px; line-height: 1.2; }
+.pk-rod { flex: none; height: 20px; background: url("${rod.l}") left center / 20px 20px no-repeat, url("${rod.r}") right center / 20px 20px no-repeat, url("${rod.mid}") 0 center / 32px 20px repeat-x; image-rendering: pixelated; }
 @media (prefers-reduced-motion: reduce) { .pk-pop, .pk-out, .pk-x:hover { animation: none !important; } }
 `;
   const st = document.createElement('style');

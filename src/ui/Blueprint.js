@@ -10,6 +10,7 @@ import { spriteImg, hasSprite } from './sprites.js';
 import './blueprint.css';
 import { mountBuildPicker } from './construct/SkinPicker.js'; // [v34 skins]
 import { tapeURL } from './kit/hudArt.js'; // [v35 ui-hud] painted tape on the sheet
+import { voxelMaterial } from '../core/voxel.js'; // [v35 ui-hud] small 3D build renders (render3d)
 
 const TABS = [
   { id: 'inv', icon: 'mailbox', name: 'Parcels' },
@@ -25,10 +26,10 @@ const TABS = [
   { id: 'contraption', icon: 'gear', name: 'Gadgets' },
   { id: 'defense', icon: 'shield', name: 'Defense' }, // [v18 bear events] barricades, traps, towers (src/data/structuresDefense.js)
   { id: 'industry', icon: 'ind_gear', name: 'Industry' }, // [F&S industry] machines, belts, automation (src/data/structuresIndustry.js; mining builds can share the tab)
-  { id: 'dig', icon: 'shovel', name: 'Dig Pond' },
+  { id: 'dig', icon: 'tf_dig', name: 'Dig Pond' }, // [v35 ui-hud] was 'shovel', same as Terraform: two identical tabs side by side
   { id: 'paths', icon: 'rs_path', name: 'Paths', sys: 'paths' }, // [v26 resort] tool tab run by game.paths (panelHTML / bindPanel / toolKind)
   { id: 'construct', icon: 'home', name: 'Rooms & Walls', sys: 'construct' }, // [v34 build] free building: game.construct (src/game/construct/, toolbox src/ui/construct/)
-  { id: 'terraform', icon: 'shovel', name: 'Terraform', feature: 'terraform' },
+  { id: 'terraform', icon: 'tf_raise', name: 'Terraform', feature: 'terraform' }, // [v35 ui-hud] the raise-mound icon (was a second shovel)
   { id: 'remove', icon: 'trash', name: 'Remove' },
 ];
 // [v26 power] build tabs added by src/data/ext/*.js CATEGORIES ({ id, name, icon? }) go in before 'Dig Pond'
@@ -37,14 +38,43 @@ for (const c of BUILD_CATEGORIES) if (!TABS.some((t) => t.id === c.id)) TABS.spl
 const iconCache = new Map();
 
 // [v35 ui-hud] an icon that would sit tiny in its 56x52 well is shown at exactly 2x (nearest), never a fractional size
+// A 3D build render (img.r3d, 1 render px per pixel) is trimmed to what is drawn and shown at the largest
+// whole scale up to 2x that fits, so a lamp post fills its well instead of floating small in a 44px frame.
+const fitCache = new Map();
+function trimmed(im) {
+  const src = im.getAttribute('src');
+  let f = fitCache.get(src);
+  if (f) return f;
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (d[(y * w + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) f = { url: src, w, h };
+  else {
+    const tw = x1 - x0 + 1, th = y1 - y0 + 1, t = document.createElement('canvas');
+    t.width = tw; t.height = th; t.getContext('2d').drawImage(c, x0, y0, tw, th, 0, 0, tw, th);
+    f = { url: t.toDataURL(), w: tw, h: th };
+  }
+  fitCache.set(src, f);
+  return f;
+}
 function crisp2x(im) {
   const fit = () => {
     const w = im.naturalWidth, h = im.naturalHeight;
     if (!w || !h || im.dataset.k2) return;
     im.dataset.k2 = '1';
+    if (im.classList.contains('r3d')) {
+      let f; try { f = trimmed(im); } catch { return; }
+      const k = Math.max(1, Math.min(2, Math.floor(Math.min(56 / f.w, 52 / f.h))));
+      if (f.url !== im.getAttribute('src')) im.src = f.url;
+      im.style.width = `${f.w * k}px`; im.style.height = `${f.h * k}px`;
+      return;
+    }
     if (w * 2 <= 56 && h * 2 <= 52) { im.style.width = `${w * 2}px`; im.style.height = `${h * 2}px`; }
   };
-  if (im.complete) fit(); else im.addEventListener('load', fit, { once: true });
+  if (im.complete && im.naturalWidth) fit(); else im.addEventListener('load', fit, { once: true });
 }
 
 export class Blueprint {
@@ -70,6 +100,12 @@ export class Blueprint {
         if (cv && cv.width > 4) { html = `<img class="px" src="${cv.toDataURL()}" alt="">`; break; }
       }
     }
+    if (!html) { // [v35 ui-hud] a small 28px render, shown at a whole 2x by crisp2x (was a 44px render at 1x, half of it empty)
+      try {
+        const url = this.render3d(type);
+        if (url) html = `<img class="px r3d" src="${url}" alt="">`;
+      } catch { /* fall back to the shared 44px icon */ }
+    }
     if (!html) {
       try {
         const url = this.ui.icons?.structure(type, this.game.structures);
@@ -79,6 +115,17 @@ export class Blueprint {
     if (!html && hasSprite(d.icon)) html = spriteImg(d.icon, 2);
     iconCache.set(type, html);
     return html;
+  }
+
+  // [v35 ui-hud] same voxel preview as Icons3D.structure, rendered at 28px under its own cache key
+  render3d(type) {
+    const ic = this.ui.icons, st = this.game.structures;
+    if (!ic?.renderObject || !st?.previewObject) return null;
+    const key = `bp28:${type}`;
+    if (ic.cache?.has(key)) return ic.cache.get(key);
+    const obj = st.previewObject(type);
+    obj.traverse((o) => { if (o.isMesh && o.material?.isMeshBasicMaterial && !o.material.vertexColors) o.material = voxelMaterial(); });
+    return ic.renderObject(key, obj, { size: 28, yaw: -0.7, pitch: 0.55, pad: 1.0 });
   }
 
   tico(name, s = 2) { return hasSprite(name) ? spriteImg(name, s) : `<b>${name[0].toUpperCase()}</b>`; }

@@ -4,6 +4,8 @@
 import { N_WORDS, N_TOKENS, transcript, wordsIn } from './speech.js';
 import { LONG_TALK_DAYS } from '../../data/longneck.js';
 import { FACE3D } from '../../ui/faceHook.js'; // [v26 faces3d]
+import { injectPanelKit, pkX, pkWire } from '../../ui/physical/panelKit.js'; // [v35 ui-panels]
+import { injectPaperCSS } from '../../ui/paper.js'; // [v35 ui-panels]
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -87,9 +89,25 @@ body.feast-cam .lnp, body.lab-mode .lnp, body.pc-mode .lnp, body.lt-pc .lnp, bod
 .lnt .lnt-body p .lnt-new { background: #5a8a3a; color: #f1e3bd; padding: 0 2px; }
 .lnt .lnt-body .lnt-todo { color: #9a7a52; letter-spacing: 2px; }
 .lnt .lnt-btns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
-.lnt button { font: inherit; font-family: var(--font-title, 'TBME Title'); font-size: 15px; color: #3b2414; background: #e2c88c; border: 2px solid #3b2414;
+/* [v35 ui-panels] kit buttons opt out */ .lnt button:not(.pk-x):not(.pk-btn) { font: inherit; font-family: var(--font-title, 'TBME Title'); font-size: 15px; color: #3b2414; background: #e2c88c; border: 2px solid #3b2414;
   border-radius: 3px; padding: 4px 12px 5px; box-shadow: 0 3px 0 #3b2414; cursor: pointer; }
-.lnt button:active { translate: 0 2px; box-shadow: 0 1px 0 #3b2414; }
+.lnt button:not(.pk-x):not(.pk-btn):active { translate: 0 2px; box-shadow: 0 1px 0 #3b2414; }
+/* [v35 ui-panels] the scroll as a physical object: painted rods with brass finials, a parchment tile, pixel-size type, kit buttons */
+.lnt { width: min(560px, calc(100vw - 48px)); animation: lnt-in .3s steps(6) both; }
+.lnt-rod.pk-rod { height: 20px; margin: 0 -16px; border: 0; border-radius: 0; box-shadow: none; position: relative; z-index: 1; }
+.lnt-rod.pk-rod:first-child { margin-bottom: -4px; }
+.lnt-rod.pk-rod:last-child { margin-top: -4px; }
+.lnt-paper.paper { border: 2px solid #2a1a14; border-top: 0; border-bottom: 0; padding: 16px 22px 14px; box-shadow: inset 4px 0 0 rgba(110, 70, 30, .22), inset -4px 0 0 rgba(110, 70, 30, .22), 6px 0 0 rgba(20, 10, 4, .35); }
+.lnt h2 { font-size: 42px; line-height: 42px; color: #3b2414; text-shadow: 2px 2px 0 #e0c088; }
+.lnt .lnt-sub { font-size: 18px; line-height: 20px; margin: 4px 0 12px; padding-bottom: 8px; border-bottom: 2px dashed #b08a58; }
+.lnt .lnt-body p { font-size: 20px; line-height: 24px; margin: 0 0 12px; }
+.lnt .lnt-body p .lnt-new { padding: 0 3px; }
+.lnt .lnt-btns { gap: 12px; margin-top: 10px; }
+.lnt .lnt-btns .pk-btn { height: 42px; padding: 0 10px; border-radius: 0; box-shadow: none; font-size: 20px; }
+.lnt .lnt-btns .pk-btn.go { color: #fff7e0; }
+.lnt .lnt-btns .pk-btn.wood { color: #fff3d0; }
+.lnt .lnt-btns .pk-btn:active { translate: none; box-shadow: none; }
+.lnt > .pk-x { position: absolute; right: -24px; top: -10px; z-index: 3; }
 @media (max-width: 600px) { .lnp { top: calc(206px + env(safe-area-inset-top, 0px)); width: 140px; font-size: 12px; } }
 `;
   document.head.appendChild(s);
@@ -152,6 +170,7 @@ export class TalkPip {
 /** Opens the scroll; returns { close }. n = tokens said, done = finished. */
 export function openTranscript(game, { n, day, done, onLook } = {}) {
   css();
+  injectPanelKit(); injectPaperCSS(); // [v35 ui-panels]
   const paras = transcript(n);
   const last = paras.length - 1;
   const body = paras.map((p, i) => {
@@ -165,8 +184,12 @@ export function openTranscript(game, { n, day, done, onLook } = {}) {
   const el = document.createElement('div');
   el.className = 'lnt';
   el.setAttribute('role', 'dialog');
-  el.innerHTML = `<div class="lnt-rod"></div><div class="lnt-paper"><h2>The Long Talk</h2><div class="lnt-sub">${esc(sub)}</div><div class="lnt-body">${body}</div>
-    <div class="lnt-btns">${onLook && !done ? '<button type="button" data-a="look">Go look</button>' : ''}<button type="button" data-a="close">Close</button></div></div><div class="lnt-rod"></div>`;
+  // [v35 ui-panels] painted rods, parchment tile, kit buttons and the round close knob
+  el.innerHTML = `<div class="lnt-rod pk-rod"></div><div class="lnt-paper paper paper--parchment"><h2>The Long Talk</h2><div class="lnt-sub">${esc(sub)}</div><div class="lnt-body">${body}</div>
+    <div class="lnt-btns">${onLook && !done ? '<button type="button" class="pk-btn go" data-a="look">Go look</button>' : ''}<button type="button" class="pk-btn wood" data-a="close">Close</button></div></div><div class="lnt-rod pk-rod"></div>${pkX()}`;
+  el.querySelector('.pk-x').dataset.a = 'close';
+  pkWire(el, (k, o) => game.audio?.play?.(k, o));
+  game.audio?.play?.('page', { volume: 0.35 });
   document.body.append(dim, el);
   const paper = el.querySelector('.lnt-paper');
   paper.scrollTop = paper.scrollHeight;

@@ -120,3 +120,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dt *, .dt-tag { animation: none !important; transition: none !important; }
 }
+
+/* [v35 ui-panels] the delivery tags are a world-HUD thing: keep them off the full-screen scenes
+   (the lab, the classroom, the home PC, the house, bedtime, cutscenes) where they floated over the art */
+body.lab-mode .dt, body.lab-full .dt, body.pc-mode .dt, body.lt-pc .dt, body.class-mode .dt, body.home-mode .dt,
+body.bedtime-mode .dt, body.cine .dt, body.cutscene-on .dt, body.mbk-reading .dt { display: none; }

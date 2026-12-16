@@ -467,3 +467,6 @@
 .mm-report .mm-hlbl { font-size: 15px; padding-left: 6px; padding-right: 6px; }
 .mm-report .mm-chip, .mm-report .mm-pchip { padding: 0 4px 2px; gap: 3px; }
 .mm-report .mm-sec--row h4 { width: 68px; }
+
+/* [v35 ui-panels] the "not ready" ribbon on a strip card wraps instead of cutting off ("Hungry: feed to 90% ...") */
+.mm-cwhy { white-space: normal; text-overflow: clip; overflow: visible; top: 26px; padding: 2px 6px 3px; }

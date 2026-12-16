@@ -317,3 +317,8 @@
 .rm-empty b { font-family: var(--font-title); font-weight: 400; font-size: 21px; color: #5a2a14; }
 .rm-empty span { font-family: var(--font-body); font-size: 18px; line-height: 21px; color: #8a6038; max-width: 280px; }
 .rm-empty .rm-empty-sig { font-family: var(--font-title); color: #a0361e; transform: rotate(-3deg); margin-top: 4px; }
+/* [v35 ui-panels] trophy list on narrow pages: the name takes the free width and wraps by line, not one word
+   per line; the dot leader gives way first; a locked row's mark is only as wide as its padlock */
+.rm-wl .rm-line > span { flex: 1 1 auto; }
+.rm-wl .rm-line > .rm-dots { flex: 0 1 18px; min-width: 0; }
+.rm-wl .rm-mark.rm-no { width: 22px; }

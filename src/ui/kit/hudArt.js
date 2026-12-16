@@ -254,6 +254,19 @@ export function glowURL(w = 48, h = 60, col = [255, 240, 170]) {
   });
 }
 
+// a hard-edged pixel ring (27x27 art px, shown at 54 css px) to mask the press-and-hold progress ring,
+// in place of a border-radius circle with a smooth radial mask
+export function ringMaskURL(d = 27, rOut = 13.2, rIn = 8.6) {
+  return once(`ring${d}:${rOut}:${rIn}` + devK(), () => {
+    const c = cv(d, d), put = painter(c), m = (d - 1) / 2;
+    for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
+      const r = Math.hypot(x - m, y - m);
+      if (r <= rOut && r >= rIn) put(x, y, '#000');
+    }
+    return artURL(c, 2);
+  });
+}
+
 // an item you don't have yet, standing unlit on the shelf: its own art mapped onto four dark browns by
 // brightness (the details still read, the colour is gone), full alpha, the outline kept in ink
 const UNLIT = [[42, 26, 20], [59, 36, 20], [85, 51, 26], [110, 72, 40]];

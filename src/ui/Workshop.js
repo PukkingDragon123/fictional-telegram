@@ -2138,7 +2138,7 @@ export function openWorkshop(root, opts = {}) {
     const handle = newCanvas(72, 72); handle.className = 'ws-lever-h';
     lv.appendChild(handle);
     const plaque = div('ws-lplaque', stage, '<span>BUILD IT!</span>');
-    place(plaque, P.px - 29, P.py + 20, 58, 16);
+    place(plaque, Math.min(P.px - 40, L.W - 84), P.py + 20, 80, 20); // [v35 ui-panels] wide enough for the words, kept on screen (was 58 wide: "BUILD IT!" ran off the right edge)
     E.lever = { lv, handle, plaque, frame: -1, ang: 0 };
     setLever(0);
     let drag = null;

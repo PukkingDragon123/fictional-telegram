@@ -1087,9 +1087,10 @@ export class Encyclopedia {
     let rows = '';
     B.chapters.forEach((ch, i) => {
       const done = ch.total && ch.known >= ch.total;
+      // [v35 ui-panels] a title too long for the line uses the chapter's short name (was "Mutations & M...")
       rows += `<li class="enc-toc-row ${done ? 'is-done' : ''}" data-goto-ch="${ch.id}">
           <span class="enc-toc-g ${texClass(`gl_${ch.id}`, () => glyphPix(ch.icon, hexc(ch.color), null).canvas())}"></span>
-          <span class="enc-toc-n">${ROMAN[i]}.</span><span class="enc-toc-name">${esc(ch.name)}</span><span class="enc-toc-dots"></span>
+          <span class="enc-toc-n">${ROMAN[i]}.</span><span class="enc-toc-name" title="${esc(ch.name)}">${esc(ch.name.length > 15 && ch.short ? ch.short : ch.name)}</span><span class="enc-toc-dots"></span>
           <span class="enc-toc-p">${ch.known}/${ch.total}</span><span class="enc-toc-pg">${this.chapterStart[ch.id]}</span>
           ${done ? this.sealImg(ch) : ''}
         </li>`;

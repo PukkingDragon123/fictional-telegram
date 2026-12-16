@@ -64,7 +64,7 @@
 .bp-item.need { opacity: .55; filter: grayscale(.4); }
 .bp-item.shake { animation: bp-shake .35s; }
 .bp-ico { width: 56px; height: 52px; display: grid; place-items: center; }
-.bp-ico img { max-width: 56px; max-height: 52px; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(5, 20, 50, .6)); }
+.bp-ico img { max-width: 56px; max-height: 52px; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(5, 20, 50, .6)); } /* [v35 ui-hud] a whole art pixel of shadow at 2x */
 .bp-cost, .bp-n { font-style: normal; font-family: var(--font-title); font-size: 18px; color: #fff3c0; text-shadow: 1px 1px 0 #0b2a5a; display: flex; align-items: center; gap: 2px; }
 .bp-cost.no { color: #ff9a8a; }
 .bp-n { color: #b8ffb8; }

@@ -34,6 +34,8 @@
   background: conic-gradient(#9ad86a calc(var(--k, 0) * 360deg), rgba(42, 26, 20, .25) 0);
   -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px);
   filter: drop-shadow(0 2px 0 #2a1a14); }
+/* [v35 ui-hud] a stepped pixel ring (src/ui/kit/hudArt.js ringMaskURL), not a smooth circle */
+:root .bm-ring { border-radius: 0; -webkit-mask: var(--bm-ring-mask, radial-gradient(circle, transparent 17px, #000 18px)) 0 0 / 54px 54px no-repeat; mask: var(--bm-ring-mask, radial-gradient(circle, transparent 17px, #000 18px)) 0 0 / 54px 54px no-repeat; }
 .bm-ring.hidden { display: none; }
 
 .bm-hint { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); z-index: 33; pointer-events: none; padding: 4px 12px 5px;

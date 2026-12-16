@@ -787,7 +787,7 @@ export function createQuestLog(root, o = {}) {
           <div class="qn-board"></div>
           <div class="qn-tabs"></div>
           <div class="qn-pg qn-pl"><div class="qn-pc"></div></div>
-          <div class="qn-pg qn-pr"><div class="qn-pc"></div></div>
+          <div class="qn-pg qn-pr"><div class="qn-pc"></div><div class="qn-more" title="More below"></div></div>
           <div class="qn-flip">
             <div class="qn-cf"><div class="qn-cfl"></div></div>
             <div class="qn-cb"><div class="qn-cbp"></div></div>
@@ -810,6 +810,11 @@ export function createQuestLog(root, o = {}) {
       puffs: [],
     };
     stage.x.innerHTML = img(xArt(), 2);
+    // [v35 ui-panels] a yellow page flag when the to-do list runs past the bottom of the page (it scrolls)
+    stage.more = s.querySelector('.qn-more');
+    stage.more.innerHTML = `<span class="qn-more-t">more</span>${img(doodle('arrow', INK_D), 2, 'qn-more-ar')}`;
+    stage.more.addEventListener('click', (e) => { e.stopPropagation(); sfx('page', { volume: 0.4 }); stage.prc.scrollBy({ top: Math.round(stage.prc.clientHeight * 0.6), behavior: 'smooth' }); });
+    stage.prc.addEventListener('scroll', () => moreCheck(), { passive: true });
     // a click outside closes; during the reveal it only hurries the fox along
     stage.dim.addEventListener('click', () => { if (state === 'opening' && T < TL.flip1) skip(); else api.close(); });
     stage.x.addEventListener('click', (e) => { e.stopPropagation(); sfx('click'); api.close(); });
@@ -1020,8 +1025,15 @@ export function createQuestLog(root, o = {}) {
     stage.plc.innerHTML = L.spread ? leftHTML() : '';
     // DONE! stamps for quests finished while the book was open
     for (const id of completing) markDone(questEl(id), false);
+    moreCheck(); requestAnimationFrame(moreCheck); // [v35 ui-panels]
   }
 
+  // [v35 ui-panels] show the "more" flag while the right page has lines below the fold
+  function moreCheck() {
+    const c = stage?.prc;
+    if (!c) return;
+    stage.pr.classList.toggle('qn-has-more', c.scrollHeight - c.scrollTop - c.clientHeight > 12);
+  }
   // ------------------------------------------------------------- page updates while open
   function questEl(id) { return stage?.prc.querySelector(`.qn-q[data-id="${CSS.escape(String(id))}"]`); }
   function tickStep(li, k) {
@@ -1084,6 +1096,7 @@ export function createQuestLog(root, o = {}) {
         }
       }
     }
+    moreCheck(); setTimeout(moreCheck, 700); // [v35 ui-panels] rows came or went
   }
   // DONE! stamp + gold star on a quest section
   function markDone(d, fresh = true) {

@@ -41,7 +41,7 @@ body.mbk-reading .fox-notifier, body.mbk-reading .bb-layer { visibility: hidden 
 .mbk-stage :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; -webkit-tap-highlight-color: transparent; }
 .mbk-dim {
   position: absolute; inset: 0; opacity: 0; cursor: pointer;
-  background: repeating-conic-gradient(rgba(14, 6, 4, .24) 0 25%, transparent 0 50%) 0 0 / 4px 4px, radial-gradient(ellipse at 50% 52%, rgba(40, 18, 12, .3), rgba(16, 6, 4, .66));
+  background: repeating-conic-gradient(rgba(14, 6, 4, .24) 0 25%, transparent 0 50%) 0 0 / 4px 4px, radial-gradient(ellipse at 50% 52%, rgba(40, 18, 12, .3) 0 42%, rgba(30, 13, 9, .42) 42% 60%, rgba(22, 9, 6, .54) 60% 78%, rgba(16, 6, 4, .66) 78%); /* [v35 ui-hud] stepped bands under the dither, not a smooth fade */
 }
 .mbk-book { position: absolute; transform-origin: 0 0; filter: drop-shadow(0 calc(var(--T) * 4) 0 rgba(20, 6, 8, .35)); }
 .mbk-flying .mbk-book { filter: none; }
