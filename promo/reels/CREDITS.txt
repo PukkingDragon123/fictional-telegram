@@ -64,3 +64,155 @@ winder1.mp3 | BigSoundBank #2664 "winder-3" | https://bigsoundbank.com/winder-3-
 
 ------------------------------------------------------------------ captions
 Inter Display (ExtraBold / Black), Rasmus Andersson | SIL Open Font License 1.1
+
+
+================================================================== reels 4-7 (reel-4-fish, reel-5-ui, reel-6-feast, reel-7-explore)
+Captured from the current build, in which every game sound is a recording: the music, the ambience beds and the
+babble voices included. The voices are the game's own babble, re-played offline exactly the way src/audio/audio.js
+does it (one of unfa's recorded gibberish syllables per letter, at the logged voice, pitch and time). As before,
+nothing was synthesised or generated; every licence was checked on its own page. All footage is real in-game capture.
+
+------------------------------------------------------------------ music (the game's own tracks, src/audio/music)
+Taken from the original CC0 masters on opengameart, starting at the same downbeat that the game's loop is cut from
+(src/audio/SOUNDS_CREDITS.txt), so they are the game's music at full quality.
+Cozy Puzzle In-Game 3 (cozy_puzzle_in-game_3_bpm108.mp3), MintoDog - the game's mus_workday | reel-4-fish | https://opengameart.org/content/cozy-puzzle-in-game-3 | CC0 1.0
+Cozy Puzzle Stage Select (cozy_puzzle_stage_select_bpm100.mp3), MintoDog - the game's mus_tinker | reel-5-ui | https://opengameart.org/content/cozy-puzzle-stage-select | CC0 1.0
+Cozy Puzzle In-Game 1 (cozy_puzzle_in-game_1_bpm118.mp3), MintoDog - the game's mus_rush (feast music) | reel-6-feast | https://opengameart.org/content/cozy-puzzle-in-game-1 | CC0 1.0
+A Small Fire Will Do (Calming Loop) (a_small_fire_will_do.wav), Trex0n - the game's mus_campfire | reel-7-explore | https://opengameart.org/content/a-small-fire-will-do-calming-loop | CC0 1.0
+
+------------------------------------------------------------------ meme / reaction sounds (freesound.org)
+Already listed above, used again: Crowd Ooohs (#264499) reel 4 | bell ding 1 (#611113) reel 4 | kids_reaction-awww (#397316)
+reel 4 | kids_WOAH (#397317) reel 4 | Bonk.wav (#458572) reels 4, 7 | Cartoon Pop (#245646) reel 4 | record_scratch
+(#43404) reel 6 "no refunds" | yay.mp3 (#563845) reel 6 | Mouse Click Sound (#678248) every on-screen click, reels 4-7.
+New in reels 4-7:
+Voice_Child_WowCelebration.wav, MrFossy (#521900) - recorded with a Tascam DR-40x | reel 4 (golden morph) | https://freesound.org/people/MrFossy/sounds/521900/ | CC0 1.0
+small crowd gasp shock surprise, HowardV (#264376) - a crowd of ~20 people recorded on a Rode VideoMic Pro (only trimmed in Audacity) | reel 6 (Karen), reel 7 (the prehistoric fish) | https://freesound.org/people/HowardV/sounds/264376/ | CC0 1.0
+wah wah sad trombone.wav, kirbydx (#175409) - a recording of the author playing trombone (Zoom H2next) | reel 6 (the review) | https://freesound.org/people/kirbydx/sounds/175409/ | CC0 1.0
+
+------------------------------------------------------------------ game sounds (src/audio/samples, ambience, babble; as the game played them)
+Placed at the moments the capture logged them (play() and babble() calls), plus the game's ambience beds under the
+world shots (amb_water reel 4, amb_evening reel 6, amb_day reel 7). Source lines copied from src/audio/SOUNDS_CREDITS.txt:
+amb_day.mp3 | Freesound - "Bayerwald Wiesn - Bavaria Meadow" by myLoop (24 s loop from 3.05 s) | https://freesound.org/people/myLoop/sounds/857809/ | CC0 1.0
+amb_evening.mp3 | Freesound - "Southern Summer Evening Ambience with Crickets 5" by RyanKingArt (20 s loop from 16.3 s) | https://freesound.org/people/RyanKingArt/sounds/746366/ | CC0 1.0
+amb_water.mp3 | Freesound - "Water lapping on lake Pukaki" by laughatlantic (16 s loop from 4.05 s) | https://freesound.org/people/laughatlantic/sounds/528067/ | CC0 1.0
+apple1.mp3 | Apple Bite - apple_bite.ogg | https://opengameart.org/content/apple-bite | CC0 1.0
+apple2.mp3 | BigSoundBank #1113 "apple-crunched-1" | https://bigsoundbank.com/apple-crunched-1-s1113.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bab_bear.mp3 | Freesound - "Cartoony nonsence talk 01" by unfa: his lowest gibberish syllables, cut apart into a syllable sprite (bear_talk, bear / ceo babble) | https://freesound.org/people/unfa/sounds/273815/ | CC0 1.0
+bab_fox.mp3 | Freesound - "Cartoony nonsence talk 01" by unfa: his middle gibberish syllables, cut apart into a syllable sprite (fox_talk, fox babble) | https://freesound.org/people/unfa/sounds/273815/ | CC0 1.0
+bear2.mp3 | Bear Growls - bear_02.flac | https://opengameart.org/content/bear-growls | CC0 1.0
+bell_small1.mp3 | BigSoundBank #0292 "small-bell-1" | https://bigsoundbank.com/small-bell-1-s0292.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bell_small3.mp3 | BigSoundBank #0294 "small-bell-3" | https://bigsoundbank.com/small-bell-3-s0294.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bigsplash1.mp3 | BigSoundBank #1519 "splash-big-1" | https://bigsoundbank.com/splash-big-1-s1519.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bigsplash2.mp3 | BigSoundBank #1520 "splash-big-2" | https://bigsoundbank.com/splash-big-2-s1520.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bird1.mp3 | Bird chirping sounds - birdchirping071414.wav | https://opengameart.org/content/bird-chirping-sounds | CC0 1.0
+bird2.mp3 | Bird chirping sounds - birdchirping071414.wav | https://opengameart.org/content/bird-chirping-sounds | CC0 1.0
+bird3.mp3 | Bird chirping sounds - birdchirping071414.wav | https://opengameart.org/content/bird-chirping-sounds | CC0 1.0
+bird4.mp3 | Forest bird sounds - Forest Birds 3.wav | https://opengameart.org/content/forest-bird-sounds | CC0 1.0
+book_open.mp3 | Kenney - 50 RPG sound effects - bookOpen.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+book_place1.mp3 | Kenney - 50 RPG sound effects - bookPlace1.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+book_place2.mp3 | Kenney - 50 RPG sound effects - bookPlace2.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+brush.mp3 | BigSoundBank #0718 "toothbrush" | https://bigsoundbank.com/toothbrush-s0718.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+brush2.mp3 | BigSoundBank #0718 "toothbrush" | https://bigsoundbank.com/toothbrush-s0718.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bubble1.mp3 | 40 CC0 water / splash / slime SFX - bubble_01.ogg | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 1.0
+bubble2.mp3 | 40 CC0 water / splash / slime SFX - bubble_02.ogg | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 1.0
+camera3.mp3 | BigSoundBank #0448 "iphone-camera" | https://bigsoundbank.com/iphone-camera-s0448.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+cblock1.mp3 | BigSoundBank #2270 "cartoon-block-1" | https://bigsoundbank.com/cartoon-block-1-s2270.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+cblock2.mp3 | BigSoundBank #2271 "cartoon-block-2" | https://bigsoundbank.com/cartoon-block-2-s2271.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chalk1.mp3 | BigSoundBank #0541 "chalk-on-blackboard" | https://bigsoundbank.com/chalk-on-blackboard-s0541.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chalk2.mp3 | BigSoundBank #0541 "chalk-on-blackboard" | https://bigsoundbank.com/chalk-on-blackboard-s0541.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chalk3.mp3 | BigSoundBank #0541 "chalk-on-blackboard" | https://bigsoundbank.com/chalk-on-blackboard-s0541.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chalk_tap.mp3 | BigSoundBank #0541 "chalk-on-blackboard" | https://bigsoundbank.com/chalk-on-blackboard-s0541.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chime_b1.mp3 | BigSoundBank #2087 "chimes-butterfly-1" | https://bigsoundbank.com/chimes-butterfly-1-s2087.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chime_cl.mp3 | BigSoundBank #2687 "cluster-chimes-1" | https://bigsoundbank.com/cluster-chimes-1-s2687.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chime_d1.mp3 | BigSoundBank #2079 "chimes-dream-1" | https://bigsoundbank.com/chimes-dream-1-s2079.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chime_d2.mp3 | BigSoundBank #2080 "chimes-dream-2" | https://bigsoundbank.com/chimes-dream-2-s2080.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+chips_stack.mp3 | Kenney - 54 Casino sound effects - chips-stack-2.ogg | https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips | CC0 1.0
+cloth2.mp3 | Kenney - 50 RPG sound effects - cloth3.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+coin1.mp3 | 80 CC0 RPG SFX - item_coins_01.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0
+coin2.mp3 | 80 CC0 RPG SFX - item_coins_02.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0
+coin3.mp3 | BigSoundBank #0339 "coin-in-cup-1" | https://bigsoundbank.com/coin-in-cup-1-s0339.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+coin4.mp3 | BigSoundBank #0340 "coin-in-cup-2" | https://bigsoundbank.com/coin-in-cup-2-s0340.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+coins1.mp3 | Kenney - 50 RPG sound effects - handleCoins.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+coins2.mp3 | Kenney - 50 RPG sound effects - handleCoins2.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+cork.mp3 | BigSoundBank #0211 "champagne-cork" | https://bigsoundbank.com/champagne-cork-s0211.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+cough1.mp3 | Owlish Media - Sound Effects Pack - cough1.wav | https://opengameart.org/content/sound-effects-pack | CC0 1.0
+cough2.mp3 | 80 CC0 creature SFX - cough_02.ogg | https://opengameart.org/content/80-cc0-creature-sfx | CC0 1.0
+creak3.mp3 | Kenney - 50 RPG sound effects - creak3.ogg | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+crunch2.mp3 | 7 Eating Crunches - crunch.2.ogg | https://opengameart.org/content/7-eating-crunches | CC0 1.0
+crunch3.mp3 | 7 Eating Crunches - crunch.3.ogg | https://opengameart.org/content/7-eating-crunches | CC0 1.0
+crunch4.mp3 | 7 Eating Crunches - crunch.5.ogg | https://opengameart.org/content/7-eating-crunches | CC0 1.0
+crunch5.mp3 | 7 Eating Crunches - crunch.6.ogg | https://opengameart.org/content/7-eating-crunches | CC0 1.0
+cute1.mp3 | 80 CC0 creature SFX - cute_01.ogg | https://opengameart.org/content/80-cc0-creature-sfx | CC0 1.0
+flies.mp3 | BigSoundBank #0822 "many-flies" | https://bigsoundbank.com/many-flies-s0822.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+frog1.mp3 | Frog Croaks - croak_01.mp3 | https://opengameart.org/content/frog-croaks | CC0 1.0
+frog2.mp3 | Frog Croaks - croak_03.mp3 | https://opengameart.org/content/frog-croaks | CC0 1.0
+frog3.mp3 | Ribbit Frog Sounds - ribbit_01.mp3 | https://opengameart.org/content/ribbit-frog-sounds | CC0 1.0
+gem1.mp3 | 80 CC0 RPG SFX - item_gem_01.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0
+gem2.mp3 | 80 CC0 RPG SFX - item_gem_03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0
+gong_l.mp3 | BigSoundBank #1483 "gong-strong-1" | https://bigsoundbank.com/gong-strong-1-s1483.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+goose1.mp3 | Yellowstone National Park Sound Library (nps-yell-sounds-canadagoose), NPS & MSU Acoustic Atlas | https://archive.org/details/nps-yell-sounds-canadagoose | Public Domain (U.S. National Park Service)
+goose2.mp3 | Yellowstone National Park Sound Library (nps-yell-sounds-canadagoose), NPS & MSU Acoustic Atlas | https://archive.org/details/nps-yell-sounds-canadagoose | Public Domain (U.S. National Park Service)
+goose3.mp3 | Yellowstone National Park Sound Library (nps-yell-sounds-canadagoose), NPS & MSU Acoustic Atlas | https://archive.org/details/nps-yell-sounds-canadagoose | Public Domain (U.S. National Park Service)
+j_up1.mp3 | Kenney - 85 Short music jingles - jingles_STEEL00.ogg | https://opengameart.org/content/85-short-music-jingles | CC0 1.0
+j_up2.mp3 | Kenney - 85 Short music jingles - jingles_STEEL02.ogg | https://opengameart.org/content/85-short-music-jingles | CC0 1.0
+kiss.mp3 | BigSoundBank #0178 "kisses" | https://bigsoundbank.com/kisses-s0178.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+mic_switch2.mp3 | BigSoundBank #2027 "microphone-switch-2" | https://bigsoundbank.com/microphone-switch-2-s2027.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+ooh_voice.mp3 | OoOoOoOoOoOoOo - oooooooooo.ogg | https://opengameart.org/content/oooooooooooooo | CC0 1.0
+page1.mp3 | Book Flip Sounds - BookFlip1.wav | https://opengameart.org/content/book-flip-sounds | CC0 1.0
+page2.mp3 | Book Flip Sounds - BookFlip4.wav | https://opengameart.org/content/book-flip-sounds | CC0 1.0
+page3.mp3 | Book Flip Sounds - BookFlip7.wav | https://opengameart.org/content/book-flip-sounds | CC0 1.0
+page4.mp3 | BigSoundBank #2210 "pages-that-turn-3" | https://bigsoundbank.com/pages-that-turn-3-s2210.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+paper1.mp3 | Various Paper Sound Effects - Paper Sound - 1.wav | https://opengameart.org/content/various-paper-sound-effects | CC0 1.0
+paper2.mp3 | Various Paper Sound Effects - Paper Sound - 3.wav | https://opengameart.org/content/various-paper-sound-effects | CC0 1.0
+pencil2.mp3 | Owlish Media - Sound Effects Pack - pencil-scratch-1.wav | https://opengameart.org/content/sound-effects-pack | CC0 1.0
+pencil3.mp3 | BigSoundBank #0221 "pencil" | https://bigsoundbank.com/pencil-s0221.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+plop1.mp3 | 100 CC0 SFX - plop_01.ogg | https://opengameart.org/content/100-cc0-sfx | CC0 1.0
+plop2.mp3 | 100 CC0 SFX - plop_02.ogg | https://opengameart.org/content/100-cc0-sfx | CC0 1.0
+pop1.mp3 | 3 Pop Sounds - pop1.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop2.mp3 | 3 Pop Sounds - pop2.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop3.mp3 | 3 Pop Sounds - pop3.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop4.mp3 | Pop sounds - pop2.ogg | https://opengameart.org/content/pop-sounds | CC0 1.0
+riffle.mp3 | BigSoundBank #2211 "pages-that-turn-4" | https://bigsoundbank.com/pages-that-turn-4-s2211.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+rustle2.mp3 | 20 Rustles of dry leaves - rustle09.flac | https://opengameart.org/content/20-rustles-dry-leaves | CC0 1.0
+slime1.mp3 | 40 CC0 water / splash / slime SFX - slime_02.ogg | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 1.0
+slime2.mp3 | 40 CC0 water / splash / slime SFX - slime_05.ogg | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 1.0
+snore_kid.mp3 | BigSoundBank #1809 "snoring-child-2" | https://bigsoundbank.com/snoring-child-2-s1809.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+spit2.mp3 | 80 CC0 creature SFX - spit_02.ogg | https://opengameart.org/content/80-cc0-creature-sfx | CC0 1.0
+splash1.mp3 | BigSoundBank #1529 "splash-small-1" | https://bigsoundbank.com/splash-small-1-s1529.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+splash2.mp3 | BigSoundBank #1530 "splash-small-2" | https://bigsoundbank.com/splash-small-2-s1530.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+splash3.mp3 | BigSoundBank #1531 "splash-small-3" | https://bigsoundbank.com/splash-small-3-s1531.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+splash4.mp3 | BigSoundBank #1532 "splash-small-4" | https://bigsoundbank.com/splash-small-4-s1532.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+squish1.mp3 | 8 wet squish, slurp impacts - impactsplat01.mp3.flac | https://opengameart.org/content/8-wet-squish-slurp-impacts | CC0 1.0
+step_grass1.mp3 | BigSoundBank #0854 "steps-in-the-short-grass" | https://bigsoundbank.com/steps-in-the-short-grass-s0854.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+step_grass2.mp3 | BigSoundBank #0854 "steps-in-the-short-grass" | https://bigsoundbank.com/steps-in-the-short-grass-s0854.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+step_grass3.mp3 | BigSoundBank #0854 "steps-in-the-short-grass" | https://bigsoundbank.com/steps-in-the-short-grass-s0854.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+step_grass4.mp3 | BigSoundBank #0854 "steps-in-the-short-grass" | https://bigsoundbank.com/steps-in-the-short-grass-s0854.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+straw.mp3 | BigSoundBank #0508 "straw-end-of-glass" | https://bigsoundbank.com/straw-end-of-glass-s0508.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+swallow1.mp3 | Liquid Bottle Drink Set - swallow-01.flac | https://opengameart.org/content/liquid-bottle-drink-set | CC0 1.0
+swallow2.mp3 | Liquid Bottle Drink Set - swallow-03.flac | https://opengameart.org/content/liquid-bottle-drink-set | CC0 1.0
+swish1.mp3 | Swishes Sound Pack - swish-1.wav | https://opengameart.org/content/swishes-sound-pack | CC0 1.0
+swish2.mp3 | Swishes Sound Pack - swish-4.wav | https://opengameart.org/content/swishes-sound-pack | CC0 1.0
+swish4.mp3 | Swishes Sound Pack - swish-10.wav | https://opengameart.org/content/swishes-sound-pack | CC0 1.0
+tape2.mp3 | BigSoundBank #0298 "adhesive-tape-2" | https://bigsoundbank.com/adhesive-tape-2-s0298.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+thud1.mp3 | 100 CC0 SFX #2 - sfx100v2_hit_01.ogg | https://opengameart.org/content/100-cc0-sfx-2 | CC0 1.0
+thud2.mp3 | 100 CC0 SFX #2 - sfx100v2_hit_02.ogg | https://opengameart.org/content/100-cc0-sfx-2 | CC0 1.0
+tick1.mp3 | BigSoundBank #1372 "tic-tac-mechanical-alarm-clock" | https://bigsoundbank.com/tic-tac-mechanical-alarm-clock-s1372.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+tick2.mp3 | BigSoundBank #1372 "tic-tac-mechanical-alarm-clock" | https://bigsoundbank.com/tic-tac-mechanical-alarm-clock-s1372.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+tock2.mp3 | BigSoundBank #1567 "grandfather-clock-ticking" | https://bigsoundbank.com/grandfather-clock-ticking-s1567.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+triangle.mp3 | BigSoundBank #1687 "triangle-1" | https://bigsoundbank.com/triangle-1-s1687.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+ui_click1.mp3 | Kenney - 51 UI sound effects - click1.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+ui_click2.mp3 | Kenney - 51 UI sound effects - click3.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+ui_click3.mp3 | Kenney - 51 UI sound effects - mouseclick1.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+ui_det1.mp3 | Kenney - 51 UI sound effects - switch13.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+ui_glass2.mp3 | Kenney - Interface Sounds - glass_002.ogg | https://opengameart.org/content/interface-sounds | CC0 1.0
+ui_tick1.mp3 | Kenney - 51 UI sound effects - rollover2.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+ui_tick2.mp3 | Kenney - 51 UI sound effects - rollover3.wav | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks | CC0 1.0
+wblock1.mp3 | BigSoundBank #0466 "block-meinl-in-wood" | https://bigsoundbank.com/block-meinl-in-wood-s0466.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+wblock2.mp3 | BigSoundBank #0466 "block-meinl-in-wood" | https://bigsoundbank.com/block-meinl-in-wood-s0466.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+whoosh1.mp3 | BigSoundBank #0572 "whoosh-1" | https://bigsoundbank.com/whoosh-1-s0572.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+whoosh2.mp3 | BigSoundBank #0573 "whoosh-2" | https://bigsoundbank.com/whoosh-2-s0573.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+whoosh5.mp3 | BigSoundBank #1797 "whoosh-5" | https://bigsoundbank.com/whoosh-5-s1797.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+wood_crack1.mp3 | 35 wooden cracks/hits/destructions - crack01.mp3.flac | https://opengameart.org/content/35-wooden-crackshitsdestructions | CC0 1.0
+wood_crack2.mp3 | 35 wooden cracks/hits/destructions - crack04.mp3.flac | https://opengameart.org/content/35-wooden-crackshitsdestructions | CC0 1.0
+wood_fall.mp3 | 75 CC0 breaking / falling / hit sfx - bfh1_wood_falling_01.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 1.0
+wood_item3.mp3 | 80 CC0 RPG SFX - item_wood_03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0
