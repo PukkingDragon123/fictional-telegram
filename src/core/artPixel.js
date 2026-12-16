@@ -1,24 +1,25 @@
-// [v35 artpx] Painted buildings pixelate like the world's sprites.
+// [v35 artpx] Painted buildings: a pixel size between sharp and the plants', and a pixel outline.
 //
 // The plants, trees, flowers and rocks are sprites at 24 texels per world unit, so when the camera
-// zooms in their pixels grow with them. The painted Blender buildings are real geometry with fine
-// textures, so up close they would stay sharp at screen resolution and look "too high res" next
-// to the plants. When the zoom makes one sprite texel two or more low-res pixels wide, this pass
-// draws every painted mesh into a smaller target whose pixel is one sprite texel (`ART.px` world
-// units on screen), on a grid locked to the world (no crawl while panning), then copies it into
-// the main target with its depth, so everything else still sorts in front of and behind it.
+// zooms in their pixels grow with them, and they carry dark outlines. The painted Blender buildings
+// are real geometry with fine textures, so up close they would stay sharp at screen resolution.
+// This pass draws every painted mesh into its own target whose pixel is `ART.px` world units on
+// screen (half a sprite texel; never finer than the low-res pixel), on a grid locked to the world
+// (no crawl while panning), then copies it into the main target with its depth, adding a one-pixel
+// outline around each silhouette (the building's colour, darkened and cooled) and a softer inner
+// line where a nearer part overlaps (an awning over a counter, a roof over a wall).
 //
 // Order each frame (PixelRenderer.render):
 //   1. art pass: painted meshes only (camera layer ART.layer), into `rt` at 1/k resolution. It
 //      reuses the shadow map from the previous frame's main pass (one frame of lag, unseen).
-//   2. clear the main target, copy the art pass in (colour + depth, blocky k x k pixels).
+//   2. clear the main target, copy the art pass in (colour + depth + outline, k x k pixels).
 //   3. main pass without clearing: the painted meshes swap to a twin that draws nothing but still
 //      casts the same shadows, so the shadow map stays whole.
-// At the default zoom k is 1 and none of this runs.
+// It runs at every zoom (k = 1 at the default zoom: same pixels, plus the outline).
 import * as THREE from 'three';
 
 export const ART = {
-  px: 1 / 24, // world units per art pixel on screen: the sprites' 24 texels per unit
+  px: 1 / 48, // world units per art pixel on screen: half a sprite texel (between sharp and the plants' chunky pixels)
   layer: 7, // painted meshes are on layer 0 (everything else, raycasts, shadows) and this one
   on: true, // ?artpx=0 turns it off
   roots: new Set(),
@@ -54,12 +55,36 @@ uniform sampler2D tArt;
 uniform sampler2D tArtDepth;
 uniform vec2 off; // main-target px -> art-target px: floor((fragCoord + off) / k)
 uniform float k;
+uniform float crease; // depth step (0..1 units) that draws an inner line
+uniform vec3 lineTint; // the outline: the building's own colour, darkened and cooled (never flat black)
+uniform vec3 creaseTint;
+uniform float bias;
+ivec2 lim;
+float D(ivec2 q) { return texelFetch(tArtDepth, clamp(q, ivec2(0), lim), 0).r; }
+vec3 C(ivec2 q) { return texelFetch(tArt, clamp(q, ivec2(0), lim), 0).rgb; }
 void main() {
+  lim = textureSize(tArtDepth, 0) - 1;
   ivec2 p = ivec2(floor((gl_FragCoord.xy + off) / k));
-  float d = texelFetch(tArtDepth, p, 0).r;
-  if (d >= 1.0) discard;
-  gl_FragColor = vec4(texelFetch(tArt, p, 0).rgb, 1.0);
-  gl_FragDepth = d;
+  float d = D(p);
+  ivec2 q0 = p + ivec2(1, 0), q1 = p - ivec2(1, 0), q2 = p + ivec2(0, 1), q3 = p - ivec2(0, 1);
+  float d0 = D(q0), d1 = D(q1), d2 = D(q2), d3 = D(q3);
+  if (d < 1.0) {
+    vec3 c = C(p);
+    // an inner line just behind the edge of a nearer part (an awning over the counter, a roof over a wall)
+    float dn = min(min(d0, d1), min(d2, d3));
+    if (d - dn > crease) c *= creaseTint;
+    gl_FragColor = vec4(c, 1.0);
+    gl_FragDepth = d;
+    return;
+  }
+  // the outline: one art pixel around the silhouette (4 neighbours: clean pixel-art corners)
+  float dn = d0; ivec2 qn = q0;
+  if (d1 < dn) { dn = d1; qn = q1; }
+  if (d2 < dn) { dn = d2; qn = q2; }
+  if (d3 < dn) { dn = d3; qn = q3; }
+  if (dn >= 1.0) discard;
+  gl_FragColor = vec4(C(qn) * lineTint + vec3(0.004, 0.003, 0.006), 1.0);
+  gl_FragDepth = max(0.0, dn - bias);
 }`;
 const COPY_VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -77,7 +102,11 @@ export class ArtPass {
     this.active = [];
     this.mat = new THREE.ShaderMaterial({
       vertexShader: COPY_VERT, fragmentShader: COPY_FRAG,
-      uniforms: { tArt: { value: null }, tArtDepth: { value: null }, off: { value: new THREE.Vector2() }, k: { value: 1 } },
+      uniforms: {
+        tArt: { value: null }, tArtDepth: { value: null }, off: { value: new THREE.Vector2() }, k: { value: 1 },
+        crease: { value: 0.001 }, bias: { value: 0.0002 },
+        lineTint: { value: new THREE.Vector3(0.1, 0.085, 0.13) }, creaseTint: { value: new THREE.Vector3(0.42, 0.38, 0.48) },
+      },
       depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, blending: THREE.NoBlending, // (depth only writes with the test on)
     });
     this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -87,9 +116,9 @@ export class ArtPass {
     this.scene.add(this.quad);
   }
 
-  /** art pixel size in low-res pixels at this zoom (1 = off) */
+  /** art pixel size in low-res pixels at this zoom (0 = off; 1 = the low-res pixel itself, still outlined) */
   factor(wupp) {
-    if (!ART.on || !ART.roots.size || !(wupp > 0)) return 1;
+    if (!ART.on || !ART.roots.size || !(wupp > 0)) return 0;
     return Math.max(1, Math.min(16, Math.round(ART.px / wupp)));
   }
 
@@ -122,7 +151,7 @@ export class ArtPass {
     this.frame++;
     const k = this.factor(w);
     this.k = k;
-    if (k <= 1) return false;
+    if (!k) return false;
     // lights must be on the art layer to light it (refreshed now and then: lamps come and go)
     if (this.frame % 60 === 1 || !this.lights.length) {
       this.lights.length = 0;
@@ -193,6 +222,8 @@ export class ArtPass {
     u.tArt.value = this.rt.texture;
     u.tArtDepth.value = this.rt.depthTexture;
     u.k.value = k;
+    u.crease.value = 0.12 / Math.max(1, c.far - c.near); // 0.12 world units in front
+    u.bias.value = 0.02 / Math.max(1, c.far - c.near);
     // main px x covers [l0 + x w, ...); art px i covers [lA + i A, ...): i = floor((x + (l0 - lA) / w) / k)
     u.off.value.set(Math.round(((l0 - lA) / w) * 2) / 2, Math.round(((b0 - bA) / w) * 2) / 2);
     const ac = r.autoClear;

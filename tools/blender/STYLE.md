@@ -141,18 +141,19 @@ stroke is the same size on every building. This is what makes 150 models look li
 Don't scale textures per model. If a surface reads wrong, change its material or turn it with
 `uv_rot90`, or `uv='cylY90'` on a lathe.
 
-### The art pixel (zoomed in)
+### The art pixel and the outline
 
-The world's plants, trees, flowers and rocks are sprites at **24 texels per unit**. When the camera
-zooms in past the default, the game draws every painted mesh in a separate low-res pass whose pixel
-is one of those sprite texels (1/24 unit on screen, `src/core/artPixel.js`), so buildings pixelate
-exactly like the plants. At the default zoom nothing changes.
+The world's plants, trees, flowers and rocks are sprites at 24 texels per unit. The game draws every
+painted mesh in its own pass whose pixel is **1/48 unit on screen** (half a sprite texel, never finer
+than the low-res pixel; `src/core/artPixel.js`), so zoomed in the buildings pixelate between sharp
+and the plants' chunky pixels. The pass also draws a one-pixel outline around each silhouette (the
+building's own colour, darkened) and a softer inner line where a nearer part overlaps another.
 
-- Anything thinner than about **1/24 unit (0.042)** breaks up or vanishes when zoomed in: wires,
-  string lights, thin rods, 1-texel seams. Make a detail at least one art pixel wide, or leave it
-  out.
-- Signs stay readable only when a font pixel is at least two art pixels: size sign cards at
-  `card_size(name, 96)` (8 px per font pixel = 1/12 unit). A shrunk sign turns into coloured blocks.
+- Anything thinner than about **1/48 unit (0.021)** breaks up or vanishes when zoomed in: wires,
+  string lights, 1-texel seams. Make a detail at least that wide, or leave it out.
+- Leave gaps between separate parts of at least 0.05: the outline fills narrower gaps.
+- Sign lettering reads when a font pixel is at least two art pixels: size sign cards at
+  `card_size(name, 96)` or larger (8 px per font pixel = 1/12 unit).
 - `?artpx=0` turns the pass off, to compare.
 
 ## 4. Cards and signs
