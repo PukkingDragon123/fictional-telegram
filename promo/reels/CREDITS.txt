@@ -1,0 +1,66 @@
+The Bear Must Eat - devlog reels (promo/reels/*.mp4): sound credits
+
+Every sound in these reels is a recording downloaded from a website. Nothing was synthesised or generated:
+the clips were only trimmed, faded, gain-adjusted and placed on the timeline (the game's own clips are also
+played at the rate the game itself asks for, as src/audio/sampleMap.js does). The parts of the game that were
+still synthesised when the footage was captured (babble voices fox_talk / bear_talk / st_blip / ln_word and the
+generated music and ambience beds; all recorded clips since) are not used anywhere. The licence of each file was checked on its own page.
+All footage is real in-game capture.
+
+Format: file | where it is used | source page | licence
+
+------------------------------------------------------------------ music beds
+Hot Springs Town (hot_spring_town.mp3), Kistol | reel-1-outline | https://opengameart.org/content/hot-springs-town | CC0 1.0
+Childhood Flavors (from "Ice Cream Truck Theme"), Cleyton Kauffman (Cleyton R. Xavier) | reel-2-skins | https://opengameart.org/content/ice-cream-truck-theme | CC0 1.0 (credit requested by the author)
+Bossa Town (bossa_town.flac), Karate Studios | reel-3-beavers | https://opengameart.org/content/bossa-town | CC0 1.0 (credit requested by the author)
+
+------------------------------------------------------------------ meme / reaction sounds (freesound.org)
+Cinematic Boom, Rizzard (#559529) - the big hit | reel 1 (reveal), reel 3 ("no breaks") | https://freesound.org/people/Rizzard/sounds/559529/ | CC0 1.0
+record_scratch.wav, simkiott (#43404) | reel 1 (mailbox) | https://freesound.org/people/simkiott/sounds/43404/ | CC0 1.0
+cricket chirping (slow), _sinny_ (#822935) | reel 1 (awkward pause), reel 3 (night) | https://freesound.org/people/_sinny_/sounds/822935/ | CC0 1.0
+Crowd Ooohs and Ahhhs in Excitement, noah0189 (#264499) | reel 1 (town pull-out) | https://freesound.org/people/noah0189/sounds/264499/ | CC0 1.0
+Bonk.wav, facklere (#458572) | reel 1 (shed switch) | https://freesound.org/people/facklere/sounds/458572/ | CC0 1.0
+bell ding 1.wav, 5ro4 (#611113) | reel 1, reel 2 (tag click), reel 3 (bulbs on) | https://freesound.org/people/5ro4/sounds/611113/ | CC0 1.0
+Mouse Click Sound.mp3, Pixeliota (#678248) - every on-screen click and every outline toggle | reels 1, 2 | https://freesound.org/people/Pixeliota/sounds/678248/ | CC0 1.0
+kids_WOAH.wav, DesignDean (#397317) | reel 2 (forest skin) | https://freesound.org/people/DesignDean/sounds/397317/ | CC0 1.0
+yay.mp3, Disarmenemyships (#563845) | reel 2 (berry skin) | https://freesound.org/people/Disarmenemyships/sounds/563845/ | CC0 1.0
+kids_reaction-awww.wav, DesignDean (#397316) | reel 2 (classic), reel 3 (counter) | https://freesound.org/people/DesignDean/sounds/397316/ | CC0 1.0
+Group Wow 2, CHallSmith (#870654) | reel 2 (shed reskin) | https://freesound.org/people/CHallSmith/sounds/870654/ | CC0 1.0
+FX swanee whistle up.wav, v0idation (#497092) | reel 2 (mailbox), reel 3 (chimney) | https://freesound.org/people/v0idation/sounds/497092/ | CC0 1.0
+FX swanee whistle down.wav, v0idation (#497093) | reel 3 (sunset) | https://freesound.org/people/v0idation/sounds/497093/ | CC0 1.0
+Little Whoosh 2, ch_ase (#423799) | reel 2 (punch-in), reel 3 (punch-in) | https://freesound.org/people/ch_ase/sounds/423799/ | CC0 1.0
+Cartoon Pop (Distorted), unfa (#245646) | reel 2 (the 1 / 2 / 3) | https://freesound.org/people/unfa/sounds/245646/ | CC0 1.0
+
+------------------------------------------------------------------ game sound effects (src/audio/samples, as the game played them)
+Placed at the moments the capture logged them (skin sticker + pop, tag hover / click, frogs, birds, splashes,
+the goose) and at the shed beaver's hammer strikes. Source lines copied from src/audio/SOUNDS_CREDITS.txt:
+bird1.mp3 | Bird chirping sounds - birdchirping071414.wav | https://opengameart.org/content/bird-chirping-sounds | CC0 1.0
+bird3.mp3 | Bird chirping sounds - birdchirping071414.wav | https://opengameart.org/content/bird-chirping-sounds | CC0 1.0
+bird4.mp3 | Forest bird sounds - Forest Birds 3.wav | https://opengameart.org/content/forest-bird-sounds | CC0 1.0
+cblock1.mp3 | BigSoundBank #2270 "cartoon-block-1" | https://bigsoundbank.com/cartoon-block-1-s2270.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+crunch3.mp3 | 7 Eating Crunches - crunch.3.ogg | https://opengameart.org/content/7-eating-crunches | CC0 1.0
+frog1.mp3 | Frog Croaks - croak_01.mp3 | https://opengameart.org/content/frog-croaks | CC0 1.0
+frog2.mp3 | Frog Croaks - croak_03.mp3 | https://opengameart.org/content/frog-croaks | CC0 1.0
+frog3.mp3 | Ribbit Frog Sounds - ribbit_01.mp3 | https://opengameart.org/content/ribbit-frog-sounds | CC0 1.0
+goose2.mp3 | Yellowstone National Park Sound Library (nps-yell-sounds-canadagoose), NPS & MSU Acoustic Atlas | https://archive.org/details/nps-yell-sounds-canadagoose | Public Domain (U.S. National Park Service)
+hammer1.mp3 | BigSoundBank #0005 "nail-and-hammer-1" | https://bigsoundbank.com/nail-and-hammer-1-s0005.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+hammer2.mp3 | BigSoundBank #0005 "nail-and-hammer-1" | https://bigsoundbank.com/nail-and-hammer-1-s0005.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+hammer3.mp3 | BigSoundBank #0006 "nail-and-hammer-2" | https://bigsoundbank.com/nail-and-hammer-2-s0006.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+key1.mp3 | Keyboard Soundpack #1 - keypress-003.wav | https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes | CC0 1.0
+paper1.mp3 | Various Paper Sound Effects - Paper Sound - 1.wav | https://opengameart.org/content/various-paper-sound-effects | CC0 1.0
+paper2.mp3 | Various Paper Sound Effects - Paper Sound - 3.wav | https://opengameart.org/content/various-paper-sound-effects | CC0 1.0
+pen_click.mp3 | BigSoundBank #0613 "pen-click" | https://bigsoundbank.com/pen-click-s0613.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+pop1.mp3 | 3 Pop Sounds - pop1.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop2.mp3 | 3 Pop Sounds - pop2.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop3.mp3 | 3 Pop Sounds - pop3.ogg | https://opengameart.org/content/3-pop-sounds | CC0 1.0
+pop4.mp3 | Pop sounds - pop2.ogg | https://opengameart.org/content/pop-sounds | CC0 1.0
+splash1.mp3 | BigSoundBank #1529 "splash-small-1" | https://bigsoundbank.com/splash-small-1-s1529.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+splash2.mp3 | BigSoundBank #1530 "splash-small-2" | https://bigsoundbank.com/splash-small-2-s1530.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+splash3.mp3 | BigSoundBank #1531 "splash-small-3" | https://bigsoundbank.com/splash-small-3-s1531.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+tape1.mp3 | BigSoundBank #0297 "adhesive-tape-1" | https://bigsoundbank.com/adhesive-tape-1-s0297.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+tape2.mp3 | BigSoundBank #0298 "adhesive-tape-2" | https://bigsoundbank.com/adhesive-tape-2-s0298.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+thud1.mp3 | 100 CC0 SFX #2 - sfx100v2_hit_01.ogg | https://opengameart.org/content/100-cc0-sfx-2 | CC0 1.0
+winder1.mp3 | BigSoundBank #2664 "winder-3" | https://bigsoundbank.com/winder-3-s2664.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+
+------------------------------------------------------------------ captions
+Inter Display (ExtraBold / Black), Rasmus Andersson | SIL Open Font License 1.1
