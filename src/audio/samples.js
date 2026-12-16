@@ -83,6 +83,8 @@ export function releaseSample(id) {
   loading[id] = null;
 }
 export const sampleFailures = () => ({ ...failed });
+/** [v34 sfx] how many times each clip has started (debug: proves which recordings actually play) */
+export const playedIds = Object.create(null);
 
 const split = (s) => (Array.isArray(s) ? s : String(s || '').split(/\s+/).filter(Boolean));
 
@@ -118,8 +120,9 @@ export function makeSampleSfx(spec, kit) {
     const base = (o.pitch > 0 ? o.pitch : 1) * (spec.p || 1) * rnd;
     for (let li = 0; li < layers.length; li++) {
       const l = layers[li];
-      const buf = buffers[l.ids[picks[li]]];
+      const id = l.ids[picks[li]], buf = buffers[id];
       if (!buf) continue;
+      playedIds[id] = (playedIds[id] || 0) + 1;
       const rate = Math.max(0.1, base * (layered ? l.p || 1 : 1));
       const off = Math.min(l.o || 0, buf.duration - 0.01);
       const len = Math.min(buf.duration - off, l.d || Infinity);

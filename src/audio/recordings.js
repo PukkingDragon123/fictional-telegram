@@ -38,18 +38,18 @@ export const BABBLE_BANKS = {
 //   rate  playback rate (pitch and speed)      j  random rate spread (+-)      len  longest syllable heard, s
 //   g     level trim (calibrated against the old synthesised voices)            wet  reverb send
 export const TALK_SFX = {
-  fox_talk: { bank: 'fox', rate: 1.3, j: 0.07, len: 0.17, g: 1.6, wet: 0.05 },
-  bear_talk: { bank: 'bear', rate: 0.8, j: 0.05, len: 0.22, g: 1.4, wet: 0.05 },
-  st_blip: { bank: 'beaver', rate: 1.55, j: 0.09, len: 0.11, g: 0.3, wet: 0.04 },
-  ln_word: { bank: 'hmm', rate: 0.62, j: 0.04, len: 1.05, g: 1.2, wet: 0.3 },
+  fox_talk: { bank: 'fox', rate: 1.3, j: 0.07, len: 0.17, g: 1.5, wet: 0.05 },
+  bear_talk: { bank: 'bear', rate: 0.8, j: 0.05, len: 0.22, g: 0.94, wet: 0.05 },
+  st_blip: { bank: 'beaver', rate: 1.55, j: 0.09, len: 0.11, g: 0.156, wet: 0.04 },
+  ln_word: { bank: 'hmm', rate: 0.62, j: 0.04, len: 1.05, g: 0.8, wet: 0.3 },
 };
 
 // The babble() voices: bank + playback rate; speed = syllables per second relative to the text speed.
 export const BABBLE_VOICES = {
-  fox: { bank: 'fox', rate: 1.3, speed: 1, trim: 1.5 },
-  bear: { bank: 'bear', rate: 0.8, speed: 0.94, trim: 1.5 },
-  cub: { bank: 'beaver', rate: 1.62, speed: 1.12, trim: 1.3 },
-  ceo: { bank: 'bear', rate: 0.64, speed: 0.7, trim: 1.6 },
+  fox: { bank: 'fox', rate: 1.3, speed: 1, trim: 0.47 },
+  bear: { bank: 'bear', rate: 0.8, speed: 0.94, trim: 0.63 },
+  cub: { bank: 'beaver', rate: 1.62, speed: 1.12, trim: 0.33 },
+  ceo: { bank: 'bear', rate: 0.64, speed: 0.7, trim: 0.47 },
 };
 
 // ---- music: one seamless loop per mood group (music/*.mp3) ----------------------------------------------------
@@ -66,21 +66,21 @@ export const MUSIC_TRACKS = {
 // mood -> track + level (calibrated so each mood sits where the old synthesised one did). Moods that share a
 // track keep playing it across the switch (title -> morning, day -> sheet ...) instead of restarting.
 export const MOOD_MUSIC = {
-  title: { track: 'mus_campfire', level: 1 },
-  morning: { track: 'mus_campfire', level: 1 },
-  day: { track: 'mus_workday', level: 1 },
-  sheet: { track: 'mus_workday', level: 0.8 },
-  rush: { track: 'mus_rush', level: 1 },
-  feast: { track: 'mus_rush', level: 1 },
-  lab: { track: 'mus_tinker', level: 1 },
-  night: { track: 'mus_lullaby', level: 1 },
-  sleep: { track: 'mus_lullaby', level: 0.8 },
+  title: { track: 'mus_campfire', level: 0.97 },
+  morning: { track: 'mus_campfire', level: 0.93 },
+  day: { track: 'mus_workday', level: 1.35 },
+  sheet: { track: 'mus_workday', level: 0.94 },
+  rush: { track: 'mus_rush', level: 1.5 },
+  feast: { track: 'mus_rush', level: 1.41 },
+  lab: { track: 'mus_tinker', level: 1.2 },
+  night: { track: 'mus_lullaby', level: 1.15 },
+  sleep: { track: 'mus_lullaby', level: 0.59 },
 };
 
 // ---- ambience: looped field recordings (ambience/*.mp3), crossfaded by the clock and the darkness -------------
 export const AMB_BEDS = {
-  day: { id: 'amb_day', loop: 24, pad: 0.3, level: 1 }, // summer meadow: birds, breeze, a few crickets
-  evening: { id: 'amb_evening', loop: 20, pad: 0.3, level: 1 }, // summer evening: crickets and cicadas
-  night: { id: 'amb_night', loop: 24, pad: 0.3, level: 1 }, // frogs and crickets by a pond at 1 am
-  water: { id: 'amb_water', loop: 16, pad: 0.3, level: 1 }, // lake water lapping on the shore
+  day: { id: 'amb_day', loop: 24, pad: 0.3, level: 1.45 }, // summer meadow: birds, breeze, a few crickets
+  evening: { id: 'amb_evening', loop: 20, pad: 0.3, level: 1.1 }, // summer evening: crickets and cicadas
+  night: { id: 'amb_night', loop: 24, pad: 0.3, level: 1.35 }, // frogs and crickets by a pond at 1 am
+  water: { id: 'amb_water', loop: 16, pad: 0.3, level: 0.45 }, // lake water lapping on the shore
 };

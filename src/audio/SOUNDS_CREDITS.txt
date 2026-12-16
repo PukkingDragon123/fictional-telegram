@@ -1,4 +1,4 @@
-The Bear Must Eat - recorded sound effects (src/audio/samples/*.mp3)
+The Bear Must Eat - recorded sound effects (src/audio/samples/*.mp3), ambience and music
 
 Every clip is CC0 1.0 or public domain. Each was cut from the source recording named below, trimmed,
 converted to mono MP3 and loudness-normalised; some are played back at a different pitch or layered in
@@ -8,11 +8,16 @@ public domain, but we list everything gratefully anyway.
 Format: clip file | source (pack - original file) | source URL | licence
 
 alarm.mp3 | BigSoundBank #1373 "mechanical-alarm-clock-short-ring" | https://bigsoundbank.com/mechanical-alarm-clock-short-ring-s1373.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+amb_owl.mp3 | Freesound - "Owl Hoot" by Breviceps (0-1.75 s, de-noised) | https://freesound.org/people/Breviceps/sounds/465697/ | CC0 1.0
 anvil1.mp3 | 68 Workshop Sounds - workshop - metal hammering.wav | https://opengameart.org/content/68-workshop-sounds | CC0 1.0
 anvil2.mp3 | 68 Workshop Sounds - workshop - ping.wav | https://opengameart.org/content/68-workshop-sounds | CC0 1.0
 applause.mp3 | BigSoundBank #2363 "applause-1" | https://bigsoundbank.com/applause-1-s2363.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
 apple1.mp3 | Apple Bite - apple_bite.ogg | https://opengameart.org/content/apple-bite | CC0 1.0
 apple2.mp3 | BigSoundBank #1113 "apple-crunched-1" | https://bigsoundbank.com/apple-crunched-1-s1113.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
+bab_bear.mp3 | Freesound - "Cartoony nonsence talk 01" by unfa: his lowest gibberish syllables, cut apart into a syllable sprite (bear_talk, bear / ceo babble) | https://freesound.org/people/unfa/sounds/273815/ | CC0 1.0
+bab_beaver.mp3 | Freesound - "Cartoony nonsence talk 01" by unfa: his highest gibberish syllables, cut apart into a syllable sprite (st_blip, cub babble) | https://freesound.org/people/unfa/sounds/273815/ | CC0 1.0
+bab_fox.mp3 | Freesound - "Cartoony nonsence talk 01" by unfa: his middle gibberish syllables, cut apart into a syllable sprite (fox_talk, fox babble) | https://freesound.org/people/unfa/sounds/273815/ | CC0 1.0
+bab_hmm.mp3 | Freesound - "Hmms various 2" + "Hmms various 1" by esperar: nine "hmm"s in a sprite (ln_word, Old Longneck) | https://freesound.org/people/esperar/sounds/170766/ + https://freesound.org/people/esperar/sounds/170767/ | CC0 1.0
 bang_snap.mp3 | BigSoundBank #0550 "bang-snaps" | https://bigsoundbank.com/bang-snaps-s0550.html | CC0 1.0 (Joseph Sardin, BigSoundBank)
 bcrunch1.mp3 | 5 break, crunch impacts - impactcrunch01.mp3.flac | https://opengameart.org/content/5-break-crunch-impacts | CC0 1.0
 bcrunch2.mp3 | 5 break, crunch impacts - impactcrunch03.mp3.flac | https://opengameart.org/content/5-break-crunch-impacts | CC0 1.0
@@ -155,6 +160,7 @@ hit1.mp3 | 75 CC0 breaking / falling / hit sfx - bfh1_hit_02.ogg | https://openg
 hit2.mp3 | 75 CC0 breaking / falling / hit sfx - bfh1_hit_05.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 1.0
 hit3.mp3 | 75 CC0 breaking / falling / hit sfx - bfh1_hit_09.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 1.0
 holga.mp3 | Wikimedia Commons "Holga shuttersound" | https://commons.wikimedia.org/wiki/File:Holga_shuttersound.ogg | Public Domain
+ir_forest.mp3 | Freesound - "IR_Forest_10m_Stereo.wav" by Nox_Sound: forest impulse response for the reverb (direct sound trimmed) | https://freesound.org/people/Nox_Sound/sounds/558824/ | CC0 1.0
 j_dn1.mp3 | Kenney - 85 Short music jingles - jingles_SAX01.ogg | https://opengameart.org/content/85-short-music-jingles | CC0 1.0
 j_dn2.mp3 | Kenney - 85 Short music jingles - jingles_SAX14.ogg | https://opengameart.org/content/85-short-music-jingles | CC0 1.0
 j_dn3.mp3 | Kenney - 85 Short music jingles - jingles_SAX07.ogg | https://opengameart.org/content/85-short-music-jingles | CC0 1.0
@@ -367,4 +373,34 @@ yawn1.mp3 | BigSoundBank #1406 "yawn-1" | https://bigsoundbank.com/yawn-1-s1406.
 yawn2.mp3 | Owlish Media - Sound Effects Pack - yawn1.wav | https://opengameart.org/content/sound-effects-pack | CC0 1.0
 zap.mp3 | 100 CC0 SFX - weird_03.ogg | https://opengameart.org/content/100-cc0-sfx | CC0 1.0
 
-359 clips.
+365 clips.
+
+
+Ambience loops (src/audio/ambience/*.mp3)
+Each is a stretch of a field recording made into a seamless loop (the ends crossfaded with ffmpeg), high-passed,
+converted to mono MP3 (40 kbps) and loudness-normalised. The engine crossfades them by the clock and the darkness.
+
+Format: clip file | source | source URL | licence
+
+amb_day.mp3 | Freesound - "Bayerwald Wiesn - Bavaria Meadow" by myLoop (24 s loop from 3.05 s) | https://freesound.org/people/myLoop/sounds/857809/ | CC0 1.0
+amb_evening.mp3 | Freesound - "Southern Summer Evening Ambience with Crickets 5" by RyanKingArt (20 s loop from 16.3 s) | https://freesound.org/people/RyanKingArt/sounds/746366/ | CC0 1.0
+amb_night.mp3 | Freesound - "FrogsAndCrickets_ExcerptB_JMA_24Bit_48k.wav" by greysound (24 s loop from 54.3 s) | https://freesound.org/people/greysound/sounds/32655/ | CC0 1.0
+amb_water.mp3 | Freesound - "Water lapping on lake Pukaki" by laughatlantic (16 s loop from 4.05 s) | https://freesound.org/people/laughatlantic/sounds/528067/ | CC0 1.0
+
+4 loops.
+
+
+Music (src/audio/music/*.mp3)
+Each is a whole number of bars cut from the track named below at a downbeat, made into a seamless loop (the loop
+point crossfaded with ffmpeg), converted to mono MP3 (40 kbps, 22.05 kHz) and loudness-normalised. Moods that
+share a track: see MOOD_MUSIC in src/audio/recordings.js.
+
+Format: clip file | source (pack - original file) | source URL | licence
+
+mus_campfire.mp3 | Trex0n, "A Small Fire Will Do (Calming Loop)" - a_small_fire_will_do.wav (8 bars from 22.96 s; title, morning) | https://opengameart.org/content/a-small-fire-will-do-calming-loop | CC0 1.0
+mus_lullaby.mp3 | Aureolus_Omicron, "4 Music Box Tracks" - musicbox2_cute_tune.ogg (16 bars from 51.38 s; night, sleep) | https://opengameart.org/content/4-music-box-tracks | CC0 1.0
+mus_rush.mp3 | MintoDog, "Cozy Puzzle In-Game 1" - cozy_puzzle_in-game_1_bpm118.mp3 (12 bars from 34.54 s; rush, feast) | https://opengameart.org/content/cozy-puzzle-in-game-1 | CC0 1.0
+mus_tinker.mp3 | MintoDog, "Cozy Puzzle Stage Select" - cozy_puzzle_stage_select_bpm100.mp3 (12 bars from 41.36 s; lab) | https://opengameart.org/content/cozy-puzzle-stage-select | CC0 1.0
+mus_workday.mp3 | MintoDog, "Cozy Puzzle In-Game 3" - cozy_puzzle_in-game_3_bpm108.mp3 (16 bars from 13.29 s; day, sheet) | https://opengameart.org/content/cozy-puzzle-in-game-3 | CC0 1.0
+
+5 tracks.

@@ -1,6 +1,6 @@
 // [v33 sfx] Which recorded sample(s) each SFX name plays. The recordings live in ./samples/*.mp3 (CC0 / public
-// domain, see SOUNDS_CREDITS.txt); src/audio/samples.js loads and plays them, audio.js swaps them in for the
-// synthesised builders of the same name (the synth builder stays as the fallback for names without an entry).
+// domain, see SOUNDS_CREDITS.txt); src/audio/samples.js loads and plays them. [v34 sfx] There are no synthesised
+// builders any more: a name plays its recording or nothing. The voice limits per name are in sfxLimits.js.
 //
 //   name: { s: 'idA idB'   variants, one picked at random per call (never the same twice in a row)
 //           p: 1            base playback rate (pitch)           j: 0.05   random pitch spread (+-)
@@ -9,8 +9,9 @@
 //           L: [ {...}, ]   layers instead of s: each layer takes the same fields plus t (delay, s) }
 //
 // The per-name level trims (g) are in SAMPLE_GAIN below: calibrated against the old synth levels so the game's own
-// volume values keep the same balance (re-derive with tools/sfx-calibrate.mjs after changing a mapping).
-// Babble voices (fox_talk, bear_talk, st_blip, ln_word) stay synthesised on purpose.
+// volume values keep the same balance (tools/sfx-calibrate.mjs derived them from the synth renders, which are gone
+// since v34: a changed mapping keeps the loudness of the clip it replaces).
+// [v34 sfx] The talking voices (fox_talk, bear_talk, st_blip, ln_word) are recorded syllable sprites: recordings.js.
 
 export const SAMPLE_MAP = {
   // ---- UI
