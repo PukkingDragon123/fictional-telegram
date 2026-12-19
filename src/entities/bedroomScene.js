@@ -45,10 +45,14 @@ function hash3(x, y, z) {
 }
 const pick = (arr, x, y, z) => arr[Math.floor(hash3(x, y, z) * arr.length) % arr.length];
 
+// [v37 desk] stepped light: > 0 quantises the light on every grain material into bands of 1 / value, per channel,
+// with an ordered (4 x 4 Bayer) dither only along the band seams. The desk scene turns it on; 0 = smooth as before.
+export const LIGHT_STEP = { value: 0 };
 // Lambert + per-voxel grain
 function grainLambert(params = {}, amount = 0.1, scale = V) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uLightStep = LIGHT_STEP; // [v37 desk]
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBedPos;\nvarying vec3 vBedNor;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBedPos = position;\nvBedNor = normal;');
@@ -56,7 +60,22 @@ function grainLambert(params = {}, amount = 0.1, scale = V) {
       .replace('#include <common>', `#include <common>
 varying vec3 vBedPos;
 varying vec3 vBedNor;
-float bedHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+float bedHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+uniform float uLightStep;
+float bedB2(vec2 v) { return v.x * 2.0 + v.y * 3.0 - 4.0 * v.x * v.y; }
+float bedBayer(vec2 p) { p = floor(p); return (4.0 * bedB2(mod(p, 2.0)) + bedB2(mod(floor(p * 0.5), 2.0)) + 0.5) / 16.0; }`)
+      .replace('#include <opaque_fragment>', `if (uLightStep > 0.0) { // [v37 desk] hard light bands, dithered only at the seams
+  // [v37desk fix2] one band for the light's brightness (the hue kept: no chroma speckle), and the ordered dither only
+  // where the light is actually changing across the surface (a lamp pool's or moon shaft's edge): flat walls stay flat
+  vec3 alb = max(diffuseColor.rgb, vec3(0.03));
+  vec3 L = outgoingLight / alb;
+  float l = max(max(L.r, L.g), max(L.b, 1e-4));
+  float sl = l * uLightStep;
+  float fw = fwidth(sl); float d = (bedBayer(gl_FragCoord.xy) - 0.5) * (fw < 0.12 ? clamp(fw * 5.0, 0.0, 0.9) : 0.0); // [v37desk fix2] dither only smooth falloff, never across voxel faces
+  float q = max(floor(sl + 0.5 + d) / uLightStep, min(l, 1.0 / uLightStep));
+  outgoingLight = alb * L * (q / l);
+}
+#include <opaque_fragment>`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 an = abs(vBedNor);
@@ -530,6 +549,8 @@ export function buildBedroom() {
     lamp: { hemi: [0xffe2c0, 0x3a2418, 1.0], moon: 0.45, moonCol: 0xc0ccff, fill: 0.85, lamp: 3.2, night: 0.35, beam: 0.03, beamCol: 0x9ab8ff, motes: 0.15, shade: 1, rim: 0, desk: 1 },
     moon: { hemi: [0x8a98d8, 0x2a2238, 0.95], moon: 1.9, moonCol: 0xc0ccff, fill: 0.32, lamp: 0, night: 1.4, beam: 0.025, beamCol: 0x9ab8ff, motes: 0.5, shade: 0.42, rim: 1.6, desk: 0 },
     morning: { hemi: [0xfff0d0, 0x5a3a28, 1.25], moon: 2.6, moonCol: 0xffe0a8, fill: 0.95, lamp: 0, night: 0.15, beam: 0.07, beamCol: 0xffd890, motes: 0.75, shade: 0.42, rim: 0.5, desk: 0 },
+    // [v37 desk] the nightly report at his desk: blue-purple moonlit room, the green banker's lamp is the only warm light
+    desk: { hemi: [0x3448a0, 0x0e0c28, 0.38], moon: 0.62, moonCol: 0xb0c4ff, fill: 0.04, lamp: 0, night: 0.2, beam: 0.02, beamCol: 0x9ab8ff, motes: 0, shade: 0.42, rim: 0, desk: 1 }, // [v37 desk fixer] bluer moonlight; [v37desk fix2] darker: the far room drops back so only the desk top reads
   };
   const KEYS = ['moon', 'fill', 'lamp', 'night', 'beam', 'motes', 'shade', 'rim', 'desk'];
   const snap = (m) => ({ ...m, hemiC: new THREE.Color(m.hemi[0]), hemiG: new THREE.Color(m.hemi[1]), hemiI: m.hemi[2], moonC: new THREE.Color(m.moonCol), beamC: new THREE.Color(m.beamCol) });

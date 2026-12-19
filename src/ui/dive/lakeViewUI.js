@@ -22,7 +22,10 @@ body.dive-mode .qn, body.dive-mode .fogtag, body.dive-mode .campad { display: no
 @keyframes lkv-in { from { transform: translateY(-110%); } }
 @keyframes lkv-bob { 50% { transform: translateY(calc(var(--y, 0px) + var(--s) * 1px)); } }
 .lkv-fill { position: fixed; left: 0; top: 0; z-index: 140; pointer-events: none; image-rendering: pixelated; }
-.lkv-name { position: absolute; transform: translate(-50%, -100%); pointer-events: none; animation: lkv-pop .18s steps(3) both; }
+.lkv-name { position: absolute; transform: translate(-50%, -100%); pointer-events: none; animation: lkv-pop .18s steps(3) both; white-space: nowrap; display: flex; align-items: flex-end; }
+.lkv-ch { display: block; image-rendering: pixelated; margin-right: -1px; animation: lkv-ch 1.1s steps(2) infinite; }
+@keyframes lkv-ch { 50% { transform: translateY(var(--b)); } }
+.tbme-reduce-motion .lkv-ch { animation: none; }
 @keyframes lkv-pop { from { transform: translate(-50%, -60%); opacity: 0; } }
 `;
 let cssDone = false;
@@ -172,21 +175,34 @@ export class LakeViewUI {
     this.pull.style.top = `${-s * 4}px`;
   }
   /** the floating name over a fish (null hides it) */
-  label(text, x, y, gold = false) {
+  label(text, x, y, gold = false, yBelow = null) {
     if (!text) { this.name?.remove(); this.name = null; this.nameText = null; return; }
     if (this.nameText !== text) {
       this.name?.remove();
-      const c = pxTextCanvas(text, { font: 'bold', color: gold ? '#ffd860' : '#fff6d8', outline: '#0b1e28', shadow: '#0b1e28' });
-      const s = lkScale();
-      c.style.width = c.width * s + 'px'; c.style.height = c.height * s + 'px';
+      // [v37 lake] (fixer) bigger (1.5x the UI scale, integer) and alive: every letter its own little canvas,
+      // bobbing a pixel in a wave across the name
+      const s = Math.max(2, Math.round(lkScale() * 1.5));
       const d = document.createElement('div');
       d.className = 'lkv-name';
-      d.appendChild(c);
+      [...text].forEach((ch, k) => {
+        if (ch === ' ') { const sp = document.createElement('span'); sp.style.width = 3 * s + 'px'; sp.style.display = 'inline-block'; d.appendChild(sp); return; }
+        const c = pxTextCanvas(ch, { font: 'bold', color: gold ? '#ffd860' : '#fff6d8', outline: '#0b1e28', shadow: '#0b1e28' });
+        c.style.width = c.width * s + 'px'; c.style.height = c.height * s + 'px';
+        c.className = 'lkv-ch';
+        c.style.setProperty('--b', -s + 'px');
+        c.style.animationDelay = (k * 0.07).toFixed(2) + 's';
+        d.appendChild(c);
+      });
       this.root.appendChild(d);
       this.name = d; this.nameText = text;
     }
     this.name.style.left = Math.round(x) + 'px';
     this.name.style.top = Math.round(y) + 'px';
+    // [v37 lake] (fix2) never over the BACK UP rope or its ESC tag: then the name sits under the fish instead
+    if (yBelow != null && this.pull.style.visibility !== 'hidden') {
+      const a = this.name.getBoundingClientRect(), b = this.pull.getBoundingClientRect();
+      if (a.left < b.right + 4 && a.right > b.left - 4 && a.top < b.bottom + 4 && a.bottom > b.top - 4) this.name.style.top = Math.round(yBelow + a.height) + 'px';
+    }
   }
   hidePull(h) { this.pull.style.visibility = h ? 'hidden' : ''; }
   dispose() {
@@ -225,25 +241,45 @@ export class DipOverlay {
    * coverage (1 = every pixel inside the disc, 0 = none, for the drain); t: time (s)
    */
   draw({ x, y, rings = -1, flood = 0, cov = 1, t = 0 }) {
+    // [v37 lake] (fixer) hand-drawn water, not a checker: a solid pool in three concentric tones with a wobbly
+    // foam lip, dashed ripple arcs rolling out, a splash crown and thrown droplets at the start; as it clears
+    // (cov 1 -> 0) bubbles open holes in it (each with a foam rim) until the lake shows through
     const B = this.buf, s = this.s, W = B.w, H = B.h, D = B.data;
     D.fill(0);
     const cx = x / s, cy = y / s;
     const Rmax = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy) / 0.62) + 4;
     const Rf = flood * Rmax;
     if (Rf > 0 && cov > 0) {
+      if (!this.holes || this.holes.w !== W || this.holes.h !== H) {
+        let q = 7;
+        const R = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+        const list = [];
+        for (let k = 0; k < 44; k++) list.push({ x: R() * W, y: R() * H, d: R() * 0.55, k: 0.16 + R() * 0.2 });
+        this.holes = { w: W, h: H, list };
+      }
+      const open = 1 - cov;
+      const act = [];
+      for (const h of this.holes.list) if (open > h.d) act.push({ x: h.x, y: h.y, r: (open - h.d) * h.k * Rmax * 1.5 });
+      const rip = [];
+      for (let k = 0; k < 5; k++) rip.push(((t * 26 + k * Rmax / 5) % Rmax));
       for (let j = 0; j < H; j++) {
         const dy = (j - cy) / 0.62;
         for (let i = 0; i < W; i++) {
-          const th = BAY[(j & 3) * 4 + (i & 3)];
-          if (th >= cov) continue;
-          const d = Math.hypot(i - cx, dy);
-          if (d > Rf - th * 6) continue;
-          // concentric swell rings rolling outward across the water
-          const w = Math.sin(d * 0.42 - t * 9);
-          const w2 = Math.sin((i + j * 0.5) * 0.21 + t * 3) * 0.5;
-          const v = w + w2;
-          D[j * W + i] = v > 1.25 ? WC.lite : v > 0.55 ? WC.mid : v > -0.6 ? WC.deep : WC.dark;
-          if (d > Rf - 2.5) D[j * W + i] = WC.foam; // the leading edge
+          const dx = i - cx, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+          const wob = Math.sin(a * 7 + t * 5) * 1.3 + Math.sin(a * 13 - t * 3) * 0.6;
+          if (d > Rf + wob) continue;
+          let hd = 1e9;
+          for (const h of act) { const q = Math.hypot(i - h.x, j - h.y) - h.r; if (q < hd) hd = q; }
+          if (hd < 0) continue;
+          const dn = d / Rmax + Math.sin(a * 5 + t) * 0.02;
+          let c = dn < 0.3 ? WC.lite : dn < 0.62 ? WC.mid : WC.deep;
+          for (let k = 0; k < rip.length; k++) {
+            if (Math.abs(d - rip[k]) < 0.7 && Math.sin(a * 9 + k * 2.1 + d * 0.05) > 0.15) { c = WC.ring1; break; }
+          }
+          if (d > Rf + wob - 2) c = WC.foam;
+          else if (hd < 1.2) c = WC.foam;
+          else if (hd < 2.2) c = WC.ring1;
+          D[j * W + i] = c;
         }
       }
     }
@@ -256,11 +292,27 @@ export class DipOverlay {
         const n = Math.ceil(r * 7);
         for (let q = 0; q < n; q++) {
           const a = (q / n) * Math.PI * 2;
+          if (Math.sin(a * 11 + k * 1.7) < 0.75 - fade * 1.6) continue; // the ring breaks into dashes as it fades
           const i = Math.round(cx + Math.cos(a) * r), j = Math.round(cy + Math.sin(a) * r * 0.62);
           if (i < 0 || j < 0 || i >= W || j >= H) continue;
-          if (BAY[(j & 3) * 4 + (i & 3)] > fade + 0.2) continue;
           D[j * W + i] = WC.ring0;
-          if (j + 1 < H && !D[(j + 1) * W + i]) D[(j + 1) * W + i] = WC.ring1;
+          if (j + 1 < H && D[(j + 1) * W + i] !== WC.ring0) D[(j + 1) * W + i] = WC.ring1;
+        }
+      }
+      if (rings < 0.85) {
+        // the splash: a crown of spikes round the entry and droplets thrown up and falling back
+        const hc = Math.max(0, Math.sin(Math.min(1, rings / 0.55) * Math.PI)) * 10;
+        const put = (i, j, c) => { i = Math.round(i); j = Math.round(j); if (i >= 0 && j >= 0 && i < W && j < H) D[j * W + i] = c; };
+        for (let q = 0; q < 26; q++) {
+          const a = (q / 26) * Math.PI * 2, hq = hc * (0.55 + 0.45 * Math.abs(Math.sin(q * 2.7)));
+          const bx = cx + Math.cos(a) * 7, by = cy + Math.sin(a) * 7 * 0.62;
+          for (let k = 0; k < hq; k++) { put(bx, by - k, k > hq - 1.5 ? WC.ring0 : WC.foam); if (Math.cos(a) < 0) put(bx - 1, by - k, WC.ring1); }
+        }
+        for (let q = 0; q < 18; q++) {
+          const a = -Math.PI / 2 + Math.sin(q * 12.9898) * 1.25, v = 42 + Math.abs(Math.sin(q * 78.233)) * 46, tt = rings;
+          const px = cx + Math.cos(a) * v * tt, py = cy + Math.sin(a) * v * tt + 120 * tt * tt;
+          if (py > cy + 4) continue;
+          put(px, py, WC.ring0); put(px + 1, py, WC.foam); put(px, py + 1, WC.ring1); put(px + 1, py + 1, WC.lite);
         }
       }
     }

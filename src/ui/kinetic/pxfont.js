@@ -293,7 +293,7 @@ const SCRIPT_SRC = {
   "9": ".###.|#...#|#...#|#...#|.####|....#|....#|.###.",
   ".": "7:#",
   ",": "7:#|#",
-  "!": "#|#|#|#|#|.|.|#",
+  "!": "#|#|#|#|#|#|.|#", // [v37 desk] a longer stem: it read as an apostrophe
   "?": ".###.|#...#|....#|...#.|..#..|.....|.....|..#..",
   "'": "#|#",
   '"': "#.#|#.#",
@@ -315,9 +315,30 @@ const SCRIPT_SRC = {
   "\u2605": "..#..|..#..|#####|.###.|.#.#.|#...#",
   "\u2192": "4:...#.|#####|...#."
 };
+// [v37 desk] 'bold' doubles every pixel one to the right, which fills the one-pixel gaps of N, M, W, K, R, Q,
+// 0, m, v, w, k and '"' (N read as M). These are drawn at bold weight by hand and skip the doubling (pre).
+const BOLD_PRE = {
+  M: "##...##|###.###|#######|##.#.##|##...##|##...##",
+  N: "##...##|###..##|####.##|##.####|##..###|##...##",
+  W: "##...##|##...##|##.#.##|#######|###.###|##...##",
+  K: "##..##|##.##.|####..|####..|##.##.|##..##",
+  R: "#####.|##..##|##..##|#####.|##.##.|##..##",
+  Q: ".####.|##..##|##..##|##..##|##.##.|.##.##",
+  "0": ".####.|##..##|##.###|###.##|##..##|.####.",
+  m: "2:######.|##.##.##|##.##.##|##.##.##",
+  v: "2:##..##|##..##|.####.|..##..",
+  w: "2:##...##|##.#.##|##.#.##|.##.##.",
+  k: "##...|##...|##.##|####.|##.##|##.##",
+  '"': "##.##|##.##"
+};
+function boldTable() { // [v37 desk]
+  const t = table(BODY_SRC);
+  for (const k of Object.keys(BOLD_PRE)) t[k] = { ...g(BOLD_PRE[k]), pre: true };
+  return t;
+}
 const FONTS = {
   body: { cap: 6, desc: 2, lineH: 10, gap: 1, space: 3, glyphs: table(BODY_SRC) },
-  bold: { cap: 6, desc: 2, lineH: 10, gap: 1, space: 3, glyphs: table(BODY_SRC), bold: true },
+  bold: { cap: 6, desc: 2, lineH: 10, gap: 1, space: 3, glyphs: boldTable(), bold: true }, // [v37 desk] was table(BODY_SRC)
   tiny: { cap: 5, desc: 1, lineH: 7, gap: 1, space: 2, glyphs: table(TINY_SRC), caps: true },
   script: { cap: 8, desc: 3, lineH: 13, gap: 1, space: 4, glyphs: table(SCRIPT_SRC), script: true },
   // [v31] Alagard by Hewett Tsoi: the 16 px medieval pixel face for big title cards (src/ui/kinetic/alagard.js)
@@ -374,7 +395,7 @@ function adv(f, ch) {
   if (ch === " " || ch === "\xA0") return f.space + f.gap;
   const q = glyphOf(f, ch);
   if (!q) return f.space + f.gap;
-  return q.gl.w + f.gap + (f.bold ? 1 : 0) + (f.script ? 1 : 0);
+  return q.gl.w + f.gap + (f.bold && !q.gl.pre ? 1 : 0) + (f.script ? 1 : 0); // [v37 desk] pre-weighted bold glyphs
 }
 function pxMeasure(text, font = "body", spacing = 0) {
   const f = FONTS[font];
@@ -474,7 +495,7 @@ function pxDraw(b, text, x, y, o = {}) {
     const plot = (px, py) => {
       const sx = SHEAR(py, f);
       b.set(cx + px + sx, y0 + py + dy, c);
-      if (f.bold) b.set(cx + px + sx + 1, y0 + py + dy, c);
+      if (f.bold && !gl.pre) b.set(cx + px + sx + 1, y0 + py + dy, c); // [v37 desk]
     };
     gl.rows.forEach((row, r) => {
       for (let k = 0; k < row.length; k++) if (row[k] === "#") plot(k, gl.top + r);

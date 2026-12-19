@@ -23,6 +23,11 @@ import {
   diveGeo, rockModel, logModel, kelpModel, grassModel, coontailModel, lilyStemModel, lilyPadModel, reedModel,
   bargeModel,
 } from './diveModels.js';
+import { LAKE_UNIFORM_DECL, LAKE_FUNCS, lakeUniforms, glc } from './lake/lakeWater.js'; // [v37 lake] (fix2) glc
+import { buildLakeFlora } from './lake/lakeFlora.js'; // [v37 lake]
+import { buildLakeStones } from './lake/lakeStones.js'; // [v37 lake]
+import { paintLakeBed } from './lake/bedPaint.js'; // [v37 lake]
+import { buildLakeBarge } from './lake/lakeBarge.js'; // [v37 lake] (fixer)
 
 export const SURF = 6.0; // water surface (world y)
 export const X0 = -29, X1 = 31, Z0 = -13, Z1 = 16;
@@ -94,6 +99,12 @@ const GLSL_LIGHT = /* glsl */ `
   outgoingLight *= mix(vec3(1.0), vec3(0.28, 0.46, 0.62), dk * 0.85);
 }
 `;
+// [v37 lake] the lake view's light (entities/lake/lakeWater.js): depth bands + the caustic net, only under LAKE
+const GLSL_LAKE_LIGHT = /* glsl */ `
+#ifdef LAKE
+outgoingLight = lakeWater(outgoingLight, vUwPos, normalize(vUwNor));
+#endif
+`;
 const GLSL_VERT_PRE = /* glsl */ `
 uniform float uTime;
 uniform vec4 uPush;
@@ -143,12 +154,13 @@ const matCache = new Map();
  * Underwater voxel material: Lambert + vertex colours + per-voxel grain (aligned like critterKit's
  * matFor) + caustics + depth tint; `sway` (amplitude, world units) makes it a swaying plant.
  */
-export function uwMat(geo, { sway = 0, grain = 0.09, emissive = 0 } = {}) {
+export function uwMat(geo, { sway = 0, grain = 0.09, emissive = 0, lake = false } = {}) {
   const sc = geo.userData.scale || VS, off = geo.userData.grain || [0, 0, 0];
-  const key = `${sc}|${off.join(',')}|${sway}|${grain}|${emissive}`;
+  const key = `${sc}|${off.join(',')}|${sway}|${grain}|${emissive}${lake ? '|L' : ''}`; // [v37 lake] lake materials never shared with the lab tank
   let m = matCache.get(key);
   if (m) return m;
   m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive });
+  if (lake) m.defines = sway ? { LAKE: 1, LW_NOCAUS: 1 } : { LAKE: 1 }; // [v37 lake] thin swaying stems: no caustic specks (they read as rain)
   const o = new THREE.Vector3(...off);
   const freq = (1 / sc).toFixed(2);
   m.onBeforeCompile = (shader) => {
@@ -156,12 +168,13 @@ export function uwMat(geo, { sway = 0, grain = 0.09, emissive = 0 } = {}) {
     shader.uniforms.uSwayAmp = { value: sway };
     shader.uniforms.uGrainOff = { value: o };
     if (sway) shader.defines = { ...(shader.defines || {}), UW_SWAY: 1 };
+    if (lake) lakeUniforms(shader.uniforms, UW); // [v37 lake]
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + GLSL_VERT_PRE + 'varying vec3 vGrPos;\nvarying vec3 vGrNor;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrPos = position;\nvGrNor = normal;\n' + GLSL_SWAY)
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + GLSL_WORLD);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + GLSL_COMMON + 'uniform vec3 uGrainOff;\nvarying vec3 vGrPos;\nvarying vec3 vGrNor;')
+      .replace('#include <common>', '#include <common>\n' + GLSL_COMMON + (lake ? LAKE_UNIFORM_DECL + LAKE_FUNCS : '') + 'uniform vec3 uGrainOff;\nvarying vec3 vGrPos;\nvarying vec3 vGrNor;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 an = abs(vGrNor);
@@ -169,9 +182,9 @@ export function uwMat(geo, { sway = 0, grain = 0.09, emissive = 0 } = {}) {
   vec2 cell = an.y > 0.5 ? g.xz : (an.x > 0.5 ? g.zy : g.xy);
   diffuseColor.rgb *= 1.0 + (uwHash(floor(cell + 0.001)) - 0.5) * ${grain.toFixed(3)};
 }`)
-      .replace('#include <opaque_fragment>', GLSL_LIGHT + '#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', (lake ? GLSL_LAKE_LIGHT : GLSL_LIGHT) + '#include <opaque_fragment>'); // [v37 lake]
   };
-  m.customProgramCacheKey = () => 'uwvox' + freq + (sway ? 's' : '') + grain;
+  m.customProgramCacheKey = () => 'uwvox' + freq + (sway ? 's' : '') + grain + (lake ? 'L' : '');
   matCache.set(key, m);
   return m;
 }
@@ -198,13 +211,30 @@ export function bedRaw(x, z) {
 }
 /** Lake-bed height (world y) at (x, z). */
 export const bedH = (x, z) => Math.round(bedRaw(x, z) * 100) / 100;
+// [v37 lake] (fixer) the iso lake view's bed: the same lake, but the Deep Hole is a natural hole, not a quarry:
+// its outline is warped into lobes, the near side has slumped into a gentler slope, and its depth varies
+// (a shelf here, a pocket there), so the depth bands wander instead of ringing it like terraces
+export function lakeBedRaw(x, z) {
+  let h = 0.3 + (vn2(x * 0.16, z * 0.16, 1) - 0.5) * 1.0 + (vn2(x * 0.5, z * 0.5, 2) - 0.5) * 0.25 + sin(x * 0.33) * 0.12;
+  h += smooth(-13, -28, x) * 4.0 * (1 - smooth(5, 13, z) * 0.75);
+  const wx = x + (vn2(x * 0.21, z * 0.21, 7) - 0.5) * 4.2 + sin(z * 0.47 + 1.3) * 1.1;
+  const wz = z + (vn2(x * 0.24 + 3, z * 0.24, 8) - 0.5) * 3.2 + sin(x * 0.39) * 0.7;
+  const deep = smooth(DEEP_X - 2.5, DEEP_X + 4.5, wx) * (1 - smooth(25.5, 31, wx));
+  const slump = smooth(0, 5, wz) * 0.9; // the near side caved in: a long gentle slope
+  const fl = 0.82 + vn2(x * 0.42, z * 0.42, 9) * 0.36;
+  h -= deep * (4.3 - smooth(3.5 - slump, 9 + slump * 2, abs(wz + 2)) * 2.6) * fl;
+  h += smooth(-5.5, -12, z) * 2.8;
+  h += smooth(3.5, 8, z) * 0.45 - smooth(9, 16, z) * 0.35;
+  return h;
+}
+export const lakeBedH = (x, z) => Math.round(lakeBedRaw(x, z) * 100) / 100;
 
 // a smooth heightfield: the pixel look comes from the sand drawn texel by texel in the shader
-function bedGeometry(cell = 0.25) {
+function bedGeometry(cell = 0.25, raw = bedRaw) { // [v37 lake] raw: the lake view's own bed
   const nx = Math.round((X1 - X0) / cell), nz = Math.round((Z1 - Z0) / cell);
   const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
   let k3 = 0;
-  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) { const x = X0 + i * cell, z = Z0 + k * cell; pos[k3++] = x; pos[k3++] = bedRaw(x, z); pos[k3++] = z; }
+  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) { const x = X0 + i * cell, z = Z0 + k * cell; pos[k3++] = x; pos[k3++] = raw(x, z); pos[k3++] = z; }
   const idx = [];
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const a = k * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
@@ -260,6 +290,88 @@ function bedMaterial() {
   m.customProgramCacheKey = () => 'uwbed';
   return m;
 }
+
+// [v37 lake] the lake view's bed: the painted bed texture (entities/lake/bedPaint.js, 0.05 units a
+// texel, sampled texel-centred) or, without one, the procedural sand minus the old blue-grey pebbles;
+// steep faces are layered clay; the light is quantised into 5 dithered steps; LAKE_WATER on top.
+function lakeBedMaterial(uBed) {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.defines = { LAKE: 1, LW_BED: 1 }; // [v37 lake] (fixer) LW_BED: the band seams wander more on steep walls
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uPush = UW.uPush; shader.uniforms.uCaus = UW.uCaus; shader.uniforms.uDeep = UW.uDeep;
+    shader.uniforms.uSwayAmp = { value: 0 };
+    lakeUniforms(shader.uniforms, UW);
+    shader.uniforms.uBed = uBed;
+    shader.uniforms.uBedR = { value: new THREE.Vector4(X0, Z0, X1 - X0, Z1 - Z0) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_VERT_PRE)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n' + GLSL_WORLD);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_COMMON + LAKE_UNIFORM_DECL + LAKE_FUNCS + 'uniform sampler2D uBed;\nuniform vec4 uBedR;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+{
+  vec2 P = vUwPos.xz;
+  vec2 cell = floor(P / 0.025); // [v37 lake] (fixer) the bed texel is 0.025: one low-res pixel at every zoom
+  float n1 = uwHash(cell);
+  vec3 c;
+  ivec2 tsz = textureSize(uBed, 0);
+  if (tsz.x > 4) {
+    vec2 tc = floor((P - uBedR.xy) / 0.025) + 0.5;
+    c = texture2D(uBed, tc / vec2(tsz)).rgb;
+  } else {
+    float big = uwNoise(P * 0.22) * 0.65 + uwNoise(P * 0.61 + 7.0) * 0.35;
+    float rp = sin(dot(P, normalize(uCur)) * 6.6 + sin(P.y * 1.7) * 1.7);
+    float t = 0.5 + rp * 0.22 + (big - 0.5) * 0.5 + (n1 - 0.5) * 0.12;
+    vec3 s0 = vec3(0.42, 0.34, 0.22), s1 = vec3(0.56, 0.46, 0.30), s2 = vec3(0.69, 0.58, 0.39), s3 = vec3(0.80, 0.70, 0.49), s4 = vec3(0.88, 0.80, 0.60);
+    c = t < 0.28 ? s0 : t < 0.45 ? s1 : t < 0.62 ? s2 : t < 0.78 ? s3 : s4;
+  }
+  // steep faces: a bank, not contour lines ([v37 lake] (fix2)): silt-covered clay with lenses of layered clay showing
+  // through (close tones, a dark seam with a lit lip under it), dark root threads, pebbles caught in the bank
+  if (vUwNor.y < 0.78) {
+    float steep = clamp((0.78 - vUwNor.y) / 0.3, 0.0, 1.0);
+    float yy = vUwPos.y + (uwNoise(P * 0.9) - 0.5) * 0.5 + (uwNoise(P * 2.6 + 3.0) - 0.5) * 0.12 + (n1 - 0.5) * 0.02;
+    float row = floor(yy / 0.3);
+    float fr = fract(yy / 0.3);
+    float k = floor(uwHash(vec2(row, 3.7)) * 3.0);
+    vec3 cl = k < 0.5 ? ${CLAY[0]} : k < 1.5 ? ${CLAY[1]} : ${CLAY[2]};
+    float lens = uwNoise(vec2((P.x + P.y) * 1.1, row * 3.1 + P.x * 0.2)) + (uwNoise(P * 3.1) - 0.5) * 0.2;
+    vec3 w = c * 0.8;
+    bool show = lens > 0.56 - steep * 0.22;
+    if (show) {
+      w = cl;
+      if (fr < 0.09) w = cl * 0.7;
+      else if (fr < 0.16) w = cl * 1.16;
+      else if (n1 > 0.9) w = cl * 1.08;
+    }
+    // root threads: isolines of a slow noise, gated into lengths
+    float rn = uwNoise(P * 1.25 + vec2(0.0, vUwPos.y * 0.9));
+    if (abs(rn - 0.5) < 0.016 && uwNoise(P * 0.6 + 9.0) > 0.52) w = ${glc('#2a2218')};
+    else if (abs(rn - 0.5) < 0.03 && rn > 0.5 && uwNoise(P * 0.6 + 9.0) > 0.52) w = w * 1.12;
+    // pebbles: a 2x2 stone with a lit corner, sparse
+    vec2 pc = floor(cell / 4.0);
+    vec2 pf = cell - pc * 4.0;
+    if (uwHash(pc + 31.0) > 0.965 && pf.x > 0.5 && pf.x < 2.5 && pf.y > 0.5 && pf.y < 2.5) w = (pf.x < 1.5 && pf.y > 1.5) ? ${glc('#b8a07a')} : ${glc('#6e604a')};
+    // (no shells on the bed walls: under the deep bands their light stripes read as a screen-door dither)
+    if (steep > 0.12) c = w;
+  }
+  diffuseColor.rgb = c;
+}`)
+      .replace('#include <opaque_fragment>', /* glsl */ `
+{
+  // the light in 5 hard dithered steps (the heightfield is smooth: no soft shading slopes)
+  vec3 alb = max(diffuseColor.rgb, vec3(0.002));
+  vec3 irr = outgoingLight / alb;
+  float li = max(dot(irr, vec3(0.3333)), 0.001);
+  float stp = 1.0 + 1.4 * clamp((0.85 - vUwNor.y) / 0.35, 0.0, 1.0); // [v37 lake] (fix2) ragged light steps on the walls (smooth curved walls drew contour bands)
+  float lq = max(floor(li * 5.0 + 0.5 + (lwVN(floor(vUwPos.xz / 0.025) * 0.2) - 0.5) * 0.4 * stp + (uwHash(floor(vUwPos.xz / 0.025)) - 0.5) * 0.12) / 5.0, 0.2); // [v37 lake] (fixer) hard steps, a dithered seam 1-2 px wide (was a wide screen-door on the gentle middle)
+  outgoingLight = alb * irr * (lq / li);
+}
+` + GLSL_LAKE_LIGHT + '#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'uwbedL';
+  return m;
+}
+const CLAY = ['#625846', '#524a38', '#443e31'].map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; }); // [v37 lake] (fixer) closer tones: layers, not stripes
 
 // ------------------------------------------------------------------ the surface from below
 function surfaceMaterial() {
@@ -369,12 +481,64 @@ function inst(geo, mat, list, { shadow = false } = {}) {
   return m;
 }
 function rnd(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const _o = new THREE.Object3D(); // [v37 lake]
+
+// [v37 lake] zebra mussels crusting the barge's lower planks: clusters of striped shells (dark brown and
+// cream bands) on the outward faces of the bottom six rows, some standing a voxel proud of the hull
+function musselCrust(v) {
+  const out = [];
+  for (const [k, c] of v.vox) {
+    const x = (k & 1023) - 512, y = ((k >> 10) & 1023) - 512, z = ((k >> 20) & 1023) - 512;
+    if (y > 6) continue;
+    const sz = z > 0 ? 1 : -1;
+    if (v.has(x, y, z + sz)) continue;
+    const cl = hash3(Math.floor(x / 4), Math.floor(y / 3), sz * 7);
+    if (cl > 0.42 - y * 0.03) continue;
+    out.push([x, y, z, sz, cl]);
+  }
+  for (const [x, y, z, sz, cl] of out) {
+    const band = (x + y * 2) % 3 === 0;
+    v.set(x, y, z, band ? 0xcbbd98 : hash3(x, y, z) < 0.5 ? 0x2e2a26 : 0x433a2e);
+    if (hash3(x, y + 3, z) < 0.45 + cl) v.set(x, y, z + sz, (x + y) % 2 ? 0x2a2622 : 0xb8aa84);
+  }
+  return v;
+}
+// [v37 lake] a twisted rope (two voxels thick, the strands' diagonal stripes) bowing downstream as it rises,
+// and a cork float: a barrel of cork with a red band and a pale weathered cap, its top at the surface
+function anchorRopeModel(dx, dy, dz) {
+  const v = new VoxelModel();
+  const RP = [0x8a6a40, 0xb8955e, 0x6a5030];
+  const n = Math.ceil(Math.hypot(dx, dy, dz) / VS) + 4;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, sag = Math.sin(u * Math.PI);
+    const x = (dx * u + sag * 0.9) / VS, y = (dy * u) / VS, z = (dz * u + sag * 0.35) / VS;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const t = (i + a * 2 + b) % 4;
+      v.set(x + a, y, z + b, t < 2 ? RP[1] : t === 2 ? RP[0] : RP[2]);
+    }
+  }
+  const tx = Math.round((dx + 0) / VS), ty = Math.round(dy / VS), tz = Math.round(dz / VS);
+  for (let y = -6; y <= 1; y++) for (let x = -4; x <= 5; x++) for (let z = -4; z <= 5; z++) {
+    const r = Math.hypot(x - 0.5, z - 0.5);
+    if (r > 4.4 - (y === -6 || y === 1 ? 0.9 : 0)) continue;
+    let c = hash3(x, y, z) < 0.5 ? 0xb88a52 : 0xa07440;
+    if (r > 3.4) c = 0x8a6036;
+    if (y === -3 || y === -2) c = (x + z) % 5 === 0 ? 0x8e2e24 : 0xc0503a;
+    if (y === 1) c = r < 2.2 ? 0xe2c48c : 0xcca46a;
+    v.set(tx + x, ty + y, tz + z, c);
+  }
+  return v;
+}
 
 // ------------------------------------------------------------------ build
-export function buildDiveScene({ wreck = 'old' } = {}) {
+export function buildDiveScene({ wreck = 'old', lake = false } = {}) {
+  // [v37 lake] lake: true = the iso lake view (LakeView): no fog, no rim light, LAKE_WATER materials,
+  // ribbon weeds instead of the voxel kelp, stones, a painted bed. Without it nothing changes (lab tank).
+  const LK = lake ? { lake: true } : {};
+  const BH = lake ? lakeBedH : bedH; // [v37 lake] (fixer) the lake view's bed (an irregular Deep Hole); the lab tank keeps its own
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b2630);
-  scene.fog = new THREE.Fog(0x174652, -31.5, 47); // negative near: dithered fog (see FOG_PATCH)
+  scene.background = new THREE.Color(lake ? 0x0a1c2a : 0x0b2630);
+  scene.fog = lake ? null : new THREE.Fog(0x174652, -31.5, 47); // negative near: dithered fog (see FOG_PATCH)
   const root = new THREE.Group();
   scene.add(root);
   const disposables = [];
@@ -382,18 +546,28 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   const anchors = {};
 
   // lights: a cool sky from above, a warm-ish sun slanting in from the upper left, the deep below
-  scene.add(new THREE.HemisphereLight(0xc8f4ff, 0x1a3442, 1.25));
-  const sun = new THREE.DirectionalLight(0xfff4d8, 1.7);
-  sun.position.set(-6, 14, 7);
-  scene.add(sun);
-  const rim = new THREE.DirectionalLight(0x6ad0e0, 0.55);
-  rim.position.set(6, 3, -8);
-  scene.add(rim);
+  let sun;
+  if (lake) {
+    // [v37 lake] sunlight through clear water: a pale jade sky over a dark lake floor, a warm sun, no rim
+    scene.add(new THREE.HemisphereLight(0xd2f0e6, 0x1c3a44, 1.0));
+    sun = new THREE.DirectionalLight(0xfff1cc, 1.7);
+    sun.position.set(-6, 14, 7);
+    scene.add(sun);
+  } else {
+    scene.add(new THREE.HemisphereLight(0xc8f4ff, 0x1a3442, 1.25));
+    sun = new THREE.DirectionalLight(0xfff4d8, 1.7);
+    sun.position.set(-6, 14, 7);
+    scene.add(sun);
+    const rim = new THREE.DirectionalLight(0x6ad0e0, 0.55);
+    rim.position.set(6, 3, -8);
+    scene.add(rim);
+  }
 
   // the bed
-  const bg = bedGeometry();
+  const bg = bedGeometry(0.25, lake ? lakeBedRaw : bedRaw); // [v37 lake]
   disposables.push(bg);
-  const bed = new THREE.Mesh(bg, bedMaterial());
+  const uBed = { value: null }; // [v37 lake] the painted bed, filled in once the obstacles are known
+  const bed = new THREE.Mesh(bg, lake ? lakeBedMaterial(uBed) : bedMaterial());
   bed.receiveShadow = false;
   root.add(bed);
 
@@ -413,9 +587,9 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   // light shafts, slanting down from the upper left
   const shafts = new THREE.Group();
   const R = rnd(42);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < (lake ? 0 : 16); i++) { // [v37 lake] no light shafts of any kind in the lake view
     const x = X0 + 3 + i * 3.7 + R() * 2.2, z = -1.5 - R() * 8;
-    const h = SURF - bedH(x, z) + 0.6;
+    const h = SURF - BH(x, z) + 0.6;
     const w = 0.6 + R() * 1.5;
     const g = new THREE.PlaneGeometry(w, h);
     g.translate(0, -h / 2, 0);
@@ -431,7 +605,7 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   // ---------------------------------------------------------------- rocks
   const rockList = [];
   const addRock = (x, z, size, seed, opt = {}) => {
-    const y = bedH(x, z) - size * VS * 0.12;
+    const y = BH(x, z) - size * VS * 0.12;
     rockList.push({ x, y, z, size, seed, ...opt });
     obstacles.push({ x, z, r: size * VS * 0.55 });
   };
@@ -443,9 +617,11 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   // the Deep Hole's walls
   for (const [x, z, s] of [[12.2, -5.8, 40], [13.4, 1.6, 30], [22.6, -6.5, 44], [26.4, -1.0, 36], [16.0, 3.4, 22], [24.0, 3.0, 26], [11.4, -2.2, 28], [27.6, -3.8, 34], [14.6, -0.4, 16], [21.6, 1.4, 18]]) addRock(x, z, s, floor(x * 11 + z * 3 + 900), { warm: false, moss: 0.4 });
   const rockGroup = new THREE.Group();
-  for (const r of rockList) {
+  const stones = lake ? buildLakeStones(rockList, UW, BH) : null; // [v37 lake] water-worn stones, not voxel blobs
+  if (stones) rockGroup.add(stones.group);
+  else for (const r of rockList) {
     const g = diveGeo(`rock_${r.seed}_${r.size}_${r.warm ? 1 : 0}`, () => rockModel(r.seed, r.size, { warm: r.warm, moss: r.moss ?? 1 }));
-    const m = new THREE.Mesh(g, uwMat(g));
+    const m = new THREE.Mesh(g, uwMat(g, LK));
     m.position.set(r.x, r.y, r.z);
     m.rotation.y = (r.seed * 0.73) % (PI * 2);
     rockGroup.add(m);
@@ -453,33 +629,58 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   root.add(rockGroup);
 
   // ---------------------------------------------------------------- logs
+  const logs = []; // [v37 lake]
   for (const [x, z, len, ry, seed] of [[-13.6, 0.6, 74, 0.25, 3], [5.6, -3.4, 90, -0.4, 5], [18.6, 1.8, 64, 0.9, 8]]) {
     const g = diveGeo(`log_${seed}_${len}`, () => logModel(seed, len, 7 + (seed % 2)));
-    const m = new THREE.Mesh(g, uwMat(g));
-    m.position.set(x, bedH(x, z) - 0.12, z);
+    const m = new THREE.Mesh(g, uwMat(g, LK));
+    logs.push({ x, z, len: len * VS, ry, y: BH(x, z) - 0.12, r: (7 + (seed % 2)) * VS });
+    m.position.set(x, BH(x, z) - 0.12, z);
     m.rotation.set(0.04, ry, 0.03);
     root.add(m);
     obstacles.push({ x, z, r: 1.9 });
-    if (seed === 3) anchors.log = { x: x + 1.6, y: bedH(x, z), z: z + 0.4 };
+    if (seed === 3) anchors.log = { x: x + 1.6, y: BH(x, z), z: z + 0.4 };
   }
 
   // ---------------------------------------------------------------- the barge in the Deep Hole
   const bx = 19.4, bz = -3.0;
-  const bargeGeo = diveGeo(wreck === 'restored' ? 'barge_r' : 'barge_o', () => bargeModel(wreck === 'restored'), { scale: 0.12 });
-  const barge = new THREE.Mesh(bargeGeo, uwMat(bargeGeo, { emissive: wreck === 'restored' ? 0x221a08 : 0 }));
-  barge.position.set(bx, bedH(bx, bz) - 0.1, bz);
+  // [v37 lake] the lake's barge has a crust of zebra mussels along its lower planks (own memo key: the lab keeps its hull)
+  // [v37 lake] (fixer) the lake's barge is a lofted, painted hull (entities/lake/lakeBarge.js): the voxel wreck read as a block pile
+  let barge, lakeBarge = null;
+  if (lake) {
+    lakeBarge = buildLakeBarge(UW, { restored: wreck === 'restored' });
+    barge = lakeBarge.mesh;
+    disposables.push(lakeBarge);
+  } else {
+    const bargeGeo = diveGeo((wreck === 'restored' ? 'barge_r' : 'barge_o') + (lake ? 'L' : ''), () => (lake ? musselCrust(bargeModel(wreck === 'restored')) : bargeModel(wreck === 'restored')), { scale: 0.12 });
+    barge = new THREE.Mesh(bargeGeo, uwMat(bargeGeo, { emissive: wreck === 'restored' ? 0x221a08 : 0, ...LK }));
+  }
+  barge.position.set(bx, BH(bx, bz) - 0.1, bz);
   barge.rotation.set(0.04, -0.12, 0.22);
   barge.userData.barge = true;
   root.add(barge);
-  anchors.barge = { x: bx, y: bedH(bx, bz) + 1.4, z: bz + 1.2 };
+  if (lakeBarge) lakeBarge.addBeards(root);
+  anchors.barge = { x: bx, y: BH(bx, bz) + 1.4, z: bz + 1.2 };
   obstacles.push({ x: bx, z: bz, r: 3.4 });
+  if (lake) {
+    // [v37 lake] the barge's anchor rope, still tied at the bow, rising slack to a cork float on the surface
+    // [v37 lake] (fixer) tied at the painted hull's bow (its stem head, local 3.76, 1.86, 0.1)
+    barge.updateMatrix();
+    const bw = new THREE.Vector3(3.76, 1.86, 0.1).applyMatrix4(barge.matrix);
+    const bow = { x: bw.x, y: bw.y, z: bw.z };
+    const top = { x: bow.x + 2.2, y: SURF - 0.1, z: bow.z + 1.5 };
+    const rg = diveGeo('anchorrope', () => anchorRopeModel(top.x - bow.x, top.y - bow.y, top.z - bow.z), { sway: true });
+    const rope = new THREE.Mesh(rg, uwMat(rg, { sway: 0.1, ...LK }));
+    rope.position.set(bow.x, bow.y, bow.z);
+    root.add(rope);
+    anchors.cork = { x: top.x, y: SURF, z: top.z };
+  }
 
   // ---------------------------------------------------------------- plants
   const plants = new THREE.Group();
   const Kr = rnd(11);
   const kelp = [[], [], [], []];
   const KH = [92, 108, 80, 118];
-  const kelpAt = (x, z, k) => { const y = bedH(x, z) - 0.05; kelp[k].push({ x, y, z, ry: Kr() < 0.5 ? 0 : PI, s: Math.min(0.85 + Kr() * 0.3, (SURF - 0.25 - y) / (KH[k] * VS)) }); };
+  const kelpAt = (x, z, k) => { const y = BH(x, z) - 0.05; kelp[k].push({ x, y, z, ry: Kr() < 0.5 ? 0 : PI, s: Math.min(0.85 + Kr() * 0.3, (SURF - 0.25 - y) / (KH[k] * VS)) }); };
   // a kelp forest along the back ridge and two groves in the middle (the farm area stays open)
   for (let i = 0; i < 74; i++) kelpAt(X0 + 1 + i * 0.82 + Kr() * 0.9, -5.6 - Kr() * 4.2, floor(Kr() * 4));
   for (let i = 0; i < 16; i++) kelpAt(X0 + 2 + Kr() * (X1 - X0 - 4), -4.2 - Kr() * 1.2, floor(Kr() * 4));
@@ -487,7 +688,7 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   for (let i = 0; i < 8; i++) kelpAt(10.5 + Kr() * 3, -1 + Kr() * 3, floor(Kr() * 4));
   for (let i = 0; i < 6; i++) kelpAt(-4.6 + Kr() * 3, -5.4 + Kr() * 0.8, floor(Kr() * 4));
   const kh = KH;
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 4 && !lake; k++) { // [v37 lake] no voxel kelp in the lake view: it read as pine trees
     const g = diveGeo('kelp' + k, () => kelpModel(k + 1, kh[k], { yellow: k === 2 }), { sway: true });
     plants.add(inst(g, uwMat(g, { sway: 0.42 }), kelp[k]));
   }
@@ -497,38 +698,41 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
     const x = X0 + 2 + Kr() * (X1 - X0 - 4), z = -5 + Kr() * 8.6;
     if (x > DEEP_X + 1 && x < 27) continue;
     if (Kr() < 0.35 && x > FARM_AREA.x0 && x < FARM_AREA.x1 && z > FARM_AREA.z0 && z < FARM_AREA.z1) continue;
-    grass[floor(Kr() * 3)].push({ x, y: bedH(x, z) - 0.03, z, ry: Kr() * PI * 2, s: 0.7 + Kr() * 0.6 });
+    grass[floor(Kr() * 3)].push({ x, y: BH(x, z) - 0.03, z, ry: Kr() * PI * 2, s: 0.7 + Kr() * 0.6 });
   }
-  for (let i = 0; i < 70; i++) { const x = X0 + 2 + Kr() * (X1 - X0 - 4), z = 4 + Kr() * 7; if (x > DEEP_X + 1 && x < 27) continue; grass[floor(Kr() * 3)].push({ x, y: bedH(x, z) - 0.03, z, ry: Kr() * PI * 2, s: 0.5 + Kr() * 0.4 }); }
-  for (let k = 0; k < 3; k++) {
+  for (let i = 0; i < 70; i++) { const x = X0 + 2 + Kr() * (X1 - X0 - 4), z = 4 + Kr() * 7; if (x > DEEP_X + 1 && x < 27) continue; grass[floor(Kr() * 3)].push({ x, y: BH(x, z) - 0.03, z, ry: Kr() * PI * 2, s: 0.5 + Kr() * 0.4 }); }
+  for (let k = 0; k < 3 && !lake; k++) { // [v37 lake] the ribbon meadows replace the voxel eelgrass
     const g = diveGeo('grass' + k, () => grassModel(k + 4, 20 + k * 6), { sway: true });
     plants.add(inst(g, uwMat(g, { sway: 0.12 }), grass[k]));
   }
   // coontail bushes
   const coon = [];
-  for (let i = 0; i < 26; i++) { const x = X0 + 3 + Kr() * (X1 - X0 - 6), z = -6 + Kr() * 9; if (x > DEEP_X && x < 26) continue; coon.push({ x, y: bedH(x, z) - 0.03, z, ry: Kr() * 6, s: 0.8 + Kr() * 0.5 }); }
-  { const g = diveGeo('coon', () => coontailModel(3), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.1 }), coon)); }
+  for (let i = 0; i < 26; i++) { const x = X0 + 3 + Kr() * (X1 - X0 - 6), z = -6 + Kr() * 9; if (x > DEEP_X && x < 26) continue; coon.push({ x, y: BH(x, z) - 0.03, z, ry: Kr() * 6, s: 0.8 + Kr() * 0.5 }); }
+  if (!lake) { const g = diveGeo('coon', () => coontailModel(3), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.1 }), coon)); }
   // lilies: long stems from the bed up to pads floating on the surface (seen from below)
   const stems = [], pads = [[], []];
   const lilyX = [-23.5, -22, -19.8, -18.6, -9.6, -8.4, -7.6, 1.6, 2.6, 7.4, 8.2, 9.4, 28.2, 29.4];
   for (const x0 of lilyX) {
     const x = x0 + Kr() * 0.6, z = -4.6 + Kr() * 3.4;
-    const by = bedH(x, z);
+    const by = BH(x, z);
     stems.push({ x, y: by, z, s: (SURF - by) / (110 * VS) });
     pads[Kr() < 0.3 ? 1 : 0].push({ x: x + 0.12, y: SURF + 0.03, z, ry: Kr() * 6, s: 0.9 + Kr() * 0.4 });
   }
-  { const g = diveGeo('lilystem', () => lilyStemModel(1, 110), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.08 }), stems)); }
-  for (let k = 0; k < 2; k++) { const g = diveGeo('lilypad' + k, () => lilyPadModel(2 + k, k === 1), { scale: VS }); const m = inst(g, uwMat(g), pads[k]); m.renderOrder = 2; plants.add(m); }
+  if (!lake) { const g = diveGeo('lilystem', () => lilyStemModel(1, 110), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.08, ...LK }), stems)); } // [v37 lake] (fixer) the lake's stalks are painted cards (lakeFlora)
+  const padMeshes = []; // [v37 lake]
+  if (!lake) for (let k = 0; k < 2; k++) { const g = diveGeo('lilypad' + k, () => lilyPadModel(2 + k, k === 1), { scale: VS }); const m = inst(g, uwMat(g, LK), pads[k]); m.renderOrder = 2; plants.add(m); padMeshes.push(m); }
+  const lily = []; // [v37 lake] every pad: { k, i, x, y, z, ry, s } (the lake view taps them, they cast shadows)
+  pads.forEach((list, k) => list.forEach((p, i) => lily.push({ k, i, x: p.x, y: p.y, z: p.z, ry: p.ry, s: p.s, dip: 0, v: 0 })));
   // reeds piercing the surface in the shallows
   const reeds = [];
-  for (let i = 0; i < 12; i++) { const x = X0 + 0.5 + Kr() * 6, z = -4 + Kr() * 8; const by = bedH(x, z); reeds.push({ x, y: by, z, s: (SURF - by + 1.2) / (60 * VS * 0.9), ry: Kr() * 6 }); }
-  { const g = diveGeo('reeds_uw', () => reedModel(5, 60), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.06 }), reeds)); }
+  for (let i = 0; i < 12; i++) { const x = X0 + 0.5 + Kr() * 6, z = -4 + Kr() * 8; const by = BH(x, z); reeds.push({ x, y: by, z, s: (SURF - by + 1.2) / (60 * VS * 0.9), ry: Kr() * 6 }); }
+  if (!lake) { const g = diveGeo('reeds_uw', () => reedModel(5, 60), { sway: true }); plants.add(inst(g, uwMat(g, { sway: 0.06, ...LK }), reeds)); } // [v37 lake] (fixer) the lake's reeds are stem cards
   root.add(plants);
 
   // ---------------------------------------------------------------- the dock pilings in the shallows (up through the surface)
   const dockX = -21.5;
-  for (const [x, z] of [[dockX - 1.4, -4.4], [dockX + 1.4, -4.4], [dockX - 1.4, -1.2], [dockX + 1.4, -1.2]]) {
-    const by = bedH(x, z);
+  for (const [x, z] of (lake ? [] : [[dockX - 1.4, -4.4], [dockX + 1.4, -4.4], [dockX - 1.4, -1.2], [dockX + 1.4, -1.2]])) { // [v37 lake] (fixer) no pilings in the lake view: from above they read as navy glitch posts
+    const by = BH(x, z);
     const h = SURF - by + 0.7;
     const g = diveGeo('piling' + Math.round(h * 10), () => {
       const v = new VoxelModel();
@@ -541,7 +745,7 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
       }
       return v;
     });
-    const m = new THREE.Mesh(g, uwMat(g));
+    const m = new THREE.Mesh(g, uwMat(g, LK));
     m.position.set(x, by, z);
     root.add(m);
   }
@@ -549,7 +753,16 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
   anchors.ladder = { x: dockX, y: SURF - 0.3, z: 2.0 };
 
   // ---------------------------------------------------------------- bubbling vents in the sand
-  anchors.vents = [[-15.2, -2.2], [-3.6, -4.4], [4.4, 1.2], [15.2, -1.0], [23.4, 0.4]].map(([x, z]) => ({ x, y: bedH(x, z), z }));
+  anchors.vents = [[-15.2, -2.2], [-3.6, -4.4], [4.4, 1.2], [15.2, -1.0], [23.4, 0.4]].map(([x, z]) => ({ x, y: BH(x, z), z }));
+
+  // ---------------------------------------------------------------- [v37 lake] ribbon meadows, pondweed, fuzz, the painted bed
+  let flora = null;
+  if (lake) {
+    flora = buildLakeFlora({ bedH: BH, obstacles, logs, barge: { x: bx, z: bz, y: BH(bx, bz) }, UW, SURF, X0, X1, Z0, Z1, DEEP_X, uwMat, inst, diveGeo, coontailModel, stoneTops: stones?.tops || [], reeds, lilyStems: stems, pads });
+    root.add(flora.group);
+    padMeshes.push(...(flora.padMeshes || [])); // [v37 lake] (fixer)
+    try { uBed.value = paintLakeBed({ bedH: BH, obstacles, logs, rocks: rockList, X0, X1, Z0, Z1, SURF, DEEP_X }); } catch (e) { console.warn('[lake] bed paint', e); }
+  }
 
   // ---------------------------------------------------------------- update
   const t0 = { t: 0 };
@@ -558,13 +771,28 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
     UW.uTime.value = t;
     if (diver) UW.uPush.value.set(diver.x, diver.y, diver.z, 1.1);
     sun.position.x = -6 + sin(t * 0.13) * 1.5;
+    if (lake) { // [v37 lake] tapped lily pads dip and bob on a damped spring
+      flora?.update?.(dt, t);
+      let dirty = false;
+      for (const p of lily) {
+        if (!p.dip && !p.v) continue;
+        p.v += (-p.dip * 60 - p.v * 7) * dt; p.dip += p.v * dt;
+        if (Math.abs(p.dip) < 0.0005 && Math.abs(p.v) < 0.005) { p.dip = 0; p.v = 0; }
+        _o.position.set(p.x, p.y + p.dip, p.z); _o.rotation.set(0, p.ry || 0, 0); _o.scale.setScalar(p.s || 1); _o.updateMatrix();
+        padMeshes[p.k].setMatrixAt(p.i, _o.matrix); dirty = true;
+      }
+      if (dirty) for (const m of padMeshes) m.instanceMatrix.needsUpdate = true;
+    }
   }
   function dispose() {
     scene.traverse((o) => { if (o.isInstancedMesh) o.dispose?.(); });
     for (const d of disposables) d.dispose?.();
     for (const m of [bed.material, surf.material, back.material]) m.dispose?.();
     for (const s of shafts.children) s.material.dispose?.();
+    try { flora?.dispose(); } catch { /* ignore */ } // [v37 lake]
+    try { stones?.dispose(); } catch { /* ignore */ }
+    try { uBed.value?.dispose?.(); } catch { /* ignore */ }
   }
-  return { scene, root, bedH, update, dispose, anchors, obstacles, SURF, sun, parts: { bed, back, surf, shafts, plants } }; // [v36 lake] parts: the iso view hides the side-view backdrop
+  return { scene, root, bedH: BH, update, dispose, anchors, obstacles, SURF, sun, parts: { bed, back, surf, shafts, plants }, lily, logs, flora, stones, lake }; // [v36 lake] parts: the iso view hides the side-view backdrop; [v37 lake] lily, logs, flora, stones
 }
 

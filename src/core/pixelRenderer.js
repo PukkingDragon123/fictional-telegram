@@ -100,6 +100,7 @@ uniform vec3 shaftCol;
 uniform float cloudAmt;
 uniform float shaftAmt;
 uniform vec4 todHaze; // rgb = the hour's horizon, a = how much it replaces hazeColor
+uniform float rowWave; // [v37 lake] whole-pixel row ripple (the lake view's plunge); 0 = off
 
 float pbay2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
 float pbay4(vec2 a) { return pbay2(0.5 * a) * 0.25 + pbay2(a); }
@@ -109,6 +110,7 @@ vec3 C(vec2 p) { return texture2D(tColor, (p + 0.5) / rtSize).rgb; }
 
 void main() {
   vec2 lp = floor(gl_FragCoord.xy / pixelScale + subpixel) + 1.0;
+  lp.x += floor(sin(lp.y * 0.21 + time * 1.7) * rowWave + 0.5); // [v37 lake] shifts whole low-res pixels only
   vec3 col = C(lp);
   float bay = pbay4(lp);
   float d = D(lp);
@@ -524,6 +526,7 @@ export class PixelRenderer {
         cloudAmt: { value: 0 },
         shaftAmt: { value: 0 },
         todHaze: { value: new THREE.Vector4(1, 0.88, 0.76, 0) },
+        rowWave: { value: 0 }, // [v37 lake]
         atmoSun: { value: new THREE.Vector3(0, 1, 0) },
         atmoK: { value: new THREE.Vector4(0, 0, 0.56, 1 / 15) },
         atmoWind: { value: new THREE.Vector2(0.55, 0.22) },

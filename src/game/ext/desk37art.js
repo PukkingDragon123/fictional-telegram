@@ -1,0 +1,1118 @@
+// [v37 desk] Closing the Books: the hand-built props and painted papers of the v37 desk scene (desk37.js).
+//
+// Every round prop is lathed from a hand-written radius table, one row per voxel layer, and each layer's
+// footprint comes from the hand-typed disc masks below (half-widths per row), never a computed circle.
+// Painted things are hard-pixel canvases: no gradients, no blur; fades are dithered.
+import { VoxelModel } from '../../core/voxel.js';
+import { pxTextBuf } from '../../ui/kinetic/pxfont.js';
+import { hsh, cv, txt, tw, px, paperBG, icon, fmt, sgn, clamp, INK, RED, GREEN, PENCIL, stars, penLine, CW, CH } from './deskReport.js';
+import { pxWrap } from '../../ui/kinetic/pxfont.js'; // [v37 desk fixer]
+
+const H = (s) => (typeof s === 'number' ? s : parseInt(s.slice(1), 16));
+
+// ------------------------------------------------------------------ hand-typed disc masks: half-width of each row, z = -r..r
+export const DISC = {
+  1: [0, 1, 0],
+  2: [1, 2, 2, 2, 1],
+  3: [1, 2, 3, 3, 3, 2, 1],
+  4: [2, 3, 4, 4, 4, 4, 4, 3, 2],
+  5: [2, 4, 4, 5, 5, 5, 5, 5, 4, 4, 2],
+  6: [2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2],
+  7: [3, 5, 6, 6, 7, 7, 7, 7, 7, 7, 7, 6, 6, 5, 3],
+  8: [3, 5, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 7, 7, 6, 5, 3],
+  9: [3, 5, 6, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 6, 5, 3],
+};
+export function inDisc(r, x, z) {
+  if (r <= 0) return false;
+  const row = DISC[Math.min(9, r)];
+  const hw = row[z + r];
+  return hw != null && Math.abs(x) <= hw;
+}
+/** the cells of a disc of radius r as [x, z, edge] */
+export function discCells(r) {
+  const out = [];
+  if (r <= 0) return out;
+  const row = DISC[Math.min(9, r)];
+  for (let z = -r; z <= r; z++) {
+    const hw = row[z + r];
+    for (let x = -hw; x <= hw; x++) {
+      const edge = !inDisc(r, x + 1, z) || !inDisc(r, x - 1, z) || !inDisc(r, x, z + 1) || !inDisc(r, x, z - 1);
+      out.push([x, z, edge]);
+    }
+  }
+  return out;
+}
+/** the front-most z of column x in a disc (the camera side) */
+export function frontZ(r, x) { for (let z = r; z >= -r; z--) if (inDisc(r, x, z)) return z; return 0; }
+/** light from the upper left front: the ramp index for an edge cell at (x, z) of a disc of radius r */
+export function rampAt(n, x, z, r, seed = 1, top = false) {
+  const k = (-0.6 * x + 0.8 * z) / Math.max(1, r);
+  const i = Math.round(((k + 1) / 2) * (n - 1) + (hsh(x, z, seed) - 0.5) * 0.7 + (top ? 0.8 : 0));
+  return clamp(i, 0, n - 1);
+}
+/** stack disc layers from a radius table; color(x, y, z, r, edge, row) -> hex | null */
+export function lathe(v, radii, color, o = {}) {
+  radii.forEach((r, i) => {
+    const y = (o.y0 || 0) + i;
+    for (const [x, z, edge] of discCells(r)) {
+      if (o.shell && !edge && i > 0 && i < radii.length - 1) continue;
+      const c = color(x, y, z, r, edge, i);
+      if (c != null) v.set(x, y, z, H(c));
+    }
+  });
+  return v;
+}
+
+const BRASS = ['#5a3a10', '#8a6420', '#c8962a', '#e8b84a', '#fff0a0'];
+const WALNUT = ['#2e1a10', '#51301a', '#6e4024', '#8c5632', '#a8703e'];
+const BURLAP = ['#4a2e16', '#6e4a28', '#94683c', '#b88c58', '#d8b07a'];
+
+// ------------------------------------------------------------------ voxel props (VS voxels, origin = bottom centre)
+/** the keyboard: a beige case and hand-placed cream 2x1 keycaps (the caps are a separate mesh so they can press) */
+export function keyboardModel() {
+  const body = new VoxelModel(), keys = new VoxelModel();
+  const CASE = 0xd8ccae, CASE_D = 0xb8aa88, CASE_L = 0xe8dcc0, SH = 0xc8b894;
+  for (let x = -16; x <= 15; x++) for (let z = -6; z <= 5; z++) {
+    if ((x === -16 || x === 15) && (z === -6 || z === 5)) continue;
+    body.set(x, 0, z, z === 5 ? CASE_D : x === -16 ? CASE_L : hsh(x, z, 61) < 0.08 ? CASE_D : CASE);
+  }
+  for (let x = -15; x <= 14; x++) body.set(x, 1, -6, x % 7 === 0 ? CASE_D : CASE_L); // the raised back lip
+  const CAP = 0xf0e6cc, HI = 0xfff8e8, ENTER = 0x8c867a, ESC = 0xc8302a, ESC_L = 0xe85a4a;
+  const cap = (x0, x1, z0, z1, col = CAP, hi = HI) => {
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) keys.set(x, 1, z, x === x0 && z === z0 ? hi : col);
+    for (let x = x0; x <= x1; x++) body.set(x, 0, z1 + 1, SH); // its shadow row on the case
+  };
+  for (let ri = 0; ri < 4; ri++) {
+    const z = -4 + ri * 2;
+    for (let x = -14 + (ri % 2); x + 1 <= 13; x += 3) {
+      if (ri === 3 && x >= -7 && x <= 5) continue; // the spacebar
+      if ((ri === 1 || ri === 2) && x + 1 >= 11) continue; // the tall Enter
+      if (ri === 0 && x === -14) { cap(x, x + 1, z, z, ESC, ESC_L); continue; }
+      cap(x, x + 1, z, z);
+    }
+  }
+  cap(-6, 5, 2, 2); // the long spacebar
+  cap(11, 13, -2, 0, ENTER, 0xa8a294); // the tall grey Enter
+  return { body, keys };
+}
+
+/** the coin jar: clear glass (only the silhouette columns, the lip ring and two glint streaks) and a brass screw lid with a slot */
+export const JAR_R = [7, 8, 8, 8, 8, 8, 8, 8, 7, 6, 5, 5, 6, 6];
+export function jarModels() {
+  const glass = new VoxelModel(), lid = new VoxelModel();
+  const G = 0x8fc4cc, GL = 0xbfe4ea, GD = 0x6fa8b4, GB = 0x5f9aa6, W = 0xf4feff;
+  // the base: a thick glass disc the coins sit on
+  // [v37desk fix2] only the base's rim: through the glass you see the coins and the tray, not a blue floor
+  for (const [x, z, edge] of discCells(7)) if (edge) glass.set(x, 0, z, z < 0 ? GD : z > 3 ? GL : G);
+  void GB;
+  const top = JAR_R.length - 1;
+  JAR_R.forEach((r, y) => {
+    if (y === 0) return;
+    const row = DISC[r];
+    for (let z = -r; z <= r; z++) {
+      const hw = row[z + r];
+      if (hw !== r) continue; // the side columns: where the disc is widest
+      glass.set(-r, y, z, GL); glass.set(r, y, z, GD);
+    }
+    // shoulders and the neck: dashes of the front arc so the change in radius reads
+    if (r !== JAR_R[y - 1] || y >= top - 1) {
+      for (const [x, z, edge] of discCells(r)) {
+        if (!edge) continue;
+        if (y >= top - 1) { if (y === top) glass.set(x, y, z, z > 0 ? GL : GD); else if (z <= 0) glass.set(x, y, z, GD); continue; }
+        if (z > 0 && (x + y) % 3 === 0) glass.set(x, y, z, G);
+      }
+    }
+  });
+  // two white glint streaks down the front left
+  for (let y = 2; y <= 8; y++) glass.set(-4, y, frontZ(8, -4), W);
+  for (let y = 4; y <= 6; y++) glass.set(-2, y, frontZ(8, -2), W);
+  glass.set(-3, 11, frontZ(5, -3), W);
+  // the lid: two brass rows, screw ridges, a coin slot on top
+  // [v37desk fix2] a screw band knurled into vertical ridges (two rows), then the top: a rolled rim, an inset ring, the slot
+  [8, 8, 7].forEach((r, i) => {
+    for (const [x, z, edge] of discCells(r)) {
+      const y = i;
+      if (i === 2 && Math.abs(x) <= 2 && (z === 0 || z === -1)) { lid.set(x, y, z, z === 0 ? 0x1a1006 : 0x3a2a10); continue; }
+      let c;
+      if (i < 2 && edge) {
+        const rid = Math.floor((Math.atan2(z, x) + Math.PI) * (r * 0.9)) % 2; // the ridges
+        c = BRASS[clamp(rampAt(5, x, z, r, 7, false) + (rid ? 1 : -1), 0, 4)];
+      } else if (i < 2) c = BRASS[1];
+      else {
+        const d = Math.hypot(x, z);
+        c = edge ? BRASS[clamp(rampAt(5, x, z, r, 9, true), 1, 4)] : d > r - 2.2 ? BRASS[1] : d < 2.6 ? BRASS[3] : BRASS[2];
+        if ((x === -3 && z === 2) || (x === -4 && z === 1) || (x === -2 && z === 3)) c = BRASS[4]; // the shine
+      }
+      lid.set(x, y, z, H(c));
+    }
+  });
+  return { glass, lid };
+}
+
+/** [v37 desk fixer] the takings sack at fill k (0 full .. 1 empty): a cartoon money bag, lathed from hand-typed
+ *  radius rows: a flat base, a fat belly, a rope-cinched neck and a gathered, ragged flare on top (closed: no
+ *  dark mouth). Six coin knuckles push at the cloth, a gold coin is painted on the front, the rope ends dangle. */
+const SACK_FULL = [5, 7, 8, 8, 8, 8, 7, 6, 4, 2, 2, 3, 4, 4, 3];
+const SACK_FLAT = [7, 8, 8, 6, 3, 2, 3, 3, 2];
+const SACK = ['#5a3818', '#8a5a2e', '#b07a42', '#d4a05e', '#ecc888'];
+const LUMPS = [[2.4, 3], [5.3, 4]]; // [v37desk fix2] two knuckles of coin, not six bumps
+const COIN_DISC = ['..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'];
+export function sackModel(k) {
+  const v = new VoxelModel();
+  const n = Math.round(SACK_FULL.length + (SACK_FLAT.length - SACK_FULL.length) * k);
+  const radii = [];
+  for (let i = 0; i < n; i++) {
+    const u = n > 1 ? i / (n - 1) : 0;
+    const a = SACK_FULL[Math.round(u * (SACK_FULL.length - 1))], b = SACK_FLAT[Math.round(u * (SACK_FLAT.length - 1))];
+    radii.push(clamp(Math.round(a + (b - a) * k), 1, 8));
+  }
+  // the tie: the narrowest row above the belly
+  let neck = Math.max(3, n - 4);
+  for (let i = 3; i < n - 1; i++) if (radii[i] < radii[neck]) neck = i;
+  const top = n - 1;
+  // [v37desk fix2] three flat tones lit from the upper left (a highlight up the left of the belly, the shadow side at the
+  // back right), no noise: the burlap is a sparse cross-stitch fleck. Empty, its rim crumples into folds.
+  const tone = (x, z, r, i, lift = 0) => {
+    const kk = (-0.6 * x + 0.8 * z) / Math.max(1, r) + lift;
+    return kk > 0.8 && i > 2 && i < neck - 1 ? 4 : kk > 0.3 ? 3 : kk > -0.4 ? 2 : 1;
+  };
+  // emptied, the cloth slumps into an irregular two-lobed puddle (not a disc): the footprint is cut by an angular profile
+  const lobe = (x, z, r, i) => {
+    if (k < 0.3 || i > neck) return true;
+    const ang = Math.atan2(z, x), kk = (k - 0.3) / 0.7;
+    const re = r * (1 - 0.2 * kk + 0.2 * kk * Math.cos(2 * ang + 0.7) + 0.16 * kk * (hsh(Math.floor((ang + Math.PI) * 2.4), i >> 1, 44) - 0.5));
+    return Math.hypot(x, z) <= re + 0.5;
+  };
+  lathe(v, radii, (x, y, z, r, edge, i) => {
+    if (!lobe(x, z, r, i)) return null;
+    edge = edge || !lobe(x + 1, z, r, i) || !lobe(x - 1, z, r, i) || !lobe(x, z + 1, r, i) || !lobe(x, z - 1, r, i);
+    // a cell the next row up does not cover is part of the top surface you see (no holes where the radius steps in)
+    const covered = i < top && inDisc(radii[i + 1], x, z) && lobe(x, z, radii[i + 1], i + 1);
+    if (!edge && covered && i > 0) return null;
+    const ang = Math.atan2(z, x);
+    if (!edge && !covered && i >= 1 && i < neck) { // the shoulders seen from above: slack folds when empty, the lit cloth when full
+      if (k > 0.45) return Math.floor((ang + Math.PI) * 2.5) % 2 ? SACK[2] : SACK[1];
+      return SACK[clamp(tone(x, z, r, i, 0.5), 1, 4)];
+    }
+    if (i === neck) return (x + z + y) % 2 ? '#c89850' : '#7a4a1e'; // twisted rope
+    if (i > neck) { // the gathered flare: vertical folds, a ragged rim, closed cloth on top
+      if (i === top && edge && hsh(x, z, 37) < 0.28) return null;
+      const fold = Math.floor((ang + Math.PI) * 2.2) % 2;
+      if (i === top && !edge) return hsh(x, z, 38) < 0.3 ? SACK[1] : SACK[2];
+      return SACK[clamp(tone(x, z, r, i) + (fold ? 1 : -1), 0, 4)];
+    }
+    if (i === 0) return edge ? SACK[0] : SACK[1];
+    if (edge && i === 1 && z < 0) return SACK[0];
+    return SACK[tone(x, z, r, i)]; // big flat tone areas: it reads as one sack, not a patchwork
+  });
+  // a patch sewn on the front left: lighter cloth, dark running stitches round it
+  if (neck >= 6 && k < 0.7) for (let y = 2; y <= 4; y++) for (let dx = -6; dx <= -3; dx++) {
+    const r = radii[y]; if (!r || -dx > r) continue;
+    const z = frontZ(r, dx), ed = y === 2 || y === 4 || dx === -6 || dx === -3;
+    v.set(dx, y, z, ed ? ((dx + y) % 2 ? 0x3a2410 : 0xb88c58) : (dx + y) % 3 ? 0xcaa070 : 0xd8b07a);
+  }
+  // knuckles of coins pushing at the cloth
+  if (k < 0.85) for (const [a, y] of LUMPS) {
+    if (y >= neck - 1) continue;
+    const r = radii[y] + 1, x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+    for (const dy of [0, 1]) v.set(x, y + dy, z, H(SACK[clamp(rampAt(5, x, z, r, 19) + 1, 0, 4)]));
+  }
+  // the knot at the front of the rope, and its two ends hanging down the belly
+  const nr = radii[neck], fz = frontZ(nr, 0) + 1;
+  v.set(0, neck, fz, 0xc89850); v.set(1, neck, fz, 0x7a4a1e); v.set(-1, neck, fz, 0x9a6a30);
+  for (let d = 1; d <= 3 && neck - d >= 1; d++) {
+    const r = radii[neck - d];
+    v.set(-1, neck - d, frontZ(r, -1) + 1, d === 3 ? 0x7a4a1e : 0xc89850);
+    if (d < 3) v.set(1, neck - d, frontZ(r, 1) + 1, d === 2 ? 0x7a4a1e : 0xb88a44);
+  }
+  // a gold coin painted on the front of the belly
+  const my = Math.min(neck - 3, 7);
+  if (my >= 4) COIN_DISC.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch !== '#') return;
+    const x = i - 3 + 2, y = my - j + 1, r = radii[y];
+    if (y < 1 || !r || Math.abs(x) > r) return;
+    const ed = COIN_DISC[j][i - 1] !== '#' || COIN_DISC[j][i + 1] !== '#' || COIN_DISC[j - 1]?.[i] !== '#' || COIN_DISC[j + 1]?.[i] !== '#';
+    const c = ed ? 0x6a4210 : (i === 3 && j >= 2 && j <= 4) ? 0xc88a18 : (i <= 2 && j <= 2) ? 0xfff3a0 : (i + j >= 7 ? 0xe0a020 : 0xffd23f);
+    v.set(x, y, frontZ(r, x), c);
+  }));
+  // a coin peeking out of the gathered top
+  if (k < 1) { v.set(0, n, 0, 0xffd23f); v.set(1, n, 0, 0xe0a020); v.set(0, n, 1, 0xfff0a0); }
+  return { v, h: n, r0: radii[0] };
+}
+
+/** the bill spike: a lathed brass base and a one-voxel steel needle */
+export const SPIKE_H = 18;
+export function spikeModel() {
+  const v = new VoxelModel();
+  lathe(v, [5, 5, 4, 3, 2], (x, y, z, r, edge, i) => BRASS[rampAt(5, x, z, r, 23 + i, i === 4)]);
+  for (let y = 5; y < SPIKE_H; y++) v.set(0, y, 0, y >= SPIKE_H - 2 ? 0xe4e8f0 : y % 4 === 0 ? 0x80869a : 0x9aa0b0);
+  return v;
+}
+
+/** the walnut counting tray: planked floor, a 2-voxel rim, brass corner plates, a carved finger notch at the front */
+export const TRAY = { x0: -22, x1: 21, z0: -15, z1: 14 };
+export function trayModel() {
+  const v = new VoxelModel(), T = TRAY;
+  for (let x = T.x0; x <= T.x1; x++) for (let z = T.z0; z <= T.z1; z++) {
+    const plank = Math.floor((z - T.z0) / 6), seam = (z - T.z0) % 6 === 0;
+    const gr = hsh(x >> 2, plank, 81), fleck = hsh(x, z, 82);
+    let c = seam ? WALNUT[0] : gr < 0.3 ? WALNUT[1] : WALNUT[2];
+    if (!seam && fleck < 0.06) c = WALNUT[3];
+    v.set(x, 0, z, H(c));
+    const rim = x === T.x0 || x === T.x1 || z === T.z0 || z === T.z1;
+    if (!rim) continue;
+    const notch = z === T.z1 && x >= -3 && x <= 2;
+    v.set(x, 1, z, H(z === T.z1 ? WALNUT[2] : WALNUT[1]));
+    if (!notch) v.set(x, 2, z, H(x === T.x0 || z === T.z0 ? WALNUT[4] : WALNUT[3]));
+    else v.set(x, 1, z, H(WALNUT[0]));
+  }
+  // brass corner plates (3 x 3 on the rim corners) with a rivet
+  for (const [cx, cz, fx, fz] of [[T.x0, T.z0, 1, 1], [T.x1, T.z0, -1, 1], [T.x0, T.z1, 1, -1], [T.x1, T.z1, -1, -1]]) {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      if (i > 0 && j > 0) continue; // an L along both rims
+      v.set(cx + i * fx, 3, cz + j * fz, H(i + j === 0 ? BRASS[4] : BRASS[2]));
+    }
+    v.set(cx, 3, cz, H(BRASS[3]));
+  }
+  return v;
+}
+
+/** [v37 desk fixer] the grade stamp, half again as big: a red rubber foot, a turned walnut block, a brass collar
+ *  with a glint, a turned neck and a fat knob to grab (all lathed from hand-typed radius rows) */
+export function stampModel() {
+  // [v37desk fix2] a desk stamp read side-on: a rectangular red rubber die, a walnut mount with chamfered top edges and a
+  // cream index label on its front, a brass ferrule, a turned neck with a bead and a polished walnut knob
+  const v = new VoxelModel();
+  const box = (x0, x1, y, z0, z1, col) => { for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const c = col(x, z, x === x0 || x === x1 || z === z0 || z === z1); if (c != null) v.set(x, y, z, H(c)); } };
+  for (let y = 0; y < 2; y++) box(-6, 6, y, -4, 4, (x, z, ed) => {
+    if (y === 0) return ed ? '#4a0e0e' : '#7a1616';
+    return !ed ? '#c83030' : z === 4 ? '#e84a3a' : x === -6 ? '#d83c34' : '#901e1c';
+  });
+  for (let y = 2; y < 5; y++) box(-7, 7, y, -5, 5, (x, z, ed) => {
+    const corner = (x === -7 || x === 7) && (z === -5 || z === 5);
+    if (y === 4 && corner) return null; // the chamfered corners
+    if (y === 4) {
+      if (ed) return z === 5 || x === -7 ? WALNUT[4] : WALNUT[2];
+      return (z * 3 + (x >> 2)) % 7 === 0 ? WALNUT[2] : WALNUT[3]; // the grain on top
+    }
+    if (z === 5) { // the front: the index label
+      if (x >= -4 && x <= 4 && y === 3) return x % 2 === 0 ? '#c83030' : '#f0e6c8';
+      if (x >= -4 && x <= 4 && y === 2) return '#f0e6c8';
+      return x === -7 ? WALNUT[4] : WALNUT[3];
+    }
+    if (x === -7) return WALNUT[3];
+    return y === 2 ? WALNUT[1] : WALNUT[2];
+  });
+  lathe(v, [2], (x, y, z, r, edge) => (x === -1 && z === 1 ? BRASS[4] : edge ? BRASS[clamp(rampAt(5, x, z, r, 31, false) + 1, 1, 4)] : BRASS[3]), { y0: 5 });
+  lathe(v, [1, 2, 1, 1], (x, y, z, r, edge, i) => (i === 1 ? WALNUT[x < 0 || z > 0 ? 4 : 2] : WALNUT[x < 0 || z > 0 ? 3 : 1]), { y0: 6 });
+  lathe(v, [2, 3, 4, 4, 3, 2], (x, y, z, r, edge, i) => {
+    if ((i === 3 && x === -2 && z === 2) || (i === 4 && x === -1 && z === 1) || (i === 2 && x === -3 && z === 2)) return '#e8b880'; // the polish
+    return WALNUT[clamp(rampAt(5, x, z, r, 33 + i, i >= 4) + 1, 1, 4)];
+  }, { y0: 10 });
+  return v;
+}
+/** the ink pad: a tin with an open lid (separate, hinged at the back) */
+export function inkPadModels() {
+  const tin = new VoxelModel(), lid = new VoxelModel();
+  const T0 = 0x4a4e5a, T1 = 0x80869a, T2 = 0xc8ccd8, PAD = 0x1e1424, GL = 0x5a4a6a;
+  for (let x = -6; x <= 5; x++) for (let z = -4; z <= 3; z++) {
+    const ed = x === -6 || x === 5 || z === -4 || z === 3;
+    tin.set(x, 0, z, ed ? T0 : T0);
+    tin.set(x, 1, z, ed ? (x === -6 || z === 3 ? T2 : T1) : (x === -3 && z === -1) || (x === 2 && z === 1) ? GL : PAD);
+  }
+  for (let x = -6; x <= 5; x++) for (let y = 0; y <= 7; y++) lid.set(x, y, 0, x === -6 || x === 5 || y === 7 ? T2 : y === 0 ? T0 : T1);
+  return { tin, lid };
+}
+/** the lamp's pull chain: 8 brass beads and a little tassel (built at half a desk voxel) */
+export function chainModel() {
+  // [v37desk fix2] a bead chain you can see: 3-voxel brass beads (lit left, shadow right) on dark 1-voxel links, then a
+  // separate brass pear on its own hinge so it lags behind the swing. Built at half a prop voxel.
+  const v = new VoxelModel(), pull = new VoxelModel();
+  let y = 0;
+  v.set(0, y--, 0, 0x6a4a14);
+  for (let i = 0; i < 10; i++) {
+    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) {
+      if (x && z) continue;
+      v.set(x, y, z, x < 0 || z > 0 ? 0xfff0a0 : x > 0 || z < 0 ? 0x8a6420 : 0xe8b84a);
+    }
+    y--;
+    v.set(0, y--, 0, 0x4a3010);
+  }
+  const len = -y;
+  // the pear: a ring cap, a fat brass drop with a lit flank and a dark seam, a point
+  let py = 0;
+  pull.set(0, py--, 0, 0x4a3010);
+  [1, 2, 3, 4, 4, 3, 2, 1].forEach((r, i) => {
+    for (const [x, z, edge] of discCells(r)) {
+      if (!edge && i > 0 && i < 7) continue;
+      const k = (-0.6 * x + 0.8 * z) / Math.max(1, r);
+      let c = k > 0.55 ? 0xfff0a0 : k > 0 ? 0xe8b84a : k > -0.5 ? 0xc8962a : 0x8a6420;
+      if (i === 0) c = 0x8a6420;
+      if (i === 2 && edge) c = k > 0 ? 0xc8962a : 0x6a4a14; // the cap's seam
+      pull.set(x, py, z, c);
+    }
+    py--;
+  });
+  pull.set(0, py, 0, 0x6a4a14);
+  return { v, pull, len, plen: -py + 1 };
+}
+
+// ------------------------------------------------------------------ painted things
+/** a thumbnail at the desk's density: the darkest pixel of a block where there is ink, else the paper */
+export function thumbCanvas(src, w, h) {
+  const sw = src.width, sh = src.height;
+  const s = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+  const [c, g] = cv(Math.max(1, w), Math.max(1, h));
+  const id = g.createImageData(c.width, c.height), d = id.data;
+  const lum = (k) => s[k] * 0.3 + s[k + 1] * 0.59 + s[k + 2] * 0.11;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const x0 = Math.floor((x * sw) / c.width), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * sw) / c.width));
+    const y0 = Math.floor((y * sh) / c.height), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * sh) / c.height));
+    const ck = ((((y0 + y1) >> 1) * sw) + ((x0 + x1) >> 1)) * 4;
+    let best = ck, bl = lum(ck);
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const k = (j * sw + i) * 4; const l = lum(k); if (l < bl && s[k + 3] > 0) { bl = l; best = k; } }
+    const k = bl < lum(ck) - 50 ? best : ck, o = (y * c.width + x) * 4;
+    d[o] = s[k]; d[o + 1] = s[k + 1]; d[o + 2] = s[k + 2]; d[o + 3] = s[k + 3];
+  }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+
+const BLOT_A = ['...##....', '..####.#.', '.######..', '#######..', '.#####.#.', '..###....', '...#.....'];
+const BLOT_B = ['.##..', '####.', '.###.', '..#..', '....#'];
+/** the green leather desk blotter, painted at the desk's density (k = pixels per art pixel step) */
+export function paintBlotter(w, h, k) {
+  const [c, g] = cv(w, h);
+  const id = g.createImageData(w, h), d = id.data;
+  const F = [0x1e3626, 0x2a4a33, 0x35603f, 0x437550].map((x) => [(x >> 16) & 255, (x >> 8) & 255, x & 255]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const r = hsh(x, y, 91);
+    let col = r < 0.13 ? F[2] : r > 0.94 ? F[0] : r > 0.925 ? F[3] : F[1];
+    if (Math.min(x, y, w - 1 - x, h - 1 - y) === 0) col = [0x16, 0x28, 0x1c];
+    const i = (y * w + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  // a felt coffee ring (darker felt, broken)
+  const cx = Math.round(w * 0.78), cy = Math.round(h * 0.7), rr = Math.round(9 * k);
+  for (let i = 0; i < 120; i++) {
+    if (hsh(i, 7, 51) < 0.2) continue;
+    const a = (i / 120) * Math.PI * 2;
+    px(g, Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * 0.7), i % 7 < 5 ? '#1e3626' : '#16281c');
+  }
+  // two ink blots
+  const blot = (B, x0, y0) => B.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch !== '#') return;
+    const edge = row[i - 1] !== '#' || row[i + 1] !== '#' || B[j - 1]?.[i] !== '#' || B[j + 1]?.[i] !== '#';
+    px(g, x0 + i, y0 + j, edge ? '#23305a' : '#141c30');
+  }));
+  blot(BLOT_A, Math.round(w * 0.16), Math.round(h * 0.22));
+  blot(BLOT_B, Math.round(w * 0.6), Math.round(h * 0.12));
+  // leather corner triangles with a gold stitch and a brass glint
+  const C = Math.round(15 * k);
+  const corner = (fx, fy) => {
+    for (let j = 0; j < C; j++) for (let i = 0; i < C - j; i++) {
+      const x = fx > 0 ? i : w - 1 - i, y = fy > 0 ? j : h - 1 - j;
+      const diag = i + j === C - 1, out = i === 0 || j === 0;
+      let col = diag ? '#6a9a62' : out ? '#16281c' : hsh(i, j, 93) < 0.1 ? '#376a44' : '#2f5a3a';
+      if (i + j === C - 4 && (i % 2 === 0) && i > 0 && j > 0) col = '#c8962a';
+      px(g, x, y, col);
+    }
+    px(g, fx > 0 ? 1 : w - 2, fy > 0 ? 1 : h - 2, '#fff0a0');
+  };
+  corner(1, 1); corner(-1, 1); corner(1, -1); corner(-1, -1);
+  return c;
+}
+/** the lamp's light on the desk: a stepped pool (alpha .22 / .12 / dithered .12), normal blending */
+export function paintPool(w, h) {
+  const [c, g] = cv(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2), d = dx * dx + dy * dy;
+    const a = d < 0.2 ? 0.22 : d < 0.55 ? 0.12 : d < 1 && (x + y) % 2 === 0 ? 0.12 : 0;
+    if (a) { g.fillStyle = `rgba(255,214,140,${a})`; g.fillRect(x, y, 1, 1); }
+  }
+  return c;
+}
+// coffee steam: three hand-drawn 7 x 14 S-curl frames; % = the dithered fading top
+const STEAM = [
+  ['..%....', '...%...', '..%.%..', '.%.%...', '.+#+...', '..+#+..', '...+#+.', '...+#+.', '..+#+..', '.+#+...', '.+#+...', '..+#+..', '...+#..', '....+..'],
+  ['...%...', '..%....', '..%.%..', '...%.%.', '...+#+.', '..+#+..', '.+#+...', '.+#+...', '..+#+..', '...+#+.', '...+#+.', '..+#+..', '..#+...', '..+....'],
+  ['....%..', '...%...', '..%.%..', '.%.%...', '..+#+..', '.+#+...', '.+#+...', '..+#+..', '...+#+.', '...+#+.', '..+#+..', '.+#+...', '..#+...', '...+...'],
+];
+export function steamFrames() {
+  return STEAM.map((F) => {
+    const [c, g] = cv(7, 14);
+    F.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#' || ch === '%') px(g, x, y, '#f4ead8'); else if (ch === '+') px(g, x, y, '#cfc2a8'); }));
+    return c;
+  });
+}
+/** [v37 desk fixer] the stamp's shadow on the page: opaque shadowed-paper pixels (no alpha), a solid core and a
+ *  checker-dithered rim; alphaTest keeps it hard */
+export function shadowCanvas(w = 34, h = 20) {
+  const [c, g] = cv(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2), d = dx * dx + dy * dy;
+    if (d < 0.5) px(g, x, y, '#8e9070');
+    else if (d < 1 && (x + y) % 2 === 0) px(g, x, y, '#a6a886');
+  }
+  return c;
+}
+/** text drawn at a whole-number zoom (hard pixels) */
+export function bigTxt(g, s, x, y, o = {}) {
+  const b = pxTextBuf(String(s), { font: o.font || 'bold', color: o.color || INK });
+  const z = o.zoom || 2, cw = b.w * z;
+  const dx = o.align === 'right' ? x - cw : o.align === 'center' ? x - (cw >> 1) : x;
+  g.drawImage(b.toCanvas(), 0, 0, b.w, b.h, Math.round(dx), Math.round(y) - 2 * z, cw, b.h * z);
+  return cw;
+}
+const GRADE_C = { 'A+': '#6af07a', A: '#6af07a', B: '#5ae0e8', C: '#ffe85a', D: '#ff9a4a', F: '#ff5a5a' };
+/** the CRT at the size it shows on screen: S = { e, H, page, k, flash, tear, off, gflash, t } */
+export function paintCRT37(g, W, Hh, S) {
+  const e = S.e;
+  // [v37desk fix2] the 77 x 45 layout grows with the tube (960 x 540: 1.5x): big type stays big, never a shrunk copy
+  const L = Math.max(1, Math.min(W / 77, Hh / 45)), P = (v) => Math.round(v * L);
+  const zs = Math.max(2, Math.round(2 * L)), zv = Math.max(1, Math.round(L));
+  g.fillStyle = '#0a0c1a'; g.fillRect(0, 0, W, Hh);
+  if (S.off != null) { // the tube collapsing: a white line, then a dot, then black
+    const k = S.off;
+    if (k < 0.55) { const lw = Math.max(2, Math.round(W * (1 - k / 0.55))); px(g, (W - lw) >> 1, (Hh >> 1) - 1, '#f4f4ff', lw, 2); }
+    else if (k < 1) px(g, (W >> 1) - 1, (Hh >> 1) - 1, '#f4f4ff', 2, 2);
+    return;
+  }
+  g.fillStyle = '#16228a'; g.fillRect(0, 0, W, Hh);
+  const ox = Math.max(0, (W - P(77)) >> 1), oy = Math.max(0, (Hh - P(45)) >> 1);
+  if (!e) { bigTxt(g, 'NO BOOKS', W >> 1, (Hh >> 1) - 4, { color: '#f4f4ff', align: 'center', zoom: zv }); return; }
+  const fl = S.flash && Math.floor(S.t * 8) % 2 === 0;
+  if (S.page === 0) {
+    const net = Math.round((e.net || 0) * S.k), s = sgn(net);
+    bigTxt(g, 'NET', ox + P(4), oy + P(5), { color: fl ? '#ffe85a' : '#a8b0ff', zoom: zs });
+    const col = fl ? '#ffffff' : net >= 0 ? '#6af07a' : '#ff6a6a';
+    if (tw(s, 'alagard') * zv <= P(44)) bigTxt(g, s, ox + P(4), oy + P(22), { font: 'alagard', color: col, zoom: zv });
+    else bigTxt(g, s, ox + P(4), oy + P(24), { font: 'bold', color: col, zoom: zv });
+    if (Math.floor(S.t * 2) % 2) px(g, ox + P(5), oy + P(38), '#f4f4ff', P(5), P(2));
+    // the grade box
+    let gc = GRADE_C[e.grade] || '#f4f4ff';
+    if (S.gflash > 0) gc = ['#ffffff', gc, '#ffe85a'][Math.floor(S.gflash * 10) % 3];
+    const bx = ox + P(49), by = oy + P(7), bw = P(26), bh = P(32), t2 = P(2);
+    px(g, bx, by, gc, bw, bh); px(g, bx + t2, by + t2, '#16228a', bw - 2 * t2, bh - 2 * t2);
+    if (S.graded !== false) {
+      const Lt = String(e.grade || '?');
+      if (Lt.length === 1) bigTxt(g, Lt, bx + bw / 2, by + P(9), { font: 'alagard', color: gc, align: 'center', zoom: zs });
+      else bigTxt(g, Lt, bx + bw / 2, by + P(12), { font: 'alagard', color: gc, align: 'center', zoom: zv });
+    } else for (let i = 0; i < P(14); i += P(3)) px(g, bx + P(6) + i, by + P(24), '#5a66c8', P(2), zv); // waiting for the stamp
+  } else {
+    const last = S.H.slice(-14);
+    const line = (vals, y0, h, col, lo, hi) => {
+      const vs = vals.filter((v) => Number.isFinite(v));
+      if (vs.length < 2) { for (let i = 0; i < W - P(12); i += P(3)) px(g, ox + P(6) + i, y0 + h, col, zv, zv); return; }
+      lo ??= Math.min(...vs); hi ??= Math.max(...vs); if (hi - lo < 1e-6) hi = lo + 1;
+      // [v37 desk fixer] plotted a day at a time (S.k 0..1): a dot per day, the pen head blinking at the front
+      let p = null;
+      const upto = (vals.length - 1) * (S.k ?? 1);
+      vals.forEach((v, i) => {
+        if (i > Math.ceil(upto) || !Number.isFinite(v)) return;
+        let q = [ox + P(4) + (i / (vals.length - 1)) * P(69), y0 + h - ((v - lo) / (hi - lo)) * h];
+        if (p) {
+          const f = clamp(upto - (i - 1), 0, 1);
+          q = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+          const n = Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1]), 1);
+          for (let j = 0; j <= n; j++) px(g, Math.round(p[0] + ((q[0] - p[0]) * j) / n), Math.round(p[1] + ((q[1] - p[1]) * j) / n), col, zv, zv);
+          if (f >= 1) px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, col, 2 * zv, 2 * zv);
+          else if (Math.floor(S.t * 8) % 2) px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, '#ffffff', 3 * zv, 3 * zv);
+        } else px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, col, 2 * zv, 2 * zv);
+        p = q;
+      });
+    };
+    const zl = Math.max(1, Math.round(L + 0.2)); // [v37desk fix2] the labels at 24 px on a 1280 tube (were 12)
+    bigTxt(g, 'COINS', ox + P(4), oy + P(3), { color: '#ffe85a', zoom: zl });
+    line(last.map((x) => x.coins), oy + P(12), P(9), '#ffe85a');
+    bigTxt(g, 'RATING', ox + P(4), oy + P(25), { color: '#5ae0e8', zoom: zl });
+    line(last.map((x) => x.r1), oy + P(34), P(8), '#5ae0e8', 0, 5);
+  }
+  // scanlines: every other row dimmed by one hard step (no alpha ramp)
+  const id = g.getImageData(0, 0, W, Hh), d = id.data;
+  for (let y = 1; y < Hh; y += 2) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4; d[o] = d[o] * 0.8; d[o + 1] = d[o + 1] * 0.8; d[o + 2] = d[o + 2] * 0.84; }
+  g.putImageData(id, 0, 0);
+  if (S.tear > 0) { const y = Math.floor(hsh(Math.floor(S.t * 30), 1) * (Hh - 6)); const im = g.getImageData(0, y, W, 6); g.putImageData(im, Math.round((hsh(y, 2) - 0.5) * 12 * S.tear), y); }
+}
+/** the yellow sticky on the bezel */
+export function paintSticky() {
+  const w = 42, h = 19;
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xffe66a, dark: 0xf0d24a, light: 0xfff29a, edge: 0xe0c040, seed: 95 });
+  for (let x = 0; x < w; x++) px(g, x, 0, '#f0d24a', 1, 2); // the glued strip
+  txt(g, 'BUY LOW.', 3, 4, { font: 'tiny', color: INK });
+  txt(g, 'SELL FISH.', 3, 11, { font: 'tiny', color: RED });
+  return c;
+}
+/** the brass maker's plate under the screen */
+export function paintPlate() {
+  const w = 83, h = 11;
+  const [c, g] = cv(w, h);
+  px(g, 0, 0, '#5a3a10', w, h); px(g, 1, 1, '#c8962a', w - 2, h - 2); px(g, 1, 1, '#e8b84a', w - 2, 1); px(g, 1, h - 2, '#8a6420', w - 2, 1);
+  px(g, 2, 2, '#fff0a0'); px(g, w - 3, h - 3, '#5a3a10');
+  txt(g, 'REYNARD 386SX', w >> 1, 3, { font: 'bold', color: '#3a2208', align: 'center' });
+  return c;
+}
+/** the jar's paper band */
+export function paintBand(w, h) {
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xefe2c0, dark: 0xe0d0a8, light: 0xf8f0da, edge: 0xc8b48a, seed: 97 });
+  txt(g, 'TAKINGS', w >> 1, ((h - 11) >> 1) + 1, { font: 'script', color: '#6a3a1a', align: 'center' });
+  return c;
+}
+/** [v37desk fix2] the jar's paper band at rest, painted at the desk's density: red rules, a gold coin seal, two coin stacks */
+export function paintBandRest37(w, h) {
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xefe2c0, dark: 0xe0d0a8, light: 0xf8f0da, edge: 0xc8b48a, seed: 98 });
+  px(g, 0, 1, '#b0302a', w, 1); px(g, 0, h - 2, '#b0302a', w, 1);
+  const cx = (w >> 1) - 3, cy = (h - 7) >> 1;
+  COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, cx + i, cy + j, ch === '#' ? '#8a5a10' : ch === 'h' ? '#fff3a0' : '#e8b830'); }));
+  for (const sx of [cx - 9, cx + 11]) for (let k = 0; k < 3; k++) { px(g, sx, cy + 5 - k * 2, '#8a5a10', 5, 1); px(g, sx, cy + 6 - k * 2, '#e8b830', 5, 1); px(g, sx, cy + 6 - k * 2, '#fff3a0'); }
+  return c;
+}
+export const TAG_W = 88, TAG_H = 44;
+/** [v37 desk fixer] the jar's luggage tag, sized to what it says (never truncated):
+ *  { row, out, val } -> icon + the full label in script + the amount in alagard; { net, coins } -> NET; {} -> a coin */
+function tagShape(g, w, h, cut) {
+  paperBG(g, w, h, { base: 0xe8d4a4, dark: 0xd8c08c, light: 0xf4e4bc, edge: 0xb89a62, seed: 21 + w });
+  for (let i = 0; i < cut; i++) for (let j = 0; j < cut - i; j++) { g.clearRect(i, j, 1, 1); g.clearRect(i, h - 1 - j, 1, 1); }
+  const hy = (h >> 1) - 2;
+  px(g, 3, hy - 1, '#8a6a3a', 5, 6); px(g, 4, hy, '#3a2a18', 3, 4); px(g, 4, hy, '#c8962a', 1, 1); // the eyelet
+  px(g, 0, hy + 1, '#8a6438', 4, 1); // the string, off to the jar
+}
+export function paintTag37(o = {}) {
+  if (o.row) {
+    const s = `${o.out ? '-' : '+'}${fmt(o.val ?? o.row.v)}`, lab = o.row.label || '';
+    const iw = o.row.icon ? 17 : 0;
+    const w1 = 13 + iw + tw(lab, 'script') + 6, w2 = 13 + tw(s, 'alagard') + 6;
+    const W = Math.max(64, w1, w2), Hh = 42;
+    const [c, g] = cv(W, Hh);
+    tagShape(g, W, Hh, 6);
+    const w0 = icon(g, o.row.icon, 12, 3);
+    txt(g, lab, 13 + (w0 ? w0 + 2 : 0), 6, { color: INK });
+    txt(g, s, W - 5, 23, { font: 'alagard', color: o.out ? RED : GREEN, align: 'right' });
+    return c;
+  }
+  if (o.net != null) {
+    const s = sgn(o.net), cs = `${fmt(o.coins)} in the jar`;
+    const W = Math.max(70, 13 + tw(cs, 'script') + 6, 13 + 22 + tw(s, 'alagard') + 6), Hh = 42;
+    const [c, g] = cv(W, Hh);
+    tagShape(g, W, Hh, 6);
+    txt(g, 'NET', 13, 25, { font: 'bold', color: INK });
+    txt(g, s, W - 5, 21, { font: 'alagard', color: o.net >= 0 ? GREEN : RED, align: 'right' });
+    if (o.coins != null) txt(g, cs, 13, 5, { color: PENCIL });
+    return c;
+  }
+  const [c, g] = cv(44, 30);
+  tagShape(g, 44, 30, 5);
+  COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, 17 + i, 8 + j, ch === '#' ? '#b07a18' : ch === 'h' ? '#fff3a0' : '#e8b830'); }));
+  return c;
+}
+const COIN_TAG = ['..###..', '.#hoo#.', '#ho#oo#', '#oo#oo#', '#oo#oo#', '.#oo##.', '..###..'];
+/** the tag at rest, painted at the desk's density (1 texel = 1 low px): a coin, and the NET once it is counted */
+export function paintTagRest37(net) {
+  // [v37desk fix2] before the count it says what the jar is ("Takings", script); after, the NET
+  const s = net == null ? 'Takings' : sgn(net), f = net == null ? 'script' : 'alagard';
+  const W = 12 + 9 + tw(s, f) + 4, Hh = 20;
+  const [c, g] = cv(W, Hh);
+  tagShape(g, W, Hh, 4);
+  COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, 10 + i, 6 + j, ch === '#' ? '#8a5a10' : ch === 'h' ? '#fff3a0' : '#e8b830'); }));
+  txt(g, s, W - 3, net == null ? 2 : 3, { font: f, color: net == null ? '#6a3a1a' : net >= 0 ? GREEN : RED, align: 'right' });
+  return c;
+}
+/** a bill for the spike: a till receipt, as wide as its name in script and as long as the amount is big
+ *  [v37desk fix2] no BILL header: the icon, the name in script (16 px at 1280 when read) and the amount in alagard;
+ *  the PAID stamp lands tilted, above and left of the amount, never over it */
+export function billLen(v, unit) { return clamp(84 + Math.round(Math.sqrt(Math.max(0, v) / Math.max(1, unit)) * 4), 84, 100); }
+export const BILL_W = 64;
+export function billW(row) { return clamp(Math.max(tw(row.label || '', 'script') + 12, tw(`-${fmt(row.v)}`, 'alagard') + 10), BILL_W, 100); }
+export function paintBill(row, len, seed, w = billW(row)) {
+  const h = len;
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xf6f0dc, dark: 0xe6dcc0, light: 0xfdf9ec, edge: 0xd8ccac, seed: 40 + seed });
+  for (let x = 0; x < w; x++) { const t = (x + seed) % 6; for (let y = 0; y < (t < 3 ? t : 6 - t); y++) g.clearRect(x, y, 1, 1); } // the torn top
+  px(g, (w >> 1) - 1, 6, '#4a4030', 2, 2); // the spike hole
+  icon(g, row.icon, 4, 10);
+  for (let x = 4; x < w - 4; x += 2) px(g, x, 21, '#c8bca0'); // a dotted rule under the till's header
+  txt(g, row.label || '', w >> 1, 25, { color: INK, align: 'center', maxW: w - 6 });
+  const s = `-${fmt(row.v)}`;
+  txt(g, s, w - 4, h - 26, { font: 'alagard', color: RED, align: 'right' });
+  for (let x = 4; x < w - 4; x += 2) px(g, x, h - 10, '#c8bca0');
+  for (let x = 2; x < w - 2; x += 3) px(g, x, h - 5, '#b8ac90', 2, 1); // the tear line
+  return c;
+}
+/** where PAID lands on a bill (w x len): above the amount, to its left */
+export function paidAt(w, len) { return { x: 3, y: len - 47 }; }
+export function paintPaid(g, x, y, seed) {
+  const w = 38, h = 18;
+  const [c2, g2] = cv(w, h);
+  g2.fillStyle = RED;
+  for (let i = 0; i < w; i++) { g2.fillRect(i, 0, 1, 2); g2.fillRect(i, h - 2, 1, 2); }
+  for (let j = 0; j < h; j++) { g2.fillRect(0, j, 2, 1); g2.fillRect(w - 2, j, 2, 1); }
+  txt(g2, 'PAID', w >> 1, 4, { font: 'alagard', color: RED, align: 'center' });
+  const id = g2.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] && hsh(i % w, (i / w) | 0, seed) < 0.14) d[i * 4 + 3] = 0;
+  g2.putImageData(id, 0, 0);
+  // [v37desk fix2] slapped on at a tilt: a pixel shear, one column step every 6 rows
+  for (let j = 0; j < h; j++) g.drawImage(c2, 0, j, w, 1, Math.round(x) + Math.round((h - j) / 6), Math.round(y) + j, w, 1);
+}
+/** the grade imprint: a double ragged box, the letter at double size, GRADE under it, three splats */
+export function paintGrade(g, cx, cy, letter, seed) {
+  // [v37 desk fixer] the stamp at twice the old size: a 3x letter, GRADE under it, a double rule, ink splats
+  const col = { 'A+': '#2f8a3a', A: '#2f8a3a', B: '#2a6a9a', C: '#a8862a', D: '#b8602a', F: '#b8282a' }[letter] || INK;
+  const w = 60, h = 54;
+  const [c2, g2] = cv(w, h);
+  g2.fillStyle = col;
+  for (let i = 0; i < w; i++) { g2.fillRect(i, 0, 1, 2); g2.fillRect(i, h - 2, 1, 2); if (i % 2) { g2.fillRect(i, 3, 1, 1); g2.fillRect(i, h - 5, 1, 1); } }
+  for (let j = 0; j < h; j++) { g2.fillRect(0, j, 2, 1); g2.fillRect(w - 2, j, 2, 1); if (j % 2) { g2.fillRect(3, j, 1, 1); g2.fillRect(w - 4, j, 1, 1); } }
+  const L = String(letter || '?');
+  bigTxt(g2, L, w / 2 + 1, 8, { font: 'alagard', color: col, align: 'center', zoom: L.length > 1 ? 2 : 3 });
+  txt(g2, 'GRADE', w / 2, 40, { font: 'bold', color: col, align: 'center' });
+  const id = g2.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] && hsh(i % w, (i / w) | 0, seed) < 0.08) d[i * 4 + 3] = 0; // dry rubber
+  g2.putImageData(id, 0, 0);
+  const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+  g.drawImage(c2, x, y);
+  // splats: a few flung drops, bigger near the box, and one fat blot with a tail
+  for (let k = 0; k < 14; k++) {
+    const a = hsh(k, 3, seed) * Math.PI * 2, r = 0.55 + hsh(k, 4, seed) * 0.5;
+    const sx = Math.round(x + w / 2 + Math.cos(a) * (w / 2 + 2) * r * 1.15), sy = Math.round(y + h / 2 + Math.sin(a) * (h / 2 + 2) * r * 1.15);
+    if (sx > x + 3 && sx < x + w - 3 && sy > y + 3 && sy < y + h - 3) continue;
+    const big = hsh(k, 5, seed) < 0.35;
+    px(g, sx, sy, col);
+    if (big) { px(g, sx + 1, sy, col); px(g, sx, sy + 1, col); px(g, sx + 1, sy + 1, col); }
+  }
+  const bx = x + w + 1, by = y + 8 + Math.round(hsh(1, 9, seed) * 20);
+  px(g, bx, by, col, 3, 2); px(g, bx + 1, by - 1, col); px(g, bx + 3, by + 1, col); px(g, bx + 4, by + 1, col); px(g, bx + 6, by + 2, col);
+}
+/** the cover of the ledger at the desk's density */
+export function paintCover37(W, Hh) {
+  const [c, g] = cv(W, Hh);
+  const id = g.createImageData(W, Hh), d = id.data;
+  const L = [0x2f5a3a, 0x284e32, 0x37663f, 0x223f2a];
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const r = hsh(x, y, 31), r2 = hsh(x, y, 32);
+    let col = r < 0.16 ? L[1] : r > 0.88 ? L[2] : L[0];
+    if (r2 < 0.03) col = L[3];
+    const ed = Math.min(x, y, W - 1 - x, Hh - 1 - y);
+    if (ed === 0) col = 0x1a3020; else if (ed === 1) col = L[1];
+    if (ed === 3 && (x + y) % 3 !== 0) col = 0xc8a040;
+    if (x === 2 && y > 2 && y < Hh - 3) col = 0x1e3a26;
+    const i = (y * W + x) * 4;
+    d[i] = (col >> 16) & 255; d[i + 1] = (col >> 8) & 255; d[i + 2] = col & 255; d[i + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  const corner = (cx, cy, fx, fy) => {
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 6 - j; i++) px(g, cx + i * fx, cy + j * fy, i + j === 5 || i === 0 || j === 0 ? '#8a6420' : i + j < 3 ? '#ffe08a' : '#d8a83a');
+  };
+  corner(W - 1, 0, -1, 1); corner(W - 1, Hh - 1, -1, -1);
+  const pw = Math.min(44, W - 14), ph = 14, x0 = ((W - pw) >> 1) + 2, y0 = Math.round(Hh * 0.3);
+  px(g, x0 - 1, y0 - 1, '#8a6420', pw + 2, ph + 2); px(g, x0, y0, '#1f3b27', pw, ph);
+  for (let i = 0; i < pw; i += 2) { px(g, x0 + i, y0 + 1, '#c8a040'); px(g, x0 + i + 1, y0 + ph - 2, '#c8a040'); }
+  txt(g, 'LEDGER', x0 + (pw >> 1), y0 + 4, { font: 'bold', color: '#e8c050', align: 'center' });
+  return c;
+}
+/** the page corner lifting (12 x 12): the folded-back flap shows the back of the page */
+export function paintDogEar(mirror) {
+  // [v37 desk fixer] 20 texels: the page beneath where the corner was, the folded flap lying on the page, its shadow
+  const N = 20;
+  const [c, g] = cv(N, N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = mirror ? N - 1 - i : i, s = i + j;
+    if (s >= N + 1) px(g, x, j, s === N + 1 ? '#a89c74' : '#ddd0a6');
+    else if (s >= 13) px(g, x, j, s === N ? '#8a8e6a' : s === 13 ? '#b8b890' : (i * 3 + j) % 7 === 0 ? '#efe8cc' : '#fbf6e2');
+    else if (s === 12 && i % 2 === 0) px(g, x, j, '#c8bc94');
+  }
+  return c;
+}
+// quiet-day doodles in pencil (# dark, + light)
+const DOODLES = {
+  fish: ['....................####....', '..........#.#.#.#..#+++##...', '#........#.#.#.#.#.#++++##..', '##.......#.#.#.#.#.#+++#+#..', '#+#......#.#.#.#.#.#+++++#..', '.#+#######################+#', '#+#......#.#.#.#.#.#+++++#..', '##.......#.#.#.#.#.#++++#...', '#.........#.#.#.#..#+++#....', '....................####....'],
+  coin: ['.##.......######.......##...', '#++#....##++++++##....#++#..', '#+++#..#++######++#..#+++#..', '.#+++#.#+#++++++#+#.#+++#...', '..#++##+#++####++#+##++#....', '...#+++#+#++##+++#+#+++#....', '....#++#+#+++#+++#+#++#.....', '.....##+#++###+++#+###......', '.......#++######++#.........', '........##++++++##..........', '..........######............'],
+  fox: ['..#.......#.........#.......', '.#+#.....#+#.......#.#......', '.#++#...#++#........#.......', '.#+++###+++#....#.#.........', '#++++++++++#.....#..........', '#+##+++##+++#...#.#.........', '#++++++++++++#..............', '.#++++##+++++#####..........', '..#++####++++++++#..........', '...##########++++#..........', '.............#####..........'],
+};
+export function paintDoodle(g, kind, x0, y0) {
+  const D = DOODLES[kind] || DOODLES.coin;
+  D.forEach((row, j) => [...row.padEnd(28, '.').slice(0, 28)].forEach((ch, i) => { if (ch === '#') px(g, x0 + i, y0 + j, PENCIL); else if (ch === '+') px(g, x0 + i, y0 + j, '#8a8694'); }));
+  return D.length;
+}
+
+// ------------------------------------------------------------------ [v37 desk fixer] the mail: the day's reviews as little letters
+// Each review is its own letter with a bear postage stamp, stacked on the clipboard under the day's numbers.
+// Click one: a good one gets pinned to the cork board, a bad one is balled up and binned, a so-so one goes to the back.
+const BEAR_FACE = ['##....##', '#b####b#', '########', '#e#mm#e#', '##mnnm##', '.##mm##.', '..####..'];
+const LETTER_PAPER = [[0xf6f0e0, 0xe8dfc8, 0xfdf9ee, 0xc8b88e], [0xeef2f8, 0xdce4ee, 0xf8fbff, 0xa8b4c8], [0xf8ece8, 0xeadad4, 0xfff6f2, 0xc8a89e]];
+const STAMP_BG = ['#9ad0e8', '#f0b0c0', '#b8e0a0'];
+function bearStamp(g, x, y, k) {
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+    const edge = i === 0 || j === 0 || i === 11 || j === 11;
+    if (edge && (i + j) % 2) continue; // perforations
+    px(g, x + i, y + j, edge ? '#fdf9ee' : i === 1 || j === 1 || i === 10 || j === 10 ? '#fdf9ee' : STAMP_BG[k % 3]);
+  }
+  BEAR_FACE.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (ch === '.') return;
+    px(g, x + 2 + i, y + 2 + j, ch === 'e' || ch === 'n' ? '#2a1a10' : ch === 'm' ? '#e8c89a' : ch === 'b' ? '#5a3418' : '#8a5a30');
+  }));
+  // the postmark: two wavy lines across the stamp's corner
+  for (let i = -4; i < 6; i++) { px(g, x + i, y + 8 + ((i >> 1) & 1), '#6a6a80'); px(g, x + i, y + 10 + ((i >> 1) & 1), '#6a6a80'); }
+}
+/** the height a letter needs for its quote (wrapped, never cut) */
+function letterLines(r, w) { return pxWrap(`"${r.t || '...'}"`, w - 10, 'script'); }
+export function letterH(r, w) { return 13 + letterLines(r, w).length * 11 + 2; }
+/** one letter: { s, t, n }, its slot k, its width; drawn into g at x, y (or into its own canvas) */
+export function paintMiniLetter(r, k, w, g = null, x = 0, y = 0) {
+  const h = letterH(r, w);
+  let c = null;
+  if (!g) { [c, g] = cv(w, h); x = 0; y = 0; }
+  const [b, d, l, e] = LETTER_PAPER[k % 3];
+  const [pc, pg] = cv(w, h);
+  paperBG(pg, w, h, { base: b, dark: d, light: l, edge: e, seed: 70 + k });
+  // the airmail edge on the left: red and blue dashes
+  for (let j = 0; j < h; j++) { const m = (j >> 2) % 2; pg.fillStyle = m ? '#c84040' : '#3a5aa8'; pg.fillRect(0, j, 2, 1); }
+  g.drawImage(pc, x, y);
+  stars(g, x + 5, y + 4, r.s || 0, false);
+  if (r.n) txt(g, r.n, x + 38, y + 1, { color: PENCIL, maxW: w - 38 - 16, maxLines: 1 });
+  bearStamp(g, x + w - 14, y + 1, k);
+  const col = r.s >= 4 ? GREEN : r.s <= 2 ? RED : INK;
+  letterLines(r, w).forEach((L, i) => txt(g, L, x + 5, y + 12 + i * 11, { color: col }));
+  return c;
+}
+/** the clipboard's sheets: the header on the first, then as many letters as fit; returns { sheets, rects } */
+const MINI_ICON = {
+  bear: ['##...##.', '#######.', '#e###e#.', '###nn##.', '.#mmm#..', '..###...'],
+  heart: ['.##.##..', '#hh####.', '#h#####.', '.#####..', '..###...', '...#....'],
+  claw: ['#..#..#.', '#..#..#.', '.#..#..#', '.#..#..#', '..#..#..', '..#..#..'],
+};
+const MINI_COL = { bear: { '#': '#8a5a30', e: '#2a1a10', n: '#2a1a10', m: '#e8c89a' }, heart: { '#': '#d83a4a', h: '#ff9aa8' }, claw: { '#': '#b0302a' } };
+const y0c = 44;
+export function paintMailSheets(e, list, hover = -1) {
+  const sheets = [], rects = [];
+  const X0 = 9, X1 = CW - 9, LW = CW - 16;
+  const sheet = (first, n) => {
+    const [c, g] = cv(CW, CH);
+    paperBG(g, CW, CH, { base: 0xf6f0e0, dark: 0xe8dfc8, light: 0xfdf9ee, edge: 0xd8ccae, seed: n + 7 });
+    for (const hx of [CW / 2 - 18, CW / 2 + 16]) { px(g, hx, 8, '#8a6438', 4, 3); px(g, hx + 1, 7, '#8a6438', 2, 5); }
+    return [c, g];
+  };
+  let [c, g] = sheet(true, 0), R = [];
+  txt(g, 'REVIEWS', X0, 15, { font: 'bold', color: RED });
+  txt(g, e ? `day ${e.d}` : '', X1, 13, { color: PENCIL, align: 'right' });
+  const r1 = e?.r1 ?? 0, dr = Math.round(((e?.r1 ?? 0) - (e?.r0 ?? 0)) * 10) / 10;
+  stars(g, X0, 28, r1, true);
+  txt(g, r1.toFixed(1), X1 - (dr ? 26 : 0), 26, { font: 'alagard', color: INK, align: 'right' });
+  if (dr) txt(g, `${dr > 0 ? '+' : '-'}${Math.abs(dr).toFixed(1)}`, X1, 29, { font: 'bold', color: dr > 0 ? GREEN : RED, align: 'right' });
+  // served / happy / rampage: a hand-drawn icon and the count
+  const cols = [['bear', e?.served || 0, INK], ['heart', e?.happy || 0, GREEN], ['claw', e?.rampages || 0, (e?.rampages || 0) ? RED : INK]];
+  cols.forEach(([ic, v, col], i) => {
+    const x = X0 + 2 + i * 42;
+    MINI_ICON[ic].forEach((r, j) => [...r].forEach((ch, ii) => { if (ch !== '.') px(g, x + ii, y0c + 3 + j, MINI_COL[ic][ch]); }));
+    txt(g, fmt(v), x + 12, y0c, { font: 'alagard', color: col });
+  });
+  penLine(g, X0, 60, X1, PENCIL, 2);
+  let y = 64;
+  if (!list.length) {
+    txt(g, e?.reviews?.length ? 'All read.' : 'No mail today.', CW / 2, 112, { align: 'center', color: PENCIL }); // [v37desk fix2]
+    txt(g, e?.reviews?.length ? 'Mostly lies.' : 'No bears, no gripes.', CW / 2, 128, { align: 'center', color: PENCIL });
+    // an empty envelope doodle
+    const ex = CW / 2 - 18, ey = 146;
+    for (let i = 0; i < 36; i++) { px(g, ex + i, ey, PENCIL); px(g, ex + i, ey + 22, PENCIL); }
+    for (let j = 0; j <= 22; j++) { px(g, ex, ey + j, PENCIL); px(g, ex + 35, ey + j, PENCIL); }
+    for (let i = 0; i < 18; i++) { px(g, ex + i, ey + Math.round(i * 0.6), PENCIL); px(g, ex + 35 - i, ey + Math.round(i * 0.6), PENCIL); }
+  }
+  list.forEach((it, idx) => {
+    const h = letterH(it.r, LW);
+    if (y + h > CH - 4) { sheets.push(c); rects.push(R); [c, g] = sheet(false, sheets.length); R = []; y = 18; }
+    const lift = idx === hover ? 3 : 0, x = X0 - 2 + (idx % 3 === 1 ? 2 : idx % 3 === 2 ? 1 : 0) - (lift ? 1 : 0);
+    if (lift) { px(g, x + 3, y + h - 2, '#8a7a5a', LW - 2, 2); px(g, x + LW, y, '#8a7a5a', 2, h - 2); } // its shadow on the sheet as it lifts
+    else px(g, x + 1, y + h, '#d8ccae', LW - 1, 1);
+    paintMiniLetter(it.r, it.i, LW, g, x, y - lift);
+    R.push({ x, y: y - lift, w: LW, h, idx });
+    y += h + 2;
+  });
+  sheets.push(c); rects.push(R);
+  return { sheets, rects };
+}
+/** a balled-up letter (q low px a texel): two frames, so it tumbles */
+export function paintPaperBall(k, f) {
+  const M = ['..#####...', '.#oxxoo#..', '#oxooxoxo#', '#xoooxoox#', '#oxxoooxo#', '#ooxoxxoo#', '.#xooooxo#', '.#ooxxo##.', '..#####...'];
+  const [b, d, l, e] = LETTER_PAPER[k % 3];
+  const hex = (v) => '#' + v.toString(16).padStart(6, '0');
+  const [c, g] = cv(10, 9);
+  M.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (ch === '.') return;
+    const ii = f ? 9 - i : i;
+    px(g, ii, j, ch === '#' ? hex(e) : ch === 'x' ? hex(d) : (i + j) % 4 === 0 ? hex(l) : hex(b));
+  }));
+  return c;
+}
+
+// ------------------------------------------------------------------ [v37desk fix2] the back wall, repainted at the desk's density
+// The room's cork board and profit chart are 0.05 voxels (25 screen px blocks next to 6 px props): two painted boards
+// hang over them at one texel per rest texel, so the whole frame is one pixel density.
+const CORK = ['#4e2c14', '#6a3e1e', '#8a5428', '#a86c38', '#c88a4e', '#e0aa6e'];
+const WALNUT_F = ['#24140a', '#3a2212', '#51301a', '#6e4024', '#8c5632', '#a8703e'];
+function frameWood(g, W, H, F, ramp, seed) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ed = Math.min(x, y, W - 1 - x, H - 1 - y);
+    if (ed >= F) continue;
+    const horiz = Math.min(y, H - 1 - y) < Math.min(x, W - 1 - x); // top/bottom rail vs. side stile
+    const lit = horiz ? y < H / 2 : x < W / 2; // light from the upper left
+    let i = ed === 0 ? 0 : ed === F - 1 ? 1 : lit ? (ed === 1 ? 5 : 4) : (ed === 1 ? 2 : 3);
+    const gr = hsh(horiz ? x >> 3 : y >> 3, ed, seed), fl = hsh(x, y, seed + 1);
+    if (ed > 1 && ed < F - 1 && gr < 0.22) i = Math.max(1, i - 1); // grain streak
+    if (ed > 1 && ed < F - 1 && fl < 0.04) i = Math.min(5, i + 1);
+    // the mitred corners
+    const cx = Math.min(x, W - 1 - x), cy = Math.min(y, H - 1 - y);
+    if (cx < F && cy < F && cx === cy && ed > 0) i = 1;
+    px(g, x, y, ramp[i]);
+  }
+}
+function pushpin(g, x, y, col = ['#7a1410', '#c8302a', '#f06a5a', '#ffd0c0']) {
+  px(g, x + 1, y + 3, '#2a1408', 3, 2); // its hard shadow on the board
+  px(g, x, y, col[0], 3, 3); px(g, x, y, col[1], 2, 2); px(g, x, y, col[2]); px(g, x + 1, y + 2, col[0]);
+  px(g, x + 1, y - 1, col[1]); px(g, x + 1, y - 1, col[3]);
+}
+const BEAR_SIL = ['..##.....##..', '.####...####.', '.############', '##############', '###.######.###', '##############', '.############.', '.#####..#####.', '..##########..', '...########...', '....######....'];
+/** the cork board: walnut frame, cork with pores, a sticky, a WANTED polaroid, a receipt; pins = [{ s, k, x, y }] letters (texels) */
+export function paintCork37(W, H, pins = []) {
+  const [c, g] = cv(W, H);
+  const id = g.createImageData(W, H), d = id.data;
+  const rgb = CORK.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const n = hsh(x, y, 61), m = hsh(x >> 2, y >> 2, 62), p = hsh((x + 1) >> 1, (y + 1) >> 1, 63);
+    let i = m < 0.3 ? 2 : 3;
+    if (p < 0.07) i = 1; else if (p < 0.09) i = 0; // pores in little 2 x 2 clumps
+    if (n > 0.985) i = 5; else if (n > 0.95) i = 4; // flecks
+    const o = (y * W + x) * 4; d[o] = rgb[i][0]; d[o + 1] = rgb[i][1]; d[o + 2] = rgb[i][2]; d[o + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  frameWood(g, W, H, 5, WALNUT_F, 64);
+  // a yellow sticky, a corner curling up
+  { const x = 27, y = 18, w = 30, h = 26;
+    px(g, x + 2, y + 2, '#3a2010', w, h);
+    px(g, x, y, '#f0d24a', w, h); px(g, x, y, '#ffe66a', w - 1, h - 1); px(g, x, y, '#fff29a', w - 1, 3);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6 - i; j++) px(g, x + w - 1 - i, y + h - 1 - j, i + j === 5 ? '#c8a830' : CORK[3]);
+    for (let i = 0; i < 5; i++) px(g, x + w - 6 + i, y + h - 2 - i, '#e0c040');
+    txt(g, 'FISH', x + 4, y + 6, { color: RED });
+    for (let i = 4; i < w - 8; i += 2) px(g, x + i, y + 20 + ((i >> 2) & 1), '#5e5a66');
+    pushpin(g, x + (w >> 1) - 1, y + 1); }
+  // the WANTED polaroid, a red X over the bear
+  { const w = 40, h = 46, x = W - 9 - w, y = 14;
+    px(g, x + 2, y + 2, '#3a2010', w, h);
+    px(g, x, y, '#e8dfc8', w, h); px(g, x + 1, y + 1, '#f6f0e0', w - 2, h - 2);
+    px(g, x + 4, y + 4, '#2a2238', w - 8, 26); px(g, x + 4, y + 4, '#3a3050', w - 8, 2);
+    BEAR_SIL.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + 13 + i, y + 12 + j, j === 4 && (i === 3 || i === 10) ? '#ffe66a' : '#8a5a30'); }));
+    for (let k = 0; k < 20; k++) { px(g, x + 9 + k, y + 7 + k, '#d8302a', 2, 1); px(g, x + w - 10 - k, y + 7 + k, '#d8302a', 2, 1); }
+    txt(g, 'WANTED', x + (w >> 1), y + 33, { font: 'bold', color: '#b0302a', align: 'center' });
+    pushpin(g, x + (w >> 1) - 1, y + 1, ['#14304a', '#2a6ab0', '#6ab0f0', '#d0f0ff']); }
+  // a till receipt, zig-zag foot
+  { const w = 16, h = 40, x = Math.round(W * 0.47), y = 12;
+    px(g, x + 2, y + 2, '#3a2010', w, h - 2);
+    px(g, x, y, '#f6f0dc', w, h);
+    for (let i = 0; i < w; i++) for (let j = 0; j < ((i % 4) < 2 ? i % 4 : 4 - i % 4); j++) px(g, x + i, y + h - 1 - j, CORK[2]);
+    for (let r = 0; r < 6; r++) { px(g, x + 2, y + 6 + r * 5, '#8a8694', 6 + ((r * 3) % 5), 1); px(g, x + w - 5, y + 6 + r * 5, '#b0302a', 3, 1); }
+    pushpin(g, x + 6, y + 1, ['#1a4a1a', '#3a9a3a', '#7ad07a', '#d8ffd0']); }
+  // the good letters pinned up on earlier nights
+  for (const p of pins) paintLetterPin(g, p.x, p.y, p.s, p.k);
+  return c;
+}
+export const LP_W = 36, LP_H = 27;
+/** [v37desk fix2] a pinned letter, 36 x 27 texels (72 x 54 screen px): airmail edge, stars, writing, a bear stamp, a red pin */
+export function paintLetterPin(g, x, y, s, k) {
+  const W = LP_W, Hh = LP_H;
+  const hex = (v) => '#' + v.toString(16).padStart(6, '0');
+  const [b, d, l, e] = LETTER_PAPER[k % 3];
+  px(g, x + 2, y + 2, '#3a2010', W, Hh); // its shadow on the cork
+  px(g, x, y, hex(e), W, Hh); px(g, x + 1, y + 1, hex(b), W - 2, Hh - 2); px(g, x + 1, y + 1, hex(l), W - 2, 1);
+  for (let j = 1; j < Hh - 1; j++) px(g, x + 1, y + j, (j >> 1) % 2 ? '#c84040' : '#3a5aa8', 2, 1); // the airmail edge
+  for (let i = 0; i < 5; i++) { const sx = x + 5 + i * 5, sy = y + 4, on = i < s; const sc = on ? '#e8a820' : '#c8bca0', sh = on ? '#b07a10' : '#a89c80';
+    px(g, sx + 1, sy, sc); px(g, sx, sy + 1, sc, 3, 1); px(g, sx, sy + 2, sh); px(g, sx + 2, sy + 2, sh); }
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 20 - r * 4; i += 1) if (hsh(i, r, k) > 0.2) px(g, x + 5 + i, y + 11 + r * 4 + ((i >> 2) & 1), hex(d === 0 ? 0x8a8694 : 0x6a6678));
+  px(g, x + W - 10, y + 3, STAMP_BG[k % 3], 7, 8); px(g, x + W - 9, y + 5, '#8a5a30', 5, 4); px(g, x + W - 8, y + 6, '#2a1a10'); px(g, x + W - 6, y + 6, '#2a1a10');
+  px(g, x + W - 13, y + 9, '#6a6a80', 9, 1); // the postmark
+  pushpin(g, x + (W >> 1) - 1, y + 1);
+}
+/** the framed profit chart: brass frame, squared paper, a green line that only ever goes up, a red arrow, a coin */
+export function paintChart37(W, H, r0 = 0) {
+  const [c, g] = cv(W, H);
+  r0 = Math.max(0, Math.min(H - 70, r0)); // the first row the camera can see: everything hangs below it
+  paperBG(g, W, H, { base: 0xf6ecd2, dark: 0xe8dcbc, light: 0xfdf6e4, edge: 0xd8c8a0, seed: 66 });
+  for (let x = 10; x < W - 8; x += 12) for (let y = 8; y < H - 8; y++) if (y % 2) px(g, x, y, '#e0d2b0');
+  for (let y = 12; y < H - 8; y += 12) for (let x = 8; x < W - 8; x++) if (x % 2) px(g, x, y, '#e0d2b0');
+  frameWood(g, W, H, 5, ['#5a3a10', '#8a6420', '#a87a28', '#c8962a', '#e8b84a', '#fff0a0'], 67);
+  for (const [x, y] of [[2, 2], [W - 4, 2], [2, H - 4], [W - 4, H - 4]]) { px(g, x, y, '#fff0a0', 2, 2); px(g, x + 1, y + 1, '#8a6420'); }
+  const ox = 14, oy = H - 14, gw = W - 34, gh = H - 46 - r0;
+  px(g, ox, oy - gh, '#5e5a66', 1, gh + 1); px(g, ox, oy, '#5e5a66', gw, 1); // the axes
+  const P = [0, 0.18, 0.12, 0.36, 0.3, 0.52, 0.46, 0.7, 0.64, 0.9];
+  let p = null;
+  P.forEach((v, i) => {
+    const q = [ox + 2 + Math.round((i / (P.length - 1)) * (gw - 8)), oy - 2 - Math.round(v * gh)];
+    if (p) { const n = Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])); for (let j = 0; j <= n; j++) { const xx = Math.round(p[0] + ((q[0] - p[0]) * j) / n), yy = Math.round(p[1] + ((q[1] - p[1]) * j) / n); px(g, xx, yy, '#2f8a3a', 2, 2); px(g, xx, yy + 2, '#9ac88a'); } }
+    px(g, q[0] - 1, q[1] - 1, '#1e5a26', 4, 4); px(g, q[0], q[1], '#6ad07a', 2, 2);
+    p = q;
+  });
+  // the arrow head, off the top right
+  const [ax, ay] = p;
+  for (let i = 0; i < 7; i++) { px(g, ax + 2 + i, ay - 2 - i, '#d8302a', 3, 3); }
+  for (let i = 0; i < 6; i++) { px(g, ax + 9 - i, ay - 9, '#d8302a', 1, 3); px(g, ax + 9, ay - 9 + i, '#d8302a', 3, 1); }
+  px(g, ax + 6, ay - 9, '#b0201a', 6, 3); px(g, ax + 9, ay - 6, '#b0201a', 3, 6); px(g, ax + 7, ay - 8, '#ff8a7a', 2, 1);
+  txt(g, 'PROFIT', 14, r0 + 9, { font: 'alagard', color: '#2a6a3a' });
+  // a gold coin, top right
+  const cx = W - 34, cy = r0 + 8;
+  COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, cx + i * 2, cy + j * 2, ch === '#' ? '#8a5a10' : ch === 'h' ? '#fff3a0' : '#e8b830', 2, 2); }));
+  return c;
+}
+
+// ------------------------------------------------------------------ [v37desk fix2] the 386 at the desk's density
+// The room's PC is 0.025 voxels (19 screen px steps on the hood). This one is the same machine in prop voxels (1 unit = VS,
+// shown at REST_S, so one voxel = one prop voxel), origin = the office PC group's origin, front face at z = 24.
+// Only the shell is set. The screen plane (the office's, at z 22.6) sits in a two-step recess.
+export function crtModel() {
+  const v = new VoxelModel();
+  const B = 0xe4d8ba, BL = 0xf4ecd4, BD = 0xc8b894, BDD = 0x9c8c6c, SEAM = 0x8a7c5e, SLOT = 0x2a2620;
+  const solid = (inside, col, x0, x1, y0, y1, z0, z1) => {
+    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) {
+      if (!inside(x, y, z)) continue;
+      if (inside(x - 1, y, z) && inside(x + 1, y, z) && inside(x, y - 1, z) && inside(x, y + 1, z) && inside(x, y, z - 1) && inside(x, y, z + 1)) continue;
+      const c = col(x, y, z); if (c != null) v.set(x, y, z, c);
+    }
+  };
+  const sp = (x, y, z, s, c, a = 0.07) => (hsh(x * 7 + z, y, s) < a ? BD : c);
+  // the pizza-box case: 64 x 16 x 51
+  const inCase = (x, y, z) => x >= -33 && x < 31 && y >= 0 && y < 16 && z >= -27 && z < 24 && !(z === 23 && (y === 15 || x === -33 || x === 30));
+  solid(inCase, (x, y, z) => {
+    if (y === 0) return BDD;
+    if (z === 23) {
+      if (y === 14) return BL; // the front lip catches the light
+      if (y === 1) return BD;
+      if (x >= -30 && x < -12 && y >= 5 && y < 12) { // the 5.25" bay: a frame, a slot, a lever
+        if (x === -30 || x === -13 || y === 5 || y === 11) return BD;
+        if (y === 8 && x > -29 && x < -15) return SLOT;
+        if (y === 9 && x > -29 && x < -15) return BDD;
+        if (y === 6 && x >= -17 && x <= -15) return SEAM;
+        return B;
+      }
+      if (x >= -9 && x < 5 && y >= 6 && y < 11) { // the 3.5"
+        if (y === 8 && x > -8 && x < 3) return SLOT;
+        if (y === 6 && (x === 2 || x === 3)) return BD;
+        if (y === 9 && x === 3) return 0x4ad06a; // its drive light
+        return x === -9 || y === 10 ? BD : B;
+      }
+      if (x >= 25 && x < 29 && y >= 4 && y < 10) return y === 9 ? 0xf06a5a : y === 4 ? 0x8a1e1a : 0xd83a32; // the big red switch
+      if (y === 11 && x === 26) return 0xffb02a; // turbo
+      return sp(x, y, z, 1, x === -32 ? BL : x === 29 ? BD : B, 0.04);
+    }
+    if (y === 15) return z === 22 ? BL : (z - 2) % 9 === 0 && x > -28 && x < 26 ? BD : sp(x, y, z, 2, B, 0.05); // the lid's pressed ribs
+    return x < 0 ? B : BD;
+  }, -33, 31, 0, 16, -27, 24);
+  // the bezel: 51 x 48 x 7, rounded corners, a chamfered rim and a two-step recess for the screen
+  const SX0 = -21, SX1 = 18, SY0 = 26, SY1 = 58;
+  const ring = (x, y) => Math.max(SX0 - x, x - (SX1 - 1), SY0 - y, y - (SY1 - 1)); // <= 0 inside the screen, 1 = first ring out
+  const corner = (x, y, x0, x1, y0, y1, r) => {
+    const dx = x < x0 + r ? x0 + r - x - 0.5 : x > x1 - 1 - r ? x - (x1 - 1 - r) + 0.5 : 0;
+    const dy = y < y0 + r ? y0 + r - y - 0.5 : y > y1 - 1 - r ? y - (y1 - 1 - r) + 0.5 : 0;
+    return dx > 0 && dy > 0 && dx * dx + dy * dy > r * r;
+  };
+  const inBez = (x, y, z) => {
+    if (x < -27 || x >= 24 || y < 16 || y >= 64 || z < 17 || z >= 24) return false;
+    if (corner(x, y, -27, 24, 16, 64, 4)) return false;
+    if (z === 23 && (x === -27 || x === 23 || y === 63 || corner(x, y, -26, 23, 16, 63, 4))) return false; // the chamfer
+    const r = ring(x, y);
+    if (r <= 0 && z >= 22) return false;
+    if (r === 1 && z === 23) return false;
+    return true;
+  };
+  solid(inBez, (x, y, z) => {
+    const r = ring(x, y);
+    if (r <= 0) return 0x1a2a22; // the tube's black, behind the glass
+    if (r === 1) return y >= SY1 ? 0x24242c : 0x34343c; // the inner rim
+    if (z === 23 && r === 2) return y >= SY1 || x < SX0 ? BD : BL; // the inner bevel: lit from below and the right
+    if (z === 23) {
+      if (y === 20 && (x === 18 || x === 19)) return 0x4ad06a; // power LED
+      if (y === 20 && x === 21) return SEAM;
+      if (y === 62 || x === -26) return BL;
+      if (y === 16 || x === 22) return BD;
+      return sp(x, y, z, 3, B, 0.035);
+    }
+    if (y === 63 || y === 62) return z === 22 ? BL : B;
+    return x < -2 ? B : BD;
+  }, -27, 24, 16, 64, 17, 24);
+  // the hood: tapers back to the tube's neck, rounded on top, vent slots across the back
+  const cx = -2;
+  const sec = (z) => { const t = clamp((4 - z) / 26, 0, 1); return { hw: 24 - Math.round(t * 10), yT: 62 - Math.round(t * 9), yB: 16 + Math.round(t * 5) }; };
+  const inHood = (x, y, z) => {
+    if (z < -22 || z >= 17) return false;
+    const { hw, yT, yB } = sec(z);
+    if (x < cx - hw || x >= cx + hw || y < yB || y > yT) return false;
+    return !corner(x, y, cx - hw, cx + hw, yB - 10, yT + 1, 6);
+  };
+  solid(inHood, (x, y, z) => {
+    const { hw, yT } = sec(z);
+    if (z === 16 && y >= yT - 1) return SEAM; // where the hood meets the bezel
+    if (z === -22) return BD;
+    if (y >= yT - 1) {
+      if (z >= -19 && z <= -5 && (z % 3 === 0) && Math.abs(x - cx) < 13) return BDD; // vents
+      if (z >= -19 && z <= -5 && (z % 3 === 1) && Math.abs(x - cx) < 13) return BL;
+      return z === 15 ? BL : sp(x, y, z, 4, B, 0.05);
+    }
+    return x < cx ? (Math.abs(x - (cx - hw)) < 2 ? BL : B) : BD;
+  }, cx - 25, cx + 25, 16, 64, -22, 17);
+  return v;
+}
+
+// ------------------------------------------------------------------ [v37desk fix2] the banker's lamp at the desk's density
+// Same lamp as the office's (0.025 voxels), rebuilt in prop voxels (1 unit = VS at REST_S, pivot [0.5, 0, 0.5], origin = the
+// lamp group's origin): a bevelled brass base with two screws, a turned stem with collars, a green glass half-tube shade
+// with brass end caps, a lit top and a glint. { v: brass, glass: the shade (drawn with the office's glass material) }
+export function lampModel37() {
+  const v = new VoxelModel(), glass = new VoxelModel();
+  const BD = 0x8a6420, B = 0xc8962a, BL = 0xe8b84a, BH = 0xfff0a0, BDD = 0x5a3a10;
+  // the base: 23 x 17, rounded corners, three rows, the top bevelled in by one
+  for (let y = 0; y < 3; y++) for (let x = -11; x <= 11; x++) for (let z = -8; z <= 8; z++) {
+    const ins = y === 2 ? 1 : 0;
+    const ax = Math.abs(x) - (11 - ins - 3), az = Math.abs(z) - (8 - ins - 3);
+    if (Math.abs(x) > 11 - ins || Math.abs(z) > 8 - ins || (ax > 0 && az > 0 && ax * ax + az * az > 9.5)) continue;
+    const ed = Math.abs(x) >= 10 - ins || Math.abs(z) >= 7 - ins || (ax > 0 && az > 0 && ax * ax + az * az > 4);
+    let c = y === 0 ? BDD : y === 1 ? (ed ? (z > 0 || x < 0 ? BL : BD) : B) : ed ? (z > 0 || x < 0 ? BH : BD) : BL;
+    if (y === 2 && !ed && (x + z * 3) % 11 === 0) c = B; // the brushed top
+    if (y === 2 && (x === -7 || x === 7) && z === 4) c = BDD; // two screws
+    if (y === 2 && (x === -8 || x === 6) && z === 5) c = BH;
+    v.set(x, y, z, c);
+  }
+  // the stem: a turned column with collars at the foot, the knuckle and the head
+  for (let y = 3; y <= 32; y++) {
+    const r = y <= 4 || y === 17 || y === 18 || y >= 31 ? 2 : 1;
+    for (const [x, z, edge] of discCells(r)) {
+      const k = (-0.6 * x + 0.8 * z) / Math.max(1, r);
+      v.set(x, y, z - 2, k > 0.4 ? BH : k > -0.3 ? BL : BD);
+    }
+  }
+  // the shade: a half-tube along x, axis at y 33 z -1, elliptical (8 deep, 6 tall), a brass cap at each end
+  for (let x = -17; x <= 17; x++) for (let y = 32; y <= 40; y++) for (let z = -10; z <= 8; z++) {
+    const dy = y - 33, dz = z + 1, e = (dz / 8.5) ** 2 + (dy / 6.5) ** 2;
+    if (dy < 0 || e > 1 || (e < 0.6 && Math.abs(x) < 17)) continue;
+    if (Math.abs(x) === 17) { v.set(x, y, z, e > 0.8 ? (x < 0 ? BL : BD) : BD); continue; } // the end caps
+    const top = dy >= 5, front = dz > 3;
+    let c = top ? 0x3ab866 : front ? 0x2a9a52 : 0x1e7a44;
+    if (dy === 0 && front) c = 0x9adcae; // the lip catches the bulb
+    if (top && front && x > -12 && x < -4) c = 0x9ae8b8; // the glint
+    glass.set(x, y, z, c);
+  }
+  return { v, glass };
+}
+
+/** [v37desk fix2] the ink pad's lid label at the desk's density: INK in hand-set 7-row capitals (a serifed I, never an L) */
+const INK_GLYPHS = {
+  I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
+  N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'],
+  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+};
+export function paintInkLabel(W, H) {
+  const [c, g] = cv(W, H);
+  px(g, 0, 0, '#efe2c0', W, H); px(g, 0, H - 1, '#c8b48a', W, 1); px(g, 0, 0, '#f8f0da', W, 1);
+  const word = ['I', 'N', 'K'], gw = word.reduce((a, k) => a + INK_GLYPHS[k][0].length + 1, -1);
+  let x = Math.floor((W - gw) / 2);
+  const y = Math.max(0, Math.floor((H - 7) / 2));
+  for (const k of word) { INK_GLYPHS[k].forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + i, y + j, '#1e1424'); })); x += INK_GLYPHS[k][0].length + 1; }
+  return c;
+}

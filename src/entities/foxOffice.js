@@ -375,19 +375,29 @@ function alarmModels() {
 
 /** The morning mug: big, blue with a white band and a gold coin, coffee inside, origin at its
  * base; handle on +x. Hold it like the energy-drink can: `mug.position.set(0, -0.1, 0.01); fox.hold(mug)`. */
-export function makeMug() {
+export function makeMug(o = {}) {
+  // [v37 desk] optional recolour / size (o.body, o.dark, o.light, o.band, o.logo, o.half, o.h, o.scale, o.logoPx);
+  // makeMug() with no options is the blue morning mug exactly as before
   const v = new VoxelModel();
-  const BLUE = 0x3a6ad8, BLUE_D = 0x2a4aa8, BLUE_L = 0x6a9af0;
-  for (let y = 0; y <= 6; y++) for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
-    if ((x === -2 || x === 2) && (z === -2 || z === 2)) continue;
-    const inside = y > 0 && x > -2 && x < 2 && z > -2 && z < 2;
-    if (inside) { if (y === 5) v.set(x, y, z, x === -1 && z === -1 ? 0x7a4a24 : 0x4a2a14); continue; }
-    let c = y === 0 ? BLUE_D : y === 6 ? BLUE_L : (y === 2 || y === 3) ? 0xf6f2e6 : BLUE;
-    if (z === 2 && x === 0 && (y === 2 || y === 3)) c = 0xffd23f;
-    if (x === -2 && y > 0 && y < 6) c = c === BLUE ? BLUE_L : c;
+  const BLUE = o.body ?? 0x3a6ad8, BLUE_D = o.dark ?? 0x2a4aa8, BLUE_L = o.light ?? 0x6a9af0, BAND = o.band ?? 0xf6f2e6, LOGO = o.logo ?? 0xffd23f;
+  const R = o.half ?? 2, TOP = o.h ?? 6, B0 = o.bandY ?? 2, B1 = o.bandY1 ?? 3;
+  for (let y = 0; y <= TOP; y++) for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+    if ((x === -R || x === R) && (z === -R || z === R)) continue;
+    const inside = y > 0 && x > -R && x < R && z > -R && z < R;
+    if (inside) { if (y === TOP - 1) v.set(x, y, z, x === -R + 1 && z === -R + 1 ? 0x7a4a24 : 0x4a2a14); continue; }
+    let c = y === 0 ? BLUE_D : y === TOP ? BLUE_L : (y >= B0 && y <= B1) ? BAND : BLUE;
+    if (z === R && x === 0 && (y >= B0 && y <= B1) && !o.logoPx) c = LOGO;
+    if (x === -R && y > 0 && y < TOP) c = c === BLUE ? BLUE_L : c;
     v.set(x, y, z, c);
   }
-  for (const [x, y] of [[3, 1], [3, 5], [4, 2], [4, 3], [4, 4]]) v.set(x, y, 0, BLUE);
+  if (o.logoPx) for (const [x, y] of o.logoPx) v.set(x, y, R, LOGO); // [v37 desk] a hand-placed front logo
+  const HY = Math.max(1, Math.round(TOP / 6)); // handle rows scale with the mug's height
+  for (const [x, y] of [[R + 1, HY], [R + 1, TOP - HY], [R + 2, HY + 1], [R + 2, (TOP >> 1)], [R + 2, TOP - HY - 1]]) v.set(x, y, 0, BLUE);
+  if (o.scale) { // [v37 desk] the bare mesh at the caller's voxel size, sharing its material
+    const m = new THREE.Mesh(v.build({ scale: o.scale, pivot: [0.5, 0, 0.5] }), o.material || new THREE.MeshLambertMaterial({ vertexColors: true }));
+    m.castShadow = true;
+    return m;
+  }
   const mesh = new THREE.Mesh(v.build({ scale: FV * 1.25, pivot: [0, 0, 0] }), new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.castShadow = true;
   const g = new THREE.Group();

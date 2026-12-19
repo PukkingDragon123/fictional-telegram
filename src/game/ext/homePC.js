@@ -22,6 +22,7 @@ import { HUT } from '../../world/worldgen.js';
 import { Bedtime } from '../Bedtime.js';
 import { openHomePC } from '../../ui/HomePC.js';
 import { openDeskReport, DESK3D } from './deskReport.js'; // [v36 desk3d] the report as Reynard's desk in 3D
+import { openDesk37 } from './desk37.js'; // [v37 desk] Closing the Books
 import { openWardrobe } from '../../ui/Wardrobe.js';
 import { WARDROBE } from '../../entities/foxOutfits.js';
 import { setFoxStyle } from '../../entities/foxProps.js';
@@ -332,7 +333,7 @@ class HomePCSystem {
   turnChair(to, dur = 0.55) {
     const f = this.fox, O = this.room.office;
     if (!f || !this.seated) return Promise.resolve();
-    const goal = to === 'desk' ? Math.PI : 0;
+    const goal = to === 'desk' ? (this.pc?.deskYaw ?? Math.PI) : 0; // [v37 desk] at the v37 desk 'desk' means turned to you, at the end of the desk
     const from = f.root.rotation.y;
     if (Math.abs(from - goal) < 0.01) return Promise.resolve();
     this.sfx('bed_creak', 0.35, { pitch: 1.6 });
@@ -377,6 +378,7 @@ class HomePCSystem {
     // steam off the desk mug, the room, the fox, the camera
     room.update(dt, this.t);
     this.pc?.update?.(dt); // [v36 desk3d] the desk scene ticks with the room
+    if (this.desk37) this.tickDeskTalk(); // [v37 desk] his lines, one at a time
     f?.update(dt);
     if (this.camK != null && this.camFrom && this.camTo) {
       this.camK = Math.min(1, this.camK + dt / (this.camDur || 0.8));
@@ -467,6 +469,7 @@ class HomePCSystem {
 
   // ---------------------------------------------------------------- fox events (Bedtime forwards them while we drive)
   onFoxEvent(name) {
+    if (this.pc?.onFoxEvent?.(name)) return; // [v37 desk] the desk handles its own slams (whole-pixel bump, no shake)
     const room = this.room;
     if (name === 'slam') {
       room.office.joltDesk(1);
@@ -671,8 +674,11 @@ class HomePCSystem {
       sfx: (n, o) => this.sfx(n, (o && o.volume) || 0.35, o || {}),
       onBed: () => resolveEnd('bed'),
       onClose: () => resolveEnd('close'),
+      onBeat: (k, text, mood) => this.sayBeat(k, text, mood), // [v37 desk]
+      onLightsOut: () => { if (this.desk37) this.desk37.q = []; this.desk37 && (this.desk37.out = true); }, // [v37 desk] unsaid lines go unsaid
     };
-    this.pc = desk ? openDeskReport(this, pcOpts) : openHomePC(root, pcOpts);
+    this.desk37 = null;
+    this.pc = desk ? (DESK3D.v37 ? openDesk37(this, pcOpts) : openDeskReport(this, pcOpts)) : openHomePC(root, pcOpts); // [v37 desk]
     document.body.classList.add('pc-mode');
     if (!desk) {
       this.setView(this.viewForRect(this.pc.freeRect()), 0.8);
@@ -688,6 +694,7 @@ class HomePCSystem {
     f?.stopTalking?.();
     removeEventListener('resize', this._onResize);
     const pc = this.pc; this.pc = null;
+    this.desk37 = null; // [v37 desk]
     document.body.classList.remove('pc-mode');
     await pc?.close();
     O.setPC('off');
@@ -704,6 +711,7 @@ class HomePCSystem {
 
   // Reynard reads the screen and lets you have it (or basks in it)
   async react(entry, tk) {
+    if (this.pc?.v37) return this.reactDesk(entry, tk); // [v37 desk]
     const f = this.fox, room = this.room;
     if (!f) return;
     const { mood, lines } = this.analyze(entry);
@@ -747,6 +755,91 @@ class HomePCSystem {
     f.setExpression(null);
     f.play(bad ? 'sit_fume' : 'sit', { fade: 0.3 });
     if (bad) await this.turnChair('desk', 0.6);
+  }
+
+  // [v37 desk] at the v37 desk he only opens; every other line waits for you to touch its thing (sayBeat)
+  async reactDesk(entry, tk) {
+    const f = this.fox;
+    if (!f) return;
+    const { mood, lines } = this.analyze(entry);
+    // [v37desk fix2] the sack's line follows how much came in (against his usual day), not the day's grade
+    const inOf = (x) => (x?.inc || []).reduce((s, r) => s + Math.max(0, r.v || 0), 0);
+    const prevIn = this.history.filter((x) => x !== entry && (x.d ?? 0) < (entry?.d ?? 0)).slice(-7).map(inOf);
+    const inT = inOf(entry), avgIn = prevIn.length ? prevIn.reduce((a, b) => a + b, 0) / prevIn.length : 0;
+    const inTier = inT <= 0 ? 'down' : !avgIn ? (inT >= 100 ? 'up' : 'meh') : inT >= avgIn * 1.1 ? 'up' : inT >= avgIn * 0.6 ? 'meh' : 'down';
+    this.desk37 = { mood, net: entry?.net ?? 0, inTier, lines: lines.map((l) => ({ ...l, said: false })), q: [], freeAt: 0, fell: {} };
+    await this.wait(1.25);
+    if (tk.cancelled || !this.desk37) return;
+    const L = this.desk37.lines[0];
+    if (L) { L.said = true; this.deskSay(L, true); }
+  }
+  deskSay(L, opening = false) {
+    const f = this.fox, d = this.desk37;
+    if (!f || !d) return;
+    const anim = L.anim || (L.kind === 'scold' ? (opening ? 'sit_rant' : 'sit_fume') : L.kind === 'praise' ? (opening ? 'sit_steeple' : 'sit_scheme') : 'sit_talk');
+    if (!this.pc?.dozing) f.play(anim, { fade: 0.2 });
+    const expr = L.expr !== undefined ? L.expr : L.kind === 'scold' ? 'angry' : L.kind === 'praise' ? (opening ? 'greedy' : 'smug') : d.mood === 'off' ? 'proud' : 'tsk';
+    f.setExpression(expr, { hold: 3 });
+    if (L.hi) this.pc?.highlight?.(L.hi, 2.2);
+    const bm = L.mood || (L.kind === 'scold' ? (opening ? 'shout' : 'angry') : L.kind === 'praise' ? 'happy' : 'normal');
+    this.say(L.text, { mood: bm });
+    d.freeAt = this.t + Math.min(4.6, 1.5 + L.text.length * 0.05);
+  }
+  /** the desk tells us what you just touched: 'in' sack, 'out' spike, 'mail', 'fish', 'coins', 'net', 'signoff', 'nudge:*', 'line' */
+  sayBeat(key, text, mood) {
+    const d = this.desk37;
+    if (key === 'line') { // a fixed line (his own reactions): straight out, replacing whatever he was saying
+      if (!text) return;
+      if (d) d.q = d.q.filter((x) => !x.nudge);
+      this.say(text, { mood: mood || 'normal' });
+      if (d) d.freeAt = this.t + Math.min(4, 1.4 + text.length * 0.05);
+      return;
+    }
+    if (!d || d.out) return;
+    const tier = d.mood === 'great' || d.mood === 'good' ? 'up' : d.mood === 'meh' || d.mood === 'off' ? 'meh' : 'down';
+    let L = null;
+    if (key.startsWith('nudge:')) {
+      const t = { 'nudge:sack': 'Count it. Slowly. I like the sound.', 'nudge:spike': "Spike it. I can't look.", 'nudge:stamp': 'Well? Stamp it, partner. HARD.', 'nudge:chain': 'Lamp. Chain. Bed. In that order.' }[key];
+      if (t && !d.q.length && this.t >= d.freeAt) L = { text: t, kind: 'talk', nudge: true, anim: 'sit_talk', expr: null };
+    } else if (key === 'signoff') {
+      const last = d.lines[d.lines.length - 1];
+      if (last && !last.said && last.hi == null) L = last;
+    } else {
+      const match = {
+        in: (h) => !!h && h.startsWith('in:'), out: (h) => !!h && h.startsWith('out:'), mail: (h) => h === 'rating' || h === 'bears',
+        fish: (h) => h === 'fish', coins: (h) => h === 'coins', net: (h) => h === 'net' || h === 'money' || h === 'extra',
+      }[key];
+      if (match) L = d.lines.find((x) => !x.said && match(x.hi)) || null;
+      if (!L && !d.fell[key]) {
+        const FB = {
+          in: { up: ['Mmm. Listen to that.', 'Heavier. I love heavier.'], meh: ['That is it? Shake it.', 'A jingle. Not a JANGLE.'], down: ['Barely a jingle.', 'What a sad little rattle.'] },
+          out: { up: ['Fine. Paid. Whatever.', 'Ugh. Bills.'], meh: ['Another one?', 'Who keeps BUYING things?'], down: ['MORE bills?!', 'Spike it before I cry.'] },
+          net: { up: ['Look at that number.', 'Now THAT is a net.'], meh: ['Could be worse. Could be MUCH better.', 'Meh. Mediocre money.'], down: ['Red. My least favourite colour.', 'Do NOT show me that number again.'] },
+          coins: { up: ['Every one of them mine.', 'Hear that? Music.'], meh: ['Hm. Lighter than I like.'], down: ['It echoes in there.'] },
+        }[key];
+        let tr = tier; // [v37 desk] the net line follows the sign of the net, not just the day's mood
+        if (key === 'net') tr = d.net > 0 ? (tier === 'down' ? 'meh' : tier) : d.net < 0 ? 'down' : 'meh';
+        if (key === 'in' || key === 'coins') tr = d.inTier || tier; // [v37desk fix2]
+        if (FB) { d.fell[key] = true; const a = FB[tr] || FB[tier]; L = { text: a[Math.floor(Math.random() * a.length)], kind: tr === 'up' ? 'praise' : tr === 'down' ? 'scold' : 'meh' }; }
+      }
+    }
+    if (!L) return;
+    // [v37desk fix2] a new touch drops what was queued for the last one (those lines wait for their own touch again),
+    // and its own line comes out as soon as he can draw breath
+    if (!L.nudge) {
+      for (const x of d.q) if (d.lines.includes(x)) x.said = false;
+      d.q.length = 0;
+      d.freeAt = Math.min(d.freeAt, this.t + 0.5);
+    }
+    L.said = true;
+    d.q.push(L);
+  }
+  tickDeskTalk() {
+    const d = this.desk37;
+    if (!d || !this.pc || !d.q.length || this.t < d.freeAt || this.pc.pouring?.()) return;
+    const L = d.q.shift();
+    if (L.nudge && (d.q.length || this.pc.focus)) return;
+    this.deskSay(L);
   }
 
   // browse mode: he swivels round now and then with a remark about what you're looking at

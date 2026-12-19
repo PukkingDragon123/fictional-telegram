@@ -13,6 +13,9 @@ import { diveGeo, crayfishModel, turtleModel } from '../../entities/diveModels.j
 import { uwMat, UW, SURF, X0, X1, DEEP_X } from '../../entities/diveScene.js';
 import { FV, VS, pixTex } from '../../entities/critterKit.js';
 import { VoxelModel } from '../../core/voxel.js';
+import { VoxFishPack } from './voxFish.js'; // [v37 lake]
+import { Shadows, Puffs, Rings, Striders } from './lakeFx.js'; // [v37 lake]
+import { LW, LAKE_FRAG_HEAD, glc, curDir } from '../../entities/lake/lakeWater.js'; // [v37 lake]
 
 const { sin, cos, abs, max, min, PI, atan2, hypot, floor } = Math;
 const TAU = PI * 2;
@@ -134,18 +137,70 @@ const BUB_ROWS = [
 ];
 const BUB_PAL = { k: '#2a7a9a', w: '#ffffff', b: '#9ae4f4' };
 const POP_ROWS = ['k.k.k', '.....', 'k...k', '.....', 'k.k.k'];
-let bubMats = null;
-function bubbleMats() {
-  if (bubMats) return bubMats;
+let bubMats = null, bubMatsL = null;
+// [v37 lake] the lake view's bubbles: a pale jade glint instead of pure white (no white specks)
+const BUB_PAL_L = { k: '#3a8a9a', w: '#c4ece4', b: '#8ad8d8' };
+function bubbleMats(lake = false) {
+  if (lake ? bubMatsL : bubMats) return lake ? bubMatsL : bubMats;
+  const pal = lake ? BUB_PAL_L : BUB_PAL;
   const mk = (rows) => {
     const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
     const x = c.getContext('2d');
-    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch === '.') continue; x.fillStyle = BUB_PAL[ch] || '#fff'; x.fillRect(i, j, 1, 1); } });
+    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch === '.') continue; x.fillStyle = pal[ch] || '#fff'; x.fillRect(i, j, 1, 1); } });
     return new THREE.SpriteMaterial({ map: pixTex(c), alphaTest: 0.5, fog: false });
   };
-  bubMats = { b: BUB_ROWS.map(mk), pop: mk(POP_ROWS) };
-  return bubMats;
+  const M = { b: BUB_ROWS.map(mk), pop: mk(POP_ROWS) };
+  if (lake) bubMatsL = M; else bubMats = M;
+  return M;
 }
+
+// [v37 lake] drifting specks in the lake view: warm silt, algae, pale gold near the top, brown
+// detritus; they sink slowly and drift down the current, wrapping inside their column
+const MOTE_VERT = /* glsl */ `
+attribute float aSeed;
+attribute float aBed;
+attribute vec3 aCol;
+uniform float uTime;
+uniform float uSurf;
+uniform vec2 uCur;
+varying vec3 vCol;
+varying vec3 vWp;
+varying float vSeed; // [v37 lake] (fix2)
+void main() {
+  vSeed = aSeed;
+  vec3 p = position;
+  float span = max(0.4, uSurf - 0.15 - aBed);
+  float sink = 0.05 + aSeed * 0.06;
+  float y = aBed + 0.1 + mod(p.y - aBed - uTime * sink, span);
+  vec2 cd = normalize(uCur);
+  float drift = uTime * (0.05 + aSeed * 0.05);
+  p.xz += cd * (mod(drift + aSeed * 7.0, 6.0) - 3.0) + vec2(sin(uTime * 0.5 + aSeed * 30.0), cos(uTime * 0.4 + aSeed * 20.0)) * 0.12;
+  p.y = y;
+  vCol = aCol;
+  vWp = p;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = aSeed > 0.9 ? 2.0 : 1.0;
+}`;
+const MOTE_FRAG = /* glsl */ `
+${LAKE_FRAG_HEAD}
+varying vec3 vCol;
+varying vec3 vWp;
+varying float vSeed;
+void main() {
+  vec3 c = vCol * 0.9;
+  // [v37 lake] (fix2) down in the Deep Hole most specks are gone and the rest stay warm, dim silt (blue specks on
+  // navy read as a starry night sky)
+  if (uSurf - vWp.y > 7.0) {
+    if (vSeed < 0.62) discard;
+    gl_FragColor = vec4((vSeed > 0.86 ? ${glc('#7a6238')} : ${glc('#56522e')}) * 0.8, 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
+  c = lakeWater(c, vWp, vec3(0.0, 0.0, 1.0));
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
 
 // ------------------------------------------------------------------ the loon (a quick voxel bird)
 function loonModel() {
@@ -168,11 +223,15 @@ function loonModel() {
 
 // ------------------------------------------------------------------ the life system
 export class DiveLife {
-  constructor(S, { whiskers = false, seed = 3 } = {}) {
+  constructor(S, { whiskers = false, seed = 3, lake = false } = {}) {
     this.S = S;
+    this.lake = lake; // [v37 lake] the iso lake view: voxel fish from above, shadows, new motes, small life
     this.group = new THREE.Group();
     S.scene.add(this.group);
     const R = rnd(seed);
+    // [v37 lake] fish packs: 3D voxel fish (backs and fins from above) sized in world units
+    const LEN = { cisco: 0.8, perch: 0.92, bluegill: 0.78, whitefish: 0.95, pumpkinseed: 0.74, pike: 1.8, sturgeon: 2.4, catfish: 1.3, bass: 1.15 }; // [v37 lake] (fix2) the panfish 1.5x: 30-37 px at the default zoom
+    const mkPack = (id, n, scale, golden = false, len = 0) => (lake ? new VoxFishPack(this.group, id, n, { len: len || LEN[id] || 0.6, golden, UW }) : new FishPack(this.group, id, n, { scale, golden }));
     // schools: species, count, home box, scale, speed
     const SCH = [
       { id: 'cisco', n: 14, cx: -6, cy: 3.6, cz: -1.2, rx: 9, ry: 1.0, rz: 2.2, scale: 0.55, spd: 0.18 },
@@ -182,9 +241,10 @@ export class DiveLife {
       { id: 'pumpkinseed', n: 5, cx: 8, cy: 3.6, cz: -1.4, rx: 3, ry: 0.6, rz: 1.2, scale: 0.6, spd: 0.15 },
     ];
     this.schools = SCH.map((d, k) => {
-      const pack = new FishPack(this.group, d.id, d.n, { scale: d.scale });
+      const pack = mkPack(d.id, d.n, d.scale);
       const fish = [];
-      for (let i = 0; i < d.n; i++) fish.push({ ox: (R() - 0.5) * 3.4, oy: (R() - 0.5) * 1.3, oz: (R() - 0.5) * 1.8, ph: R() * TAU, wob: R() * TAU, x: d.cx, y: d.cy, z: d.cz, h: 0, sc: 0 });
+      const spr = lake ? 1.3 : 1; // [v37 lake] (fix2) bigger fish, a looser school
+      for (let i = 0; i < d.n; i++) fish.push({ ox: (R() - 0.5) * 3.4 * spr, oy: (R() - 0.5) * 1.3, oz: (R() - 0.5) * 1.8 * spr, ph: R() * TAU, wob: R() * TAU, x: d.cx, y: d.cy, z: d.cz, h: 0, sc: 0 });
       return { d, pack, fish, t: R() * 50, x: d.cx, y: d.cy, z: d.cz, k };
     });
     // lurkers
@@ -195,18 +255,18 @@ export class DiveLife {
       { id: 'catfish', x: 23.5, y: -1.9, z: -2.2, scale: 1.0, roam: 2.5, spd: 0.06 },
       { id: 'bass', x: -14.5, y: 1.6, z: 1.5, scale: 1.0, roam: 1.5, spd: 0.05 },
     ];
-    this.lurk = LUR.map((d) => ({ d, pack: new FishPack(this.group, d.id, 1, { scale: d.scale }), t: R() * 30, x: d.x, y: d.y, z: d.z, h: 0, flee: 0 }));
+    this.lurk = LUR.map((d) => ({ d, pack: mkPack(d.id, 1, d.scale, false, lake ? (LEN[d.id] || 1) * d.scale / 1.1 : 0), t: R() * 30, x: d.x, y: d.y, z: d.z, h: 0, flee: 0 }));
     if (whiskers) {
       // Old Whiskers: a golden channel catfish the size of a canoe, slowly circling the barge
       const b = S.anchors.barge;
-      this.whisk = { pack: new FishPack(this.group, 'catfish', 1, { scale: 2.8, golden: true }), t: 0, x: b.x, y: b.y - 0.6, z: b.z + 2, h: 0, cx: b.x, cy: b.y - 0.8, cz: b.z + 1.8 };
+      this.whisk = { pack: mkPack('catfish', 1, 2.8, true, 2.9), t: 0, x: b.x, y: b.y - 0.6, z: b.z + 2, h: 0, cx: b.x, cy: b.y - 0.8, cz: b.z + 1.8 };
     }
     // the crayfish by the log
     const L = S.anchors.log;
     this.cray = null;
     if (L) {
       const g = new THREE.Group();
-      const mk = (part) => { const geo = diveGeo('cray_' + part, () => crayfishModel(part), { scale: FV * 0.9 }); return new THREE.Mesh(geo, uwMat(geo)); };
+      const mk = (part) => { const geo = diveGeo('cray_' + part, () => crayfishModel(part), { scale: FV * 0.9 }); return new THREE.Mesh(geo, uwMat(geo, { lake })); };
       const body = mk('body'); g.add(body);
       const cl = mk('clawL'), cr = mk('clawR');
       cl.position.set(7 * FV * 0.9, 2 * FV, 2.4 * FV * 0.9); cr.position.set(7 * FV * 0.9, 2 * FV, -2.4 * FV * 0.9);
@@ -217,7 +277,7 @@ export class DiveLife {
     // the painted turtle
     {
       const g = new THREE.Group();
-      const mk = (part) => { const geo = diveGeo('turt_' + part, () => turtleModel(part), { scale: FV * 1.1 }); return new THREE.Mesh(geo, uwMat(geo)); };
+      const mk = (part) => { const geo = diveGeo('turt_' + part, () => turtleModel(part), { scale: FV * 1.1 }); return new THREE.Mesh(geo, uwMat(geo, { lake })); };
       const shell = mk('shell'); g.add(shell);
       const head = mk('head'); head.position.set(14 * FV * 1.1, 0.5 * FV, 0); g.add(head);
       const fl = mk('flipL'), fr = mk('flipR'), ll = mk('legL'), lr = mk('legR');
@@ -230,13 +290,35 @@ export class DiveLife {
     // the loon
     {
       const geo = diveGeo('loon', loonModel, { scale: FV * 1.3 });
-      const m = new THREE.Mesh(geo, uwMat(geo));
+      const m = new THREE.Mesh(geo, uwMat(geo, { lake }));
       m.visible = false;
       this.group.add(m);
       this.loon = { m, t: 0, next: 18 + R() * 14, on: false, x: 0, y: SURF, z: -1, dir: 1 };
     }
     // drifting motes (pollen, silt, tiny critters): single crisp pixels catching the light
-    {
+    if (lake) {
+      // [v37 lake] 70 warm specks, no white ones: silt, algae, pale gold (top 2 units), brown detritus
+      const N = 70, pos = new Float32Array(N * 3), seed = new Float32Array(N), bed = new Float32Array(N), col = new Float32Array(N * 3);
+      const C = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+      const SILT = C('#c8b088'), ALG = C('#8cb060'), GOLD = C('#f2e4b0'), DET = C('#8a6a44');
+      for (let i = 0; i < N; i++) {
+        const x = X0 + 2 + R() * (X1 - X0 - 4), z = -7 + R() * 14, b = S.bedH(x, z);
+        const y = b + 0.2 + R() * (SURF - b - 0.35);
+        pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; bed[i] = b; seed[i] = R();
+        const k = R();
+        const c = k < 0.25 ? DET : k < 0.6 ? SILT : (SURF - y < 2 && k > 0.85) ? GOLD : ALG;
+        col.set(c, i * 3);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+      g.setAttribute('aBed', new THREE.BufferAttribute(bed, 1));
+      g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+      const m = new THREE.ShaderMaterial({ vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, uniforms: { uTime: UW.uTime, uSurf: UW.uSurf, uCur: LW.uCur, uSun: LW.uSun } });
+      this.motes = new THREE.Points(g, m);
+      this.motes.frustumCulled = false;
+      this.group.add(this.motes);
+    } else {
       const N = 170, pos = new Float32Array(N * 3), seed = new Float32Array(N);
       for (let i = 0; i < N; i++) { const x = X0 + R() * (X1 - X0), z = -6 + R() * 9; pos[i * 3] = x; pos[i * 3 + 1] = S.bedH(x, z) + 0.2 + R() * (SURF - S.bedH(x, z) - 0.3); pos[i * 3 + 2] = z; seed[i] = R(); }
       const g = new THREE.BufferGeometry();
@@ -260,11 +342,21 @@ export class DiveLife {
     this.bubbles = [];
     this.pops = [];
     this.ventT = 0;
+    if (lake) {
+      // [v37 lake] shadows, silt puffs, surface rings, water striders, vent bubble columns
+      this.shadows = new Shadows(this.group, S.bedH, { UW }); // [v37 lake] (fix2)
+      this.puffs = new Puffs(this.group, UW);
+      this.rings = new Rings(this.group, SURF);
+      this.striders = new Striders(this.group, SURF, { x0: -24, x1: 6, z0: -6, z1: 6 });
+      const more = [[-9.2, -1.6], [-6.4, 1.4], [-1.2, -2.8], [-19.5, 1.6], [7.6, 0.2], [1.8, 2.2], [-12.6, 2.6]].map(([x, z]) => ({ x, y: S.bedH(x, z), z }));
+      this.vents = [...S.anchors.vents, ...more].map((v, i) => ({ ...v, t: i * 0.23, left: 0 }));
+      this.surgeT = 0;
+    }
   }
 
   /** a puff of bubbles at a point (size 0..2) */
   bubble(x, y, z, n = 3, size = 1) {
-    const M = bubbleMats();
+    const M = bubbleMats(this.lake);
     for (let i = 0; i < n; i++) {
       if (this.bubbles.length > 140) break;
       const sz = clamp(size + (Math.random() < 0.3 ? -1 : 0), 0, 2);
@@ -284,9 +376,12 @@ export class DiveLife {
 
   update(dt, t, diver) {
     const S = this.S;
+    const lake = this.lake;
+    const cd = lake ? curDir() : null;
     // ---- schools
     for (const sc of this.schools) {
       const d = sc.d;
+      sc.pack.dt = dt; // [v37 lake] the bank roll reads the turn rate
       sc.t += dt * d.spd;
       const tx = d.cx + sin(sc.t * 1.0) * d.rx, ty = d.cy + sin(sc.t * 2.3 + sc.k) * d.ry, tz = d.cz + sin(sc.t * 1.7 + sc.k) * d.rz;
       const vx = cos(sc.t) * d.rx * d.spd, vz = cos(sc.t * 1.7 + sc.k) * 1.7 * d.rz * d.spd;
@@ -313,20 +408,31 @@ export class DiveLife {
     // ---- lurkers: slow patrols, a burst away when the diver comes close
     for (const L of this.lurk) {
       const d = L.d;
-      L.t += dt * d.spd;
+      L.pack.dt = dt;
+      // [v37 lake] the surge (the same crest that rolls through the weeds every ~9 s): lurkers turn
+      // into the current and hold station
+      const surge = lake ? Math.pow(0.5 + 0.5 * sin(t * 0.7 - L.x * 0.25), 3) : 0;
+      const hold = surge > 0.45 && L.flee <= 0;
+      L.t += dt * d.spd * (hold ? 0.15 : 1);
       let tx = d.x + sin(L.t) * d.roam, ty = d.y + sin(L.t * 1.9) * 0.3, tz = d.z + sin(L.t * 0.7) * 0.8;
       const dd = hypot(L.x - diver.x, L.y - diver.y);
       L.flee = max(L.flee - dt * 0.4, dd < 2.2 ? 1 : 0);
       if (L.flee > 0) { tx = L.x + Math.sign(L.x - diver.x || 1) * 2; ty = L.y + Math.sign(L.y - diver.y || 1) * 0.5; }
-      const k = min(1, dt * (0.8 + L.flee * 2));
+      const k = min(1, dt * (0.8 + L.flee * 2)) * (hold ? 0.2 : 1);
       const nx = L.x + (tx - L.x) * k, nz = L.z + (tz - L.z) * k;
       const mx = nx - L.x, mz = nz - L.z;
-      if (abs(mx) + abs(mz) > 0.0005) { let dh = atan2(mz, mx) - L.h; dh = atan2(sin(dh), cos(dh)); L.h += dh * min(1, dt * 3); }
+      if (hold) { let dh = atan2(-cd.z, -cd.x) - L.h; dh = atan2(sin(dh), cos(dh)); L.h += dh * min(1, dt * 2.2); }
+      else if (abs(mx) + abs(mz) > 0.0005) { let dh = atan2(mz, mx) - L.h; dh = atan2(sin(dh), cos(dh)); L.h += dh * min(1, dt * 3); }
       L.x = nx; L.z = nz; L.y += (ty - L.y) * k;
       L.y = clamp(L.y, S.bedH(L.x, L.z) + 0.3, SURF - 0.4);
       L.ph = (L.ph || 0) + dt * (4 + L.flee * 10);
       L.pack.set(0, L.x, L.y, L.z, L.h, 0, L.ph, 0.03 + L.flee * 0.05);
       L.pack.flush();
+      // [v37 lake] a catfish or the sturgeon brushing the bed kicks up silt
+      if (lake && (d.id === 'catfish' || d.id === 'sturgeon')) {
+        L.puffT = (L.puffT || 0) - dt;
+        if (L.puffT <= 0 && L.y - S.bedH(L.x, L.z) < 0.4 + 0.3) { L.puffT = 0.7; this.puffs.add(L.x - cos(L.h) * 0.5, S.bedH(L.x, L.z), L.z - sin(L.h) * 0.5); }
+      }
     }
     // ---- Old Whiskers
     const W = this.whisk;
@@ -336,6 +442,7 @@ export class DiveLife {
       const h = atan2(z - W.z, x - W.x);
       W.x = x; W.y = y; W.z = z; W.h = h;
       W.ph = (W.ph || 0) + dt * 3;
+      W.pack.dt = dt;
       W.pack.set(0, x, y, z, h, 0, W.ph, 0.025);
       W.pack.flush();
       if (Math.random() < dt * 0.4) this.bubble(x + cos(h) * 1.1, y + 0.2, z + sin(h) * 1.1, 2, 1);
@@ -357,6 +464,7 @@ export class DiveLife {
         let dh = want - C.h; dh = atan2(sin(dh), cos(dh)); C.h += dh * min(1, dt * 4);
       }
       const y = S.bedH(C.x, C.z);
+      if (lake && scared && dl > 0.05) { C.puffT = (C.puffT || 0) - dt; if (C.puffT <= 0) { C.puffT = 0.35; this.puffs.add(C.x, y, C.z); } } // [v37 lake]
       C.g.position.set(C.x, y + 0.02 + abs(sin(C.t * 14)) * 0.01 * (dl > 0.02 ? 1 : 0), C.z);
       C.g.rotation.set(0, -C.h, -C.raise * 0.25);
       const snap = sin(C.t * 9) * 0.2 * C.raise;
@@ -386,9 +494,19 @@ export class DiveLife {
         const cs = this.schools[0];
         N.on = true; N.t = 0; N.dir = Math.random() < 0.5 ? 1 : -1;
         N.x = cs.x - N.dir * 7; N.z = cs.z; N.tx = cs.x; N.ty = cs.y; N.y = SURF;
-        this.bubble(N.x, SURF - 0.2, N.z, 8, 2);
+        N.pre = lake ? 1.6 : 0; // [v37 lake] it paddles in on the surface first: its shadow sweeps the bed a beat before the plunge
+        if (!N.pre) this.bubble(N.x, SURF - 0.2, N.z, 8, 2);
       }
-      if (N.on) {
+      if (N.on && N.pre > 0) {
+        N.pre -= dt;
+        N.t = 0;
+        const x = N.x - N.dir * N.pre * 2.2;
+        N.m.visible = true;
+        N.m.position.set(x, SURF - 0.12, N.z);
+        N.m.rotation.set(0, N.dir > 0 ? 0 : PI, 0);
+        if (N.pre <= 0) { N.pre = 0; this.bubble(N.x, SURF - 0.2, N.z, 8, 2); this.rings?.add(N.x, N.z); }
+      }
+      if (N.on && !N.pre) {
         const u = N.t / 4.2;
         const x = N.x + N.dir * u * 14, y = SURF - sin(min(1, u) * PI) * (SURF - N.ty + 0.5), z = N.z;
         N.m.visible = u < 1;
@@ -403,8 +521,16 @@ export class DiveLife {
       }
     }
     // ---- vents puff
-    this.ventT -= dt;
-    if (this.ventT <= 0) {
+    if (lake) {
+      // [v37 lake] bubble columns: chains of 3-5, a fresh chain every 0.25-0.6 s per vent
+      for (const v of this.vents) {
+        v.t -= dt;
+        if (v.t > 0) continue;
+        if (v.left > 0) { v.left--; v.t = 0.11 + Math.random() * 0.05; this.bubble(v.x + (Math.random() - 0.5) * 0.04, v.y + 0.08, v.z, 1, Math.random() < 0.35 ? 1 : 0); }
+        else { v.left = 3 + floor(Math.random() * 3); v.t = 0.25 + Math.random() * 0.35; }
+      }
+    } else this.ventT -= dt;
+    if (!lake && this.ventT <= 0) {
       this.ventT = 0.35 + Math.random() * 0.5;
       const v = S.anchors.vents[floor(Math.random() * S.anchors.vents.length)];
       if (v) this.bubble(v.x, v.y + 0.1, v.z, 1 + floor(Math.random() * 2), floor(Math.random() * 2));
@@ -420,18 +546,57 @@ export class DiveLife {
       if (b.s.position.y > SURF - 0.04) {
         b.s.removeFromParent();
         this.bubbles.splice(i, 1);
-        if (this.pops.length < 30) { const p = new THREE.Sprite(bubbleMats().pop); p.scale.setScalar(0.1); p.position.copy(b.s.position); this.group.add(p); this.pops.push({ p, t: 0 }); }
+        if (this.pops.length < 30) { const p = new THREE.Sprite(bubbleMats(lake).pop); p.scale.setScalar(lake ? 0.125 : 0.1); p.position.copy(b.s.position); this.group.add(p); this.pops.push({ p, t: 0, f: 0 }); }
       }
     }
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i]; p.t += dt;
+      if (lake) { if (p.f++ >= 1) { p.p.removeFromParent(); this.pops.splice(i, 1); } continue; } // [v37 lake] a 1-frame, 5 px ring
       p.p.scale.setScalar(0.1 + p.t * 0.25);
       if (p.t > 0.25) { p.p.removeFromParent(); this.pops.splice(i, 1); }
     }
+    if (lake) this.lakeFx(dt, t);
     void X0; void X1; void DEEP_X; void VS;
   }
 
+  // [v37 lake] shadows for everything that swims or floats, puffs, rings, striders
+  lakeFx(dt) {
+    const S = this.S, Sh = this.shadows;
+    this.puffs.update(dt);
+    this.rings.update(dt);
+    this.striders.update(dt, (this.viewWupp || 0) > 0.04);
+    Sh.begin();
+    const fishMask = (id) => ((id === 'bluegill' || id === 'pumpkinseed') ? 'fishR' : (id === 'pike' || id === 'sturgeon') ? 'fishL' : 'fishM'); // [v37 lake] (fix2) by body shape
+    if (this.whisk) Sh.add('whisk', this.whisk.x, this.whisk.y, this.whisk.z, this.whisk.h, this.whisk.pack.len || 2.9);
+    for (const L of this.lurk) Sh.add(fishMask(L.d.id), L.x, L.y, L.z, L.h, L.pack.len || 1);
+    for (const sc of this.schools) {
+      const len = sc.pack.len || 0.6, m = fishMask(sc.d.id);
+      for (const f of sc.fish) Sh.add(m, f.x, f.y, f.z, f.h, len);
+    }
+    const T = this.turtle;
+    if (T) Sh.add('turtle', T.x, T.y, T.z, T.g.rotation.y > 1 ? PI : 0, 0.95);
+    const N = this.loon;
+    if (N?.m.visible) Sh.add('loon', N.m.position.x, N.m.position.y, N.m.position.z, N.m.rotation.y > 1 ? PI : 0, 1.35);
+    for (const p of S.lily || []) Sh.add('pad', p.x, p.y + (p.dip || 0), p.z, ((p.k === 1 ? 3 : 2) * 1.7) % (PI * 2) - (p.ry || 0), 1.05 * (p.s || 1));
+    for (const s of this.striders.list) if (s.m.visible) Sh.add('dimple', s.x, this.S.SURF, s.z, s.h, 0.85);
+    // [v37 lake] (fix2) the barge's cork float rides the surface: its shadow lands well off it on the bed, and a ring
+    // spreads from it now and then, so it reads as floating, not sitting on the boulder under it
+    const ck = S.anchors?.cork;
+    if (ck) {
+      Sh.add('cork', ck.x, ck.y, ck.z, 0, 0.42);
+      this.corkT = (this.corkT ?? 0.6) - dt;
+      if (this.corkT <= 0) { this.corkT = 2.4 + Math.random() * 1.2; this.rings.add(ck.x, ck.z); }
+    }
+    Sh.end();
+  }
+
+  /** [v37 lake] scare the fish round a point (a tapped pad) */
+  scatter(x, z, r = 1.6) {
+    for (const sc of this.schools) for (const f of sc.fish) { const d = hypot(f.x - x, f.z - z); if (d < r) f.sc = max(f.sc, 0.9); }
+  }
+
   dispose() {
+    try { this.shadows?.dispose(); this.puffs?.dispose(); this.rings?.dispose(); this.striders?.dispose(); } catch { /* ignore */ } // [v37 lake]
     for (const s of this.schools) s.pack.dispose();
     this.motes?.geometry.dispose(); this.motes?.material.dispose();
     for (const L of this.lurk) L.pack.dispose();

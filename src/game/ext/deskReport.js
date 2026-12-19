@@ -23,7 +23,7 @@ import { hasSprite, spriteCanvas } from '../../ui/sprites.js';
 import { OFFICE } from '../../entities/foxOffice.js';
 
 /** false -> the old 2D BOOKS.EXE report */
-export const DESK3D = { enabled: true };
+export const DESK3D = { enabled: true, v37: true }; // [v37 desk] v37: Closing the Books (desk37.js); false -> the v36 desk
 
 const TX = 0.0024; // world size of one page texel at design scale (= one low-res pixel in the desk view)
 const VS = 0.012; // voxel size of the desk props (5 texels)
@@ -172,11 +172,12 @@ function ledgerSpreads(H) {
   if (H.length) out.push({ kind: 'trend' });
   return out;
 }
-function paintLedgerPage(sp, side, H) {
+function paintLedgerPage(sp, side, H, po = {}) { // [v37 desk] po.paperOnly: the ruled paper alone; po.noGrade: an empty pencilled GRADE box
   const [c, g] = cv(PW, PH);
   const left = side === 'L';
   paperBG(g, PW, PH, { base: 0xeef0d4, dark: 0xdfe2bf, light: 0xf8f9e6, edge: 0xc8cc9c, rule: 0xa9c79c, ruleY0: 34, ruleStep: 14, margin: 0xd88878, marginX: left ? 14 : 10, colX: [PW - 46], gutter: left ? PW - 1 : 0, seed: left ? 3 : 5 });
   const X0 = left ? 20 : 16, X1 = PW - 8;
+  if (po.paperOnly) return c; // [v37 desk]
   if (!sp) { // the blank end paper
     for (let y = 40; y < PH - 20; y += 9) for (let x = 24; x < PW - 20; x++) if (hsh(x, y, 2) < 0.18) px(g, x, y, '#dfe2bf');
     return c;
@@ -207,7 +208,7 @@ function paintLedgerPage(sp, side, H) {
       else if (i <= 5) coffeeRing(g, PW - 44, PH - 40, 15, e.d || 1);
     } else {
       txt(g, 'MONEY OUT', X0, lineY(0) + 1, { font: 'bold', color: RED });
-      txt(g, `day ${e.d}`, X1, 9, { align: 'right', color: PENCIL, font: 'tiny' });
+      txt(g, `day ${e.d}`, X1, 9, { align: 'right', color: PENCIL }); // [v37 desk] no 'tiny' on presented paper
       const outs = (e.exp || []).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       let i = 1;
       for (const x of outs.slice(0, 6)) row(lineY(i++), x.label, `-${fmt(x.v)}`, RED, x.icon);
@@ -243,22 +244,27 @@ function paintLedgerPage(sp, side, H) {
         ['In the pond', `${fmt(e.fish)}${e.cap ? `/${fmt(e.cap)}` : ''}`, INK, null],
       ];
       rows.forEach(([l, v, col, ic], i) => row(lineY(i) + 2, l, v, col, ic));
+      if (!po.noGrade && e.grade) txt(g, `${e.grade}: ${gradeReason(e)}`, X0, PH - 30, { color: { 'A+': GREEN, A: GREEN, B: INK, C: PENCIL }[e.grade] || RED, maxW: X1 - X0, maxLines: 2, lineH: 12 }); // [v37 desk fixer] why that grade
     } else {
       txt(g, 'RESORT & CREW', X0, lineY(0) + 1, { font: 'bold', color: INK });
       let i = 1;
-      const R = (l, v, col = INK) => { if (lineY(i) + 2 < PH - 12) row(lineY(i) + 2, l, v, col); i++; };
+      const R = (l, v, col = INK) => { if (lineY(i) + 2 < GRADE_RECT.y - 14) { row(lineY(i) + 2, l, v, col); i++; } }; // [v37 desk fixer] rows stop above the grade box
       R('Resort', e.fac != null ? `${e.fac > 0 ? '+' : ''}${fmt(e.fac)}` : '-', e.fac > 0 ? GREEN : INK);
       R('Staff', e.staff ? `${fmt(e.staff.n)}${e.staff.hurt ? ` (${e.staff.hurt} hurt)` : ''}` : '-', e.staff?.hurt ? RED : INK);
       if (e.blood) R('Blood moon', 'survived', RED);
       for (const v of (e.events || []).slice(0, 3)) R(v.name, v.note || (v.ok === false ? 'flop' : 'ok'), v.ok === false ? RED : GREEN);
       if (!(e.events || []).length) R('Events', 'none');
       if ((e.disc || []).length) R(`New: ${(e.disc || []).join(', ')}`, null, GREEN);
-      for (const s of (e.stickers || []).slice(0, 2)) R(s.caption, null, GOLD);
-      // the grade stamp
-      const gy = PH - 40;
+      const prevBest = Math.max(0, ...(H || []).filter((x) => x !== e && (x.d ?? 0) < (e.d ?? 0)).map((x) => x.net || 0)); // [v37desk fix2] no crown on a failing day, or one that beat nothing
+      for (const s of (e.stickers || []).filter((x) => x.id !== 'sticker_crown' || ((e.net || 0) > prevBest && !['D', 'F'].includes(e.grade))).slice(0, 2)) R(s.caption, null, GOLD);
+      // the grade stamp [v37 desk fixer] twice the size, centred at the foot of the page; the quote wraps above it
       const gc = { 'A+': '#2f8a3a', A: '#2f8a3a', B: '#2a6a9a', C: '#a8862a', D: '#b8602a', F: '#b8282a' }[e.grade] || INK;
-      stamp(g, X1 - 34, gy, 34, 32, e.grade || '?', gc, e.d || 1);
-      if (e.comment) txt(g, `"${e.comment}"`, X0, gy + 4, { color: PENCIL, maxW: PW - 64, maxLines: 2, lineH: 13 });
+      if (po.noGrade) gradeBox(g, GRADE_RECT.x, GRADE_RECT.y, GRADE_RECT.w, GRADE_RECT.h); // [v37 desk] waiting for the stamp
+      else stamp(g, GRADE_RECT.x, GRADE_RECT.y, GRADE_RECT.w, GRADE_RECT.h, e.grade || '?', gc, e.d || 1);
+      if (e.comment) { // only when it fits whole: never cut off (he says it out loud when the stamp lands)
+        const qy = lineY(i) + 3, n = Math.floor((GRADE_RECT.y - 2 - qy) / 13), q = `"${e.comment}"`;
+        if (n >= 1 && pxWrap(q, X1 - X0, 'script').length <= n) txt(g, q, X0, qy, { color: PENCIL, maxW: X1 - X0, maxLines: n, lineH: 13 });
+      }
     }
     return c;
   }
@@ -286,6 +292,27 @@ function paintLedgerPage(sp, side, H) {
   }
   return c;
 }
+// [v37 desk fixer] the grade box on the day page (texels) and the reason line under the day's numbers
+const GRADE_RECT = { x: 40, y: 120, w: 60, h: 54 };
+function gradeReason(e) {
+  if (e.off) return 'a day off. no fuss.';
+  if (!e.served) return 'no bears, no takings';
+  const p = [];
+  if (e.rampages) p.push(`${e.rampages} rampage${e.rampages > 1 ? 's' : ''}`);
+  const st = e.stars || 0;
+  if (st && st < 2.5) p.push(`${st.toFixed(1)} stars`); else if (st >= 4) p.push('great stars');
+  if (e.staff?.hurt) p.push('staff hurt');
+  if ((e.inTotal || 0) < 60) p.push('thin takings');
+  if (e.golden) p.push('golden fish');
+  return p.slice(0, 2).join(', ') || 'a steady day';
+}
+// [v37 desk] an empty grade box, pencilled in dashes, waiting for the stamp
+function gradeBox(g, x, y, w, h) {
+  for (let i = 0; i < w; i++) if (i % 4 < 2) { px(g, x + i, y, PENCIL); px(g, x + i, y + h - 1, PENCIL); }
+  for (let j = 0; j < h; j++) if (j % 4 < 2) { px(g, x, y + j, PENCIL); px(g, x + w - 1, y + j, PENCIL); }
+  txt(g, 'GRADE', x + 4, y + h - 10, { font: 'bold', color: PENCIL });
+  penLine(g, x + 4, y + h - 13, x + w - 6, '#8a8694', 13);
+}
 // a coffee ring left by the #1 BOSS mug: two broken pixel rings in stain brown
 function coffeeRing(g, cx, cy, r, seed) {
   for (let i = 0; i < 160; i++) {
@@ -302,8 +329,11 @@ function stamp(g, x, y, w, h, letter, col, seed) {
   g2.fillStyle = col;
   for (let i = 0; i < w; i++) { g2.fillRect(i, 0, 1, 2); g2.fillRect(i, h - 2, 1, 2); }
   for (let j = 0; j < h; j++) { g2.fillRect(0, j, 2, 1); g2.fillRect(w - 2, j, 2, 1); }
-  txt(g2, letter, w / 2 + 1, 6, { font: 'alagard', color: col, align: 'center' });
-  txt(g2, 'GRADE', w / 2, h - 9, { font: 'tiny', color: col, align: 'center' });
+  if (h >= 40) { // [v37 desk fixer] the big box: the letter at double size
+    const b = pxTextBuf(String(letter), { font: 'alagard', color: col }), z = 2;
+    g2.drawImage(b.toCanvas(), 0, 0, b.w, b.h, Math.round(w / 2 + 1 - (b.w * z) / 2), 5 - 2 * z, b.w * z, b.h * z);
+  } else txt(g2, letter, w / 2 + 1, 6, { font: 'alagard', color: col, align: 'center' });
+  txt(g2, 'GRADE', w / 2, h - 9, { font: 'bold', color: col, align: 'center' }); // [v37 desk] was 'tiny'
   // ink wear: knock pixels out
   const id = g2.getImageData(0, 0, w, h), d = id.data;
   for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] && hsh(i % w, (i / w) | 0, seed) < 0.16) d[i * 4 + 3] = 0;
@@ -314,7 +344,7 @@ function chart(g, x, y, w, h, vals, o) {
   // pencil frame + dotted grid
   for (let i = 0; i < w; i += 2) { px(g, x + i, y + h, PENCIL); if (i % 4 === 0) { px(g, x + i, y + h / 2, '#c6c9a8'); } }
   for (let j = 0; j < h; j += 2) px(g, x, y + j, PENCIL);
-  txt(g, o.label, x + 3, y - 1, { font: 'tiny', color: PENCIL });
+  txt(g, o.label, x + 3, y - 1, { font: 'bold', color: PENCIL }); // [v37 desk] was 'tiny'
   const vs = vals.filter((v) => v != null && Number.isFinite(v));
   if (vs.length < 2) { txt(g, 'line starts', x + 8, y + h / 2 - 8, { color: PENCIL }); txt(g, 'tomorrow', x + 14, y + h / 2 + 5, { color: PENCIL }); }
   let lo = o.lo ?? Math.min(...vs, 0), hi = o.hi ?? Math.max(...vs, 1);
@@ -329,7 +359,7 @@ function chart(g, x, y, w, h, vals, o) {
     p = q;
   });
   vals.forEach((v, i) => { if (v != null && Number.isFinite(v)) { px(g, X(i) - 1, Y(v) - 1, INK, 3, 3); px(g, X(i), Y(v), '#f8f9e6'); } });
-  if (vs.length) txt(g, o.lo === 0 ? vs[vs.length - 1].toFixed(1) : fmt(vs[vs.length - 1]), x + w - 2, y - 1, { font: 'tiny', color: INK, align: 'right' });
+  if (vs.length) txt(g, o.lo === 0 ? vs[vs.length - 1].toFixed(1) : fmt(vs[vs.length - 1]), x + w - 2, y - 1, { font: 'bold', color: INK, align: 'right' }); // [v37 desk] was 'tiny'
 }
 
 function paintReviewSheets(e) {
@@ -345,17 +375,17 @@ function paintReviewSheets(e) {
   const X0 = 9, X1 = CW - 9;
   let [c, g] = sheet(true);
   txt(g, 'REVIEWS', X0, 24, { font: 'bold', color: RED });
-  txt(g, e ? `day ${e.d}` : '', X1, 25, { font: 'tiny', color: PENCIL, align: 'right' });
+  txt(g, e ? `day ${e.d}` : '', X1, 22, { color: PENCIL, align: 'right' }); // [v37 desk] was 'tiny'
   const r1 = e?.r1 ?? 0, dr = Math.round(((e?.r1 ?? 0) - (e?.r0 ?? 0)) * 10) / 10;
   stars(g, X0, 38, r1, true);
   txt(g, r1.toFixed(1), X1, 36, { font: 'alagard', color: INK, align: 'right' });
-  if (dr) txt(g, `${dr > 0 ? '+' : '-'}${Math.abs(dr).toFixed(1)}`, X1, 53, { font: 'tiny', color: dr > 0 ? GREEN : RED, align: 'right' });
+  if (dr) txt(g, `${dr > 0 ? '+' : '-'}${Math.abs(dr).toFixed(1)}`, X1, 52, { font: 'bold', color: dr > 0 ? GREEN : RED, align: 'right' }); // [v37 desk] was 'tiny'
   // three counters: served / happy / rampage
   const cols = [['SERVED', e?.served || 0, INK], ['HAPPY', e?.happy || 0, GREEN], ['RAMPAGE', e?.rampages || 0, (e?.rampages || 0) ? RED : INK]];
   cols.forEach(([l, v, col], i) => {
-    const cx = X0 + 20 + i * 41;
+    const cx = X0 + 20 + i * 42; // [v37 desk] 41 -> 42: room for the bold labels
     txt(g, fmt(v), cx, 62, { font: 'alagard', color: col, align: 'center' });
-    txt(g, l, cx, 80, { font: 'tiny', color: PENCIL, align: 'center' });
+    txt(g, l, cx, 80, { font: 'bold', color: PENCIL, align: 'center' }); // [v37 desk] was 'tiny'
   });
   penLine(g, X0, 92, X1, PENCIL, 2);
   let y = 99;
@@ -364,7 +394,7 @@ function paintReviewSheets(e) {
     const need = 10 + lines.length * 13 + 4;
     if (y + need > CH - 6) { sheets.push(c); [c, g] = sheet(false); y = 22; }
     stars(g, X0, y, r.s || 0, false);
-    txt(g, r.n || 'A bear', X1, y, { font: 'tiny', color: PENCIL, align: 'right', maxW: 70, maxLines: 1 });
+    txt(g, r.n || 'A bear', X1, y - 2, { color: PENCIL, align: 'right', maxW: 70, maxLines: 1 }); // [v37 desk] was 'tiny'
     y += 9;
     lines.forEach((L, i) => txt(g, L, X0 + 2, y + i * 13, { color: r.s >= 4 ? GREEN : r.s <= 2 ? RED : INK }));
     y += lines.length * 13 + 5;
@@ -380,7 +410,7 @@ function paintReviewSheets(e) {
   return sheets;
 }
 
-function paintNotepad(e) {
+function paintNotepad(e, strokes = Infinity, pen = false) { // [v37 desk] strokes: how many tally strokes are drawn so far; [v37 desk fixer] pen: the pencil at the stroke
   const [c, g] = cv(NW, NH);
   paperBG(g, NW, NH, { base: 0xfdf3b0, dark: 0xf0e398, light: 0xfff9d0, edge: 0xe0cc80, rule: 0xd8c27a, ruleY0: 30, ruleStep: 13, seed: 11 });
   // the spiral's torn perforation along the top
@@ -388,14 +418,16 @@ function paintNotepad(e) {
   const X0 = 7, X1 = NW - 7;
   txt(g, 'FISH', X0, 13, { font: 'bold', color: INK });
   icon(g, 'fish', X1 - 14, 9);
+  let tip = null;
   const tally = (y, n, col) => {
     // groups of five: four strokes and a slash
     let x = X0 + 34;
     const N = Math.min(n, 25);
     for (let i = 0; i < N; i++) {
+      if (strokes-- <= 0) return; // [v37 desk] the tally is still being drawn
       const k = i % 5;
-      if (k < 4) { bres(g, x + k * 3, y, x + k * 3 + (hsh(i, y) < 0.5 ? 0 : 1), y + 9, col); }
-      else { bres(g, x - 1, y + 7, x + 11, y + 1, col); x += 16; }
+      if (k < 4) { bres(g, x + k * 3, y, x + k * 3 + (hsh(i, y) < 0.5 ? 0 : 1), y + 9, col); tip = [x + k * 3, y + 9]; }
+      else { bres(g, x - 1, y + 7, x + 11, y + 1, col); tip = [x + 11, y + 1]; x += 16; }
       if (x > X1 - 8) break;
     }
     if (n > N || x > X1 - 8) txt(g, `${n}`, X1, y, { align: 'right', color: col });
@@ -406,13 +438,47 @@ function paintNotepad(e) {
   penLine(g, X0, 59, X1, PENCIL, 6);
   txt(g, 'pond', X0, 66, { color: INK });
   txt(g, `${fmt(e?.fish)}${e?.cap ? `/${fmt(e.cap)}` : ''}`, X1, 66, { align: 'right', color: INK });
-  // the pond, pencil-hatched to the brim it's at
-  const bx = X0, by = 82, bw = NW - 14, bh = 18, k = e?.cap ? clamp((e.fish || 0) / e.cap, 0, 1) : 0;
-  for (let i = 0; i < bw; i++) { px(g, bx + i, by, PENCIL); px(g, bx + i, by + bh, PENCIL); }
-  for (let j = 0; j <= bh; j++) { px(g, bx, by + j, PENCIL); px(g, bx + bw, by + j, PENCIL); }
-  const fw = Math.round((bw - 2) * k);
-  for (let i = 0; i < fw; i++) for (let j = 2; j < bh - 1; j++) if ((i + j) % 3 === 0) px(g, bx + 1 + i, by + j, '#3a7ab8');
+  // [v37 desk fixer] the pond as a doodle: a wobbly pencil shore, reeds, ripples, and one little fish per fish
+  pondDoodle(g, NW >> 1, 92, 38, 13, e?.fish || 0);
+  if (pen && tip) pencil(g, tip[0], tip[1]);
   return c;
+}
+const FISH_DOODLE = ['...###..', '#.###e#.', '########', '#.#####.', '...###..'];
+function pondDoodle(g, cx, cy, rx, ry, fish) {
+  const W = '#3a7ab8';
+  let last = null;
+  for (let i = 0; i <= 150; i++) { // a hand loop: the radius wanders, the end overshoots the start
+    const a = (i / 140) * Math.PI * 2 + 0.3, w = 1 + (hsh(Math.floor(i / 9), 7, 3) - 0.5) * 0.12 + (i > 140 ? 0.08 : 0);
+    const x = Math.round(cx + Math.cos(a) * rx * w), y = Math.round(cy + Math.sin(a) * ry * w);
+    const k = `${x},${y}`;
+    if (k !== last) px(g, x, y, PENCIL);
+    last = k;
+  }
+  for (let j = 0; j < 7; j++) { // ripples
+    const x = Math.round(cx - rx + 8 + hsh(j, 2, 9) * (rx * 2 - 18)), y = Math.round(cy - ry + 4 + hsh(j, 3, 9) * (ry * 2 - 8));
+    px(g, x, y, W, 3, 1); px(g, x + 4, y - 1, W, 2, 1);
+  }
+  const n = Math.min(10, Math.max(0, Math.round(fish)));
+  for (let f = 0; f < n; f++) {
+    const row = f % 2, col = f >> 1, fx = cx - 28 + col * 12 + row * 5, fy = cy - 7 + row * 8, flip = hsh(f, 4, 9) < 0.4;
+    FISH_DOODLE.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, fx + (flip ? 7 - i : i), fy + j, ch === 'e' ? '#fff9d0' : '#d8742a'); }));
+    px(g, fx + (flip ? 1 : 6), fy + 1, '#23305a');
+  }
+  if (fish > 10) txt(g, `+${fmt(fish - 10)}`, cx + rx - 2, cy + ry - 5, { color: PENCIL, align: 'right' });
+  if (!n) txt(g, 'empty', cx, cy - 5, { color: PENCIL, align: 'center' });
+  for (const [x0, h] of [[cx - rx - 3, 9], [cx - rx, 12], [cx - rx + 3, 8], [cx + rx - 1, 10], [cx + rx + 2, 7]]) { // reeds with cattails
+    bres(g, x0, cy + 3, x0 + (hsh(x0, 1, 9) < 0.5 ? 0 : 1), cy + 3 - h, GREEN);
+    px(g, x0, cy + 1 - h, '#7a5030', 2, 3);
+  }
+}
+// the pencil, tip on the stroke it just made
+function pencil(g, x, y) {
+  const C = ['#3a3a40', '#e8c890', '#e8c890', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#f0c040', '#a8a8b0', '#a8a8b0', '#e88a8a', '#e88a8a'];
+  C.forEach((col, i) => {
+    const px0 = x + 1 + i, py0 = y - 1 - Math.round(i * 0.7);
+    px(g, px0, py0, col);
+    if (i > 0) { px(g, px0, py0 - 1, col); px(g, px0 + 1, py0 - 1, i > 2 && i < 13 ? '#b88a20' : col); }
+  });
 }
 
 function paintTag(kind, val, sub) {
@@ -1427,3 +1493,11 @@ function ensureCSS() {
 }
 
 export function openDeskReport(sys, opts = {}) { return new DeskReport(sys, opts); }
+
+// [v37 desk] the v37 desk scene (desk37.js) builds on the v36 one
+export {
+  DeskReport, TX, VS, PITCH, PW, PH, CW, CH, NW, NH, clamp, fmt, sgn, ease, easeIO, WD3, hsh, rgbOf, INK, RED, GREEN, PENCIL, GOLD,
+  cv, tex, txt, tw, px, penLine, bres, penLoop, star, stars, paperBG, icon, ledgerSpreads, paintLedgerPage, coffeeRing, stamp, chart,
+  paintReviewSheets, paintNotepad, vmesh, plane, bookModels, coinGeo, paintBlank,
+  GRADE_RECT, gradeReason, // [v37 desk fixer]
+};

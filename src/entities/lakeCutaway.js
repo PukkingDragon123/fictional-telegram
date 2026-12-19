@@ -12,6 +12,7 @@
 //   const C = buildLakeCutaway(sceneHandle);  C.group, C.setCov(k), C.dispose()
 import * as THREE from 'three';
 import { UW, SURF, X0, X1, Z0, Z1 } from './diveScene.js';
+import { LW, LAKE_UNIFORM_DECL, LAKE_FUNCS, glc } from './lake/lakeWater.js'; // [v37 lake]
 
 const FLOOR = -7.6; // the bottom of the cut block (world y)
 const STEP = 0.25; // wall columns along the edge
@@ -114,6 +115,28 @@ void main() {
   if (vP.y > top + 0.02) discard;
   float dt = top - vP.y;
   vec3 c;
+  // [v37 lake] looking in (uCov 0): the glass tank. Near walls: just the meniscus (2 texels) and
+  // 1-texel corner posts, nothing over the lower screen. Far walls: an opaque tank back in 5 hard bands.
+  if (uCov < 0.001) {
+    float tq = floor(dt / 0.05);
+    if (gl_FrontFacing) {
+      if (tq < 0.5) c = ${glc('#e8fff4')};
+      else if (tq < 1.5) c = ${glc('#8ad8d0')};
+      else {
+        float cx = abs(vN.x) > 0.5 ? min(abs(vP.z - ${Z0.toFixed(2)}), abs(vP.z - ${Z1.toFixed(2)})) : min(abs(vP.x - ${X0.toFixed(2)}), abs(vP.x - ${X1.toFixed(2)}));
+        if (cx < 0.05) c = ${glc('#b8ece6')};
+        else discard;
+      }
+    } else {
+      float b = floor(dt / 1.3 + (th - 0.5) * 0.22);
+      c = b < 0.5 ? ${glc('#78c8cc')} : b < 1.5 ? ${glc('#4fa0b0')} : b < 2.5 ? ${glc('#357a96')} : b < 3.5 ? ${glc('#22567a')} : ${glc('#12324a')};
+      if (tq < 0.5) c = ${glc('#8ad8d0')};
+    }
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
+  if (!gl_FrontFacing) discard; // [v37 lake] the dip: as before (near walls only)
   if (dt < 0.07) { c = vec3(0.90, 0.98, 0.94); }            // the meniscus: a bright line
   else if (dt < 0.16) { c = vec3(0.47, 0.80, 0.86); }        // and the lit water just under it
   else {
@@ -141,11 +164,44 @@ void main() {
 const SURF_FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uCov;
+uniform float uSurf;
+uniform sampler2D uBedH; // [v37 lake] the bed height (r), X0..X1 x Z0..Z1
+${LAKE_UNIFORM_DECL}
+${LAKE_FUNCS}
 varying vec3 vP;
 ${BAYER}
 void main() {
   float th = lcBay(gl_FragCoord.xy);
   vec2 p = vP.xz;
+  // [v37 lake] looking in (uCov 0): no crest or shoulder lines at all, only single-texel sun glints
+  // where the water is shallow and the caustic net below is bright
+  if (uCov < 0.001) {
+    vec2 cell = floor(p / 0.025); // [v37 lake] (fixer) one texel = one pixel; ~20 glints a frame, most of them caustic gold
+    float gh = lcHash(cell + floor(uTime * 1.5) * 7.31);
+    vec2 buv = (p - vec2(${X0.toFixed(2)}, ${Z0.toFixed(2)})) / vec2(${(X1 - X0).toFixed(2)}, ${(Z1 - Z0).toFixed(2)});
+    float bh = texture2D(uBedH, buv).r;
+    float wd = uSurf - bh;
+    // [v37 lake] (fix2) over the shallows only: faint 1-texel ripple glints, broken gold dashes on slow wavy
+    // crests drifting across (the sand read as dry mud with nothing over it)
+    if (wd < 3.0) {
+      vec2 cq = cell * 0.025;
+      float cr = fract(dot(cq, vec2(0.83, 0.56)) / 0.95 + 0.18 * sin(dot(cq, vec2(-0.56, 0.83)) * 1.7 + uTime * 0.4) - uTime * 0.07);
+      float dash = lcHash(floor((cell + vec2(floor(uTime * 0.6) * 3.0, 0.0)) / vec2(5.0, 3.0)));
+      float fade = clamp((3.0 - wd) / 1.2, 0.0, 1.0);
+      if (abs(cr - 0.5) < 0.0135 && dash < 0.34 * fade) {
+        gl_FragColor = vec4(dash < 0.06 ? ${glc('#fff4c0')} : ${glc('#f0d88a')}, 1.0);
+        #include <colorspace_fragment>
+        return;
+      }
+    }
+    if (gh < 1.0 - 0.0005) discard;
+    if (wd > 6.0) discard;
+    vec2 P = floor((cell * 0.025 + uSun * wd) / 0.025) * 0.025 + 0.0125;
+    if (lwCaus(P, uTime) > 0.055) discard;
+    gl_FragColor = vec4(gh > 1.0 - 0.000125 ? ${glc('#fffbe8')} : ${glc('#fff4c0')}, 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
   // ripple lines: two families of thin wavy crest lines drifting across the lake, broken into
   // dashes where the light catches them (a calm lake seen from above, not blobs)
   float ph1 = p.x * 0.9 + sin(p.y * 0.7 + uTime * 0.5) * 1.4 + sin(p.y * 1.9 - uTime * 0.7) * 0.6 + uTime * 0.8;
@@ -229,16 +285,23 @@ export function buildLakeCutaway(S) {
   group.add(earth);
   const pg = paneGeometry(S.bedH);
   const pane = new THREE.Mesh(pg, new THREE.ShaderMaterial({
-    vertexShader: PANE_VERT, fragmentShader: PANE_FRAG, side: THREE.FrontSide, depthWrite: false,
+    vertexShader: PANE_VERT, fragmentShader: PANE_FRAG, side: THREE.DoubleSide, depthWrite: false, // [v37 lake] near: meniscus, far: the tank back
     uniforms: { uTime: UW.uTime, uSurf: UW.uSurf, uCov: cov },
   }));
   pane.renderOrder = 8;
   group.add(pane);
   const sg = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, 1, 1);
   sg.rotateX(-Math.PI / 2);
+  // [v37 lake] the bed's height for the glints (0.25 units a cell)
+  const HW = Math.round((X1 - X0) / 0.25) + 1, HH = Math.round((Z1 - Z0) / 0.25) + 1;
+  const hd = new Float32Array(HW * HH * 4);
+  for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) hd[(j * HW + i) * 4] = S.bedH(X0 + i * 0.25, Z0 + j * 0.25);
+  const hTex = new THREE.DataTexture(hd, HW, HH, THREE.RGBAFormat, THREE.FloatType);
+  hTex.magFilter = hTex.minFilter = THREE.NearestFilter;
+  hTex.needsUpdate = true;
   const surf = new THREE.Mesh(sg, new THREE.ShaderMaterial({
     vertexShader: SURF_VERT, fragmentShader: SURF_FRAG, depthWrite: false,
-    uniforms: { uTime: UW.uTime, uCov: cov },
+    uniforms: { uTime: UW.uTime, uCov: cov, uSurf: UW.uSurf, uBedH: { value: hTex }, uCur: LW.uCur, uSun: LW.uSun },
   }));
   surf.position.set((X0 + X1) / 2, SURF + 0.04, (Z0 + Z1) / 2);
   surf.renderOrder = 9;
@@ -250,6 +313,7 @@ export function buildLakeCutaway(S) {
     dispose() {
       group.removeFromParent();
       for (const m of [earth, pane, surf]) { m.geometry.dispose(); m.material.dispose(); }
+      hTex.dispose(); // [v37 lake]
     },
   };
 }
