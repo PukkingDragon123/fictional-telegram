@@ -17,7 +17,7 @@
 //
 // entry: see src/game/ext/homePC.js (record) for the fields.
 import './homepc.css';
-import { hasSprite, spriteImg } from './sprites.js';
+import { hasSprite, spriteImg, spriteCanvas } from './sprites.js';
 import { FACE3D } from './faceHook.js'; // [v26 faces3d]
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -163,6 +163,51 @@ function drawBears(cv, served, happy, rampages) {
   }
 }
 
+// [v36 ui-boards] a sprite turned into screen phosphor: ink / dim / cyan / white by brightness, so art on the
+// blue screen reads as part of the CRT (Reynard's mascot in the empty money panel)
+function phosphor(name, scale = 3) {
+  // the 3D bust (same renderer as the bear heads) when there is one; else the 2D portrait sprite
+  let src = null;
+  try { src = FACE3D.canvas?.({ who: 'fox', expr: name.replace('fox_', ''), outfit: 'tycoon', frame: 'bust' }, 48, 48) || null; } catch { src = null; }
+  if (!src) { if (!hasSprite(name)) return null; src = spriteCanvas(name, 1); }
+  const W = src.width, H = src.height;
+  const d = src.getContext('2d').getImageData(0, 0, W, H), p = d.data;
+  const T = [PAL.ink, '#3a46b8', PAL.dim, PAL.cyan, PAL.white].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3] < 128) { p[i + 3] = 0; continue; }
+    const l = (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255;
+    const c = T[l < 0.16 ? 0 : l < 0.36 ? 1 : l < 0.56 ? 2 : l < 0.8 ? 3 : 4];
+    p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; p[i + 3] = 255;
+  }
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  c.getContext('2d').putImageData(d, 0, 0);
+  c.className = 'hpc-ph'; c.style.width = `${W * scale}px`; c.style.height = `${H * scale}px`;
+  return c;
+}
+// [v36 ui-boards] the CRT glass as pixel art (was a smooth radial glare + vignette): an ordered-dither darkening
+// toward the curved corners and a hard two-stroke glint, painted at 1 art px per 3 CSS px
+const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function crtGlassURL(wCss, hCss) {
+  const P = 3, W = Math.max(8, Math.round(wCss / P)), H = Math.max(8, Math.round(hCss / P));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = (x + 0.5) / W * 2 - 1, v = (y + 0.5) / H * 2 - 1;
+    const r = Math.pow(Math.pow(Math.abs(u), 4) + Math.pow(Math.abs(v), 4), 0.25); // a rounded-rect falloff
+    const th = (BAY[(y & 3) * 4 + (x & 3)] + 0.5) / 16, i = (y * W + x) * 4;
+    if (r > 1.05) { const t = (r - 1.05) / 0.08; if (t > th) { d[i] = 4; d[i + 1] = 6; d[i + 2] = 30; d[i + 3] = t > 1 ? 140 : 90; } } // only the curved corners
+    // the glint: two short hard diagonal strokes up on the left, clear of the menu bar
+    const q = x / W + y / H * 1.1;
+    if (x < W * 0.3 && y < H * 0.36 && y > H * 0.09 && x > W * 0.03) {
+      if (q > 0.22 && q < 0.235) { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 46; }
+      else if (q > 0.26 && q < 0.268) { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 30; }
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+const PC_QUIPS = ['Spend less, darling. Sell more fish.', 'Every coin counts. I count them twice.', 'Tomorrow the bears pay double. Probably.', 'Numbers never lie. Bears do.'];
+
 // ------------------------------------------------------------------ the PC
 class HomePC {
   constructor(root, opts) {
@@ -252,6 +297,9 @@ class HomePC {
     s.left = `${x}px`; s.top = `${y}px`; s.width = `${w}px`; s.height = `${h}px`;
     this.el.classList.toggle('hpc-narrow', !wide);
     this.el.classList.toggle('hpc-tiny', w < 430);
+    // [v36 ui-boards] the pixel glass overlay, painted for this size
+    const gl = this.el.querySelector('.hpc-glare'), gr = this.el.querySelector('.hpc-glass');
+    if (gl && gr) { const gw = gr.clientWidth || w - 36, gh = gr.clientHeight || h - 68; gl.style.backgroundImage = `url("${crtGlassURL(gw, gh)}")`; }
   }
 
   monitorRect() { return { ...this.rect }; }
@@ -409,7 +457,10 @@ class HomePC {
     const rows = [...ins.map((c) => row(c, 'in')), ...outs.map((c) => row(c, 'out'))].join('') ||
       `<div class="hpc-quiet">${e.off ? 'DAY OFF. NO BEARS, NO BILLS.' : 'NOT A SINGLE COIN MOVED TODAY.'}</div>`;
     const net = e.net || 0;
-    const money = this.panel('MONEY IN / OUT', `<div class="hpc-rows">${rows}</div>
+    const nRows = ins.length + outs.length;
+    // [v36 ui-boards] a quiet day left the money panel a blue hole: Reynard's phosphor mascot and a line from him
+    const mascot = nRows <= 3 ? `<div class="hpc-mascot"><span class="hpc-mart" data-mascot></span><p><span class="hpc-prompt">C:\\BOOKS&gt;</span> ${esc(PC_QUIPS[(e.d || 0) % PC_QUIPS.length])}<i class="hpc-cur"></i></p></div>` : '';
+    const money = this.panel('MONEY IN / OUT', `<div class="hpc-rows">${rows}</div>${mascot}
       <div class="hpc-net ${net >= 0 ? 'up' : 'down'}" data-k="net"><span>NET</span><b data-count="${net}">${sgn(0)}</b><i>${net >= 0 ? '▲' : '▼'}</i></div>`, { k: 'money', cls: 'hpc-money' });
     // coins + rating over the last days
     const last = this.hist.slice(Math.max(0, this.index - 13), this.index + 1);
@@ -418,7 +469,7 @@ class HomePC {
     const stars = (v) => { let s = ''; for (let i = 1; i <= 5; i++) s += v >= i - 0.25 ? '★' : '☆'; return s; };
     const rating = this.panel('RATING', `<div class="hpc-chart" data-chart="rating"></div><div class="hpc-axis"><span class="hpc-stars">${stars(e.r1 ?? 0)}</span><b class="${dr > 0 ? 'up' : dr < 0 ? 'down' : ''}">${(e.r1 ?? 0).toFixed(1)} ${dr ? `(${dr > 0 ? '+' : '−'}${Math.abs(dr).toFixed(1)})` : ''}</b></div>`, { k: 'rating', cls: 'hpc-rating' });
     // tiles
-    const bears = this.panel('BEARS', e.off ? '<div class="hpc-quiet">SUNDAY. CLOSED.</div>' : `<div class="hpc-pict" data-chart="bears"></div>
+    const bears = this.panel('BEARS', e.off ? '<div class="hpc-quiet">SUNDAY. CLOSED.</div>' : `${(e.served || 0) + (e.rampages || 0) ? '<div class="hpc-pict" data-chart="bears"></div>' : '<div class="hpc-quiet hpc-q2">NO BEARS TODAY.<br>THE DINER WAITS.</div>'}
       <div class="hpc-kv"><span>Served</span><b>${fmt(e.served)}</b><span class="g">Happy</span><b class="g">${fmt(e.happy)}</b><span class="r">Rampages</span><b class="r">${fmt(e.rampages)}</b></div>`, { k: 'bears', cls: 'hpc-tile' });
     const fishMax = Math.max(1, e.eaten || 0, e.born || 0);
     const fish = this.panel('FISH', `<div class="hpc-mini"><span>Eaten</span><i class="r" style="--w:${Math.round(((e.eaten || 0) / fishMax) * 100)}%"></i><b>${fmt(e.eaten)}</b></div>
@@ -440,6 +491,10 @@ class HomePC {
     const cv1 = pxCanvas(96, 30), cv2 = pxCanvas(96, 30);
     cc.appendChild(cv1); rc.appendChild(cv2);
     const coinVals = last.map((x) => x.coins), rateVals = last.map((x) => x.r1);
+    // [v36 ui-boards] one day of data is a lone dot: say when the line starts
+    if (last.length < 2) for (const host of [cc, rc]) host.insertAdjacentHTML('beforeend', '<span class="hpc-nodata">LINE STARTS TOMORROW</span>');
+    const mh = this.$body.querySelector('[data-mascot]');
+    if (mh) { const fx = ['fox_smug', 'fox_greedy', 'fox_wink', 'fox_proud'][(e.d || 0) % 4]; const ph = phosphor(fx, 2); if (ph) mh.appendChild(ph); }
     this.anims.push({ dur: 0.9, fn: (k) => drawLine(cv1, coinVals, k, { col: PAL.yellow, fill: 'rgba(255,232,90,0.35)', mark: PAL.white }) });
     this.anims.push({ dur: 0.9, delay: 0.15, fn: (k) => drawLine(cv2, rateVals, k, { lo: 0, hi: 5, col: PAL.cyan, fill: 'rgba(90,224,232,0.3)', mark: dr < 0 ? PAL.red : PAL.white }) });
     if (bc) { const k3 = FACE3D.canvas ? 2 : 1, cv3 = pxCanvas(60 * k3, 12 * k3); bc.appendChild(cv3); // [v26 faces3d] 2x grid: 3D heads

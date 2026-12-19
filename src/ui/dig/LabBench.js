@@ -19,6 +19,52 @@ const NT = import.meta.glob('../NpcTalk3D.js', { eager: true })['../NpcTalk3D.js
 const BW = 112, BH = 76;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// [v36 ui-boards] a find's origin as the player sees it: dev / test labels ("Debug Bluff") never reach the crate
+const fromName = (s) => (!s || /debug|test|todo|dev\b/i.test(String(s)) ? 'The Bluff' : String(s));
+// [v36 ui-boards] small hand-placed pixel props for the bench top (rows: '.' clear, letters = palette keys)
+const PROP_PAL = { o: [42, 26, 18], h: [196, 140, 76], m: [158, 104, 54], d: [112, 70, 36], f: [214, 182, 96], F: [150, 120, 50], b: [74, 52, 34], B: [44, 30, 20], s: [214, 220, 230], S: [140, 148, 164], g: [110, 118, 134], l: [190, 226, 240], L: [120, 176, 206], w: [255, 255, 255] };
+const BRUSH = ['..ooooooooooooo.....', '.ohhhhhhhhhhhhmoFFo..', 'ommmmmmmmmmmmmdoffbbo', '.oddddddddddddooFFbBo', '..ooooooooooooo.oooo.'];
+const PICK = ['oo..............', 'sSoooooooooooooo', '.ogggggggggggggo', '..oooooooooooooo'];
+const LOUPE = ['..oooo....', '.olllLo...', 'olwlllLo..', 'olllllLo..', 'oLllllLo..', '.oLLLLo...', '..oooohh..', '......ohho', '.......oho', '........o.'];
+// [v36 ui-boards] a chalk doodle of a fossil fish (tail fork, spine, ribs swept back, skull with an eye socket),
+// placed point by point; k marks the strokes that stay lit while the rest of the chalk breathes
+function chalkFish() {
+  const p = [], add = (x, y, k = 0) => p.push([x, y, k]);
+  for (let x = 6; x <= 26; x++) if (x % 5 !== 3) add(x, 7, 1); // the spine, chalk skipping a little
+  [[24, 4], [20, 4], [16, 3], [12, 3], [8, 2]].forEach(([x, n]) => { for (let k = 0; k <= n; k++) { add(x - k, 6 - k); add(x - k, 8 + k); } });
+  for (let k = 0; k <= 5; k++) { add(6 - k, 7 - k, 1); add(6 - k, 7 + k, 1); } // tail fork
+  add(0, 1); add(0, 13); add(1, 2); add(1, 12);
+  for (let x = 27; x <= 31; x++) { add(x, 2, 1); add(x, 12, 1); } // skull
+  for (let y = 2; y <= 12; y++) if (y !== 7) add(27, y);
+  add(32, 3, 1); add(33, 4, 1); add(34, 5, 1); add(34, 6, 1); add(35, 7, 1); add(34, 8, 1); add(33, 9, 1); add(32, 10, 1); add(32, 11, 1);
+  add(30, 5); add(31, 5); add(30, 6); add(32, 6); add(31, 7); // eye socket
+  add(31, 9); add(32, 9); add(33, 9); // jaw
+  return p;
+}
+// [v36 ui-boards] packing straw for the bottom of an empty crate: a 48 x 24 tile of hand-ish strokes in four
+// yellows with dark gaps, drawn once (seeded, so it never shimmers)
+let strawURL = null;
+function straw() {
+  if (strawURL) return strawURL;
+  const W = 48, H = 24, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const C = ['#5a3c1c', '#b08a3a', '#d8b456', '#f0d27a', '#fff0a8'];
+  g.fillStyle = '#3a2614'; g.fillRect(0, 0, W, H);
+  for (let k = 0; k < 70; k++) {
+    let x = hsh(k, 1, 7) * W, y = hsh(k, 2, 7) * H;
+    const len = 4 + Math.floor(hsh(k, 3, 7) * 7), dx = hsh(k, 4, 7) < 0.5 ? 1 : -1, slope = hsh(k, 5, 7) < 0.6 ? 0 : 1;
+    const col = C[1 + Math.floor(hsh(k, 6, 7) * 4)];
+    for (let q = 0; q < len; q++) {
+      const px = ((Math.floor(x) % W) + W) % W, py = ((Math.floor(y) % H) + H) % H;
+      g.fillStyle = C[0]; g.fillRect(px, (py + 1) % H, 1, 1);
+      g.fillStyle = col; g.fillRect(px, py, 1, 1);
+      x += dx; if (slope && q % 2) y += 1;
+    }
+  }
+  strawURL = c.toDataURL();
+  return strawURL;
+}
 const ico = (n, s = 2) => (hasSprite(n) ? spriteImg(n, s, 'lb-ico') : '');
 const hsh = (x, y, s = 0) => { let h = (Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
@@ -88,18 +134,20 @@ class LabBench {
     if (!this.sel && crate.length && this.state !== 'done') this.sel = crate[0].uid;
     const specs = crate.map((it) => {
       const F = FIND_BY_ID[it.id];
-      return `<div class="lb-spec${it.uid === this.sel ? ' on' : ''}" data-u="${it.uid}"><img src="${pixURL(crustPix(it.id, it.uid % 97, 1), 2)}" width="36" height="36" alt=""><span><i style="background:${RARITY_COLORS[F.r]}"></i>${esc(it.from || 'Dig site')}</span></div>`;
-    }).join('') || pkEmpty({ icon: 'dig_brush', scale: 3, text: 'Empty. Go dig! Tap a flagged mound at a dig site.' }); // [v35 ui-panels]
+      return `<div class="lb-spec${it.uid === this.sel ? ' on' : ''}" data-u="${it.uid}"><img src="${pixURL(crustPix(it.id, it.uid % 97, 1), 2)}" width="36" height="36" alt=""><span><i style="background:${RARITY_COLORS[F.r]}"></i>${esc(fromName(it.from))}</span></div>`;
+    }).join('') || pkEmpty({ icon: 'dig_brush', scale: 3, title: 'Empty crate', text: 'Go dig! Tap a flagged mound at a dig site.' });
     B.innerHTML = `
-      <div class="lb-crate f-wood_dark"><h3>The crate (${crate.length})</h3>${specs}</div>
+      <div class="lb-crate f-wood_dark${crate.length ? '' : ' empty'}"><h3>The crate (${crate.length})</h3>${specs}<div class="lb-straw"></div></div>
       <div class="lb-mid">
         <div class="lb-say pk-say">${esc(crate.length ? pick(SNAPP.bench) : 'Nothing to clean. Bring me rocks. Interesting ones.')}</div>
         <canvas class="lb-cv" width="${BW}" height="${BH}"></canvas>
         <div class="lb-under"></div>
       </div>`;
     B.querySelectorAll('.lb-spec').forEach((d) => d.addEventListener('click', () => { if (this.state === 'cleaning' && this.prog > 0.05) return; this.sel = +d.dataset.u; this.state = 'idle'; this.game.audio?.play?.('click', { volume: 0.3 }); this.render(); }));
+    const strawEl = B.querySelector('.lb-straw');
+    if (strawEl) strawEl.style.backgroundImage = `url("${straw()}")`; // [v36 ui-boards]
     this.cv = B.querySelector('.lb-cv');
-    const s = Math.max(2, Math.min(5, Math.floor(Math.min((innerWidth * 0.96 - 220) / BW, (innerHeight * 0.9 - 260) / BH))));
+    const s = Math.max(2, Math.min(5, Math.floor(Math.min((innerWidth * 0.96 - 220) / BW, (innerHeight * 0.9 - 260 - (crate.length ? 0 : 96)) / BH)))); // [v36 ui-boards] room for the how-to row
     this.cv.style.width = BW * s + 'px'; this.cv.style.height = BH * s + 'px';
     this.ctx = this.cv.getContext('2d');
     this.img = this.ctx.createImageData(BW, BH);
@@ -133,7 +181,11 @@ class LabBench {
     const U = this.el.querySelector('.lb-under');
     if (!U) return;
     const it = this.it;
-    if (!it) { U.innerHTML = ''; return; }
+    if (!it) { // [v36 ui-boards] no specimen: the three steps that bring one here, as pinned icon cards
+      const st = [['dig_survey', 'Find a flag', 'at a dig site'], ['shovel', 'Dig it out', 'mind the cracks'], ['dig_brush', 'Scrub it here', 'gently']];
+      U.innerHTML = `<div class="lb-how">${st.map(([ic, a, b], i) => `<div class="lb-hstep f-sticky_note" style="--d:${i * 80}ms;--r:${[-2, 1, -1][i]}deg"><span class="lb-hart">${ico(ic, 2)}</span><b>${a}</b><span>${b}</span></div>`).join('<i class="lb-harrow"></i>')}</div>`;
+      return;
+    }
     if (!it.clean) { U.innerHTML = `<div class="lb-note">Hold and scrub the crust off with the brush. Gently.</div>`; return; }
     const F = FIND_BY_ID[it.id], C = CONDITIONS[it.cond] || CONDITIONS[1];
     const val = findValue(it.id, it.cond);
@@ -270,10 +322,19 @@ class LabBench {
       if (d < 1 && bay > d * 0.9 + 0.1) c = c.map((v) => Math.min(255, v * 1.16 + 6));
       put(x, y, c[0], c[1], c[2]);
     }
-    // tools lying on the bench
-    for (let k = 0; k < 14; k++) { put(4 + k, 14 + Math.floor(k / 5), 168, 116, 62); put(4 + k, 15 + Math.floor(k / 5), 120, 80, 40); }
-    for (let k = 0; k < 4; k++) for (let j = 0; j < 3; j++) put(18 + k, 17 + j, 48, 36, 28);
-    for (let k = 0; k < 10; k++) { put(BW - 12 + Math.floor(k / 4), 50 + k, 150, 156, 168); put(BW - 11 + Math.floor(k / 4), 50 + k, 110, 116, 130); }
+    // [v36 ui-boards] tools lying on the bench, hand-placed: a brush and a dental pick on the left plank, a loupe
+    // on the right (were three 1 px stick lines)
+    const stamp = (rows, x0, y0, sh = true) => rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = PROP_PAL[r[x]]; if (!c) continue; if (sh) put(x0 + x + 1, y0 + y + 1, 60, 38, 20); } });
+    const paint = (rows, x0, y0) => rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const c = PROP_PAL[r[x]]; if (c) put(x0 + x, y0 + y, c[0], c[1], c[2]); } });
+    stamp(BRUSH, 1, 2); paint(BRUSH, 1, 2);
+    stamp(PICK, 2, BH - 6); paint(PICK, 2, BH - 6);
+    stamp(LOUPE, BW - 12, BH - 30); paint(LOUPE, BW - 12, BH - 30);
+    if (!this.fp) { // [v36 ui-boards] an empty mat: a chalk fish-skeleton doodle where the next specimen goes, breathing slowly
+      const on = Math.sin(this.t * 2.2) > -0.3;
+      const ox = Math.floor(BW / 2) - 18, oy = Math.floor(BH / 2) - 7;
+      const P = (this.chalk ||= chalkFish());
+      for (const [x, y, k] of P) if (on || k) put(ox + x, oy + y, 206, 234, 210);
+    }
     if (this.fp) {
       const fp = this.fp, cp = this.cp, W = fp.w;
       // shadow, find, crust over it

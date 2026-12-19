@@ -197,3 +197,42 @@
 .sf-card .sf-ot small { font-size: 15px; }
 .sf-card .sf-chip, .sf-card .sf-perstag { font-size: 16px; padding: 1px 7px 2px; }
 .sf-card .sf-stats .pc-pr { font-size: 17px; }
+
+/* [v36 ui-papers] the staff section inside the building sheet: a ruled roster slip clipped to the card,
+   names on little paper name tags, the buttons are fieldkit planks (cards.js dressStaff) */
+.pp-field .st-bm {
+  position: relative; margin: 6px 6px 0; padding: 12px 16px 14px; border: 0; gap: 10px;
+  background: #fbf6e6 repeating-linear-gradient(transparent 0 27px, #b9cde6 27px 30px) 0 34px / 100% 30px;
+  box-shadow: 0 0 0 3px #3b2414, 5px 5px 0 3px rgba(40, 20, 8, .28); animation: st-bmin .45s cubic-bezier(.3, 1.5, .5, 1) .2s backwards;
+}
+.pp-field .st-bm::before { content: ''; position: absolute; left: 44px; top: 0; bottom: 0; width: 3px; background: #e89a9a; }
+.pp-field .st-bm-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 0 38px; font-family: var(--font-title); font-size: 21px; line-height: 22px; color: #a0361e; text-transform: uppercase; letter-spacing: 1px; }
+.pp-field .st-bm-head img { margin-left: -44px; margin-right: 6px; image-rendering: pixelated; }
+.pp-field .st-bml { padding-left: 42px; font-size: 21px; line-height: 30px; color: #2a3f8f; }
+.pp-field .st-bml b { font-family: var(--font-title); color: #3b2414; margin-right: 6px; }
+.pp-field .st-bml small, .pp-field .st-bml em { font-size: 21px; color: #6a7aa8; font-style: normal; margin-left: 6px; }
+.pp-field .st-bml .st-chip { font-size: 21px; line-height: 24px; padding: 0 8px 2px; margin: 0 4px; background: #fff3c4; box-shadow: 0 0 0 3px #3b2414, 3px 3px 0 3px rgba(40, 20, 8, .25); color: #3b2414; }
+.pp-field .st-bml .st-chip:hover { background: #ffe58a; translate: 0 -2px; }
+.pp-field .st-bmr { padding-left: 42px; gap: 10px; }
+@keyframes st-bmin { 0% { transform: translateY(-12px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* [v36 ui-boards] empty roster / empty line: bigger photo slots, a readable how-to note, and the group sits lower
+   so the sheet does not read as a half-empty page */
+.sf-empty { margin-top: 18px; gap: 28px; }
+.sf-pola-empty .sf-pola-ph { width: 142px; height: 126px; }
+.sf-pola-empty .sf-pola-cap b { font-size: 20px; }
+.sf-empty-tip .pc-sticky-in { font-size: 17px; line-height: 1.25; }
+.sf-empty-tip .pc-sticky-in b { font-family: var(--font2); font-weight: 400; font-size: 20px; color: #6a3a14; }
+.sf-empty-tip { margin-top: 20px !important; transform: rotate(-1.5deg); }
+.sf-empty-line { margin-top: 40px; } .sf-empty-line + .sf-empty-tip { margin-top: 34px !important; }
+.sf-empty .sf-pola-empty { animation: sf-pin .3s steps(4) both; }
+.sf-empty .sf-pola-empty:nth-child(2) { animation-delay: .07s; } .sf-empty .sf-pola-empty:nth-child(3) { animation-delay: .14s; }
+@keyframes sf-pin { 0% { opacity: 0; translate: 0 -14px; } 70% { opacity: 1; translate: 0 2px; } 100% { translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sf-empty .sf-pola-empty { animation: none; } }
+@media (max-height: 640px) { /* [v36 ui-boards] short screens: the empty group shrinks so the note stays on the sheet */
+  .sf-empty, .sf-empty-line { margin-top: 6px; gap: 16px; }
+  .sf-pola-empty .sf-pola-ph { width: 104px; height: 88px; }
+  .sf-pola-empty .sf-pola-cap b { font-size: 17px; }
+  .sf-empty-tip, .sf-empty-line + .sf-empty-tip { margin-top: 10px !important; }
+  .sf-empty-tip .pc-sticky-in { font-size: 15px; }
+}

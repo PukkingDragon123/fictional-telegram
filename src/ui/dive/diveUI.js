@@ -92,6 +92,46 @@ body.dive-mode .qn, body.dive-mode .fogtag, body.dive-mode .campad { display: no
   background: #0b1e28; border: 3px solid #3a7a8e; box-shadow: 3px 3px 0 #061218; white-space: nowrap; }
 .dv-hint.hidden { display: none; }
 .dv-hint kbd { display: inline-block; padding: 0 4px; margin: 0 1px; font-family: inherit; color: #0b1e28; background: #e8f8ff; border: 2px solid #9ad8e8; box-shadow: 0 2px 0 #3a7a8e; }
+/* [v36 ui-boards] the dive HUD as diving kit, not flat teal boxes: SURFACE is a riveted brass plate with an Esc key cap,
+   the gear is a luggage tag on a string, AIR is a brass-framed glass tube with a brass label, the build kit is the
+   panel kit's wooden board with bigger catalogue cards, tips are sticky notes. Readable sizes (15 px+). */
+.dv-surface { padding: 6px 14px 7px 8px; gap: 8px; color: #3a2408; font-size: 21px; text-shadow: 1px 1px 0 #fff3a3;
+  background: #d8a83a; border: 3px solid #2a1a08; box-shadow: inset 3px 3px 0 #f8dc7a, inset -3px -3px 0 #9a6e1c, 4px 4px 0 rgba(6, 18, 24, .7);
+  transition: transform .06s steps(1); }
+.dv-surface::before, .dv-surface::after { content: ''; position: absolute; top: 5px; width: 4px; height: 4px; background: #fff0a8; box-shadow: 0 0 0 2px #6a4a14, 0 calc(100% + 0px) 0 0 transparent; }
+.dv-surface::before { left: 5px; } .dv-surface::after { right: 5px; }
+.dv-surface:hover { background: #e8b846; transform: translateY(-2px); }
+.dv-surface:active { transform: translate(3px, 3px); box-shadow: inset 3px 3px 0 #9a6e1c, inset -3px -3px 0 #f8dc7a, 1px 1px 0 rgba(6, 18, 24, .7); }
+.dv-surface small { display: inline-block; margin: 2px 0 0 6px; padding: 1px 5px 0; font-size: 14px; letter-spacing: 0; vertical-align: 2px; color: #f4ead0; text-shadow: none;
+  background: #2a1a08; box-shadow: 0 2px 0 #6a4a14; }
+.dv-surface span { display: flex; align-items: center; }
+.dv-gear { top: calc(74px + var(--safe-t, 0px)); left: calc(30px + var(--safe-l, 0px)); padding: 3px 10px 4px 18px; gap: 6px; font-size: 16px; color: #3a2408;
+  background: #f4ead0; border: 0; box-shadow: 0 0 0 2px #2a1a08, 3px 3px 0 2px rgba(6, 18, 24, .55); transform: rotate(-3deg); transform-origin: 8px 0;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%); animation: dv-sway 3s steps(3) infinite; }
+.dv-gear::before { content: ''; position: absolute; left: 7px; top: 50%; width: 4px; height: 4px; margin-top: -2px; background: #2a1a08; }
+.dv-gear::after { content: ''; position: absolute; left: 8px; top: -14px; width: 2px; height: 16px; background: #e8dcc0; }
+@keyframes dv-sway { 50% { transform: rotate(-1deg); } }
+.dv-gear:empty { display: none; }
+.dv-air { padding: 6px 12px 6px 6px; gap: 3px; background: #123a4a; border: 3px solid #2a1a08;
+  box-shadow: inset 0 3px 0 #0a2430, inset 0 -3px 0 #2a6a7e, 0 0 0 3px #c9a04e, 0 0 0 5px #2a1a08, 5px 6px 0 5px rgba(6, 18, 24, .55); }
+.dv-air b { margin-right: 8px; padding: 2px 6px 1px; font-size: 16px; color: #3a2408; background: #e8c060; box-shadow: inset 2px 2px 0 #fff0a8, inset -2px -2px 0 #9a6e1c, 0 0 0 2px #2a1a08; }
+.dv-air i { width: 18px; height: 18px; background-size: 18px 18px; }
+.dv-air.low { animation: dv-flash2 .5s steps(2) infinite; }
+@keyframes dv-flash2 { 50% { background: #5a1a1a; } }
+.dv-kit.pk-board { position: absolute; padding: 4px 8px 6px; gap: 8px; background: none; border-radius: 0; box-shadow: 0 6px 0 rgba(6, 18, 24, .6); }
+.dv-kit .lbl { font-size: 16px; color: #fff3d0; text-shadow: 2px 2px 0 #2a1a0c; letter-spacing: 3px; }
+.dv-kit button { width: 72px; padding: 5px 2px 4px; gap: 2px; font-size: 15px; border: 0; box-shadow: 0 0 0 2px #1a120c, inset 0 -4px 0 #d8c8a0, inset 0 2px 0 #fffaf0; transition: transform .06s steps(1); }
+.dv-kit button em { font-size: 15px; }
+.dv-kit button:active:not(.off) { transform: translateY(1px) scaleY(.94); }
+.dv-kit button.sel { box-shadow: 0 0 0 2px #1a120c, 0 0 0 4px #ffd23f, inset 0 -4px 0 #d8a020; }
+.dv-tip { padding: 4px 10px 3px; font-size: 16px; color: #5a3a10; background: #f9d856; border: 0; box-shadow: 0 0 0 2px #8a6410, inset 0 -3px 0 #f2c83c, 3px 3px 0 2px rgba(6, 18, 24, .5); }
+.dv-hint { font-size: 17px; padding: 5px 14px 6px; background: #123a4a; border: 3px solid #2a1a08; box-shadow: 0 0 0 3px #c9a04e, 0 0 0 5px #2a1a08, 4px 5px 0 5px rgba(6, 18, 24, .5); }
+.dv-tag .rdy { font-size: 16px; padding: 1px 6px 2px; }
+.dv-card.pk-sheet::before, .dv-card.pk-sheet::after { content: ''; position: absolute; left: 50%; pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% 25%, 75% 25%, 75% 50%, 62% 50%, 62% 75%, 38% 75%, 38% 50%, 25% 50%, 25% 25%, 0 25%); }
+.dv-card.pk-sheet::after { bottom: -30px; width: 28px; height: 20px; margin-left: -14px; background: #2a1a14; }
+.dv-card.pk-sheet::before { bottom: -25px; width: 20px; height: 14px; margin-left: -10px; background: #e6c994; z-index: 1; }
+.dv-tag .bar { width: 52px; height: 12px; border: 0; box-shadow: 0 0 0 2px #0b1e28, 0 0 0 4px #c9a04e, 0 0 0 6px #0b1e28; }
 `;
   document.head.appendChild(s);
 }
@@ -137,7 +177,7 @@ export class DiveUI {
       <div class="dv-gear" data-h="gear"></div>
       <div class="dv-gauges"><div class="dv-air" data-h="air"><b>AIR</b></div><canvas class="dv-depth" data-h="depth"></canvas></div>
       <div class="dv-lesson hidden" data-h="lesson"></div>
-      <div class="dv-kit hidden" data-h="kit"></div>
+      <div class="dv-kit pk-board hidden" data-h="kit"></div>
       <div class="dv-hint hidden" data-h="hint"></div>
       <div class="dv-tip hidden" data-h="tip"></div>
       <div class="dv-card hidden" data-h="card"></div>`;

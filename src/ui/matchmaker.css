@@ -470,3 +470,35 @@
 
 /* [v35 ui-panels] the "not ready" ribbon on a strip card wraps instead of cutting off ("Hungry: feed to 90% ...") */
 .mm-cwhy { white-space: normal; text-overflow: clip; overflow: visible; top: 26px; padding: 2px 6px 3px; }
+
+/* [v36 ui-boards] the picker strip was a flat beige tray (a big empty box under one or two cards). Now it is the
+   cork board itself: a twine line with the cards pinned along it, faint empty pin spots, and a sticky note on how
+   to get more fish. The Mums / Dads tabs are index-card tabs (frames 'tab' / 'tab_active'). */
+.mm-prow { background: none; border: 0; box-shadow: none; padding-top: 22px; gap: 16px; align-items: flex-start; }
+.mm-pick::before { content: ''; position: absolute; left: 0; right: 0; top: 30px; height: 8px; z-index: 1; pointer-events: none;
+  background: linear-gradient(#a56b40 0 2px, #7a4b2b 2px 6px, #3f2414 6px 8px); box-shadow: 0 3px 0 rgba(30, 16, 8, .35); }
+.mm-ptabs { position: relative; z-index: 2; padding-left: 14px; }
+.mm-ptab, .mm-ptab.on { box-sizing: border-box; height: 34px; margin: 0; padding: 0 6px; background: none; filter: none;
+  transition: transform .08s steps(2); transform-origin: 50% 100%; }
+.mm-ptab:not(.on) { transform: translateY(3px); color: #6a4a32; }
+.mm-ptab:not(.on):hover { transform: translateY(0); }
+.mm-ptab:active { transform: translateY(3px) scaleY(.9); }
+.mm-ptab.on { z-index: 2; color: #3b2414; }
+.mm-spot { position: relative; flex: none; width: 140px; height: 150px; box-sizing: border-box; display: grid; place-items: center; transform: rotate(var(--r));
+  background: repeating-linear-gradient(90deg, rgba(255, 240, 210, .45) 0 6px, transparent 6px 10px) top / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, rgba(255, 240, 210, .45) 0 6px, transparent 6px 10px) bottom / 100% 2px no-repeat,
+    repeating-linear-gradient(0deg, rgba(255, 240, 210, .45) 0 6px, transparent 6px 10px) left / 2px 100% no-repeat,
+    repeating-linear-gradient(0deg, rgba(255, 240, 210, .45) 0 6px, transparent 6px 10px) right / 2px 100% no-repeat;
+  animation: mm-cin .32s steps(4) var(--d) backwards; }
+.mm-spotq { color: rgba(255, 240, 210, .42); line-height: 0; }
+.mm-more { position: relative; flex: none; width: 200px; min-height: 140px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 14px 10px 10px; text-align: center; color: #5a3a10; transform: rotate(1.8deg);
+  background: #f9d856; box-shadow: 0 0 0 2px #8a6410, inset 0 -6px 0 #f2c83c, inset 0 2px 0 #fff0a0, 4px 5px 0 rgba(30, 16, 8, .35);
+  animation: mm-cin .34s steps(4) .2s backwards; }
+.mm-more--none { margin: 0 auto; width: 260px; }
+.mm-more-art { line-height: 0; animation: mm-wob 1.8s steps(2) infinite; }
+.mm-more-art img { image-rendering: pixelated; }
+@keyframes mm-wob { 50% { transform: rotate(-8deg) translateY(-2px); } }
+.mm-more b { font-family: var(--font-title); font-weight: 400; font-size: 19px; line-height: 1; color: #6a3a14; }
+.mm-more span { font-size: 15px; line-height: 1.15; }
+@media (max-height: 600px) { .mm-spot { height: 116px; width: 120px; } .mm-more { min-height: 110px; padding-top: 10px; } }

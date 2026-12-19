@@ -45,6 +45,7 @@ import '../ui/classroom.css';
 import { CLASS_LESSONS } from './lessons/classes.js'; // [v26 tutorial]
 import { COMBINED_LESSONS } from './lessonsCombined.js'; // [v32 class] the day-1 classes, always on the book
 import { classButtonsHTML, paintClassButtons, boop } from '../ui/classButtons.js'; // [v26 class2]
+import { injectPanelKit, pkScrews } from '../ui/physical/panelKit.js'; // [v36 ui-boards] the speech box is a framed blackboard
 import { TestPaper, GRADES } from '../ui/testpaper/TestPaper.js'; // [v32 class]
 import { speakLine, stopVoice } from '../audio/voiceLines.js'; // [v32 class]
 
@@ -974,15 +975,21 @@ export class Classroom {
       ${classButtonsHTML(this.ff)}
       <div class="cls-ask hidden" data-h="ask"></div>
       <div class="cls-title hidden" data-h="title"><div class="cls-title-wood"><canvas data-h="tcv"></canvas></div><i class="cls-title-nail l"></i><i class="cls-title-nail r"></i></div>
-      <div class="cls-say hidden" data-h="say">
-        <div class="cls-portrait" data-h="portrait"></div>
-        <div class="cls-body"><div class="cls-name">PROF. REYNARD</div><div class="cls-text" data-h="text"></div></div>
-        <div class="cls-next" data-h="next">▼</div>
-      </div>`;
+      <div class="cls-say pk-board hidden" data-h="say">${pkScrews()}
+        <div class="cls-slate" data-h="slate">
+          <div class="cls-portrait pk-slate" data-h="portrait"></div>
+          <div class="cls-body"><div class="cls-text" data-h="text"></div></div>
+          <div class="cls-next" data-h="next"><i></i></div>
+        </div>
+        <div class="cls-name pk-plaque">Prof. Reynard</div>
+        <div class="cls-tray"><i class="cls-chalk w"></i><i class="cls-chalk y"></i><i class="cls-chalk p"></i><i class="cls-eraser"></i></div>
+      </div>`; // [v36 ui-boards] a real blackboard: the kit's painted wood frame with brass screws, a slate inside,
+    // the name on a wooden plaque over the frame, a chalk tray with three chalks and an eraser, a chalk-arrow "next"
+    injectPanelKit(); // [v36 ui-boards]
     document.body.appendChild(el);
     this.ui = el;
     paintClassButtons(el); // [v26 class2] pixel-art SKIP / x3 buttons
-    try { this.q('say').style.backgroundImage = `url(${slateURL(96, 40, 9)})`; } catch { /* no canvas */ }
+    try { this.q('slate').style.backgroundImage = `url(${slateURL(96, 40, 9)})`; } catch { /* no canvas */ } // [v36 ui-boards] the slate inside the frame
     const adv = (e) => { e.preventDefault(); e.stopPropagation(); this.game.audio?.unlock?.(); this._advance(); };
     this.q('hit').addEventListener('pointerdown', adv);
     this.q('say').addEventListener('pointerdown', adv);

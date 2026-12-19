@@ -145,10 +145,9 @@ export class MiningUI {
     const body = P.el.querySelector('.fsm-pb');
     let html = '';
     if (P.tab === 'trade') html = this.tradeHtml();
-    else if (!I.open) html = pkEmpty({ icon: 'mine', scale: 3, title: 'Still in the fog', text: 'Flint\'s Quarry is hidden up the mountain. Research the <b>Mountain Survey</b> in the Lab.' }); // [v35 ui-panels]
-    else if (!I.unlocked) html = pkEmpty({ icon: 'mine', scale: 3, title: 'A fine seam', text: 'Flint says there\'s one right behind his shack. Research <b>The Bear Mine</b> (Flint &amp; Steel) to dig it.' }); // [v35 ui-panels]
-    else if (!I.built && !I.building) html = `<div class="fsm-locked">${ico('mine', 3)}<p>Dig a mine into the quarry wall, then hire worker bears.<br>They dig ore all day. They also eat.</p><button class="fsm-b go big" data-a="build" ${this.game.canAfford(I.buildCost) ? '' : 'disabled'}>${ico('pickaxe', 1)} Dig the mine · ${ico('coin', 1)}${I.buildCost}</button></div>`;
-    else if (I.building) html = `<div class="fsm-locked">${ico('hammer', 3)}<p>Digging... the beavers say it's "basically done".</p><div class="fsm-bar big"><i style="width:${Math.round((1 - Math.max(0, I.buildLeft) / I.buildTime) * 100)}%;background:#e8a030"></i><span>${Math.ceil(Math.max(0, I.buildLeft))} s</span></div></div>`;
+    // [v36 ui-boards] before the mine is dug, the sheet is Flint's pinned plan: four cards on a dashed trail
+    // (survey, research, dig, hire), each stamped DONE / NEXT / locked, with the step you can act on underneath
+    else if (!I.open || !I.unlocked || !I.built) html = this.planHtml(I);
     else if (P.tab === 'crew') html = this.crewHtml(I);
     else if (P.tab === 'lunch') html = this.lunchHtml(I);
     else html = this.machinesHtml(I);
@@ -189,7 +188,7 @@ export class MiningUI {
     }).join('');
     const room = I.workers.length < I.slots;
     return `<p class="fsm-intro">Worker bears dig ore all day and dump it in the bin. Keep the canteen stocked or they strike.</p>
-      ${rows || pkEmpty({ icon: 'hardhat', scale: 3, text: 'Nobody here yet. Hire your first bear!' })}
+      ${rows || this.bunksHtml(I)}
       <div class="fsm-foot"><span>${I.workers.length} / ${I.slots} bunks · dug today: <b>${I.dugToday}</b> · all time: <b>${I.dug}</b></span>
       ${room ? `<button class="fsm-b go" data-a="hire" ${this.game.canAfford(I.hirePrice) ? '' : 'disabled'}>${ico('hardhat', 1)} Hire a bear · ${ico('coin', 1)}${I.hirePrice}</button>` : '<span class="fsm-dim">Bunks full</span>'}</div>`;
   }
@@ -217,7 +216,47 @@ export class MiningUI {
       const n = game.res.count(id);
       return `<div class="fsm-row">${ico(R.icon, 2)}<div class="fsm-rc"><b>${esc(R.name)}</b><span>${ico('coin', 1)}${R.value} each · in storage: <b>${n}</b></span></div><button class="fsm-b sm" data-a="sell" data-id="${id}" data-n="1" ${n ? '' : 'disabled'}>Sell 1</button><button class="fsm-b sm go" data-a="sell" data-id="${id}" data-n="all" ${n ? '' : 'disabled'}>All · ${ico('coin', 1)}${n * R.value}</button></div>`;
     }).join('');
-    return `<p class="fsm-intro">Flint buys raw ore. "Fair price." He bites every coin first.</p>${rows || pkEmpty({ icon: 'pickaxe', scale: 3, title: 'No ore yet', text: 'Mine a vein, then bring Flint the sacks.' })}`;
+    return `<p class="fsm-intro">Flint buys raw ore. "Fair price." He bites every coin first.</p>${rows || this.priceBoardHtml()}`; // [v36 ui-boards] no ore yet: Flint's price list instead of a lone note
+  }
+
+  // [v36 ui-boards] ------------------------------------------------ designed empty states
+  // Flint's plan: the road from fog to a working mine, as pinned cards with stamps
+  planHtml(I) {
+    const steps = [
+      { icon: 'map', title: 'Survey', sub: 'Mountain Survey<br>in the Lab', done: I.open },
+      { icon: 'pickaxe', title: 'Research', sub: 'The Bear Mine<br>at Flint &amp; Steel', done: I.unlocked },
+      { icon: 'mine', title: 'Dig', sub: `Into the quarry wall<br>${ico('coin', 1)}${fmt(I.buildCost)}`, done: I.built },
+      { icon: 'hardhat', title: 'Hire', sub: 'Worker bears<br>dig all day', done: false },
+    ];
+    const next = steps.findIndex((x) => !x.done);
+    const cards = steps.map((x, i) => {
+      const st = x.done ? 'done' : i === next ? 'next' : 'later';
+      const stamp = st === 'done' ? '<i class="fsm-stamp ok">DONE</i>' : st === 'next' ? '<i class="fsm-stamp nx">NEXT</i>' : `<i class="fsm-lockt">${ico('lock', 2)}</i>`;
+      return `<div class="fsm-step f-sticky_note ${st}" style="--d:${i * 70}ms;--r:${[-2, 1.5, -1, 2][i]}deg"><i class="fsm-tack"></i><span class="fsm-n">${i + 1}</span><span class="fsm-sart">${ico(x.icon, 3)}</span><b>${x.title}</b><span class="fsm-sub">${x.sub}</span>${stamp}</div>`;
+    }).join('<i class="fsm-trail"></i>');
+    const say = !I.open ? 'Fog\'s thick up there. Survey the mountain first, then we talk.'
+      : !I.unlocked ? 'Fine seam behind my shack. Learn to dig it proper.'
+        : I.building ? 'They say it\'s "basically done". Beavers.' : 'Right. Dig her in. Bears do the rest.';
+    let act = '';
+    if (I.open && I.unlocked && I.building) act = `<div class="fsm-act"><span class="fsm-sart">${ico('hammer', 2)}</span><div class="fsm-bar big"><i style="width:${Math.round((1 - Math.max(0, I.buildLeft) / I.buildTime) * 100)}%;background:#e8a030"></i><span>${Math.ceil(Math.max(0, I.buildLeft))} s</span></div></div>`;
+    else if (I.open && I.unlocked) act = `<div class="fsm-act"><button class="fsm-b go big" data-a="build" ${this.game.canAfford(I.buildCost) ? '' : 'disabled'}>${ico('pickaxe', 1)} Dig the mine · ${ico('coin', 1)}${I.buildCost}</button></div>`;
+    return `<div class="fsm-plan"><div class="fsm-flint"><span class="fsm-sart">${ico('bear_construction', 2) || ico('hardhat', 2)}</span><p class="fsm-quote pk-say left"><b>Flint:</b> ${say}</p></div>
+      <div class="fsm-steps">${cards}</div>${act}</div>`;
+  }
+  // Flint's price list: every ore he buys, the ones you have not found as dark shapes
+  priceBoardHtml() {
+    const ores = Object.entries(RES_INFO).filter(([, R]) => R.kind === 'ore');
+    const rows = ores.map(([id, R], i) => {
+      const seen = this.game.res.seen?.(id);
+      return `<div class="fsm-price ${seen ? '' : 'unseen'}" style="--d:${i * 50}ms"><span class="fsm-sart">${ico(R.icon, 2)}</span><b>${seen ? esc(R.name) : '???'}</b><i class="fsm-dots"></i><span class="fsm-pr">${ico('coin', 1)}${R.value}</span></div>`;
+    }).join('');
+    return `<div class="fsm-board"><div class="fsm-list f-paper_ledger"><i class="fsm-tack"></i><h3>Flint buys</h3>${rows}<p class="fsm-sign">each, bitten for honesty</p></div>
+      <div class="fsm-howto"><span class="fsm-sart">${ico('pickaxe', 3)}</span><b>No ore yet</b><span>Mark a vein. Bears bag it. Bring Flint the sacks.</span></div></div>`;
+  }
+  // the bunkhouse: one bunk per slot, empty ones waiting for a bear
+  bunksHtml(I) {
+    const n = Math.max(1, I.slots || 3);
+    return `<div class="fsm-bunks">${Array.from({ length: n }, (_, i) => `<div class="fsm-bunk f-slot_brass" style="--d:${i * 60}ms"><span class="fsm-sart">${ico('bear_construction', 2) || ico('hardhat', 2)}</span><b>Bunk ${i + 1}</b><span>free</span></div>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ per frame

@@ -13,6 +13,10 @@ import { spriteImg, hasSprite } from './sprites.js'; // [v35 ui-panels]
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // a little coat on a hanger, in the outfit's colours (or a dark silhouette when locked)
+// [v36 ui-boards] callers that pass no swatch still get a proper coat (was a TypeError that left an
+// empty closet frame on screen): a fixed palette picked from the outfit id
+const SW_FALLBACK = [['#6c3b90', '#ffdc4a', '#221c2a'], ['#f6f4ee', '#e03a32', '#ffffff'], ['#1e2c5a', '#ffd23f', '#f4f4f4'], ['#c8282a', '#1a1418', '#d8402a'], ['#3a6a3a', '#e8c89a', '#8a7048']];
+const swatchFor = (sw, id = '') => (Array.isArray(sw) && sw.length >= 3 ? sw : SW_FALLBACK[[...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % SW_FALLBACK.length]);
 function garment(sw, locked) {
   const c = document.createElement('canvas');
   c.width = 22; c.height = 26;
@@ -33,6 +37,18 @@ function garment(sw, locked) {
   px(13, 1, 6, 2, hat); px(14, 0, 4, 1, hat);
   if (locked) { px(9, 11, 4, 4, '#c8a040'); px(10, 9, 2, 2, '#c8a040'); px(10, 12, 2, 1, '#2a1c16'); }
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(16, 9, 1, 11);
+  return c;
+}
+
+// [v36 ui-boards] an empty wooden hanger for the bare-rail state (hook, shoulders, a little sway)
+function bareHanger() {
+  const c = document.createElement('canvas');
+  c.width = 22; c.height = 26;
+  const g = c.getContext('2d');
+  const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  px(10, 0, 2, 1, '#c8a040'); px(12, 1, 1, 2, '#c8a040'); px(10, 3, 2, 1, '#8a6a20');
+  px(3, 6, 16, 1, '#2a160a'); px(4, 5, 14, 1, '#a8743e'); px(6, 4, 10, 1, '#d29a5e'); px(4, 6, 14, 1, '#7e5230');
+  px(2, 7, 2, 1, '#2a160a'); px(18, 7, 2, 1, '#2a160a'); px(9, 4, 4, 1, '#f0c070');
   return c;
 }
 
@@ -123,12 +139,18 @@ class Wardrobe {
     this.$btn = el.querySelector('.wd-btn');
     this.$mirror = el.querySelector('.wd-mirror');
     el.querySelector('.wd-count').textContent = `${this.items.filter((i) => !i.locked).length}/${this.items.length}`;
+    // [v36 ui-boards] never an empty closet: with no outfits the rail holds three bare hangers and a pinned note
+    if (!this.items.length) {
+      for (let k = 0; k < 3; k++) { const b = document.createElement('span'); b.className = 'wd-hanger bare'; b.appendChild(bareHanger()); this.$hang.appendChild(b); }
+      this.$info.innerHTML = '<b>Bare rail</b><span>Trophies earn outfits. Win one and it hangs here.</span>';
+      this.$btn.textContent = 'Close'; this.$btn.dataset.a = 'close';
+    }
     for (const it of this.items) {
       const b = document.createElement('button');
       b.className = `wd-hanger${it.locked ? ' locked' : ''}${it.isNew ? ' new' : ''}`;
       b.dataset.id = it.id;
       b.title = it.locked ? `Earn: ${it.earn}` : it.name;
-      b.appendChild(garment(it.swatch, it.locked));
+      b.appendChild(garment(swatchFor(it.swatch, it.id), it.locked)); // [v36 ui-boards]
       const n = document.createElement('em');
       n.textContent = it.locked ? '???' : it.name;
       b.appendChild(n);
@@ -159,7 +181,7 @@ class Wardrobe {
       const w = Math.min(320, vw * 0.3), h = Math.min(vh - 80, w * 1.45);
       Object.assign(m, { left: `${Math.round(vw * 0.66 - w / 2)}px`, top: `${Math.round((vh - h) / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
     } else {
-      const h = Math.min(vh * 0.42, 340), w = Math.min(vw - 60, h * 0.72);
+      const h = Math.min(vh * 0.42, 400), w = Math.min(vw - 60, h * 0.72); // [v36 ui-boards] a taller glass above the closet
       Object.assign(m, { left: `${Math.round((vw - w) / 2)}px`, top: '14px', width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
     }
     // [v35 ui-panels] repaint the gilded frame for the glass size (even CSS sizes keep 2 px art pixels whole)
@@ -178,8 +200,9 @@ class Wardrobe {
       b.classList.toggle('on', b.dataset.id === this.sel);
       b.classList.toggle('worn', b.dataset.id === this.worn);
     }
-    const it = this.items.find((i) => i.id === this.sel);
+    const it = this.items.find((i) => i.id === this.sel) || this.items[0]; // [v36 ui-boards] an unknown current id still fills the card
     if (!it) return;
+    if (this.sel !== it.id) { this.sel = it.id; for (const b of this.$hang.children) b.classList.toggle('on', b.dataset.id === this.sel); }
     this.$info.innerHTML = it.locked
       ? `<b>???</b><span>Earn the trophy <u>${esc(it.earn)}</u>${it.earnDesc ? `: ${esc(it.earnDesc)}` : ''}</span>`
       : `<b>${esc(it.name)}</b><span>${it.id === this.worn ? 'Wearing it. Naturally.' : 'Looking sharp.'}</span>`;

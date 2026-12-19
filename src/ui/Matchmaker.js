@@ -29,6 +29,7 @@ import './matchmaker.css';
 import { paperTexture, injectPaperCSS, deco, stamp, handwriting, PX } from './paper.js';
 import { spriteCanvas, hasSprite } from './sprites.js';
 import { crispScale } from './uiScale.js'; // [v26 uiscale]
+import { injectFrameCSS } from './frames.js'; // [v36 ui-boards] index-card tabs (frames 'tab' / 'tab_active')
 
 const REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -231,6 +232,7 @@ export function openMatchmaker(root, o = {}) {
   const scoped = { F: [], M: [], pick: [] };
   const flush = (k) => { scoped[k].forEach((f) => { try { f(); } catch { /* */ } }); scoped[k] = []; };
 
+  try { injectFrameCSS(); } catch { /* frames optional */ } // [v36 ui-boards]
   const ov = document.createElement('div');
   ov.className = 'mm-ov';
   ov.innerHTML = `
@@ -348,12 +350,13 @@ export function openMatchmaker(root, o = {}) {
     ov.querySelectorAll('.mm-ptab').forEach((t) => {
       const s = t.dataset.sex;
       t.classList.toggle('on', s === active);
+      t.classList.toggle('f-tab_active', s === active); t.classList.toggle('f-tab', s !== active); // [v36 ui-boards]
       t.querySelector('.mm-pn').textContent = fish.filter((f) => f.sex === s).length;
     });
     flush('pick');
     prow.innerHTML = '';
     if (!list.length) {
-      prow.innerHTML = `<div class="mm-empty">${active === 'F' ? 'No lady fish in the pond yet.' : 'No gentleman fish in the pond yet.'}</div>`;
+      prow.innerHTML = moreNote(true); // [v36 ui-boards] a pinned note, not a line of grey text
       return;
     }
     list.forEach((f, i) => {
@@ -380,6 +383,17 @@ export function openMatchmaker(root, o = {}) {
       prow.appendChild(b);
       scoped.pick.push(skin(b, 'postcard', { edge: 0.3, edgeW: 3, seed: 51 + (i % 3) }));
     });
+    // [v36 ui-boards] the strip is the cork itself on a twine line; after the cards, empty pin spots and a note
+    // on how to get more fish fill the board instead of a bare beige tray
+    const spare = Math.max(0, 5 - list.length);
+    for (let k = 0; k < spare; k++) prow.insertAdjacentHTML('beforeend', `<div class="mm-spot" style="--r:${((k * 53) % 7 - 3) * 0.7}deg;--d:${(list.length + k) * 40}ms">${deco('pushpin', { cls: 'mm-cpin', px: 1 })}<i class="mm-spotq">${glyphSVG(active === 'F' ? 'F' : 'M', 3)}</i></div>`);
+    prow.insertAdjacentHTML('beforeend', moreNote(false));
+  }
+  // a pinned sticky note: where more mums and dads come from
+  function moreNote(none) {
+    const egg = icon('egg', 3) || icon('fish', 3);
+    const who = active === 'F' ? 'lady' : 'gentleman';
+    return `<div class="mm-more${none ? ' mm-more--none' : ''}">${deco('pushpin', { cls: 'mm-cpin', px: 1 })}<span class="mm-more-art">${egg}</span><b>${none ? `No ${who} fish yet` : 'Want more?'}</b><span>Hatch eggs from e-Buy. Fry grow up, then they date.</span></div>`;
   }
   ov.querySelectorAll('.mm-ptab').forEach((t) => t.addEventListener('click', () => { if (active !== t.dataset.sex) { active = t.dataset.sex; sfx('page'); renderAll(); prow.scrollLeft = 0; } }));
   // mouse wheel scrolls the strip sideways

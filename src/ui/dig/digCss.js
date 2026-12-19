@@ -97,6 +97,33 @@ export function injectDigCSS() {
 .lb-slot img{image-rendering:pixelated}
 .lb-note{font-size:18px;text-align:center;max-width:560px;line-height:1.25}
 .fsc-btn.vial{background:#c8f0a0}
+/* [v36 ui-boards] lab bench empty states: a note on a bed of packing straw in the crate, three pinned how-to
+   cards under the mat (find a flag, dig it out, scrub it here) */
+.lb-crate.empty{overflow:hidden}
+.lb-crate .pk-empty b{font-size:20px}
+.lb-straw{flex:1;min-height:60px;margin:6px 2px 0;background-repeat:repeat;background-size:96px 48px;image-rendering:pixelated;box-shadow:inset 0 4px 0 rgba(20,10,4,.55)}
+.lb-how{display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 0 2px}
+.lb-hstep{position:relative;width:150px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px 2px;text-align:center;color:#5a3a10;transform:rotate(var(--r));box-shadow:3px 4px 0 rgba(60,30,4,.3);animation:lb-pin .3s steps(4) var(--d) both}
+.lb-hstep b{font-family:var(--font-title);font-weight:400;font-size:19px;line-height:1;color:#6a3a14}
+.lb-hstep span{font-size:15px;line-height:1.1}
+.lb-hart{line-height:0}.lb-hart img{image-rendering:pixelated}
+.lb-hstep:nth-of-type(3) .lb-hart{animation:lb-scrub .5s steps(2) infinite}
+.lb-harrow{flex:none;width:16px;height:12px;background:linear-gradient(90deg,#8a6a3a 0 10px,transparent 10px) 0 4px/16px 4px no-repeat;position:relative}
+.lb-harrow::after{content:'';position:absolute;right:0;top:0;width:6px;height:12px;background:linear-gradient(#8a6a3a,#8a6a3a) 0 2px/2px 8px no-repeat,linear-gradient(#8a6a3a,#8a6a3a) 2px 4px/2px 4px no-repeat}
+@keyframes lb-pin{0%{opacity:0;transform:translateY(-12px) rotate(var(--r))}70%{opacity:1;transform:translateY(2px) rotate(var(--r))}}
+@keyframes lb-scrub{50%{transform:translateX(3px) rotate(-8deg)}}
+@media (prefers-reduced-motion: reduce){.lb-hstep,.lb-hart{animation:none!important}}
+/* [v36 ui-boards] dig game HUD: the hint is a pinned sticky note on the frame (was a flat white box), the result a
+   parchment sheet, the subtitle and key caps at readable sizes */
+.dg-tip.f-sticky_note{background:none;box-shadow:3px 4px 0 rgba(30,16,6,.4);padding:2px 8px 0;font-size:18px;color:#5a3a10;bottom:-10px;transform:translate(-50%,0) rotate(-1.5deg)}
+.dg-tip.f-sticky_note::before{content:'';position:absolute;left:50%;top:-8px;width:10px;height:10px;margin-left:-5px;background:#d9453b;box-shadow:0 0 0 2px #2a1a14,inset -2px -2px 0 #80202e,inset 2px 2px 0 #ff9a7a}
+.dg-tip.f-sticky_note.bad{color:#a8201a}
+.dg-tip.f-sticky_note.pop{animation:dgTip .3s steps(3)}
+@keyframes dgTip{0%{transform:translate(-50%,-10px) rotate(4deg) scale(1.15)}100%{transform:translate(-50%,0) rotate(-1.5deg)}}
+.dg-site em{font-size:17px}
+.dg-result.pk-sheet{background:none;border-width:12px 12px 14px 12px;box-shadow:5px 6px 0 rgba(26,14,6,.45);padding:2px 10px 4px}
+.dg-result .dg-rline{font-size:16px;line-height:1.2}
+
 `;
   document.head.appendChild(st);
 }

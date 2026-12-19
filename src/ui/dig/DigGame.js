@@ -101,7 +101,7 @@ class DigGame {
           <div class="dg-site"><b>${esc(siteName)}</b><em style="color:${RARITY_COLORS[R]}">${esc(RAR_HINT[R])}</em></div>
           <div class="dg-cond"><canvas class="dg-bones" width="44" height="9"></canvas><span class="dg-cname">Perfect</span></div>
         </div>
-        <div class="dg-stage"><canvas class="dg-cv" width="${AW}" height="${AH}"></canvas><div class="dg-tip">${esc(tip || 'Brush near the bone. Pick the hard stuff.')}</div></div>
+        <div class="dg-stage"><canvas class="dg-cv" width="${AW}" height="${AH}"></canvas><div class="dg-tip f-sticky_note">${esc(tip || 'Brush near the bone. Pick the hard stuff.')}</div></div>
         <div class="dg-foot">
           <div class="dg-tools">${tool('brush', 'dig_brush', 'Brush', '1')}${tool('pick', 'dig_pick', 'Pick', '2')}${this.has('r_dig_lamp') ? tool('lamp', 'dig_lamp', 'UV Lamp', '3') : ''}</div>
           <div class="dg-tape"><canvas class="dg-tapecv" width="80" height="9"></canvas><span class="dg-pct">0%</span></div>
@@ -503,7 +503,7 @@ class DigGame {
   showResult() {
     const C = condOf(this.cracks), R = this.F.r;
     const card = document.createElement('div');
-    card.className = 'dg-result';
+    card.className = 'dg-result pk-sheet'; // [v36 ui-boards] a parchment card, not a flat box
     card.innerHTML = `
       <div class="dg-rtag" style="--rc:${RARITY_COLORS[R]}">${esc(RARITY_NAMES[R])} ${this.F.kind === 'amber' ? 'amber' : 'fossil'}</div>
       <div class="dg-rname">Unidentified find</div>

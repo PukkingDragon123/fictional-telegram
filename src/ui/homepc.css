@@ -348,3 +348,47 @@ body.wd-open .pcroom-ui .lab-top, body.wd-open .pcroom-mark { opacity: 0; pointe
 .wd .wd-rail { padding: 10px 6px 8px; background: repeating-linear-gradient(90deg, #4a2c18 0 22px, #3e2414 22px 24px, #52321c 24px 46px, #3a2212 46px 48px);
   box-shadow: inset 0 0 0 2px #2a160a, inset 0 8px 0 rgba(10, 4, 2, .45), inset 4px 0 0 rgba(10, 4, 2, .3); }
 .wd .wd-bar { left: 2px; right: 2px; top: 14px; }
+
+/* [v36 ui-boards] the kit's .pk-board sets position: relative (injected after this sheet), which pulled the closet
+   into the flow: at portrait sizes it sat on top of the mirror. Pin it back to absolute, and slide it up from the
+   bottom on narrow screens (the wide slide-in keyframe carried a translateY(-50%) jump). */
+.wd .wd-closet.pk-board { position: absolute; }
+.wd.wd-narrow .wd-closet.pk-board { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; transform: none; max-height: 50vh; animation-name: wd-in-n; }
+.wd.wd-narrow .wd-rail { min-height: 0; flex: 1 1 auto; }
+.wd .wd-hanger.bare { cursor: default; opacity: .9; }
+
+/* [v36 ui-boards] BOOKS.EXE, pixel-honest: no glow text, no smooth glare or vignette, no rounded glass. The glass
+   corners are stepped, the vignette and glint are a dithered pixel overlay (HomePC.js crtGlassURL), the LED is a
+   hard lit pixel, scanlines stay. The money panel stretches to the side column and a quiet day gets Reynard as a
+   phosphor mascot with a prompt line; one-day charts say when the line starts; buttons are Turbo-Vision plates
+   that lift on hover and drop into their shadow on press. */
+.hpc .hpc-screen { text-shadow: none; background-image: none; }
+.hpc .hpc-glass { border-radius: 0; box-shadow: 0 0 0 4px #3a3640, 0 0 0 8px #8c7e64, 0 0 0 10px #6a5e48;
+  clip-path: polygon(0 12px, 4px 12px, 4px 6px, 6px 6px, 6px 4px, 12px 4px, 12px 0, calc(100% - 12px) 0, calc(100% - 12px) 4px, calc(100% - 6px) 4px, calc(100% - 6px) 6px, calc(100% - 4px) 6px, calc(100% - 4px) 12px, 100% 12px,
+    100% calc(100% - 12px), calc(100% - 4px) calc(100% - 12px), calc(100% - 4px) calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) calc(100% - 4px), calc(100% - 12px) calc(100% - 4px), calc(100% - 12px) 100%,
+    12px 100%, 12px calc(100% - 4px), 6px calc(100% - 4px), 6px calc(100% - 6px), 4px calc(100% - 6px), 4px calc(100% - 12px), 0 calc(100% - 12px)); }
+.hpc .hpc-narrow .hpc-glass, .hpc.hpc-narrow .hpc-glass { border-radius: 0; }
+.hpc .hpc-glare { background: none; background-size: 100% 100%; background-repeat: no-repeat; image-rendering: pixelated; }
+.hpc .hpc-beam { box-shadow: 0 -2px 0 rgba(200, 220, 255, .6), 0 2px 0 rgba(200, 220, 255, .6); }
+.hpc .hpc-led { box-shadow: 0 0 0 2px #1a6a2a, inset -2px -2px 0 #1ec84a, inset 2px 2px 0 #b8ffc8; }
+.hpc .hpc-note { font-size: 14px; padding: 5px 8px 6px; }
+.hpc .hpc-day-grid { align-items: stretch; }
+.hpc .hpc-money { display: flex; flex-direction: column; }
+.hpc .hpc-money .hpc-net { margin-top: auto; }
+.hpc .hpc-mascot { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 8px; padding: 0 4px; }
+.hpc .hpc-mart { flex: none; line-height: 0; animation: hpc-bob 1.4s steps(2) infinite; }
+.hpc .hpc-ph { image-rendering: pixelated; display: block; }
+@keyframes hpc-bob { 50% { transform: translateY(-3px); } }
+.hpc .hpc-mascot p { margin: 0 0 6px; font-size: 17px; line-height: 1.3; color: var(--hcyan); }
+.hpc .hpc-prompt { color: var(--hdim); }
+.hpc .hpc-cur { display: inline-block; width: 10px; height: 3px; margin-left: 4px; background: var(--hcyan); vertical-align: -2px; animation: hpc-blink .8s steps(1) infinite; }
+.hpc .hpc-chart { position: relative; }
+.hpc .hpc-nodata { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: 14px; color: var(--hdim); }
+.hpc .hpc-nodata::before { content: ''; display: block; width: 6px; height: 6px; margin: 0 auto 6px; background: var(--hyel); box-shadow: 0 0 0 2px var(--hink); }
+.hpc .hpc-chart canvas { opacity: .35; }
+.hpc .hpc-chart:not(:has(.hpc-nodata)) canvas { opacity: 1; }
+.hpc .hpc-q2 { padding: 10px 4px 12px; font-size: 16px; }
+.hpc .hpc-btn { position: relative; padding: 7px 16px 6px; font-size: 18px; box-shadow: 4px 4px 0 var(--hink); transition: transform .06s steps(1), box-shadow .06s steps(1); }
+.hpc .hpc-btn::before { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .45), inset -2px -2px 0 rgba(0, 0, 0, .25); }
+.hpc .hpc-btn:hover { filter: none; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--hink); }
+.hpc .hpc-btn:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--hink); }

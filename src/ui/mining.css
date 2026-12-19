@@ -111,3 +111,68 @@ em.lock { font-style: normal; font-size: 12px; opacity: .7; max-width: 120px; te
 .fsm-card .fsm-body { font-size: 17px; line-height: 1.25; }
 .fsm-panel .fsm-b.pk-btn, .fsm-card .fsm-b.pk-btn, .fsm-panel .fsm-b.pk-btn:hover:not(:disabled), .fsm-card .fsm-b.pk-btn:hover:not(:disabled), .fsm-panel .fsm-b.pk-btn:active:not(:disabled) { box-shadow: none; filter: none; }
 .fsm-panel .fsm-b.pk-btn:disabled, .fsm-card .fsm-b.pk-btn:disabled { opacity: 1; }
+
+/* [v36 ui-boards] designed empty states for the Bear Mine (MiningUI planHtml / priceBoardHtml / bunksHtml):
+   Flint's pinned plan of four sticky notes on a dashed trail with DONE / NEXT stamps, his price list on a ledger
+   page, and a row of free bunks. Hard pixel edges, stepped pop-ins, no gradients. */
+.fsm-panel .fsm-plan { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 6px 2px 4px; }
+.fsm-panel .fsm-flint { display: flex; align-items: center; gap: 22px; padding: 0 6px; }
+.fsm-panel .fsm-flint > .fsm-sart { flex: none; width: 60px; height: 60px; display: grid; place-items: center; box-shadow: 0 0 0 2px #2a1a14, inset 0 0 0 3px #c9a04e, inset 0 0 0 5px #7a5a22; background: #e9d6ae; }
+.fsm-panel .fsm-quote.pk-say { flex: 1; margin: 0; padding: 2px 6px; text-align: left; font-size: 18px; line-height: 1.2; color: #3a2414; }
+.fsm-panel .fsm-quote b { font-family: var(--font2); font-weight: 400; color: #a8401c; }
+.fsm-panel .fsm-steps { display: flex; align-items: center; justify-content: center; gap: 0; padding: 8px 0 4px; }
+.fsm-panel .fsm-trail { flex: 1 1 10px; min-width: 6px; max-width: 26px; height: 4px; align-self: center;
+  background: repeating-linear-gradient(90deg, #8a6a3a 0 4px, transparent 4px 8px); }
+.fsm-panel .fsm-step { position: relative; flex: 0 1 128px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 2px 22px; text-align: center; color: #5a3a10; transform: rotate(var(--r)); box-shadow: 3px 4px 0 rgba(60, 30, 4, .3);
+  animation: fsm-pin .3s steps(4) var(--d) both; }
+@keyframes fsm-pin { 0% { opacity: 0; transform: translateY(-14px) rotate(var(--r)); } 70% { opacity: 1; transform: translateY(2px) rotate(var(--r)); } }
+.fsm-panel .fsm-step b { font-family: var(--font2); font-weight: 400; font-size: 20px; line-height: 1; color: #6a3a14; }
+.fsm-panel .fsm-sub { font-size: 15px; line-height: 1.15; color: #5a3a10; }
+.fsm-panel .fsm-sub img { vertical-align: -2px; }
+.fsm-panel .fsm-n { position: absolute; left: 2px; top: 0; font-family: var(--font2); font-size: 18px; color: #a87a30; }
+.fsm-panel .fsm-sart { display: inline-grid; place-items: center; line-height: 0; }
+.fsm-panel .fsm-sart img { image-rendering: pixelated; }
+.fsm-panel .fsm-tack { position: absolute; left: 50%; top: -8px; width: 10px; height: 10px; margin-left: -5px; background: #d9453b;
+  box-shadow: 0 0 0 2px #2a1a14, inset -2px -2px 0 #80202e, inset 2px 2px 0 #ff9a7a; z-index: 1; }
+.fsm-panel .fsm-step.later { color: #8a7458; }
+.fsm-panel .fsm-step.later .fsm-sart img { filter: grayscale(1) brightness(.7); opacity: .55; }
+.fsm-panel .fsm-step.later b { color: #8a7458; }
+.fsm-panel .fsm-step.next { animation: fsm-pin .3s steps(4) var(--d) both, fsm-nudge 1.6s steps(2) calc(var(--d) + .5s) infinite; }
+@keyframes fsm-nudge { 50% { transform: translateY(-3px) rotate(var(--r)); } }
+.fsm-panel .fsm-stamp { position: absolute; right: -6px; bottom: -6px; padding: 1px 4px 0; font-style: normal; font-family: var(--font2); font-size: 16px; line-height: 1.1;
+  transform: rotate(-10deg); background: #fbf2d8; box-shadow: 0 0 0 2px currentColor, 2px 2px 0 2px rgba(42, 26, 20, .35); animation: fsm-stamp .26s steps(3) calc(var(--d) + .35s) both; }
+.fsm-panel .fsm-stamp.ok { color: #2a7a1a; }
+.fsm-panel .fsm-stamp.nx { color: #c0302a; }
+@keyframes fsm-stamp { 0% { opacity: 0; transform: rotate(-10deg) scale(1.8); } 100% { opacity: 1; transform: rotate(-10deg) scale(1); } }
+.fsm-panel .fsm-lockt { position: absolute; right: -8px; bottom: -10px; line-height: 0; }
+.fsm-panel .fsm-lockt img { image-rendering: pixelated; }
+.fsm-panel .fsm-act { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; }
+.fsm-panel .fsm-act .fsm-bar.big { width: 60%; margin: 0; }
+/* Flint's price list on a ledger page, with the how-to note beside it */
+.fsm-panel .fsm-board { display: flex; align-items: flex-start; justify-content: center; gap: 18px; padding: 8px 4px 6px; }
+.fsm-panel .fsm-list { position: relative; flex: 0 1 300px; padding: 4px 8px 2px; transform: rotate(-1deg); box-shadow: 3px 4px 0 rgba(60, 30, 4, .3); animation: fsm-pin .3s steps(4) both; --r: -1deg; }
+.fsm-panel .fsm-list h3 { margin: 0 0 4px; text-align: center; font-family: var(--font2); font-weight: 400; font-size: 22px; color: #a8401c; }
+.fsm-panel .fsm-price { display: flex; align-items: center; gap: 8px; padding: 2px 0; animation: fsm-pin .26s steps(3) calc(var(--d) + .2s) both; --r: 0deg; }
+.fsm-panel .fsm-price b { font-family: var(--font2); font-weight: 400; font-size: 19px; color: #2a1a14; white-space: nowrap; }
+.fsm-panel .fsm-dots { flex: 1; height: 2px; align-self: flex-end; margin-bottom: 7px; background: repeating-linear-gradient(90deg, #a88a5a 0 2px, transparent 2px 6px); }
+.fsm-panel .fsm-pr { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font2); font-size: 19px; color: #6a4a10; }
+.fsm-panel .fsm-price.unseen .fsm-sart img { filter: brightness(0); opacity: .35; }
+.fsm-panel .fsm-price.unseen b { color: #9a8468; }
+.fsm-panel .fsm-sign { margin: 4px 0 2px; text-align: right; font-size: 15px; color: #8a6a3a; }
+.fsm-panel .fsm-howto { flex: 0 1 190px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 18px; text-align: center; }
+.fsm-panel .fsm-howto b { font-family: var(--font2); font-weight: 400; font-size: 21px; color: #6a3a14; }
+.fsm-panel .fsm-howto span { font-size: 17px; line-height: 1.2; color: #5a3a10; }
+.fsm-panel .fsm-howto > .fsm-sart { animation: fsm-tap 1.2s steps(2) infinite; transform-origin: 70% 80%; }
+@keyframes fsm-tap { 50% { transform: rotate(-14deg); } }
+/* free bunks */
+.fsm-panel .fsm-bunks { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; padding: 10px 0 6px; }
+.fsm-panel .fsm-bunk { width: 112px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; text-align: center; animation: fsm-pin .3s steps(4) var(--d) both; --r: 0deg; }
+.fsm-panel .fsm-bunk .fsm-sart img { filter: brightness(0); opacity: .3; }
+.fsm-panel .fsm-bunk b { font-family: var(--font2); font-weight: 400; font-size: 18px; color: #f4e2c0; }
+.fsm-panel .fsm-bunk span:last-child { font-size: 15px; color: #d8c49a; }
+@media (max-width: 600px) {
+  .fsm-panel .fsm-steps { flex-wrap: wrap; gap: 14px 8px; } .fsm-panel .fsm-trail { display: none; } .fsm-panel .fsm-step { flex: 0 1 44%; }
+  .fsm-panel .fsm-board { flex-direction: column; align-items: center; } .fsm-panel .fsm-list { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .fsm-panel .fsm-step, .fsm-panel .fsm-stamp, .fsm-panel .fsm-price, .fsm-panel .fsm-howto > .fsm-sart { animation: none !important; } }
