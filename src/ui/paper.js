@@ -805,7 +805,7 @@ export function openPaper(o = {}) {
   const dismissable = o.dismissable !== false;
   const root = o.root || document.body;
   const R = Math.random;
-  const rot = kind === 'book' ? 0 : (R() < 0.5 ? -1 : 1) * (0.5 + R() * 1.3);
+  const rot = kind === 'book' || o.crisp ? 0 : (R() < 0.5 ? -1 : 1) * (0.5 + R() * 1.3); // [v36 ui-papers] crisp: square sheet, text stays pixel-sharp
   const narrow = innerWidth < 600;
   const single = kind === 'book' && narrow;
   const width = o.width || (single ? 360 : K.w);

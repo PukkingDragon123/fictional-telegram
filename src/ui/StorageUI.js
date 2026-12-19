@@ -9,6 +9,7 @@ import './storage.css';
 import { spriteImg, hasSprite } from './sprites.js';
 import { RES_INFO, RES_IDS } from '../game/Resources.js';
 import * as THREE from 'three';
+import { fkBtn, fkWire, sketchImg } from './papers/fieldkit.js'; // [v36 ui-papers]
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ico = (n, s = 2) => (hasSprite(n) ? spriteImg(n, s) : '');
@@ -97,13 +98,14 @@ export class StorageUI {
     el.className = 'stp pop';
     el.style.setProperty('--stp-plank', `url(${A.plank})`);
     el.style.setProperty('--stp-back', `url(${A.back})`);
-    el.innerHTML = `<div class="stp-sign"><span class="stp-ico"></span><b class="stp-name"></b><span class="stp-fill"></span><button class="stp-x" title="Close" aria-label="Close">x</button></div>
+    el.innerHTML = `<div class="stp-sign"><span class="stp-ico"></span><b class="stp-name"></b><span class="stp-fill"></span>${fkBtn('sell', '', { icon: 'cross', size: 's', cls: 'stp-x', attrs: 'title="Close"' })}</div>
       <div class="stp-shelf"><div class="stp-slots" role="list"></div><div class="stp-plank"></div></div>
       <div class="stp-meter"><i></i></div>
       <div class="stp-info"></div><div class="stp-tail"></div>`;
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.addEventListener('click', (e) => this.onClick(e));
     this.root.appendChild(el);
+    fkWire(el, (n, o) => this.game.audio?.play(n, o)); // [v36 ui-papers] painted close plank
     this.el = el;
     this.s = s;
     this.sel = null;
@@ -152,7 +154,10 @@ export class StorageUI {
     });
     // a few empty cubbies so it reads as a shelf with room left
     const empty = Math.max(full ? 0 : 1, Math.min(6, 4 - ids.length)) ;
-    for (let i = 0; i < empty; i++) slots.push('<span class="stp-slot empty"></span>');
+    // [v36 ui-papers] empty cubbies hold a pencil sketch of what belongs there
+    const acc0 = (s.def.depot?.accepts || ['*']);
+    const want = acc0.includes('coal') && acc0.length === 1 ? ['coal'] : acc0.includes('ore') ? ['copper', 'iron', 'stone', 'gold'] : acc0.includes('*') ? ['stone', 'coal', 'plate', 'gear'] : ['ingot_iron', 'gear', 'plate', 'ingot_copper'];
+    for (let i = 0; i < empty; i++) { const w = RES_INFO[want[i % want.length]]; slots.push(`<span class="stp-slot empty">${w?.icon ? sketchImg(w.icon, 2) : ''}</span>`); }
     el.querySelector('.stp-slots').innerHTML = slots.join('') || '<span class="stp-none">Empty</span>';
     const k = Math.min(1, used / Math.max(1, cap));
     const m = el.querySelector('.stp-meter i');

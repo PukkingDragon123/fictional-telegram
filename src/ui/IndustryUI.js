@@ -12,6 +12,7 @@ import { Clipboard } from './physical/Clipboard.js'; // [v33 paper]
 import { RECIPES, POLLUTION_TIERS } from '../data/structuresIndustry.js';
 import { RECIPES_FOR, KEEP_DEFAULT } from '../data/structuresIndustry.js'; // [v26 power]
 import { STRUCTURES } from '../data/structures.js';
+import { fkBtn, fkWire, fkTags, fkGauge, fkNote } from './papers/fieldkit.js'; // [v36 ui-papers] planks, tags, gauges, notes
 
 const resMods = import.meta.glob('../game/Resources.js', { eager: true });
 const RES_INFO = resMods['../game/Resources.js']?.RES_INFO || {};
@@ -149,6 +150,38 @@ html body .ind-pc .btn.red { background: #f8b8a6; } html body .ind-pc .btn.green
 .ind-airstamp { top: calc(var(--P) * 20); }
 html body .ind-pc .btn { font-size: 18px; padding: 5px 14px 6px; gap: 6px; }
 html body .ind-pc .btn img { width: 18px; height: 18px; }
+/* [v36 ui-papers] ledger + grid card: 21 px print, counters on tags, icon rows, chips with sprites */
+.ind-pc .sec > b { font-size: 21px; letter-spacing: 1px; }
+.ind-pc .st { font-size: 21px; }
+.ind-pc h2 { font-size: 42px; line-height: 42px; }
+.ind-pc .meter { height: calc(var(--P) * 9); margin-top: 6px; }
+.ind-pc .fk-tags { margin: 14px 0 4px; gap: 12px; }
+.ind-pc .fk-tag { min-width: 104px; padding-top: 10px; }
+.ind-pc .fk-tag .fk-hole { display: none; }
+.ind-pc .gridbar { height: calc(var(--P) * 6); }
+.ind-pc .ix-what { font-size: 21px; line-height: 26px; gap: 8px; }
+.ind-pc .ix-what img, .ind-pc .ix-row img, .ind-pc .ix-chip img, .ind-pc .ix-help img, .ind-pc .ix-eff img { image-rendering: pixelated; flex: none; }
+.ind-pc .ix-eff { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.ind-pc .ix-eff li { display: flex; align-items: center; gap: 8px; font-size: 21px; line-height: 24px; color: #2f6a34; }
+.ind-pc .ix-eff li.bad { color: #a02a22; }
+.ind-pc .ix-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 10px; padding: 6px 8px; background: rgba(255, 246, 220, .6); box-shadow: 0 0 0 3px #c3cde3; }
+.ind-pc .ix-lab { font-size: 21px; line-height: 22px; color: #6d7ca8; margin: 8px 2px 4px 0; }
+.ind-pc .ix-help .ix-lab { margin: 0 2px 0 6px; }
+.ind-pc .ix-help .ix-lab:first-child { margin-left: 0; }
+.ind-pc .ix-stats { margin-top: 12px; }
+.ind-pc .ix-chip b.good { color: #2f7a34; } .ind-pc .ix-chip b.bad { color: #b0302a; }
+.ind-pc .ix-chip i { font-style: normal; color: #7a6a5a; margin-left: 2px; }
+.ind-pc .ix-eff li.ix-moon { color: #6d7ca8; }
+.ind-pc .ix-row { display: flex; align-items: center; gap: 10px; padding: 6px 2px; font-size: 21px; line-height: 24px; background: linear-gradient(#c3cde3, #c3cde3) left bottom / 100% var(--P) no-repeat; }
+.ind-pc .ix-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ind-pc .ix-v { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.ind-pc .ix-v b { font-family: var(--font2); font-weight: 400; }
+.ind-pc .ix-chips { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 8px; }
+.ind-pc .ix-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 4px 4px; font-size: 21px; line-height: 22px; background: #fff6dc; box-shadow: 0 0 0 var(--P) #8a6a44, calc(var(--P) * 2) calc(var(--P) * 2) 0 var(--P) rgba(60, 30, 4, .2); }
+.ind-pc .ix-chip b { font-family: var(--font2); font-weight: 400; color: #8a3418; }
+.ind-pc .ix-none { margin-top: 8px; font-size: 21px; line-height: 24px; color: #7a6a5a; display: flex; align-items: center; gap: 6px; }
+.ind-pc .ix-acts { margin-top: 18px; gap: 14px; align-items: flex-end; }
+.ind-pc .tag { font-size: 21px; padding: 1px 6px 2px; }
 `;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -403,26 +436,43 @@ export class IndustryUI {
     const out = P?.output(s) || 0;
     let what = '';
     const k = d.pw?.kind;
-    if (k === 'solar') what = `Sunlight ${Math.round((P.solarK() / 1.1) * 100)}%: making <b>${fmt1(out)}</b> of ${d.pw.out}. Night: nothing.`;
-    else if (k === 'wind') what = `Wind ${Math.round(P.windK(s) * 100)}%: making <b>${fmt1(out)}</b>. Day and night.`;
-    else if (k === 'water') { const f = P.flowAt(s.x, s.z); what = f ? `Current ${Math.round(f.speed * 100)}%: making <b>${fmt1(out)}</b>. Day and night.` : 'No current here!'; }
+    if (k === 'solar') what = `${img('sun', 1)} Sunlight ${Math.round((P.solarK() / 1.1) * 100)}%: making <b>${fmt1(out)}</b> of ${d.pw.out}. Night: nothing.`;
+    else if (k === 'wind') what = `${img('pw_wind', 1)} Wind ${Math.round(P.windK(s) * 100)}%: making <b>${fmt1(out)}</b>. Day and night.`;
+    else if (k === 'water') { const f = P.flowAt(s.x, s.z); what = f ? `${img('pw_water', 1)} Current ${Math.round(f.speed * 100)}%: making <b>${fmt1(out)}</b>. Day and night.` : `${img('warning', 1)} No current here!`; }
     else if (k === 'battery') { const ch = P.charge(s); const n = Math.round((ch / d.pw.cap) * 8); what = `<span class="bat">${Array.from({ length: 8 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span> <b>${Math.round(ch)}</b> / ${d.pw.cap} stored. ${info && info.give > 0.01 ? 'Discharging.' : info && info.supply > info.demand + 0.01 && ch < d.pw.cap - 0.5 ? 'Charging.' : 'Holding.'}`; }
-    else if (k === 'pole') what = `Feeds every machine within ${d.pw.reach} tiles, and links to poles up to ${d.pw.link} tiles away.`;
-    else if (d.ind?.kind === 'power') what = this.ind.status(s).text;
-    else what = this.ind.status(s).text;
+    else if (k === 'pole') what = `${img('pw_pole', 1)} Feeds every machine within ${d.pw.reach} tiles, and links to poles up to ${d.pw.link} tiles away.`;
+    else what = `${img('ind_power', 1)} ${esc(this.ind.status(s).text)}`;
+    // [v36 ui-papers] the grid as gauges, counters and icon chips instead of text paragraphs
     let html = `<div class="who"><span class="ib">${icon}</span><div><h2>${esc(d.name)}</h2><div class="st ${info?.live ? (info.ratio < 0.999 && info.demand > 0 ? 'idle' : 'good') : 'bad'}">${info ? (info.live ? (info.ratio < 0.999 && info.demand > 0 ? `Brownout: ${Math.round(info.ratio * 100)}%` : 'Grid OK') : 'Grid dark') : 'Not connected'}</div></div></div>
-      <div class="sec"><b>THIS ONE</b><div class="row">${what}</div></div>`;
+      <div class="sec"><b>THIS ONE</b><div class="row ix-what">${what}</div></div>`;
     if (info) {
       const max = Math.max(info.supply + info.give, info.demand, 1);
-      html += `<div class="sec"><b>GRID #${info.id}</b><div class="row">${img('ind_power', 1)} Making <b>${fmt1(info.supply)}</b> · using <b>${fmt1(info.demand)}</b>${info.cap ? ` · battery <b>${Math.round(info.charge)}</b>/${info.cap}` : ''}</div>
+      const chip = (x, v) => `<span class="ix-chip">${img(x.s.def.icon, 1)}${esc(x.s.def.name)}<b>${v}</b></span>`;
+      html += `<div class="sec"><b>GRID #${info.id}</b>
+        ${fkTags([
+          { icon: img('ind_power', 2), value: fmt1(info.supply), label: 'Making', tone: info.supply + 0.01 >= info.demand ? 'good' : 'bad' },
+          { icon: img('pw_plug', 2), value: fmt1(info.demand), label: 'Using' },
+          info.cap ? { icon: img('pw_battery', 2), value: `${Math.round(info.charge)}<small>/${info.cap}</small>`, label: 'Battery', gauge: info.charge / info.cap } : null,
+          { icon: img('pw_pole', 2), value: `${info.poles}`, label: info.poles === 1 ? 'Pole' : 'Poles' },
+        ], { pin: false })}
         <div class="gridbar"><i style="width:${Math.round(Math.min(1, (info.supply + info.give) / max) * 100)}%"></i><u style="left:calc(${Math.round(Math.min(1, info.demand / max) * 100)}% - 2px)"></u></div>
-        <div class="row small" style="margin-top:4px">${info.sources.map((x) => `${esc(x.s.def.name)} ${fmt1(x.out)}`).join(' · ') || 'No power source: add a generator, solar panel, water wheel or wind turbine.'}</div>
-        <div class="row small">${info.users.map((x) => `${esc(x.s.def.name)} ${x.draw ? fmt1(x.draw) : 'idle'}`).join(' · ') || 'No machines on this grid yet.'}</div>
-        <div class="row small">${info.poles} pole${info.poles === 1 ? '' : 's'}${info.bats.length ? ` · ${info.bats.length} battery bank${info.bats.length > 1 ? 's' : ''}` : ''}</div></div>`;
+        <div class="ix-lab">Power from</div>
+        ${info.sources.length ? `<div class="ix-chips">${info.sources.map((x) => chip(x, fmt1(x.out))).join('')}</div>` : fkNote({ mini: true, sketch: 'ind_generator', title: 'No power source', text: 'Add a generator, solar panel, water wheel or wind turbine.' })}
+        <div class="ix-lab">Machines on it</div>
+        ${info.users.length ? `<div class="ix-chips">${info.users.map((x) => chip(x, x.draw ? fmt1(x.draw) : 'idle')).join('')}</div>` : '<div class="ix-none">None yet. Wire a machine to this grid.</div>'}
+        ${info.bats.length ? `<div class="ix-none">${img('pw_battery', 1)} ${info.bats.length} battery bank${info.bats.length > 1 ? 's' : ''}</div>` : ''}</div>`;
     }
     const r = d.ind && d.ind.kind !== 'belt' ? this.ind.rec(s) : null;
-    html += `<div class="btns">${r ? `<button class="btn small ${r.off ? '' : 'red'}" data-act="toggle">${r.off ? 'Switch on' : 'Switch off'}</button>` : ''}<button class="btn small" data-act="ledger">${img('ind_gear', 1)} Industry</button><button class="btn small green" data-act="ok">OK</button></div>`;
+    html += `<div class="btns ix-acts">${r ? fkBtn(r.off ? 'go' : 'sell', r.off ? 'Switch on' : 'Switch off', { icon: 'ind_power', size: 's', attrs: 'data-act="toggle"' }) : ''}${fkBtn('wood', 'Industry', { icon: 'ind_gear', size: 's', attrs: 'data-act="ledger"' })}${fkBtn('go', 'OK', { icon: 'check', size: 's', attrs: 'data-act="ok"' })}</div>`;
+    this.paint(c, html);
+  }
+  // [v36 ui-papers] live cards: only touch the DOM when something changed, and only animate the first time
+  paint(c, html) {
+    if (c.html === html) return;
+    if (c.html) c.body.classList.add('fk-still');
+    c.html = html;
     c.body.innerHTML = html;
+    fkWire(c.body, (n, o) => this.game.audio.play(n, { volume: 0.35, ...(o || {}) }));
   }
 
   // ------------------------------------------------------------ the Industry ledger
@@ -440,6 +490,7 @@ export class IndustryUI {
       smoggy: ['Fish breed much slower and look sad.', 'The pond is murky.', 'Some bears knock a star off their reviews.'],
       toxic: ['Fish barely breed.', 'The pond looks like soup.', 'Lots of bears knock a star off. Some cough.'],
     }[t.id];
+    const bad = t.id === 'smoggy' || t.id === 'toxic';
     const machines = ind.list.filter((s) => s.built && s.def.ind.kind !== 'belt' && s.def.ind.kind !== 'tree');
     const counts = {};
     for (const s of machines) counts[s.type] = (counts[s.type] || 0) + 1;
@@ -448,17 +499,20 @@ export class IndustryUI {
     const nets = (P?.nets || []).filter((n) => n.sources.length || n.gens.length || n.bats.length || n.users.length);
     const st = game.storage;
     const depots = st ? st.summary() : [];
+    const tone = (f) => (f >= 1 ? 'red' : f > 0.75 ? 'gold' : 'green');
+    // [v36 ui-papers] counters, gauges and icon rows instead of text paragraphs; designed empty states
     let html = `<div class="who"><span class="ib">${img('ind_gear', 2)}</span><div><h2>Flint &amp; Steel Works</h2><div class="st ${t.id === 'clean' ? 'good' : t.id === 'hazy' ? 'idle' : 'bad'}">Air: ${esc(t.name)} (${Math.round(S.pol)})</div></div></div>
       <div class="sec"><b>POLLUTION</b><div class="meter">${segs}<i style="left:calc(${Math.min(99, S.pol)}% - 2px)"></i><u style="left:${Math.min(99, S.target)}%"></u></div>
-        <div class="row small" style="margin-top:4px">${img('ind_smog', 1)} Smoke +${Math.round(S.emit * 1.6)} &nbsp; ${img('ind_scrubber', 1)} Clean-up -${Math.round(S.clean)} (${Math.min(12, S.trees)} trees) &nbsp; heading for ${Math.round(S.target)}</div>
-        ${eff.map((e) => `<div class="eff ${t.id === 'smoggy' || t.id === 'toxic' ? 'bad' : ''}">- ${esc(e)}</div>`).join('')}
-        <div class="small">Air Scrubbers, Water Filters and trees (pine saplings, willows, maples) pull it down. The air clears a bit every night. Solar, wind and water power make no smoke at all.</div></div>
-      <div class="sec"><b>POWER</b>${nets.length ? nets.map((n) => `<div class="row">${img('ind_power', 1)} Grid #${n.id}: <b>${fmt1(n.supply)}</b> made / <b>${fmt1(n.demand)}</b> used${n.cap ? ` · battery ${Math.round(n.charge)}/${n.cap}` : ''}${n.demand > 0 && n.ratio < 0.999 ? ` <span class="tag red">${n.live ? `BROWNOUT ${Math.round(n.ratio * 100)}%` : 'DARK'}</span>` : ''}</div>`).join('') : '<div class="row small">No grid yet. Machines need a generator next to them, or poles.</div>'}
-        <div class="row small">${Object.entries(counts).map(([ty, n]) => `${esc(STRUCTURES[ty]?.name || ty)} x${n}`).join(', ') || 'No machines yet.'}</div></div>
-      <div class="sec"><b>STORAGE</b>${depots.length ? depots.map((x) => `<div class="row">${img(x.s.def.icon || 'st_crate', 1)} ${esc(x.name)} <span class="grow"></span><b>${x.used}</b>/${x.cap}${x.used >= x.cap ? ' <span class="tag red">FULL</span>' : ''}</div>`).join('') : '<div class="row small">No storage yet. Build an Ore Shed or a Warehouse.</div>'}
-        <div class="row small">Tap a storage building to see what's inside.</div></div>
-      <div class="btns"><button class="btn small green" data-act="ok">OK</button></div>`;
-    c.body.innerHTML = html;
+        <div class="ix-chips ix-stats"><span class="ix-chip">${img('ind_smog', 2)}Smoke<b class="${S.emit > 0 ? 'bad' : ''}">+${Math.round(S.emit * 1.6)}</b></span><span class="ix-chip">${img('ind_scrubber', 2)}Clean-up<b class="good">-${Math.round(S.clean)}</b><i>${Math.min(12, S.trees)} tree${Math.min(12, S.trees) === 1 ? '' : 's'}</i></span><span class="ix-chip">${img('arrow_right', 2)}Heading for<b>${Math.round(S.target)}</b></span></div>
+        <ul class="ix-eff">${eff.map((e) => `<li class="${bad ? 'bad' : ''}">${img(t.id === 'clean' ? 'check' : 'warning', 1)}<span>${esc(e)}</span></li>`).join('')}<li class="ix-moon">${img('moon', 1)}<span>The air clears a bit every night.</span></li></ul>
+        <div class="ix-help"><span class="ix-lab">Pulls it down</span>${['ind_scrubber', 'ind_filter', 'ind_sapling'].map((n) => img(n, 2)).join('')}<span class="ix-lab">No smoke</span>${['pw_solar', 'pw_wind', 'pw_water'].map((n) => img(n, 2)).join('')}</div></div>
+      <div class="sec"><b>POWER</b>${nets.length ? nets.map((n) => `<div class="ix-row">${img('ind_power', 2)}<span class="ix-nm">Grid #${n.id}</span>${fkGauge(n.demand > 0 ? Math.min(1, n.supply / n.demand) : 1, { tone: n.demand > 0 && n.ratio < 0.999 ? 'red' : 'gold', cells: 8 })}<span class="ix-v"><b>${fmt1(n.supply)}</b> / ${fmt1(n.demand)}</span>${n.cap ? `<span class="ix-v">${img('pw_battery', 1)}${Math.round(n.charge)}/${n.cap}</span>` : ''}${n.demand > 0 && n.ratio < 0.999 ? ` <span class="tag red">${n.live ? `BROWNOUT ${Math.round(n.ratio * 100)}%` : 'DARK'}</span>` : ''}</div>`).join('')
+          : fkNote({ mini: true, sketch: 'pw_pole', title: 'No grid yet', text: 'Machines need a generator next to them, or poles.' })}
+        ${Object.keys(counts).length ? `<div class="ix-chips">${Object.entries(counts).map(([ty, n]) => `<span class="ix-chip">${img(STRUCTURES[ty]?.icon, 1)}${esc(STRUCTURES[ty]?.name || ty)}<b>x${n}</b></span>`).join('')}</div>` : '<div class="ix-none">No machines yet.</div>'}</div>
+      <div class="sec"><b>STORAGE</b>${depots.length ? depots.map((x) => `<div class="ix-row">${img(x.s.def.icon || 'st_crate', 2)}<span class="ix-nm">${esc(x.name)}</span>${fkGauge(x.cap ? x.used / x.cap : 0, { tone: tone(x.cap ? x.used / x.cap : 0), cells: 8 })}<span class="ix-v"><b>${x.used}</b> / ${x.cap}</span>${x.used >= x.cap ? ' <span class="tag red">FULL</span>' : ''}</div>`).join('') + '<div class="ix-none">Tap a storage building to see what\'s inside.</div>'
+          : fkNote({ mini: true, sketch: 'st_crate', title: 'No storage yet', text: 'Build an Ore Shed or a Warehouse. Tap one to see inside.' })}</div>
+      <div class="btns ix-acts">${fkBtn('go', 'OK', { icon: 'check', size: 's', attrs: 'data-act="ok"' })}</div>`;
+    this.paint(c, html);
     void game;
   }
 }

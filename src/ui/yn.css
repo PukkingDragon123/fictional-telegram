@@ -47,8 +47,8 @@ button.yn.yn:not(#yn)[disabled] { cursor: not-allowed; filter: grayscale(.9) bri
 .cf-pic > img:first-child { display: block; background: #bfe0ea; box-shadow: inset 0 0 0 2px rgba(42, 22, 12, .25); }
 .cf-sweat { position: absolute; right: 2px; top: 10px; image-rendering: pixelated; animation: cf-drip 1.6s ease-in infinite; }
 .cf-say { min-width: 0; }
-.cf-say h2 { margin: 0 0 8px; font-family: var(--font-title); font-size: 30px; line-height: 1; font-weight: 400; color: #a0361e; text-align: left; text-shadow: 0 2px 0 rgba(255, 255, 255, .5); }
-.cf-say p { margin: 0; font-size: 19px; line-height: 1.3; text-align: left; color: #3b2414; }
+.cf-say h2 { margin: 0 0 10px; font-family: var(--font-title); font-size: 42px; line-height: 1; font-weight: 400; color: #a0361e; text-align: left; text-shadow: 0 2px 0 rgba(255, 255, 255, .5); }
+.cf-say p { margin: 0; font-size: 21px; line-height: 26px; text-align: left; color: #3b2414; }
 .cf-btns.cf-btns { margin-top: 4px; gap: 16px; }
 @keyframes cf-drip { 0%, 55% { transform: translateY(0); opacity: 1; } 85% { transform: translateY(16px); opacity: 1; } 100% { transform: translateY(22px); opacity: 0; } }
 @media (max-width: 600px), (max-height: 430px) {
@@ -59,3 +59,6 @@ button.yn.yn:not(#yn)[disabled] { cursor: not-allowed; filter: grayscale(.9) bri
 }
 @media (prefers-reduced-motion: reduce) { .cf-sweat { animation: none; } }
 .cf-modal .pp-letter-seal { right: -12px; bottom: auto; top: -16px; } /* the wax seal moves up, clear of the planks */
+/* [v36 ui-papers] the confirm card sits square (crisp text) with the crisp 42 / 21 px sizes */
+.cf-modal .pp-sheet { padding: 34px 34px 28px; }
+.cf-modal .cf-card { margin-bottom: 22px; }

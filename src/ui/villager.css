@@ -220,6 +220,56 @@
   .vc-ov *, .zb * { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
+/* ================================================================ [v36 ui-papers] villager card: crisp 21 / 42 px type,
+   index-card topic tabs, offers as torn ticket stubs, no empty tail under the bubble */
+.vc-ov { font-size: 21px; line-height: 24px; }
+.vc-sheet { width: min(560px, calc(100vw - 24px)); padding: 28px 24px 22px; }
+.vc-name { font-size: 42px; line-height: 42px; }
+.vc-title { font-size: 21px; line-height: 22px; margin-top: 6px; }
+.vc-text { font-size: 21px; line-height: 26px; min-height: 52px; }
+.vc-talk { margin: 22px 0 14px; }
+.vc-body:not(:has(.vc-off)):not(:has(.vc-gift)) { display: none; }
+.vc-sec { font-size: 21px; line-height: 22px; text-transform: uppercase; letter-spacing: 1px; }
+.vc-sec::before, .vc-sec::after { height: 3px; background: repeating-linear-gradient(90deg, #a8783e 0 9px, transparent 9px 15px); }
+/* topic tabs: little index cards with a coloured top band, tucked into the sheet */
+.vc-tops { gap: 8px 10px; margin: 0 0 14px; }
+.vc-top {
+  padding: 9px 9px 6px; font-size: 21px; line-height: 22px; color: #3b2414;
+  background: #fbf3dc; box-shadow: 0 0 0 3px #3b2414, inset 0 6px 0 var(--tc, #e2a040), inset 0 9px 0 #3b2414, 3px 4px 0 3px rgba(40, 20, 8, .25);
+  padding-top: 15px;
+}
+.vc-top:nth-child(5n+1) { --tc: #e2a040; } .vc-top:nth-child(5n+2) { --tc: #6cb0e0; } .vc-top:nth-child(5n+3) { --tc: #8cc860; }
+.vc-top:nth-child(5n+4) { --tc: #e08aa8; } .vc-top:nth-child(5n+5) { --tc: #b49ae0; }
+.vc-top:hover { background: #fffaf0; transform: translateY(-3px); }
+.vc-top:active { transform: translateY(2px); box-shadow: 0 0 0 3px #3b2414, inset 0 6px 0 var(--tc, #e2a040), inset 0 9px 0 #3b2414; }
+.vc-top.is-on { background: #fff3c4; color: #3b2414; box-shadow: 0 0 0 3px #3b2414, inset 0 6px 0 var(--tc, #e2a040), inset 0 9px 0 #3b2414, 0 6px 0 3px #3b2414; transform: translateY(-4px); }
+.vc-top.is-done:not(.is-on) { color: #8a6a4a; }
+.vc-top i { font-size: 21px; line-height: 20px; padding: 0 4px 1px; top: -14px; right: -10px; transform: rotate(6deg); }
+/* offers: ticket stubs. A manila stub with the icon, a perforation, the ticket body */
+.vc-offs { gap: 12px; }
+.vc-off {
+  min-height: 70px; padding: 0 12px 0 0; gap: 14px; border: 0;
+  background: #fbf3dc linear-gradient(90deg, #ecc879 0 66px, transparent 66px);
+  box-shadow: 0 0 0 3px #3b2414, 4px 5px 0 3px rgba(40, 20, 8, .28);
+  clip-path: polygon(-6px -6px, 60px -6px, 60px 3px, 72px 3px, 72px -6px, calc(100% + 12px) -6px, calc(100% + 12px) calc(100% + 12px), 72px calc(100% + 12px), 72px calc(100% - 3px), 60px calc(100% - 3px), 60px calc(100% + 12px), -6px calc(100% + 12px));
+}
+.vc-off::before { left: 66px; right: auto; top: 6px; bottom: 6px; width: 0; border: 0; border-left: 3px dashed #8a6a44; }
+.vc-off:not(.vc-locked):hover { transform: translateY(-3px); background-color: #fffaf0; }
+.vc-off:not(.vc-locked):active { transform: translateY(2px); box-shadow: 0 0 0 3px #3b2414, 1px 2px 0 3px rgba(40, 20, 8, .28); }
+.vc-oi { width: 66px; height: 70px; margin: 0; background: transparent; box-shadow: none; }
+.vc-ot b { font-size: 21px; line-height: 22px; }
+.vc-ot small { font-size: 21px; line-height: 22px; }
+.vc-ot em { font-size: 21px; line-height: 22px; }
+.vc-tag { font-size: 21px; line-height: 22px; padding: 4px 8px 3px; }
+.vc-locked { background: #ece0c4 linear-gradient(90deg, #d8c8a4 0 66px, transparent 66px); box-shadow: 0 0 0 3px #6a5440, 4px 5px 0 3px rgba(40, 20, 8, .2); }
+.vc-gt b { font-size: 21px; line-height: 22px; }
+.vc-gt small { font-size: 21px; line-height: 22px; }
+.vc-gift { background: rgba(255, 250, 240, .55); border: 0; box-shadow: 0 0 0 3px #b89870; outline: 3px dashed #b89870; outline-offset: -9px; }
+.vc-chb { font-size: 21px; line-height: 24px; padding: 6px 12px 8px; }
+.vc-chb small { font-size: 21px; }
+.vc-rew { font-size: 21px; line-height: 22px; }
+@media (max-height: 640px) { .vc-chb { font-size: 21px; line-height: 22px; } }
+
 /* ================================================================ zone banner */
 .zb {
   position: absolute; inset: 0; z-index: 42; pointer-events: none; overflow: hidden; color: #3b2414;

@@ -34,6 +34,7 @@ import { BREEDS, KIND_INFO } from '../data/livestock.js';
 import { BUG_BY_ID, BUG_FARMS, EFFECTS, BUG_RARITY } from '../data/bugs.js';
 import { Transition } from './Transition.js';
 import { injectPaperCSS, openPaper, setPaperSfx } from './paper.js';
+import * as FC from './papers/cards.js'; // [v36 ui-papers] field cards
 import { Tutorial } from '../game/Tutorial.js';
 import { ynPair, confirmHTML } from './ynButtons.js'; // [v27 knobs] painted YES / NO planks
 import { speakLine } from '../audio/voiceLines.js'; // [v32] voice lines
@@ -1429,61 +1430,11 @@ export class UI {
     }
   }
 
-  showCropCard(s) {
-    const game = this.game;
-    const C2 = CROPS[s.type];
-    const F = FOOD_ITEMS[C2.item];
-    const c = s.crop || { stage: 0 };
-    const stage = CROP_STAGES[c.stage];
-    const left = Math.ceil(game.harvest.secondsLeft(s));
-    const pct = Math.round(game.harvest.progress(s) * 100);
-    const boost = game.harvest.boosts.get(s.id) || 1;
-    const sp = C2.special && FOOD_ITEMS[C2.special];
-    const stages = CROP_STAGES.map((k, i) => `<span class="chip ${i === c.stage ? 'good' : i < c.stage ? '' : 'dim'}">${i < c.stage ? '✓ ' : ''}${STAGE_NAMES[k]}</span>`).join(C2.noSeed ? '' : '<b>›</b>');
-    const html = `
-      <h2 class="center">${hasSprite(s.def.icon) ? ico(s.def.icon, 2) : ''} ${esc(s.def.name)}</h2>
-      <div class="chips center">${C2.noSeed ? `<span class="chip ${c.stage === 3 ? 'good' : ''}">${c.stage === 3 ? 'Ready!' : 'Filling up'}</span>` : stages}</div>
-      <div class="growbar"><i style="width:${pct}%"></i></div>
-      <div class="kv"><span>Status</span><b>${stage === 'ripe' ? 'Ready to harvest!' : `${STAGE_NAMES[stage]} · ready in ${left}s`}</b><span>Gives</span><b>${hasSprite(F.icon) ? ico(F.icon, 1) : ''} ${C2.yield[0]}-${C2.yield[1]} ${esc(F.name)}</b>${sp ? `<span>Lucky find</span><b>${hasSprite(sp.icon) ? ico(sp.icon, 1) : '★'} ${esc(sp.name)}</b>` : ''}<span>Growth speed</span><b>${boost > 1.01 ? `+${Math.round((boost - 1) * 100)}%` : 'normal'}</b></div>
-      <p class="center small">Sprinklers, bunnies & compost nearby grow plants faster. Rare batches give more!</p>
-      <div class="btns"><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, { onBind: (cc) => { $('#m-ok', cc).onclick = () => { this.click(); this.closeModal(); }; } });
-  }
+  showCropCard(s) { FC.cropCard(this, s); } // [v36 ui-papers] field card (src/ui/papers/cards.js)
 
-  showStorageCard(s) {
-    const game = this.game;
-    const S = STORAGE[s.type];
-    const store = game.foodStore;
-    const n = store.stored(s);
-    const forBeaver = S.for === 'beaver';
-    const contents = Object.entries(s.store || {}).filter(([, v]) => v >= 1).map(([id, v]) => `<span class="chip">${hasSprite(FOOD_ITEMS[id]?.icon) ? ico(FOOD_ITEMS[id].icon, 1) : ''} ${esc(FOOD_ITEMS[id]?.name || id)} ×${v}</span>`).join('') || '<span class="chip dim">Empty</span>';
-    const options = Object.entries(game.foodStore.inv).filter(([id, v]) => v >= 1 && (forBeaver ? FOOD_ITEMS[id]?.beaver : FOOD_ITEMS[id]?.bear)).map(([id, v]) => `<button class="btn small" data-fill="${id}">${hasSprite(FOOD_ITEMS[id]?.icon) ? ico(FOOD_ITEMS[id].icon, 1) : ''} ${esc(FOOD_ITEMS[id].name)} <b>×${Math.floor(v)}</b></button>`).join('');
-    const html = `
-      <h2 class="center">${hasSprite(s.def.icon) ? ico(s.def.icon, 2) : ''} ${esc(s.def.name)}</h2>
-      <p class="center small">${n} / ${S.cap} servings${forBeaver ? ` · crew pay left: <b>${game.beavers.credit}</b> job${game.beavers.credit === 1 ? '' : 's'}` : ''}</p>
-      <div class="chips center">${contents}</div>
-      <p class="center small">${forBeaver ? 'Beavers only work when PAID. Each serving pays a few jobs (carrots 2, corn 3, golden carrot 12!).' : 'Bears grab a side dish here. Wanted snacks make them tip!'}</p>
-      ${options ? `<div class="chips center fillopts">${options}</div>` : `<p class="center small"><b>${forBeaver ? 'No beaver food! Harvest your garden or buy a veggie crate.' : 'No produce! Harvest your garden first.'}</b></p>`}
-      <div class="btns"><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, {
-      onBind: (cc) => {
-        $('#m-ok', cc).onclick = () => { this.click(); this.closeModal(); };
-        cc.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => { store.fillStorage(s, b.dataset.fill); this.closeModal(); this.showStorageCard(s); }));
-      },
-    });
-  }
+  showStorageCard(s) { FC.storageCard(this, s); } // [v36 ui-papers]
 
-  showHutchCard(s) {
-    const game = this.game;
-    const bun = game.landAnimals.bunniesOf(s);
-    const list = bun.map((b) => `<span class="chip">${this.natImg(`${b.art}_idle`, 2) || ico('rabbit', 1)} ${esc(b.name)}${b.age < 60 ? ' (baby)' : ''}</span>`).join('') || '<span class="chip dim">Nobody home yet</span>';
-    const html = `
-      <h2 class="center">${hasSprite('rabbit') ? ico('rabbit', 2) : ''} ${esc(s.def.name)}</h2>
-      <div class="chips center">${list}</div>
-      <p class="center small">${bun.length}/4 bunnies. They fertilize crops within 3 tiles (+40% growth, luckier batches) and have babies while there's room.</p>
-      <div class="btns"><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, { onBind: (cc) => { $('#m-ok', cc).onclick = () => { this.click(); this.closeModal(); }; } });
-  }
+  showHutchCard(s) { FC.hutchCard(this, s); } // [v36 ui-papers]
 
   updateGhost() {
     const game = this.game;
@@ -1862,7 +1813,7 @@ export class UI {
     const k = kind || (cls.includes('gameover') ? 'notebook' : cls.includes('menu') ? 'book' : 'letter');
     let p;
     try {
-      p = openPaper({ kind: k, html, dismissable, root: this.root, width: width || undefined, onClose: () => { if (this.paperModal === p) this.paperModal = null; } }); // [v27 knobs] width
+      p = openPaper({ kind: k, html, dismissable, root: this.root, width: width || undefined, crisp: /\b(pp-field|cf-modal)\b/.test(cls), onClose: () => { if (this.paperModal === p) this.paperModal = null; } }); // [v27 knobs] width // [v36 ui-papers] crisp
     } catch (e) {
       console.warn('paper modal', e);
       const m = this.hud.modal, card = this.hud['modal-card'];
@@ -1927,18 +1878,9 @@ export class UI {
     this.showModal(html, { dismissable: false, onBind: (c) => { $('#m-next', c).onclick = () => { this.click(); this.closeModal(); finish(); }; } });
   }
 
-  showDiscovery(sp, f = null) {
+  showDiscovery(sp, f = null) { // [v36 ui-papers] specimen card in cards.js
     this.foxMood('laugh', 3);
-    const html = `
-      <h1 class="gold">NEW SPECIES DISCOVERED!</h1>
-      <div class="big-icon">${fishImg(sp.id, { morph: f?.g?.morph || 'normal', scale: 5, cls: 'shine' })}</div>
-      <h2 class="center">${esc(sp.name)}</h2>
-      <p class="center mut"><i>${esc(sp.latin)}</i></p>
-      <p class="center">${esc(sp.desc)}</p>
-      <div class="kv"><span>Meal size</span><b>${sp.meal}</b><span>Value</span><b>x${sp.value}</b></div>
-      ${sp.unlock === 'hybrid' ? `<p class="center">Its eggs are now on e-Buy for ${ico('coin', 1)}${this.game.speciesPrice(sp.id)}.</p>` : ''}
-      <div class="btns"><button class="btn green big" id="m-ok">Heh, lovely!</button></div>`;
-    this.showModal(html, { onBind: (c) => { $('#m-ok', c).onclick = () => { this.click(); this.closeModal(); }; } });
+    FC.discovery(this, sp, f);
     this.banner('NEW BREED', esc(sp.name));
   }
 
@@ -1988,46 +1930,7 @@ export class UI {
     });
   }
 
-  showStructureInfo(s, { sell = false } = {}) {
-    const d = s.def;
-    const bm = this.game.buildMove;
-    const refund = bm ? bm.refund(s) : Math.floor((s.paid || 0) * 0.5);
-    const lodge = d.beavers ? (this.game.beavers?.list || []).filter((b) => b.lodge === s).length : 0;
-    let extra = '';
-    if (d.food) extra += `<span>${WANT_INFO[d.food.kind] ? WANT_INFO[d.food.kind].name : d.food.kind}</span><b>${Math.floor(s.stock)} / ${d.food.max}</b>`;
-    if (d.beauty) extra += `<span>Beauty</span><b>+${d.beauty}</b>`;
-    if (d.maxHp < 90 || s.maxHp < 90) extra += `<span>Condition</span><b>${Math.max(0, Math.ceil((s.hp / s.maxHp) * 100))}%</b>`;
-    if (!s.built) extra += `<span>Construction</span><b>${Math.floor(s.progress * 100)}%</b>`;
-    const html = `
-      <div class="who"><span class="iconbox f-slot_gold">${ico(d.icon, 3)}</span><div><h2>${esc(d.name)}</h2><div class="mut">${esc(d.desc)}</div></div></div>
-      <div class="kv">${extra}</div>
-      <div class="btns">${d.gate ? `<button class="btn" id="m-gate">${s.open ? 'Close gate' : 'Open gate'}</button>` : ''}<button class="btn red" id="m-del">${ico('coin', 1)} Sell (+${refund})</button><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, {
-      onBind: (c) => {
-        $('#m-ok', c).onclick = () => { this.click(); this.closeModal(); };
-        // [v36] the building tap card is gone (BuildMove.MOVE_UI): selling asks right here, a second press sells
-        const del = $('#m-del', c);
-        const arm = () => {
-          del.dataset.armed = '1';
-          del.innerHTML = `${ico('coin', 1)} Sure? Sell +${refund}`;
-          if (lodge) del.closest('.btns')?.insertAdjacentHTML('beforebegin', `<p class="bad"><b>The ${lodge} beaver${lodge > 1 ? 's' : ''} inside move out!</b></p>`);
-        };
-        del.onclick = () => {
-          if (!del.dataset.armed) { this.click(); arm(); this.game.audio.play('coins', { volume: 0.15, pitch: 1.4 }); return; }
-          this.closeModal();
-          if (bm) bm.sell(s); else this.game.demolishAt(s.x, s.z);
-        };
-        if (sell) arm();
-        // [v36] workers / residents / upgrades used to sit on the tap card
-        const reopen = () => { if (!s.removed) this.showStructureInfo(s); };
-        this.game.staff?.decorateCard?.(c, s, { closeCard: () => this.closeModal(), renderCard: () => { this.closeModal(); reopen(); } });
-        const sb = $('.st-bm', c), btns = $('.btns', c);
-        if (sb && btns) btns.before(sb);
-        const g = $('#m-gate', c);
-        if (g) g.onclick = () => { this.game.tapStructure(s); this.closeModal(); };
-      },
-    });
-  }
+  showStructureInfo(s, opts = {}) { FC.structureInfo(this, s, opts); } // [v36 ui-papers] the building sheet (tap any building)
 
   showFishInfo(f) {
     if (openFishScope(this.game, f)) return; // Professor Reynard's Fish Scope (old card below is the fallback)
@@ -2123,42 +2026,9 @@ export class UI {
     });
   }
 
-  showNestCard(s) {
-    const game = this.game;
-    const L = game.livestock;
-    const eggs = s.eggs || [];
-    const res = L.residents(s);
-    const value = eggs.reduce((a, e) => a + L.eggValue(e), 0);
-    const eggList = eggs.map((e) => `<span class="chip ${e.golden ? 'shimmer' : ''}">${ico('egg', 1)} ${e.golden ? 'GOLDEN ' : ''}${esc(BREEDS[e.breed].name)} ${e.fertile ? `hatches ${Math.max(0, Math.ceil(e.t))}s` : '(no drake: sell it)'}</span>`).join('') || '<span class="chip">No eggs yet</span>';
-    const html = `
-      <h2 class="center">${esc(s.def.name)}</h2>
-      <p class="center small">${res.length}/${s.def.nest.cap} living here${res.length ? ': ' + res.map((b) => esc(b.name)).join(', ') : ''}</p>
-      <div class="chips center">${eggList}</div>
-      <p class="center small">Leave eggs to hatch babies, or sell them now.</p>
-      <div class="btns"><button class="btn ${eggs.length ? 'gold' : ''}" id="m-sell" ${eggs.length ? '' : 'disabled'}>${ico('coin', 1)} Collect & sell (${value})</button><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, {
-      onBind: (c) => {
-        $('#m-ok', c).onclick = () => { this.click(); this.closeModal(); };
-        $('#m-sell', c).onclick = () => { if (L.collect(s)) { this.closeModal(); } };
-      },
-    });
-  }
+  showNestCard(s) { FC.nestCard(this, s); } // [v36 ui-papers]
 
-  showFarmCard(s) {
-    const game = this.game;
-    const info = game.bugs.farmInfo(s);
-    if (!info) return;
-    const d = info.def;
-    const kinds = info.kinds.map((b) => `<span class="chip bugc" title="${esc(b.desc)}">${this.bugImg(b.id, 2)} ${esc(b.name)}${b.night ? ' ' + ico('moon', 1) : ''}</span>`).join('');
-    const html = `
-      <h2 class="center">${esc(s.def.name)}</h2>
-      <p class="center small">${info.alive}/${d.max} bugs living here${d.night ? ' (they come out at night)' : ''}</p>
-      <div class="chips center">${kinds}</div>
-      <p class="center small">While it has bugs, everything in the circle gets:</p>
-      <div class="chips center">${this.effectChips(d.aura) || '<span class="chip">Food for ducks & geese</span>'}</div>
-      <div class="btns"><button class="btn green" id="m-ok">OK</button></div>`;
-    this.showModal(html, { onBind: (c) => { $('#m-ok', c).onclick = () => { this.click(); this.closeModal(); }; } });
-  }
+  showFarmCard(s) { FC.farmCard(this, s); } // [v36 ui-papers]
 
   // delivered parcels wait on the ground with a TAP! tag
   updateParcelTags() {

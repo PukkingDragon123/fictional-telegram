@@ -89,3 +89,20 @@ body.cine .stp, body.lab-full .stp, body.feast-cam .stp, body.home-mode .stp { d
   .stp-slot { width: 44px; height: 44px; }
   .stp-name { font-size: 16px; }
 }
+
+/* [v36 ui-papers] crisp 21 px print on the shelf, a painted close plank, pencil sketches in the empty cubbies */
+.stp { padding: 8px 10px 10px; }
+.stp-sign { padding: 4px 6px 4px 4px; gap: 8px; box-shadow: 0 3px 0 #2a1a14, inset 0 -3px 0 #e2c992; }
+.stp-name { font-size: 21px; line-height: 22px; letter-spacing: 1px; }
+.stp-fill { font-size: 21px; line-height: 22px; }
+.stp-fill i { font-size: 21px; }
+.stp-fill em { padding: 1px 6px 2px; }
+button.stp-x.fk-btn { width: auto; height: auto; margin-left: 6px; }
+.stp-slot { width: 56px; height: 56px; }
+.stp-slots { max-width: calc(6 * 60px); gap: 6px; }
+.stp-slot.empty { opacity: 1; background: #3a2414; }
+.stp-slot.empty .fk-sketch { opacity: .75; filter: invert(1) sepia(.6) brightness(.95); }
+.stp-n { font-size: 21px; line-height: 22px; min-width: 24px; }
+.stp-meter { height: 15px; margin-top: 8px; }
+.stp-info { max-width: calc(6 * 60px); margin-top: 8px; font-size: 21px; line-height: 24px; }
+.stp-none { font-size: 21px; }
