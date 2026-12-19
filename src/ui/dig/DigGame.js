@@ -15,6 +15,7 @@ import { Grid, render } from '../bagArt.js';
 import { spriteImg, hasSprite } from '../sprites.js';
 import { injectDigCSS } from './digCss.js';
 import { injectPanelKit, pkWire } from '../physical/panelKit.js'; // [v35 ui-panels]
+import { openDigPit3D } from '../../game/dig/fossil3d/DigPit3D.js'; // [v36 fossil3d]
 
 const AW = 136, AH = 94; // art size (frame included)
 const TX = 8, TY = 8, TW = 120, TH = 78; // the tray inside the crate
@@ -56,7 +57,13 @@ function cursors() {
   return CURSORS;
 }
 
-export function openDigGame(game, opts) { return new DigGame(game, opts); }
+// [v36 fossil3d] the dig is a 3D voxel pit scene now (src/game/dig/fossil3d/DigPit3D.js); the flat tray
+// below is kept behind this flag. Same options, same onDone(result) contract.
+export const DIG_3D = { on: true };
+export function openDigGame(game, opts) {
+  if (DIG_3D.on && game?.renderer && game.rig) { try { return openDigPit3D(game, opts); } catch (e) { console.warn('[dig3d] falling back to the tray', e); } }
+  return new DigGame(game, opts);
+}
 
 class DigGame {
   constructor(game, { find, siteName = 'Dig site', has = () => false, onDone = () => {}, tip = '' }) {

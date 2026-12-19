@@ -306,7 +306,7 @@ class DigSite {
         obj.getWorldPosition(_v); _v.y += y;
         const q = game.rig.worldToScreen(_v, game.renderer);
         const R = Math.max(26, Math.min(70, 0.4 / (game.rig.wupp || 0.045)));
-        if (q.visible !== false && (q.x - sx) ** 2 + (q.y - sy) ** 2 < R * R) { this.openBench(tab); return true; }
+        if (q.visible !== false && (q.x - sx) ** 2 + (q.y - sy) ** 2 < R * R) { this.openBench(tab, _v.clone()); return true; } // [v36 fossil3d] iris on the bench
       }
     }
     return false;
@@ -323,6 +323,7 @@ class DigSite {
     this.dig = openDigGame(game, {
       find: s.find, siteName: s.name || 'Dig site', has: (id) => this.has(id),
       tip: near ? pick(SNAPP.siteHints) : '',
+      from: { x: s.x, y: (game.grid?.groundAt?.(s.x, s.z) || 0) + 0.3, z: s.z }, // [v36 fossil3d] the iris closes on the mound
       onDone: (res) => { this.digOpen = false; this.dig = null; if (res) this.dug(s, res); },
     });
   }
@@ -345,9 +346,9 @@ class DigSite {
   }
 
   // ------------------------------------------------------------------ the bench (inventory)
-  openBench(tab = 'bench') {
+  openBench(tab = 'bench', from = null) {
     if (!this.zoneOpen()) return;
-    return openLabBench(this, { tab });
+    return openLabBench(this, { tab, from }); // [v36 fossil3d] from: where the iris closes
   }
   crate() { return this.S.items.filter((it) => !it.clean); }
   item(uid) { return this.S.items.find((it) => it.uid === uid) || null; }

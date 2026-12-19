@@ -14,6 +14,7 @@ import { findPix, crustPix, findURL, silhouettePix, pixURL } from './findArt.js'
 import { spriteImg, hasSprite } from '../sprites.js';
 import { injectDigCSS } from './digCss.js';
 import { injectPanelKit, pkScrews, pkX, pkEmpty, pkWire } from '../physical/panelKit.js'; // [v35 ui-panels]
+import { openLabBench3D, labBench3DOpen } from '../../game/dig/fossil3d/LabBench3D.js'; // [v36 fossil3d]
 
 const NT = import.meta.glob('../NpcTalk3D.js', { eager: true })['../NpcTalk3D.js'] || {};
 const BW = 112, BH = 76;
@@ -69,12 +70,16 @@ const ico = (n, s = 2) => (hasSprite(n) ? spriteImg(n, s, 'lb-ico') : '');
 const hsh = (x, y, s = 0) => { let h = (Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 let current = null;
+// [v36 fossil3d] Snapp's bench is a 3D scene in his hut now (src/game/dig/fossil3d/LabBench3D.js); the flat
+// panel below is kept behind this flag. Same call, same tabs ('bench' | 'collection' | 'vial').
+export const BENCH_3D = { on: true };
 export function openLabBench(sys, opts = {}) {
+  if (BENCH_3D.on && sys?.game?.renderer && sys.game.rig) { try { return openLabBench3D(sys, opts); } catch (e) { console.warn('[bench3d] falling back to the panel', e); } }
   current?.close?.();
   current = new LabBench(sys, opts);
   return current;
 }
-export const labBenchOpen = () => !!current;
+export const labBenchOpen = () => !!current || labBench3DOpen();
 
 class LabBench {
   constructor(sys, { tab = 'bench' } = {}) {
