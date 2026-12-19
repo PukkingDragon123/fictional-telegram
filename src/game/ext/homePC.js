@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { HUT } from '../../world/worldgen.js';
 import { Bedtime } from '../Bedtime.js';
 import { openHomePC } from '../../ui/HomePC.js';
+import { openDeskReport, DESK3D } from './deskReport.js'; // [v36 desk3d] the report as Reynard's desk in 3D
 import { openWardrobe } from '../../ui/Wardrobe.js';
 import { WARDROBE } from '../../entities/foxOutfits.js';
 import { setFoxStyle } from '../../entities/foxProps.js';
@@ -375,6 +376,7 @@ class HomePCSystem {
     } else if (f && !this.seated && this.lookAt) this.turnFox(Math.atan2(this.lookAt.x - f.root.position.x, this.lookAt.z - f.root.position.z), dt * 5);
     // steam off the desk mug, the room, the fox, the camera
     room.update(dt, this.t);
+    this.pc?.update?.(dt); // [v36 desk3d] the desk scene ticks with the room
     f?.update(dt);
     if (this.camK != null && this.camFrom && this.camTo) {
       this.camK = Math.min(1, this.camK + dt / (this.camDur || 0.8));
@@ -663,16 +665,20 @@ class HomePCSystem {
     let resolveEnd;
     const ended = new Promise((res) => { resolveEnd = res; });
     const root = document.getElementById('ui') || document.body;
-    this.pc = openHomePC(root, {
+    const desk = DESK3D.enabled; // [v36 desk3d] the desk scene; false -> the 2D BOOKS.EXE form
+    const pcOpts = {
       mode, history: H, index,
       sfx: (n, o) => this.sfx(n, (o && o.volume) || 0.35, o || {}),
       onBed: () => resolveEnd('bed'),
       onClose: () => resolveEnd('close'),
-    });
+    };
+    this.pc = desk ? openDeskReport(this, pcOpts) : openHomePC(root, pcOpts);
     document.body.classList.add('pc-mode');
-    this.setView(this.viewForRect(this.pc.freeRect()), 0.8);
-    this._onResize = () => { if (this.pc && this.camK == null) this.setView(this.viewForRect(this.pc.freeRect()), 0.3); };
-    addEventListener('resize', this._onResize);
+    if (!desk) {
+      this.setView(this.viewForRect(this.pc.freeRect()), 0.8);
+      this._onResize = () => { if (this.pc && this.camK == null) this.setView(this.viewForRect(this.pc.freeRect()), 0.3); };
+      addEventListener('resize', this._onResize);
+    }
     if (mode === 'evening' && entry) this.react(entry, tk).catch((e) => { if (!tk.cancelled) console.warn('[homePC] react', e); });
     else if (mode === 'visit') this.browseChat(tk);
     const how = await ended;
@@ -693,7 +699,7 @@ class HomePCSystem {
     if (!f || !text) return null;
     const dur = Math.min(5.2, 1.6 + text.length * 0.055);
     f.talk?.(text);
-    return this.game.say({ getWorldPos: (v) => { f.headTop(v); v.y -= 0.02; return v; } }, text, { voice: 'fox', size: 'm', key: 'homepc', dur, ...o });
+    return this.game.say({ getWorldPos: (v) => { if (this.pc?.speakAt) return this.pc.speakAt(v); f.headTop(v); v.y -= 0.02; return v; } }, text, { voice: 'fox', size: 'm', key: 'homepc', dur, ...o }); // [v36 desk3d] off-shot at the desk
   }
 
   // Reynard reads the screen and lets you have it (or basks in it)
@@ -1007,6 +1013,7 @@ class HomePCSystem {
   /** Input.js: every canvas press while the room is up comes here */
   onDown(e) {
     if (!this.roomActive) return false;
+    if (this.pc?.onDown?.(e)) return true; // [v36 desk3d] the desk scene takes its own clicks
     this.game.ui?.advanceBubble?.();
     if (this.mode !== 'visit' || this.state !== 'inside' || this.pc || this.sitting || this.wd) return true;
     const q = this.local(e);
