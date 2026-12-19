@@ -1,0 +1,113 @@
+/* [v36 ui-hudbits] Painted skins for the small HUD bits (art: src/ui/kit/hudbits.js). Each skinned element
+   gets its own art at its own size in --hb-art (2 CSS px per art px); --hb-ox / --hb-oy are the 0/1 px nudges
+   that keep its box an even number of px (so -50% centring never lands on a half pixel). Hard offset shadows
+   are painted into the art; nothing here blurs, curves or smooth-fades. */
+html body .hbk.hbk {
+  border: 0 !important; border-image: none !important; border-radius: 0 !important; box-shadow: none !important;
+  background: var(--hb-art) no-repeat 0 0 / var(--hb-art-size) !important;
+  image-rendering: pixelated; filter: none;
+}
+
+/* ------------------------------------------------ 1. brass nameplate: the toolbar / camera pad name tooltip */
+.hb-fx .hb-label.hbk {
+  padding: 7px calc(26px + var(--hb-ox, 0px)) calc(13px + var(--hb-oy, 0px)) 26px;
+  color: #3b2414; text-align: center;
+}
+.hb-fx .hb-label.hbk b { font: 400 18px/20px var(--font-title), monospace; color: #3b2414; }
+.hb-fx .hb-label.hbk.new b { color: #b3342b; font-size: 20px; line-height: 22px; }
+.hb-fx .hb-label.hbk small { font: 400 14px/16px var(--font-body), monospace; color: #6b4220; margin-top: 1px; }
+.hb-fx .hb-label.hbk kbd {
+  margin-left: 8px; padding: 0 4px 0 5px; vertical-align: 1px;
+  font: 400 14px/16px var(--font-title), monospace; color: #3b2414;
+  background: #fbf1d6; border: 2px solid #2a1a14; box-shadow: inset 0 -2px 0 #d9c296, 0 2px 0 #2a1a14;
+}
+/* it drops from the plate's hook: a short swing in whole pixels */
+.hb-fx .hb-label.hbk.on { animation: hbk-hang .3s steps(5) both; }
+@keyframes hbk-hang { 0% { translate: 0 -8px; opacity: 0; } 40% { translate: 0 2px; opacity: 1; } 70% { translate: 0 -2px; } 100% { translate: 0 0; } }
+
+/* ------------------------------------------------ 2. pinned paper tags: hover tips */
+html body #ui #tip.hbk, html body #ui #toolhint.hbk { /* pin: 4 art px over the top edge */
+  padding: 15px calc(14px + var(--hb-ox, 0px)) calc(11px + var(--hb-oy, 0px)) 12px;
+  color: #3b2414; font-family: var(--font-body), monospace; font-size: 16px; line-height: 20px;
+}
+html body #ui #tip.hbk { max-width: 300px; }
+html body #ui #tip.hbk b { font-family: var(--font-title), monospace; font-weight: 400; font-size: 17px; color: #3b2414; }
+html body #ui #tip.hbk .mut { color: #7a5c40; }
+html body #ui #tip.hbk .bad { color: #b3342b; }
+html body #ui #toolhint.hbk .k { color: #a0521e; }
+html body #ui #tip.hbk:not(.hidden), html body #ui #toolhint.hbk:not(.hidden) { animation: hbk-pin .22s steps(4) both; }
+@keyframes hbk-pin { 0% { translate: 0 -6px; opacity: 0; } 50% { translate: 0 1px; opacity: 1; } 100% { translate: 0 0; } }
+
+/* the food shelf's nameplate: the same paper (taped, no pin), standing straight so its pixels stay whole */
+.fp .fp-plate .fp-tag.hbk { transform: none; padding: 7px calc(14px + var(--hb-ox, 0px)) calc(12px + var(--hb-oy, 0px)) 12px; }
+.fp .fp-plate.fp-hov .fp-tag.hbk { background: var(--hb-art) no-repeat 0 0 / var(--hb-art-size) !important; }
+.fp .fp-plate.fp-flip .fp-tag.hbk { animation: hbk-flip .32s steps(5) both; }
+@keyframes hbk-flip { 0% { translate: 0 12px; scale: .8; opacity: 0; } 50% { translate: 0 -3px; scale: 1.04; opacity: 1; } 100% { translate: 0 0; scale: 1; } }
+.fp .fp-plate .fp-tag.hbk::before { top: -9px; }
+.fp .fp-plate .fp-tag.hbk .fp-chip { background: #fffaf0; border: 2px solid #8a6a44; box-shadow: 0 2px 0 #c4a672; padding: 1px 3px 1px 1px; }
+.fp .fp-plate .fp-tag.hbk .fp-chip.fp-who { background: #eef6e2; border-color: #5c8a4a; box-shadow: 0 2px 0 #9cbc84; }
+.fp .fp-plate .fp-tag.hbk .fp-sep { background: #b89a6a; }
+
+/* ------------------------------------------------ 3. toasts: stamped tickets that slap down */
+html body #ui .toast.hb-ticket.hbk {
+  min-height: 48px; padding: 10px calc(18px + var(--hb-ox, 0px)) calc(12px + var(--hb-oy, 0px)) 60px;
+  font: 400 18px/22px var(--font-title), monospace; color: #3b2414; white-space: nowrap;
+  animation: hbk-slap .36s steps(6) both;
+}
+html body #ui .toast.hb-ticket.hbk.bad { color: #b3342b; }
+html body #ui .toast.hb-ticket.hbk.good { color: #2f6f3a; }
+html body #ui .toast.hb-ticket.hbk b { font-weight: 400; color: #3b2414; }
+html body #ui .toast.hb-ticket.hbk.out { animation: hbk-tear .3s steps(4) forwards; }
+@keyframes hbk-slap {
+  0% { transform: translateY(-14px) scale(1.5); opacity: 0; }
+  35% { transform: translateY(2px) scale(.94, 1.06); opacity: 1; }
+  60% { transform: translateY(0) scale(1.04, .96); }
+  80% { transform: translateX(-2px); }
+  100% { transform: none; }
+}
+@keyframes hbk-tear { 0% { transform: none; opacity: 1; } 40% { transform: translateY(-4px); } 100% { transform: translate(14px, -10px); opacity: 0; } }
+
+/* ------------------------------------------------ 4. Reynard's memo on a clipboard */
+html body #ui #fox .say.hb-memo.hbk {
+  min-width: 280px; margin-bottom: 10px;
+  padding: 20px calc(24px + var(--hb-ox, 0px)) calc(22px + var(--hb-oy, 0px)) 22px;
+  color: #2a1a14;
+}
+html body #ui #fox .say.hb-memo.hbk > b { display: block; height: 20px; font: 400 20px/20px var(--font-title), monospace; color: #c05a1e; letter-spacing: 1px; padding-left: 2px; }
+html body #ui #fox .say.hb-memo.hbk > p { margin: 10px 0 10px; padding: 0 2px; font: 400 20px/24px var(--font-body), monospace; color: #2a1a14; }
+html body #ui #fox .say.hb-memo.hbk > p b { font-weight: 400; color: #c05a1e; }
+html body #ui #fox:not(.hidden) .say.hb-memo { animation: hbk-board .42s steps(7) both; transform-origin: 0 100%; }
+@keyframes hbk-board { 0% { transform: translate(-20px, 24px) scale(.7); opacity: 0; } 45% { transform: translateY(-4px) scale(1.04, .97); opacity: 1; } 70% { transform: scale(.98, 1.02); } 100% { transform: none; } }
+
+/* the plank button: three painted states (normal / hover / down) */
+html body #ui #fox-ok.hb-plank.hbk {
+  float: right; height: auto; min-width: 96px; margin: 0 -4px 0 8px; padding: 7px calc(22px + var(--hb-ox, 0px)) calc(13px + var(--hb-oy, 0px)) 22px;
+  font: 400 20px/20px var(--font-title), monospace; color: #fdf4d8; text-shadow: 2px 2px 0 #3b2414;
+  cursor: pointer; transition: none; transform: none;
+}
+html body #ui #fox-ok.hb-plank.hbk:hover { background-image: var(--hb-art-h) !important; translate: 0 -2px; }
+html body #ui #fox-ok.hb-plank.hbk:active { background-image: var(--hb-art-d) !important; translate: 0 0; padding-top: 11px; padding-bottom: calc(9px + var(--hb-oy, 0px)); }
+html body #ui #fox-ok.hb-plank.hbk:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
+
+/* ------------------------------------------------ 5. the creature-cam chip: a film clapperboard */
+html body #ui .trackchip.hb-slate.hbk {
+  padding: 18px calc(10px + var(--hb-ox, 0px)) calc(10px + var(--hb-oy, 0px)) 12px; gap: 10px;
+  color: #f4f1e0; filter: none;
+}
+html body #ui .trackchip.hb-slate.hbk::before {
+  content: ''; position: absolute; left: 0; top: 0; width: var(--hb-bar-w, 100%); height: 14px; pointer-events: none;
+  background: var(--hb-bar) no-repeat 0 0 / 100% 100%; image-rendering: pixelated; transform-origin: 4px 6px;
+}
+html body #ui .trackchip.hb-slate.hb-clap::before { animation: hbk-clap .5s steps(5) .2s both; }
+@keyframes hbk-clap { 0% { transform: rotate(-16deg); } 55% { transform: rotate(-16deg); } 80% { transform: translateY(1px); } 100% { transform: none; } }
+html body #ui .trackchip.hb-slate.hbk b { color: #f4f1e0; text-shadow: none; font-size: 20px; }
+html body #ui .trackchip.hb-slate.hbk .tc-rec { color: #ff7a66; }
+html body #ui .trackchip.hb-slate.hbk .tc-x {
+  width: 22px; height: 24px; padding-bottom: 4px; box-shadow: none; transition: none;
+  background: var(--hb-knob) no-repeat 0 0 / 22px 24px; image-rendering: pixelated;
+}
+html body #ui .trackchip.hb-slate.hbk .tc-x img { filter: brightness(.22); }
+html body #ui .trackchip.hb-slate.hbk:hover .tc-x { transform: translateY(-2px); }
+html body #ui .trackchip.hb-slate.hbk:active .tc-x { transform: translateY(2px); }
+
+@media (prefers-reduced-motion: reduce) { .hbk, .hbk::before { animation-duration: 1ms !important; } }

@@ -403,6 +403,34 @@ export function pixelArrowButton(dir = 'left', { size = 2 } = {}) {
   return b;
 }
 
+// [v36 ui-hudbits] open panels / books / sheets the passing remarks should slip under: any big, visible,
+// clickable layer stacked over the world (direct children of #ui, #overlay and body), minus the HUD itself
+const NOT_PANELS = '.bb-layer, #toolbar, .toolbar, .campad, .hud, .hud2, .hb-fx, .fp, .dt, .qn, .bigclock-host, .fox-notifier, .eggtray, .cinebars, .trackchip, #toasts, .toasts, #tip, #toolhint, canvas, script, style';
+function openPanelRects(layer, W, H) {
+  const out = [];
+  W = W || innerWidth; H = H || innerHeight;
+  const min = W * H * 0.045;
+  const seen = new Set();
+  const visit = (el, depth) => {
+    if (el === layer || seen.has(el) || el.matches(NOT_PANELS) || el.contains(layer)) return;
+    seen.add(el);
+    const r = el.getBoundingClientRect();
+    if (r.width * r.height < min || r.bottom < 0 || r.right < 0) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.2 || el.classList.contains('hidden')) return;
+    // a click-through host (pointer-events: none) is not a panel itself, but what it holds may be
+    if (cs.pointerEvents === 'none') { if (depth < 2) for (const c of el.children) visit(c, depth + 1); return; }
+    // a full-screen layer counts (e-Buy's laptop, a book, a modal) unless it hosts the world view itself
+    const full = r.width >= W * 0.96 && r.height >= H * 0.96;
+    if (full && [...el.querySelectorAll('canvas')].some((c) => { const q = c.getBoundingClientRect(); return q.width >= r.width * 0.9 && q.height >= r.height * 0.9; })) return;
+    out.push({ x: r.left, y: r.top, w: r.width, h: r.height, full });
+  };
+  for (const host of [document.getElementById('ui'), document.getElementById('overlay'), document.body]) {
+    if (host) for (const el of host.children) visit(el, 0);
+  }
+  return out;
+}
+
 // ============================================================================
 // BUBBLES
 // ============================================================================
@@ -541,6 +569,10 @@ export class Bubbles {
     this._setText(b, text);
     this._ro?.observe(b.content);
     this.list.push(b);
+    if (!b.wait) { // [v36 ui-hudbits] never a tower of chatter: the oldest passing remark makes room
+      const chat = this.list.filter((x) => !x.closing && !x.wait && x.key !== 'notify' && x !== b);
+      while (chat.length > 2) this._close(chat.shift(), undefined);
+    }
     this.sfx('pop_in', { volume: mood === 'whisper' ? 0.3 : 0.6, pitch: mood === 'shout' ? 0.8 : 1 + Math.random() * 0.15 });
     if (REDUCED) el.classList.add('bb-reduced');
 
@@ -616,6 +648,7 @@ export class Bubbles {
         /* ignore */
       }
     }
+    if (!b.wait) cps = Math.max(cps, 55); // [v36 ui-hudbits] chatter / notes fill their (pre-sized) bubble fast: no big empty balloon
     cps *= textSpeed(); // [v26 menu]
     if (REDUCED) cps = 1e4;
     b.cps = cps;
@@ -768,6 +801,8 @@ export class Bubbles {
     this._W = this.root.clientWidth || innerWidth;
     this._H = this.root.clientHeight || innerHeight;
     const live = this.list.filter((b) => !b.closing);
+    const now = performance.now();
+    if (!this._occT || now - this._occT > 250) { this._occT = now; this._occ = openPanelRects(this.layer, this._W, this._H); } // [v36 ui-hudbits]
     for (const b of live) this._tick(b, dt);
     this._layout(live, dt);
   }
@@ -847,7 +882,9 @@ export class Bubbles {
     }
     // de-overlap: older bubbles get pushed up (stack), side-by-side ones nudge apart
     const g = 9 * S; // [v33 paper] room for the cloud puffs
-    for (let it = 0; it < 4; it++) {
+    const clampT = (b) => { b.tx = clamp(b.tx, pad, Math.max(pad, W - b.w - pad)); b.ty = clamp(b.ty, pad + MARGIN * S * 0.3, Math.max(pad, H - b.h - pad)); }; // [v36 ui-hudbits]
+    for (let it = 0; it < 10; it++) {
+      for (const b of arr) clampT(b);
       for (let i = 0; i < arr.length; i++)
         for (let j = i + 1; j < arr.length; j++) {
           const A = arr[i], B = arr[j];
@@ -859,16 +896,24 @@ export class Bubbles {
             A.tx += (s * ox) / 2;
             B.tx -= (s * ox) / 2;
           } else {
-            // older (A) goes above newer (B)
-            if (A.ty + A.h / 2 <= B.ty + B.h / 2) A.ty -= oy;
+            // older (A) goes above newer (B); [v36 ui-hudbits] a passing remark makes way for a line that waits for you
+            if (A.wait !== B.wait) { const m = A.wait ? B : A, o = A.wait ? A : B; m.ty += m.ty + m.h / 2 <= o.ty + o.h / 2 ? -oy : oy; }
+            else if (A.ty + A.h / 2 <= B.ty + B.h / 2) A.ty -= oy;
             else B.ty -= oy;
           }
         }
     }
     const k = 1 - Math.exp(-dt * 14);
+    // [v36 ui-hudbits] a tail that would cut through another bubble is tucked away; passing remarks go under open panels
+    const occ = this._occ || [];
+    const hits = (r, x0, y0, x1, y1) => r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0;
     for (const b of arr) {
-      b.tx = clamp(b.tx, pad, Math.max(pad, W - b.w - pad));
-      b.ty = clamp(b.ty, pad + MARGIN * S * 0.3, Math.max(pad, H - b.h - pad));
+      clampT(b);
+      const cx = clamp(b.ax, b.tx + 6 * S, b.tx + b.w - 6 * S), y0 = b.ty + b.h, y1 = b.ay;
+      b.noTail = y1 > y0 && arr.some((o) => o !== b && hits({ x: o.tx, y: o.ty, w: o.w, h: o.h }, Math.min(cx, b.ax) - 2 * S, y0 + S, Math.max(cx, b.ax) + 2 * S, y1));
+      b.el.classList.toggle('bb-under', !b.wait && occ.some((r) => (!r.full || b.key !== 'notify') && hits(r, b.tx, b.ty, b.tx + b.w, b.ty + b.h))); // the corner fox's own note stays with him
+    }
+    for (const b of arr) {
       if (!b.init) {
         b.x = b.tx;
         b.y = b.ty;
@@ -896,7 +941,7 @@ export class Bubbles {
     const x = Math.round(b.x / S) * S, y = Math.round(b.y / S) * S;
     const tipDx = b.ax != null ? clamp(Math.round((b.ax - (x + (b.bw * S) / 2)) / S), -(b.bw / 2) - 14, b.bw / 2 + 14) : 0;
     let tailLen = b.ay != null ? Math.round((b.ay - (y + b.bh * S)) / S) : TAIL_DEF;
-    tailLen = !Number.isFinite(tailLen) ? TAIL_DEF : tailLen < 3 ? 0 : Math.min(tailLen, TAIL_MAX);
+    tailLen = !Number.isFinite(tailLen) ? TAIL_DEF : tailLen < 3 || b.noTail ? 0 : Math.min(tailLen, TAIL_MAX);
     const inf = INFLATE[Math.min(INFLATE.length - 1, b.infK || 0)];
     const key = `${b.bw},${b.bh},${tipDx},${tailLen},${b.frame},${inf}`;
     if (key !== b.geomKey) {

@@ -39,3 +39,7 @@ body:not(.at-title):not(.cine) #ui .campad.cp35 .cp { animation: cp35-pop .42s s
 #ui .campad.cp35.cp-col .cp-rot::before { left: 3px; right: 3px; top: -8px; bottom: auto; width: auto; height: 4px; background: linear-gradient(#3b2414 0 2px, #c98f55 2px 4px); }
 
 @media (prefers-reduced-motion: reduce) { #ui .campad.cp35 .cp, #ui .campad.cp35 .cp > img { animation-duration: 1ms !important; } }
+
+/* [v36 ui-hudbits] the pad sits on a painted walnut board (src/ui/kit/hudbits.js padArt: mitred rim, wavy
+   grain, iron bolts) instead of the flat 9-slice strip; the board's 5 art px rim is padding now */
+#ui .campad.cp35.hbk { padding: 10px; filter: none; }

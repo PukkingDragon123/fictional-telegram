@@ -19,6 +19,7 @@
 // [data-feature], classes .locked .active .pulse.
 import './hotbar.css';
 import { iconAnim, iconFactor } from './iconAnim.js';
+import { installHudBits } from './hudbits.js'; // [v36 ui-hudbits] painted skins: nameplate, tips, tickets, memo, slate
 
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +92,7 @@ export class Hotbar {
     // now and then one icon does its little thing (never two at once, never while you look elsewhere)
     this.idleT = 4;
     this._idleI = setInterval(() => this._idle(), 1000);
+    try { installHudBits(ui); } catch (e) { console.warn('hudbits', e); } // [v36 ui-hudbits]
   }
 
   // ------------------------------------------------------------ icon animations

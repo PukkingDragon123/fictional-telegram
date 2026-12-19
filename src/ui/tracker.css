@@ -125,3 +125,22 @@
    (the lab, the classroom, the home PC, the house, bedtime, cutscenes) where they floated over the art */
 body.lab-mode .dt, body.lab-full .dt, body.pc-mode .dt, body.lt-pc .dt, body.class-mode .dt, body.home-mode .dt,
 body.bedtime-mode .dt, body.cine .dt, body.cutscene-on .dt, body.mbk-reading .dt { display: none; }
+
+/* [v36 ui-hudbits] crisp, hand-stamped details (art: src/ui/kit/hudbits.js):
+   the tags hang straight (a CSS tilt smeared every pixel), the moose window's ring is a painted worn postmark
+   (was a dashed CSS circle), the item name reads at 18 px, and "delivered" is a painted rubber stamp. */
+.dt-tag { --r: 0deg !important; transform: none; }
+.dt-tag:hover { transform: translateX(4px); }
+.dt-tag:active { transform: translate(4px, 2px); }
+.dt-ico::before { border: 0; border-radius: 0; background: var(--hb-postmark) no-repeat 0 0 / 54px 54px; image-rendering: pixelated; }
+.dt-lbl { height: 18px; font-family: var(--font-title); font-size: 18px; line-height: 19px; color: #3b2414; }
+.dt-ph { margin-top: 2px; }
+.dt-stamp {
+  width: 42px; height: 42px; left: 98px; top: 38px; border: 0; border-radius: 0; box-shadow: none; transform: none;
+  background: var(--hb-dtstamp) no-repeat 0 0 / 42px 42px; image-rendering: pixelated; mix-blend-mode: normal; -webkit-mask: none; mask: none;
+}
+.dt-stamp svg { display: none; }
+.dt-p-delivered .dt-stamp { opacity: 1; animation: hbk-dtstamp .34s steps(5) both; }
+@keyframes hbk-dtstamp { 0% { transform: scale(2.4); opacity: 0; } 55% { transform: scale(.9, 1.08); opacity: 1; } 80% { transform: scale(1.05, .96); } 100% { transform: none; } }
+.dt-thx { transform: none; }
+@keyframes dt-thx { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }

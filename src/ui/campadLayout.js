@@ -7,7 +7,7 @@
 // piece (toolbar, food shelf, egg tray, blueprint sheet), left side first, then the right; each as the usual
 // block, one row, or one column. The first spot clear of every HUD piece wins (else the least covered one).
 // Re-checks when the HUD pieces move (food shelf shown / hidden, blueprint, resize).
-const OBSTACLES = ['#toolbar', '.fp.fp-on', '.qn', '.qn-peek', '.hud2', '.bigclock-host', '#b-menu', '.eggtray', '.bp-sheet', '.fsm-strip', '.fox-notifier']; // [v35 ui-hud] + the corner fox (the pad sat on him at 960x540 in build mode)
+const OBSTACLES = ['#toolbar', '.fp.fp-on', '.qn', '.qn-peek', '.hud2', '.bigclock-host', '#b-menu', '.eggtray', '.bp-sheet', '.fsm-strip', '.fox-notifier', '#fox']; // [v36 ui-hudbits] + Reynard's memo (it sat on the pad's column at 960x540) // [v35 ui-hud] + the corner fox (the pad sat on him at 960x540 in build mode)
 const DOCKED = ['#toolbar', '.fp.fp-on', '.eggtray', '.bp-sheet'];
 const GAP = 6, MARGIN = 10;
 const MODES = ['', 'cp-row', 'cp-col'];

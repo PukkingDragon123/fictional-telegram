@@ -307,3 +307,6 @@
 .bb-arrowbtn:active { transform: scale(1.1, 0.86); }
 
 .bb-reduced *, .bb-reduced { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; }
+
+/* [v36 ui-hudbits] a passing remark slips under an open panel instead of sitting on it (Bubbles.js) */
+.bb.bb-under { opacity: 0; transition: opacity 0.1s steps(2); }

@@ -153,7 +153,8 @@ html body .ind-pc .btn img { width: 18px; height: 18px; }
 /* [v36 ui-papers] ledger + grid card: 21 px print, counters on tags, icon rows, chips with sprites */
 .ind-pc .sec > b { font-size: 21px; letter-spacing: 1px; }
 .ind-pc .st { font-size: 21px; }
-.ind-pc h2 { font-size: 42px; line-height: 42px; }
+.ind-pc h2 { font-size: 34px; line-height: 36px; }
+.ind-clip .ind-pc .who { padding-right: 176px; } /* [v36] the title stays clear of the air stamp */
 .ind-pc .meter { height: calc(var(--P) * 9); margin-top: 6px; }
 .ind-pc .fk-tags { margin: 14px 0 4px; gap: 12px; }
 .ind-pc .fk-tag { min-width: 104px; padding-top: 10px; }
