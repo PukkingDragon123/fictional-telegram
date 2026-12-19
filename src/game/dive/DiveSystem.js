@@ -17,7 +17,8 @@
 //   harvests, pearls, dives, hoops, litter, seenWreck, seenWhiskers }
 // Debug (console): __game.dive.debugUnlock(), .debugEnter(), .debugFarms(), .play('buff_in'), .hire('creel', { free: true })
 import * as THREE from 'three';
-import { LAKE, CATCHES, CATCH_BY_ID, GEAR, GEAR_ORDER, FARMS, DIVE_QUEST_IDS, DIVE_ZONES } from '../../data/dive.js';
+import { LAKE, CATCHES, CATCH_BY_ID, GEAR, GEAR_ORDER, FARMS, DIVE_QUEST_IDS, DIVE_ZONES, DIVE_SWIM } from '../../data/dive.js';
+import { LakeView } from './LakeView.js'; // [v36 lake] tap the lake: the iso underwater view
 import { RESEARCH } from '../../data/research.js';
 import { SPECIES_BY_ID } from '../../data/species.js';
 import { rollGenes, rarityOf } from '../genes.js';
@@ -27,7 +28,11 @@ import { DiveFarms } from './farms.js';
 import { DIVE_SCENES } from './scenes.js';
 import { makeLakeCamp, makeDiveDock, makeDiveShack, makeDiveBuoy, makeReedClump, makeLakeLily } from '../../entities/diveModels.js';
 
-const NEXT_SCENE = { dv_catch: 'buff_in', dv_lesson1: 'flippers', dv_lesson2: 'farm_talk', dv_farm: 'helmet_talk', dv_helmet: 'graduation', dv_whiskers: 'whiskers_out' };
+const NEXT_SCENE = DIVE_SWIM
+  ? { dv_catch: 'buff_in', dv_lesson1: 'flippers', dv_lesson2: 'farm_talk', dv_farm: 'helmet_talk', dv_helmet: 'graduation', dv_whiskers: 'whiskers_out' }
+  : { dv_catch: 'buff_in', dv_whiskers: 'whiskers_out' }; // [v36 lake] no swimming: no lessons, farm or helmet beats
+const SWIM_SCENES = ['flippers', 'farm_talk', 'helmet_talk', 'graduation']; // [v36 lake] never queued without DIVE_SWIM
+const SWIM_QUESTS = ['dv_lesson1', 'dv_lesson2', 'dv_farm', 'dv_helmet'];
 const pickW = (list) => { let x = Math.random() * list.reduce((a, [, w]) => a + w, 0); for (const [id, w] of list) { x -= w; if (x <= 0) return id; } return list[0][0]; };
 const _v = new THREE.Vector3();
 
@@ -35,6 +40,7 @@ export class DiveSystem {
   constructor(game) {
     this.game = game;
     this.mode = new DiveMode(this);
+    this.view = new LakeView(this); // [v36 lake]
     this.farms = new DiveFarms(this);
     this.t = 2;
     this.lake = null; // world props we animate (buoy)
@@ -59,7 +65,7 @@ export class DiveSystem {
     S.nextId ||= 1;
     return S;
   }
-  get active() { return this.mode.active; }
+  get active() { return this.mode.active || this.view.active; } // [v36 lake]
   onNewGame() { this.game.state.dive = {}; this.S; }
   onLoad() {
     const S = this.S;
@@ -68,7 +74,22 @@ export class DiveSystem {
     const res = this.game.state.research || [];
     if (res.includes('r_dv_trail') && !this.zoneOpen('lake') && S.story.noodles_in) this.openZone('lake', true);
     if (S.story.buff_in && !this.zoneOpen('diveschool')) this.openZone('diveschool', true);
+    if (!DIVE_SWIM) this.retireSwim(); // [v36 lake]
     this.requeue();
+  }
+
+  /** [v36 lake] an old save from the swimming days: drop the swim beats and quests, go straight to Old Whiskers */
+  retireSwim() {
+    const S = this.S, Q = this.game.quests?.S;
+    S.pending = S.pending.filter((id) => !SWIM_SCENES.includes(id));
+    for (const id of SWIM_SCENES) if (S.story.buff_in) S.story[id] = true;
+    if (!Q) return;
+    const had = SWIM_QUESTS.some((id) => (Q.active || []).includes(id) || (Q.done || []).includes(id));
+    Q.active = (Q.active || []).filter((id) => !SWIM_QUESTS.includes(id));
+    if ((had || S.story.buff_in) && !Q.active.includes('dv_whiskers') && !(Q.done || []).includes('dv_whiskers')) {
+      Q.active.push('dv_whiskers');
+      (Q.prog ||= {}).dv_whiskers = [this.has('r_dv_bignoodle'), !!S.seenWhiskers, false];
+    }
   }
 
   zoneDef(id) { return DIVE_ZONES.find((Z) => Z.id === id) || null; }
@@ -106,10 +127,11 @@ export class DiveSystem {
   queue(id, opts = {}) {
     const S = this.S;
     if (S.story[id] || !DIVE_SCENES[id]) return;
+    if (!DIVE_SWIM && SWIM_SCENES.includes(id)) return; // [v36 lake]
     if (!S.pending.includes(id)) S.pending.push(id);
     this.game.director?.queue((c) => this.runScene(id, c, opts), { id: 'dv_' + id });
   }
-  requeue() { for (const id of [...this.S.pending]) this.game.director?.queue((c) => this.runScene(id, c), { id: 'dv_' + id }); }
+  requeue() { for (const id of [...this.S.pending].filter((x) => DIVE_SWIM || !SWIM_SCENES.includes(x))) this.game.director?.queue((c) => this.runScene(id, c), { id: 'dv_' + id }); }
   async runScene(id, c, opts) {
     const S = this.S;
     if (S.story[id] && id !== 'catch') return;
@@ -218,6 +240,10 @@ export class DiveSystem {
         });
       }
     }
+    if (v.id === 'buff' && !DIVE_SWIM) { // [v36 lake] no lessons: Chief points you at the water
+      out.push({ icon: 'dv_lake', title: 'Look under the lake', desc: 'Tap Loon Lake anywhere to look down through the water.', tag: 'LOOK', onClick: panel(() => this.view.enter({ x: LAKE.buoy.x, z: LAKE.buoy.z })) });
+      return out;
+    }
     if (v.id === 'buff') {
       const G = this.gear();
       if (G) out.push({ icon: 'dv_surface', title: 'Go diving!', desc: `${G.name}: ${Math.round(G.air)} s of air${G.deep ? ', the Deep Hole too' : ''}`, tag: 'DIVE', onClick: panel(() => this.mode.enter()) });
@@ -278,6 +304,7 @@ export class DiveSystem {
   /** world tap on the dive flag buoy (Input.tap hook) */
   tapAt(sx, sy) {
     const g = this.game;
+    if (!DIVE_SWIM) return this.tapLake(sx, sy); // [v36 lake]
     if (!this.lake?.buoy || this.mode.active || !this.zoneOpen('diveschool')) return false;
     const b = this.lake.buoy;
     for (const y of [0.1, 0.5]) {
@@ -291,9 +318,32 @@ export class DiveSystem {
     return false;
   }
 
+  /** [v36 lake] a tap on Loon Lake's water (or the flag buoy): look under the lake */
+  tapLake(sx, sy) {
+    const g = this.game;
+    if (this.view.active || !this.zoneOpen('lake') || !g.grid) return false;
+    let hit = null;
+    if (this.lake?.buoy) {
+      const b = this.lake.buoy;
+      const p = g.rig.worldToScreen(_v.set(b.position.x, b.position.y + 0.3, b.position.z), g.renderer);
+      if (Math.hypot(p.x - sx, p.y - sy) < 30) hit = { x: b.position.x, z: b.position.z };
+    }
+    if (!hit) {
+      const p = g.rig.screenToGround(sx, sy, g.renderer, WATER_Y, _v);
+      if (!Number.isFinite(p.x) || p.x < 80 || p.x > 104 || p.z < 148 || p.z > 166) return false;
+      if (!g.grid.inb?.(Math.floor(p.x), Math.floor(p.z)) || !g.grid.isWater(Math.floor(p.x), Math.floor(p.z))) return false;
+      // a loon, a duck or a neighbour on the water keeps its own tap
+      try { if (g.ui?.pickCreature?.(sx, sy)) return false; } catch { /* ignore */ }
+      hit = { x: p.x, z: p.z };
+    }
+    this.view.enter(hit);
+    return true;
+  }
+
   // ------------------------------------------------------------------ loop
   update(simDt, dt) {
     const g = this.game;
+    if (this.view.active) { this.view.update(dt); return; } // [v36 lake]
     if (this.mode.active) { this.mode.update(dt); return; }
     this.farms.tick(simDt);
     // the buoy bobs, the flag flutters
@@ -334,7 +384,7 @@ export class DiveSystem {
     g.save?.();
     return this.gear();
   }
-  debugEnter() { const g = this.game; if (g.state.phase !== 'day') g.state.phase = 'day'; return this.mode.enter({ instant: true }); }
+  debugEnter(instant = true) { const g = this.game; if (g.state.phase !== 'day') g.state.phase = 'day'; return DIVE_SWIM ? this.mode.enter({ instant: true }) : this.view.enter({ instant }); } // [v36 lake]
   /** a few farms in every state (for screenshots) */
   debugFarms() {
     const S = this.S, F = this.farms;

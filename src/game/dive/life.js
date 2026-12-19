@@ -59,6 +59,7 @@ uniform sampler2D uMap;
 uniform float uSurf;
 uniform vec3 uFog;
 uniform float uGold;
+uniform vec2 uFogR;
 varying vec2 vUv;
 varying vec3 vWp;
 varying float vView;
@@ -72,7 +73,7 @@ void main() {
   float d = clamp((uSurf - vWp.y) / 10.0, 0.0, 1.0);
   float dk = floor(d * 4.0 + bay) / 4.0;
   col *= mix(vec3(1.0), vec3(0.42, 0.62, 0.74), dk * 0.75 * (1.0 - uGold * 0.6));
-  float ff = smoothstep(31.5, 47.0, vView);
+  float ff = smoothstep(uFogR.x, uFogR.y, vView); // [v36 lake] was 31.5..47 (UW.uFogR)
   ff = floor(ff * 5.0 + bay * 0.94) / 5.0;
   col = mix(col, uFog, ff);
   gl_FragColor = vec4(col, 1.0);
@@ -104,7 +105,7 @@ export class FishPack {
         uRects: { value: rects.map((r) => new THREE.Vector4(r.x, r.y, r.w, r.h)) },
         uSize: { value: new THREE.Vector2(this.w * scale, this.h * scale) },
         uTex: { value: new THREE.Vector2(A.canvas.width, A.canvas.height) },
-        uFog: { value: new THREE.Color(0x174652) }, uGold: { value: golden ? 1 : 0 },
+        uFog: { value: new THREE.Color(0x174652) }, uFogR: UW.uFogR, uGold: { value: golden ? 1 : 0 },
       },
     });
     this.mesh = new THREE.InstancedMesh(geo, this.mat, n);

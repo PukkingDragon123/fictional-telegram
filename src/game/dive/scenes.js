@@ -2,7 +2,7 @@
 // The lake scenes stage Reynard at Loon Lake (he's teleported there behind a dip to black
 // and sent home the same way); Noodles and Chief Buff act through their villager rigs
 // (npcActor below). No quizzes: c.ask is only used where Reynard really answers somebody.
-import { LAKE, CATCH_BY_ID, GEAR } from '../../data/dive.js';
+import { LAKE, CATCH_BY_ID, GEAR, DIVE_SWIM } from '../../data/dive.js';
 import { SPECIES_BY_ID } from '../../data/species.js';
 import * as THREE from 'three';
 import { diveGeo, litterModel } from '../../entities/diveModels.js';
@@ -233,6 +233,14 @@ export const DIVE_SCENES = {
         : 'name';
       if (a === 'sass') { await c.say(B, 'CHIEF is asking, recruit. Chief ALWAYS asks.', { style: 'shout' }); await c.say(c.fox, '...Reynard. Sir.', { style: 'whisper' }); }
       else await c.say(B, 'Mister Reynard. We\'ll see about the Mister.', { style: 'say' });
+      if (!DIVE_SWIM) { // [v36 lake] no swimming: Chief shows you how to look
+        await c.say(B, 'Down there is the best water in the valley. Clear as gin. No bears.', { style: 'say' });
+        await c.say(c.fox, 'Splendid. I\'ll pop in for a swim.', { anim: 'polish_monocle' });
+        await c.say(B, 'NEGATIVE, recruit. Not in that hat. Not on my watch.', { style: 'shout' });
+        await c.say(B, 'You want to see the bottom? Tap the water and LOOK. Glass-bottom boat, minus the boat.', { style: 'say' });
+        if (n?.rig) { const N = npcActor(g, n); n.rig.play('tall_tale', { restart: true }); await c.say(N, 'Look east, slick. Deep Hole. Something gold lives down there.', { style: 'whisper' }); }
+        await c.say(c.fox, 'Gold. In a hole. Under a lake. I\'m looking RIGHT now.', { anim: 'greedy' });
+      } else {
       await c.say(B, 'Down there is the best water in the valley. Good sand. No bears.', { style: 'say' });
       await c.say(B, 'You could farm fish down there, recruit. Pens on the bottom. Safe as a bank vault.', { style: 'say' });
       await c.say(c.fox, 'Fish. That the bears CAN\'T reach. ...Chief, I\'m listening.', { anim: 'greedy' });
@@ -244,7 +252,9 @@ export const DIVE_SCENES = {
       await c.say(B, 'Then the hat goes ON TOP. Improvise, recruit!', { style: 'shout' });
       await c.say(B, 'Lesson one. Tap the dive flag off my dock. MOVE MOVE MOVE!', { style: 'shout' });
       if (n?.rig) { const N = npcActor(g, n); n.rig.play('laugh', { restart: true }); await c.say(N, 'He does this to everybody, slick. Welcome to the lake.', { style: 'whisper' }); }
+      } // [v36 lake]
     } finally { un(); B.place(home.x, home.z); }
+    if (!DIVE_SWIM) { await homeAgain(c); g.quests?.start?.('dv_whiskers'); return; } // [v36 lake]
     sys.giveGear('snorkel');
     await homeAgain(c);
     g.quests?.start?.('dv_lesson1');

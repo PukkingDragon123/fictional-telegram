@@ -19,7 +19,7 @@ import { buildDiveScene, SURF, X0, X1, DEEP_X, FARM_AREA, uwMat } from '../../en
 import { diveGeo, gearModel, farmModel, whistleModel, litterModel, hoopModel } from '../../entities/diveModels.js';
 import { DiveLife, FishPack } from './life.js';
 import { DiveUI, ico, esc } from '../../ui/dive/diveUI.js';
-import { FARMS, FARM_ORDER, GEAR, LAKE } from '../../data/dive.js';
+import { FARMS, FARM_ORDER, GEAR, LAKE, DIVE_SWIM } from '../../data/dive.js';
 import { SPECIES_BY_ID } from '../../data/species.js';
 import { fishIconURL } from '../fishSprites.js';
 import { VS, FV, spriteMat, SPARK_ROWS } from '../../entities/critterKit.js';
@@ -104,6 +104,7 @@ export class DiveMode {
 
   enter({ instant = false } = {}) {
     const g = this.game;
+    if (!DIVE_SWIM) return false; // [v36 lake] swimming is retired: the lake view (LakeView.js) replaces it
     const why = this.blocked();
     if (why) {
       if (why === 'closed') g.notify?.('Too dark to dive now. Come back in the morning!', 'no');

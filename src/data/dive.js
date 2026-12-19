@@ -15,6 +15,12 @@
 // Ids are saved: never rename one.
 
 const has = (g, id) => (g.state.research || []).includes(id);
+
+// [v36 lake] Swimming is retired (user: "remove the swimming completely, just make the lake
+// clickable to view under water"). With DIVE_SWIM false nobody swims: no gear, no air, no
+// lessons, no farm building. Tapping Loon Lake opens the underwater view (game/dive/LakeView.js).
+// The swim code stays behind this flag so it can come back.
+export const DIVE_SWIM = false;
 const D = (g) => g.state.dive || {};
 
 // ---------------------------------------------------------------- the lake on the map
@@ -52,8 +58,10 @@ export const DIVE_ZONES = [
     intro: ['ATTEN-SHUN!', 'Chief Petty Officer Buffington Bufflehead, retired. You may call me Chief.', 'You want to go under, recruit? You go under MY way.'],
     lines: ['Bubbles up, chin down!', 'A clean diver is a living diver. Rinse your mask!', 'I did twenty years under the ice, recruit. This lake is a bathtub.', 'Buddy check! ...Fine, I\'m your buddy.'],
     unlocks: [
-      { kind: 'perk', title: 'Dive lessons: snorkel, flippers, the brass helmet', icon: 'dv_mask' },
-      { kind: 'perk', title: 'Underwater fish farms', icon: 'dv_pen' },
+      ...(DIVE_SWIM ? [
+        { kind: 'perk', title: 'Dive lessons: snorkel, flippers, the brass helmet', icon: 'dv_mask' },
+        { kind: 'perk', title: 'Underwater fish farms', icon: 'dv_pen' },
+      ] : [{ kind: 'perk', title: 'Tap Loon Lake to look under the water', icon: 'dv_lake' }]), // [v36 lake]
     ],
     hint: 'A shack on the point, with a dive flag out front. Nobody is home... yet.',
     mods: {},
@@ -145,7 +153,8 @@ export const DIVE_DIALOGUE = {
       },
       tips: {
         label: 'Tips',
-        lines: ['Watch your AIR. When the bubbles run out, you come up. No arguments.', 'Flippers make you fast. A helmet keeps you down long.', 'Pens grow fish. Kelp and feeders grow them FASTER. Build smart.'],
+        lines: DIVE_SWIM ? ['Watch your AIR. When the bubbles run out, you come up. No arguments.', 'Flippers make you fast. A helmet keeps you down long.', 'Pens grow fish. Kelp and feeders grow them FASTER. Build smart.']
+          : ['Water\'s clear as gin today. Tap it and LOOK, recruit.', 'Deep Hole is east. That\'s where the big ones sulk.', 'Cisco school high, perch school low. Learn it.'], // [v36 lake]
       },
       gossip: {
         label: 'Gossip',
@@ -273,7 +282,7 @@ export const FARM_ORDER = ['pen', 'nursery', 'mussels', 'feeder', 'cage', 'hatch
 // Events: diveCatch { tier }, diveCatchHome, diveGear { id }, diveEnter, diveBed, diveFind,
 // diveSurface, diveHoop, diveLitter, diveBuild { type }, diveStock, diveHarvest, diveDeep,
 // diveWreck, diveWhiskers (+ the game's own 'research' and 'sectionUnlock').
-export const DIVE_QUESTS = [
+const DIVE_QUESTS_ALL = [
   {
     id: 'dv_bottle', title: 'A Bottle from Loon Lake', icon: 'dv_lake', reward: { coins: 60 },
     intro: 'A note in a bottle: "Biggest catfish in Canada lives in Loon Lake. Come see. - N." Decrypt Loon Lake in the Lab.',
@@ -340,4 +349,15 @@ export const DIVE_QUESTS = [
     ],
   },
 ];
+// [v36 lake] without swimming the lessons, the farm and the helmet quests are retired (old saves
+// drop them on load, Quests.onLoad) and Old Whiskers is spotted from the underwater view.
+export const DIVE_QUESTS = DIVE_SWIM ? DIVE_QUESTS_ALL : DIVE_QUESTS_ALL.filter((q) => ['dv_bottle', 'dv_catch', 'dv_whiskers'].includes(q.id)).map((q) => q.id !== 'dv_whiskers' ? q : {
+  ...q,
+  intro: 'Noodles swears a golden catfish lives in the Deep Hole. Tap Loon Lake and look down. Then hire the Big Noodle.',
+  steps: [
+    { text: 'Research the Big Noodle (Lab)', ev: 'research', test: (r) => r?.id === 'r_dv_bignoodle' },
+    { text: 'Spot Old Whiskers under Loon Lake', ev: 'diveWhiskers' },
+    { text: 'Hire Noodles for the Big Noodle', ev: 'diveCatch', test: (d) => d?.tier === 'noodle' && d?.seen },
+  ],
+});
 export const DIVE_QUEST_IDS = DIVE_QUESTS.map((q) => q.id);

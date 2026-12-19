@@ -55,10 +55,10 @@ export const ACHIEVEMENTS = [
   { id: 'a_ancient', name: 'Jurassic Pond', desc: 'Wake a prehistoric fish with the Primordial Vial.', reward: 500, cat: 'dig', icon: 'dig_fang', look: { shape: 'goldfish' }, test: (g) => (g.state?.dig?.ancient?.length || 0) >= 1 || (g.fish?.list || []).some((f) => f.g?.morph === 'ancient') },
 
   // ---- THE DIVE
-  { id: 'a_dive', name: 'Cannonball!', desc: 'Take your first dive in Loon Lake.', reward: 60, cat: 'water', icon: 'dv_mask', look: { shape: 'wave' }, test: (g) => (g.state?.dive?.dives || 0) >= 1 },
-  { id: 'a_helmet', name: 'Brass Tacks', desc: 'Get the brass diving helmet.', reward: 250, cat: 'water', icon: 'dv_helmet', look: { shape: 'wave' }, test: (g) => (g.state?.research || []).includes('r_dv_helmet') },
-  { id: 'a_farm', name: 'Underwater Gardening', desc: 'Harvest your lake-bottom farms 10 times.', reward: 200, cat: 'water', icon: 'dv_kelp', look: { shape: 'brimming' }, test: (g) => (g.state?.dive?.harvests || 0) >= 10 },
-  { id: 'a_pearl', name: 'Pearl Jam', desc: 'Collect 5 pearls from your mussel beds.', reward: 250, cat: 'water', icon: 'dv_pearl', look: { shape: 'star' }, test: (g) => (g.state?.dive?.pearls || 0) >= 5 },
+  { id: 'a_dive', name: 'Deep Thoughts', desc: 'Take your first look under Loon Lake.', reward: 60, cat: 'water', icon: 'dv_lake', look: { shape: 'wave' }, test: (g) => (g.state?.dive?.dives || 0) >= 1 }, // [v36 lake] reworded: no more diving
+  // [v36 lake] retired with swimming: { id: 'a_helmet', name: 'Brass Tacks', desc: 'Get the brass diving helmet.', reward: 250, cat: 'water', icon: 'dv_helmet', look: { shape: 'wave' }, test: (g) => (g.state?.research || []).includes('r_dv_helmet') },
+  // [v36 lake] retired with swimming: { id: 'a_farm', name: 'Underwater Gardening', desc: 'Harvest your lake-bottom farms 10 times.', reward: 200, cat: 'water', icon: 'dv_kelp', look: { shape: 'brimming' }, test: (g) => (g.state?.dive?.harvests || 0) >= 10 },
+  // [v36 lake] retired with swimming: { id: 'a_pearl', name: 'Pearl Jam', desc: 'Collect 5 pearls from your mussel beds.', reward: 250, cat: 'water', icon: 'dv_pearl', look: { shape: 'star' }, test: (g) => (g.state?.dive?.pearls || 0) >= 5 },
   { id: 'a_whiskers', name: 'The Big Noodle', desc: 'Come face to face with Old Whiskers.', reward: 400, cat: 'night', icon: 'dv_whiskers', hidden: true, look: { shape: 'goldfish' }, test: (g) => !!g.state?.dive?.seenWhiskers },
 
   // ---- FLINT & STEEL

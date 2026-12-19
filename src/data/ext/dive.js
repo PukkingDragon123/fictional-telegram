@@ -3,11 +3,13 @@
 // Noodles' Big Noodle catch. Merged by data/research.js (ext/*.js). The structures are
 // not grid structures (they live underwater), so the nodes carry `feature` tags.
 // Node ids are referenced by saves: never rename one.
+import { DIVE_SWIM } from '../dive.js'; // [v36 lake]
+
 export const BRANCHES = [
   { id: 'dive', name: 'Loon Lake & Diving', icon: 'dv_lake', color: '#3c8ccf', key: { coins: 60 } },
 ];
 
-export const RESEARCH = [
+const RESEARCH_ALL = [
   { id: 'r_dv_trail', branch: 'dive', name: 'Lake Trail', icon: 'dv_lake', time: 45, req: [], feature: 'dv_trail', featureName: 'The way to Loon Lake',
     desc: 'Blaze a deer path south through the Old Wood to Loon Lake, where the river meets the Broadwater. Somebody there catches fish with his bare paws.' },
   { id: 'r_dv_bignoodle', branch: 'dive', name: 'The Big Noodle', icon: 'dv_whiskers', time: 200, req: ['r_dv_trail'], zone: 'lake', feature: 'dv_bignoodle', featureName: 'Noodles\' Big Noodle catch',
@@ -29,3 +31,5 @@ export const RESEARCH = [
   { id: 'r_dv_hatchery', branch: 'dive', name: 'Sunken-Ship Hatchery', icon: 'dv_wreck', time: 420, req: ['r_dv_cage'], feature: 'dv_hatchery', featureName: 'Restore the barge as a hatchery',
     desc: 'Patch up the old barge in the Deep Hole. Dark, still water: rare fish lay their eggs there, and you get one every cycle.' },
 ];
+// [v36 lake] no swimming: the farm and gear nodes are retired (saves keep the ids, Game drops their jobs)
+export const RESEARCH = DIVE_SWIM ? RESEARCH_ALL : RESEARCH_ALL.filter((r) => r.id === 'r_dv_trail' || r.id === 'r_dv_bignoodle');

@@ -58,11 +58,14 @@ export const UW = {
   uSurf: { value: SURF },
   uPush: { value: new THREE.Vector4(0, -99, 0, 1.2) }, // diver (x, y, z, radius): plants bend away
   uCaus: { value: 1 },
+  uDeep: { value: 0 }, // [v36 lake] extra water depth for the lighting (the iso view looks down through all of it)
+  uFogR: { value: new THREE.Vector2(31.5, 47) }, // [v36 lake] the fish billboards' fog range (view depth); the iso lake view moves it
 };
 const GLSL_COMMON = /* glsl */ `
 uniform float uTime;
 uniform float uSurf;
 uniform float uCaus;
+uniform float uDeep; // [v36 lake]
 varying vec3 vUwPos;
 varying vec3 vUwNor;
 float uwB(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
@@ -81,7 +84,7 @@ float uwCaus(vec2 p, float t) {
 const GLSL_LIGHT = /* glsl */ `
 {
   float bay = uwBay(gl_FragCoord.xy);
-  float depthK = clamp((uSurf - vUwPos.y) / 8.5, 0.0, 1.0);
+  float depthK = clamp((uSurf - vUwPos.y) / 8.5 + uDeep, 0.0, 1.0);
   float up = clamp(vUwNor.y * 0.85 + 0.25, 0.0, 1.0);
   float cz = uwCaus(vUwPos.xz + vec2(vUwPos.y * 0.35, 0.0), uTime);
   cz = cz * cz * cz * cz * cz;
@@ -149,7 +152,7 @@ export function uwMat(geo, { sway = 0, grain = 0.09, emissive = 0 } = {}) {
   const o = new THREE.Vector3(...off);
   const freq = (1 / sc).toFixed(2);
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = UW.uTime; shader.uniforms.uSurf = UW.uSurf; shader.uniforms.uPush = UW.uPush; shader.uniforms.uCaus = UW.uCaus;
+    shader.uniforms.uTime = UW.uTime; shader.uniforms.uSurf = UW.uSurf; shader.uniforms.uPush = UW.uPush; shader.uniforms.uCaus = UW.uCaus; shader.uniforms.uDeep = UW.uDeep;
     shader.uniforms.uSwayAmp = { value: sway };
     shader.uniforms.uGrainOff = { value: o };
     if (sway) shader.defines = { ...(shader.defines || {}), UW_SWAY: 1 };
@@ -216,7 +219,7 @@ function bedGeometry(cell = 0.25) {
 function bedMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = UW.uTime; shader.uniforms.uSurf = UW.uSurf; shader.uniforms.uPush = UW.uPush; shader.uniforms.uCaus = UW.uCaus;
+    shader.uniforms.uTime = UW.uTime; shader.uniforms.uSurf = UW.uSurf; shader.uniforms.uPush = UW.uPush; shader.uniforms.uCaus = UW.uCaus; shader.uniforms.uDeep = UW.uDeep;
     shader.uniforms.uSwayAmp = { value: 0 };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + GLSL_VERT_PRE)
@@ -562,6 +565,6 @@ export function buildDiveScene({ wreck = 'old' } = {}) {
     for (const m of [bed.material, surf.material, back.material]) m.dispose?.();
     for (const s of shafts.children) s.material.dispose?.();
   }
-  return { scene, root, bedH, update, dispose, anchors, obstacles, SURF, sun };
+  return { scene, root, bedH, update, dispose, anchors, obstacles, SURF, sun, parts: { bed, back, surf, shafts, plants } }; // [v36 lake] parts: the iso view hides the side-view backdrop
 }
 
