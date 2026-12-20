@@ -19,22 +19,23 @@
 'use strict';
 /* The tea master's ledger.
    Everything is drawn at the game's native 640x360 and scaled up by a whole number (nearest neighbour).
+   The book is a 3D object on the desk (boards, page blocks, bowed leaves, pop-ups), rasterised in software
+   texel by texel so the hand-painted pixels stay pixels.
    Motion is simulated at a fixed 120 Hz: the pages are Verlet chains with bending stiffness, gravity, air
    drag and a floor (they curl, slap down and flutter); the cover is a hinged board under gravity that
    lands and bounces; the ribbon is a damped rope; tabs and cards ride springs. */
 const EMBED_BOOK = /*@@BOOK_DATA@@*/null;
 const EMBED_FONTS = /*@@FONTS@@*/null;
 const EMBED_SCENE = /*@@SCENE@@*/null;     // the brew station's scene.json, for pages opened from disk
+const EMBED_IMAGES = /*@@IMAGES@@*/null;   // the book's images, for pages opened from disk (their pixels are read)
 
 const W = 640, H = 360;
 const PAGE_W = 268, PAGE_H = 296, BOARD_W = 276, BOARD_H = 310, SPINE_W = 10, TAB_W = 18, TEXW = PAGE_W + TAB_W;
 const SPINE = 320, PAGE_Y = 34, BOARD_Y = 27, PAGE_L = SPINE - PAGE_W;
 const SUB = 120, DT = 1 / SUB;
 const CLOSED_BX = -133;
-const TILT = 0.24, KP = 0.0008;
 const TAB_Y = [12, 66, 120, 174, 228];
 const INK = [34, 24, 32], RED = [156, 44, 38];
-const LIGHT = [-0.45, 0.89];
 
 const screen = document.getElementById('screen');
 const ctx = screen.getContext('2d');
@@ -52,7 +53,7 @@ fit();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rgb = (c, a) => a === undefined ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; }
+function mk(w, h, rf) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', rf ? { willReadFrequently: true } : undefined); x.imageSmoothingEnabled = false; return [c, x]; }
 let seed = 1234567;
 function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 function hash(i) { let x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
@@ -64,7 +65,14 @@ const sp = (x = 0) => ({ x, v: 0 });
 let BOOK, FONTS;
 const IMG = {};
 function loadImg(src) {
-  return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => { console.warn('missing image', src); res(null); }; im.src = src; });
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => res(im); im.onerror = () => { console.warn('missing image', src); res(null); };
+    // opened from disk the browser won't let the page read an image file's pixels: use the embedded copy
+    if (location.protocol === 'file:' && EMBED_IMAGES && EMBED_IMAGES[src]) { im.src = EMBED_IMAGES[src]; return; }
+    if (/^https?:/i.test(src) && !src.startsWith(location.origin)) im.crossOrigin = 'anonymous';
+    im.src = src;
+  });
 }
 async function loadJSON(url, fallback) {
   if (location.protocol === 'file:' && fallback) return fallback;   // opened from disk: use the embedded copy
@@ -73,13 +81,19 @@ async function loadJSON(url, fallback) {
 }
 
 // ------------------------------------------------------------------------------------------ fonts & ink
+/* Two fonts: a crisp pixel body face, and display capitals lettered with a broad nib (two cuts of every
+   letter, so a word never repeats the same stroke twice running; '+' pixels are the thin, dry edge of
+   the stroke, drawn half-strength). */
 const GLYPHS = {};
 function prepFont(name, f) {
   const g = {};
   for (const ch in f.glyphs) {
     const { rows, top } = f.glyphs[ch];
     const px = [];
-    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) if (rows[y][x] === '#') px.push([x, y + top]);
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+      const k = rows[y][x];
+      if (k === '#' || k === '+') px.push([x, y + top, k === '+']);
+    }
     // stroke order: walk the glyph's pixels outward from where the pen lands (top-left), component by component
     const key = (x, y) => x + ',' + y, set = new Map(px.map(p => [key(p[0], p[1]), p]));
     const dist = new Map(); let base = 0;
@@ -96,15 +110,24 @@ function prepFont(name, f) {
       }
       base = mx + 2;
     }
-    g[ch] = { w: rows[0].length, px: px.map(p => [p[0], p[1], dist.get(key(p[0], p[1]))]), len: base };
+    g[ch] = { w: rows[0].length, px: px.map(p => [p[0], p[1], dist.get(key(p[0], p[1])), p[2]]), len: base };
   }
   GLYPHS[name] = { h: f.height, line: f.line, g };
 }
 function glyph(font, ch) {
   const F = GLYPHS[font].g;
-  return F[ch] || (font === 'display' ? F[ch.toUpperCase()] : null) || F[' '];
+  return F[ch] || (font.startsWith('display') ? F[ch.toUpperCase()] : null) || F[' '];
 }
-function textWidth(font, s, sp = 1) { let w = 0; for (let i = 0; i < s.length; i++) w += glyph(font, s[i]).w + (i < s.length - 1 ? sp : 0); return w; }
+// which cut of a lettered capital: decided by the letter and the one before it, so it is the same
+// wherever the word is measured or set
+function glyphAt(font, s, i) {
+  if (font === 'display' && GLYPHS.display_alt) {
+    const prev = i > 0 ? s.charCodeAt(i - 1) : 32;
+    if (hash(prev * 31 + s.charCodeAt(i) * 7 + 3) > 0.5) return glyph('display_alt', s[i]);
+  }
+  return glyph(font, s[i]);
+}
+function textWidth(font, s, sp = 1) { let w = 0; for (let i = 0; i < s.length; i++) w += glyphAt(font, s, i).w + (i < s.length - 1 ? sp : 0); return w; }
 function wrap(font, text, width, sp = 1) {
   const words = text.split(' '); const lines = []; let cur = '';
   for (const w of words) {
@@ -114,9 +137,13 @@ function wrap(font, text, width, sp = 1) {
   if (cur) lines.push(cur);
   return lines;
 }
+const PAPER_INK = [236, 222, 186];
+const pack = (r, g, b) => 0xff000000 | (b << 16) | (g << 8) | r;
 
 /* A block of ink: pixels with the moment each one is laid down. Drawn complete (static) or written
-   in over time: a pixel is near-black and glossy when it is fresh, then dries back to sepia. */
+   in over time: a pixel is near-black and glossy when it is fresh, then dries back to sepia. On the 3D
+   page every letter is set where its own origin lands on the bowed, foreshortened leaf, and drawn there
+   pixel for pixel, so the type stays crisp while its lines follow the paper. */
 class Ink {
   constructor(o) {
     this.font = o.font || 'body'; this.color = o.color || INK; this.sp = o.sp ?? (this.font === 'display' ? 2 : 1);
@@ -125,16 +152,20 @@ class Ink {
     const lines = o.lines || (o.w ? wrap(this.font, o.text, o.w, this.sp) : [o.text]);
     const cps = o.cps || (this.font === 'display' ? 20 : 72);
     const pxT = this.font === 'display' ? 0.011 : 0.0045;
-    const out = []; let t = 0, maxx = 0;
+    const out = [], go = []; let t = 0, maxx = 0;
     const firstRed = o.initial;
     lines.forEach((line, li) => {
       const lw = textWidth(this.font, line, this.sp);
       let x = o.x + (o.align === 'center' ? Math.round((o.w - lw) / 2) : o.align === 'right' ? (o.w - lw) : 0);
       const y = o.y + li * lh;
       for (let i = 0; i < line.length; i++) {
-        const g = glyph(this.font, line[i]);
+        const g = glyphAt(this.font, line, i);
         const col = (firstRed && li === 0 && i === 0) ? RED : this.color;
-        for (const [gx, gy, d] of g.px) out.push([x + gx, y + gy, t + d * pxT, col]);
+        const thin = col.map((v, k) => Math.round(v * 0.42 + PAPER_INK[k] * 0.58));
+        if (g.px.length) {
+          const gi = go.length; go.push([x, y]);
+          for (const [gx, gy, d, light] of g.px) out.push([x + gx, y + gy, t + d * pxT, light ? thin : col, gi, light]);
+        }
         maxx = Math.max(maxx, x + g.w);
         x += g.w + this.sp;
         t += line[i] === ' ' ? 1.6 / cps : 1 / cps;
@@ -142,23 +173,40 @@ class Ink {
       t += 0.06;
     });
     out.sort((a, b) => a[2] - b[2]);
-    this.px = out; this.dur = t; this.h = lines.length * lh; this.lines = lines;
+    this.px = out; this.go = go; this.dur = t; this.h = lines.length * lh; this.lines = lines;
     this.end = this.t0 + t + 0.4;
   }
+  colour(p, age) {
+    let col = p[3];
+    if (!this.pencil && age < 0.45 && !p[5]) {
+      const wet = age < 0.07 ? 0.85 : age < 0.2 ? 0.55 : 0.25;
+      col = [Math.round(col[0] * (1 - wet) + 8 * wet), Math.round(col[1] * (1 - wet) + 6 * wet), Math.round(col[2] * (1 - wet) + 20 * wet)];
+    }
+    return col;
+  }
   draw(c, t = 1e9) {
-    const tt = t - this.t0;
-    const px = this.px;
+    const tt = t - this.t0, px = this.px;
     for (let i = 0; i < px.length; i++) {
       const p = px[i]; const age = tt - p[2];
       if (age < 0) break;
-      let col = p[3];
-      if (!this.pencil && age < 0.45) {
-        const wet = age < 0.07 ? 0.85 : age < 0.2 ? 0.55 : 0.25;
-        col = [col[0] * (1 - wet) + 8 * wet, col[1] * (1 - wet) + 6 * wet, col[2] * (1 - wet) + 20 * wet];
-        col = col.map(Math.round);
-      }
-      c.fillStyle = rgb(col);
+      c.fillStyle = rgb(this.colour(p, age));
       c.fillRect(p[0], p[1], 1, 1);
+    }
+  }
+  // set on a projected page: P(x, y) gives where a page point lands on the screen
+  drawBB(buf, t, P, dx = 0, dy = 0) {
+    const tt = t - this.t0, px = this.px, go = this.go, d = buf.d;
+    const O = this._O && this._O.length === go.length * 2 ? this._O : (this._O = new Int32Array(go.length * 2));
+    const done = new Uint8Array(go.length);
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i]; const age = tt - p[2];
+      if (age < 0) break;
+      const gi = p[4], g = go[gi];
+      if (!done[gi]) { const q = P(g[0] + dx, g[1] + dy); O[gi * 2] = q[0]; O[gi * 2 + 1] = q[1]; done[gi] = 1; touch(buf, q[0] - 2, q[1] - 2, q[0] + 16, q[1] + 18); }
+      const x = O[gi * 2] + p[0] - g[0], y = O[gi * 2 + 1] + p[1] - g[1];
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const col = this.colour(p, age);
+      d[y * W + x] = pack(col[0], col[1], col[2]);
     }
   }
 }
@@ -242,8 +290,12 @@ let SPREADS = [];        // [[leftPage|null, rightPage], ...]
 let SHEETS = 0;
 const TABS = [];         // {sec, spread, k}
 
+/* A page is a stack of ops. Ink and the small sprites (icons, thumbnails, cups, the seal, the chart) are
+   set on the 3D page one by one, crisp; everything else (paper, ruled lines, plates, the crest) is
+   painted into the paper itself and bends with it. */
+const isBB = (o) => o instanceof Ink || !!o.box;
 class Page {
-  constructor(side, paper, ops) { this.side = side; this.paper = paper; this.ops = ops || []; this.seen = false; this.t0 = null; this.cards = []; this.tex = null; this.texSeen = null; this.tab = null; this.hot = []; }
+  constructor(side, paper, ops) { this.side = side; this.paper = paper; this.ops = ops || []; this.seen = false; this.t0 = null; this.cards = []; this.tex = null; this.texSeen = null; this.tab = null; this.hot = []; this.pl = null; }
   get dynEnd() { let e = 0; for (const o of this.ops) if (o.dyn && o.end) e = Math.max(e, o.end); return e; }
   // x offset of the paper inside a texture (left pages carry their tab area on the left)
   get ox() { return this.side === 'L' ? TAB_W : 0; }
@@ -255,7 +307,7 @@ class Page {
       if (o.draw) o.draw(c, o.dyn ? t : 1e9, live);
       c.restore();
     }
-    for (const cd of this.cards) drawCard(c, cd, ox, oy, live);
+    for (const cd of this.cards) drawCard(c, cd, ox, oy);
   }
   texture(full) {
     // the page as a sheet face for turning: paper + content (+ its tab on the fore-edge)
@@ -271,10 +323,23 @@ class Page {
     this[key] = cv;
     return cv;
   }
+  paperLayer() {
+    // the paper with what is painted into it (laid in the same texture frame as texture())
+    if (this.pl) return this.pl;
+    const [cv, cx] = mk(TEXW, PAGE_H);
+    const pap = IMG[this.paper];
+    if (pap) cx.drawImage(pap, this.ox, 0);
+    for (const o of this.ops) if (!isBB(o) && o.draw) { cx.save(); cx.translate(this.ox, 0); o.draw(cx, 1e9, false); cx.restore(); }
+    return (this.pl = cv);
+  }
 }
 
 function img(name, x, y, opt = {}) {
-  return { draw(c) { const im = IMG[name]; if (!im) return; if (opt.shadow) dropShadow(c, im, x, y, opt.shadow); c.drawImage(im, x, y); } };
+  const pad = opt.shadow ? opt.shadow + 1 : 0;
+  return {
+    get box() { const im = IMG[name]; return im && im.width <= 64 && im.height <= 64 ? [x, y, im.width + pad, im.height + pad] : null; },
+    draw(c) { const im = IMG[name]; if (!im) return; if (opt.shadow) dropShadow(c, im, x, y, opt.shadow); c.drawImage(im, x, y); },
+  };
 }
 const SHADOW_CACHE = new Map();
 function dropShadow(c, im, x, y, d = 2) {
@@ -293,14 +358,31 @@ const COL_X = 28, COL_W = 212, COL_C = 134;               // the text column (sa
 const TITLE_Y = 26, SUB_Y = 42, RULE_Y = 56, BODY_Y = 68, FOLIO_Y = 279;
 const CARD_X = [29, 141], CARD_TOP = 18, CARD_ROW = 136;  // specimen-card slots
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII'];
+/* A ruled line drawn with a dip pen: it lands with a small blot, wavers slowly off the straight (never
+   more than a pixel), takes ink unevenly and breaks up as the pen lifts at the end. */
+function penLine(c, x0, x1, y, col, sd) {
+  const n = Math.max(1, x1 - x0), ph = hash(sd) * 6.283, ph2 = hash(sd + 7) * 6.283;
+  const pale = col.map(v => Math.round(v + (226 - v) * 0.4));
+  for (let x = x0; x <= x1; x++) {
+    const s = x - x0, u = s / n;
+    if (u > 0.93 && hash(sd * 3.1 + s * 1.7) < (u - 0.93) * 8) continue;       // the pen lifting off
+    const yy = y + Math.round(0.36 * Math.sin(s / 31 + ph) + 0.2 * Math.sin(s / 12 + ph2));
+    const h = hash(sd * 1.3 + s * 0.71);
+    c.fillStyle = rgb(h < 0.1 ? pale : col);
+    c.fillRect(x, yy, 1, 1);
+    if (s < 2 || (s < 4 && h < 0.5)) c.fillRect(x, yy + 1, 1, 1);           // where it landed
+  }
+}
 function rule(x0, x1, y, col = HAIR) {
-  return { draw(c) { c.fillStyle = rgb(col); c.fillRect(x0, y, x1 - x0 + 1, 1); } };
+  return { draw(c) { penLine(c, x0, x1, y, col, x0 * 0.13 + y * 1.37 + x1 * 0.07); } };
 }
 function ornament(y, cx = COL_C) {
-  // the one centred rule used everywhere: two hairlines and a small red lozenge
+  // the one centred rule used everywhere: two pen hairlines and a small red lozenge
   return { draw(c) {
-    c.fillStyle = rgb(RULE_C); c.fillRect(cx - 44, y, 39, 1); c.fillRect(cx + 6, y, 39, 1);
+    penLine(c, cx - 44, cx - 6, y, RULE_C, y * 0.91 + cx);
+    penLine(c, cx + 6, cx + 44, y, RULE_C, y * 1.77 + cx * 0.3);
     c.fillStyle = rgb(RED); c.fillRect(cx - 1, y - 1, 3, 3); c.fillRect(cx - 2, y, 5, 1); c.fillRect(cx, y - 2, 1, 5);
+    c.fillStyle = rgb([196, 84, 62]); c.fillRect(cx - 1, y - 1, 1, 1);
   } };
 }
 function title(text, o = {}) { return txt({ font: 'display', text: text.toUpperCase(), x: COL_X, y: o.y ?? TITLE_Y, w: COL_W, align: 'center', initial: true, t0: o.t0 }); }
@@ -320,42 +402,45 @@ function drawFitted(c, im, x, y, w, h) {
   const s = Math.max(w / im.width, h / im.height), sw = w / s, sh = h / s;
   c.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h);
 }
-// the one small frame used for every thumbnail (pairings, recipe ingredients): 32 x 32
+// the one small frame used for every thumbnail (pairings, recipe ingredients): a pen-ruled box, 30 x 30 window
 function thumbFrame(c, im, x, y) {
-  c.fillStyle = rgb(META); c.fillRect(x, y, 32, 32);
-  c.fillStyle = rgb(WIN); c.fillRect(x + 1, y + 1, 30, 30);
+  if (IMG.thumb_frame) c.drawImage(IMG.thumb_frame, x - 1, y - 1);
+  else { c.fillStyle = rgb(META); c.fillRect(x, y, 32, 32); c.fillStyle = rgb(WIN); c.fillRect(x + 1, y + 1, 30, 30); }
   if (im) drawFitted(c, im, x + 1, y + 1, 30, 30);
 }
-function thumb(ing, x, y) { return { draw(c) { thumbFrame(c, photoOr(ing, 'thumb'), x, y); } }; }
+function thumb(ing, x, y) { return { box: [x - 1, y - 1, 34, 34], draw(c) { thumbFrame(c, photoOr(ing, 'thumb'), x, y); } }; }
 
-// ---- cards (specimen cards in the index grid): they ride springs when hovered
-function drawCard(c, cd, ox, oy, live) {
+// ---- specimen cards, tipped in on the index pages: card stock whose lower right corner has come
+// unstuck and curls up (its back shows); on the 3D page they stand off the paper and ride springs
+const CURL = 6;
+function cardFace(cd) {
+  if (cd.face) return cd.face;
   const ing = cd.ing, locked = !ing.discovered;
-  const lift = live ? cd.lift.x : 0, ang = live ? cd.ang.x : 0, shake = live ? cd.shake.x : 0;
-  const x = Math.round(ox + cd.x + shake), y = Math.round(oy + cd.y);
-  // shadow grows and softens as the card lifts off the page
-  c.fillStyle = 'rgba(70,44,36,0.26)';
-  const l = Math.round(lift);
-  c.fillRect(x + 2 + Math.round(l * 0.5), y + 2 + l, 98, 106);
-  if (l > 1) { c.fillStyle = 'rgba(70,44,36,0.12)'; c.fillRect(x + 1 + l, y + 2 + l * 2, 100, 108); }
-  let face = cd.face;
-  if (!face) {
-    const [cv, cx] = mk(98, 106);
-    cx.drawImage(IMG[locked ? 'card_locked' : 'card'], 0, 0);
-    const [wx, wy, ww, wh] = BOOK.card_window;
-    const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
-    if (art) drawFitted(cx, art, wx, wy, ww, wh);
-    new Ink({ text: locked ? 'Undiscovered' : ing.name, x: 4, y: 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
-    face = cd.face = cv;
+  const [cv, cx] = mk(98, 106);
+  cx.drawImage(IMG[locked ? 'card_locked' : 'card'], 0, 0);
+  const [wx, wy, ww, wh] = BOOK.card_window;
+  const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
+  if (art) drawFitted(cx, art, wx, wy, ww, wh);
+  new Ink({ text: locked ? 'Undiscovered' : ing.name, x: 4, y: 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
+  // the curl: the corner beyond the fold line is lifted away; its back lies folded over the face
+  const k = CURL, fx = 98 - k, fy = 106 - k;
+  for (let y = fy; y < 106; y++) for (let x = fx; x < 98; x++) {
+    const s = (x - fx) + (y - fy);                // distance past the fold's start, in steps
+    if (s >= k) cx.clearRect(x, y, 1, 1);
+    else if (s === k - 1) { cx.fillStyle = 'rgb(176,146,110)'; cx.fillRect(x, y, 1, 1); }          // the fold, in shadow
+    else if (s >= 2) { cx.fillStyle = s >= k - 2 ? 'rgb(222,204,164)' : 'rgb(242,232,204)'; cx.fillRect(x, y, 1, 1); }
   }
-  // tilt: a pixel-art rotation by shearing columns (no resampling, stays crisp)
-  const tg = Math.tan(ang);
-  if (Math.abs(tg * 49) < 0.5) c.drawImage(face, x, y - l);
-  else for (let col = 0; col < 98; col++) c.drawImage(face, col, 0, 1, 106, x + col, y - l + Math.round(tg * (col - 49)), 1, 106);
+  return (cd.face = cv);
+}
+function drawCard(c, cd, ox, oy) {
+  // flat, for a leaf in flight
+  const x = ox + cd.x, y = oy + cd.y;
+  c.fillStyle = 'rgba(70,44,36,0.26)'; c.fillRect(x + 2, y + 2, 98, 106);
+  c.drawImage(cardFace(cd), x, y);
 }
 
 // ---- page builders
-const ingPageIndex = {}, recipeSpread = {};
+const ingPageIndex = {}, recipeSpread = {}, SEC_SPREAD = {};
 function txt(o) { return ink(o); }
 function buildBook() {
   const ings = BOOK.ingredients; ings.forEach(i => ING[i.id] = i);
@@ -369,7 +454,7 @@ function buildBook() {
   sp.push([null, R(titlePage())]);
   const contents = L(contentsPage());
   sp.push([contents, R(waterPage())]);
-  const secSpread = {};
+  const secSpread = SEC_SPREAD;
   BOOK.sections.slice(0, 3).forEach((sec, k) => {
     const list = ings.filter(i => i.section === sec.id);
     const left = L(sectionLeft(sec, list, k)), right = R([]);
@@ -482,8 +567,7 @@ function infoPage(ing) {
   const ops = head(ing.name, `${sec.title} \u00b7 Plate ${plateNo(ing)}`, { t0: 0.25 });
   const CY = 114, R = 30;
   const chart = new Chart(ing, COL_C, CY, R, 0.55);
-  ops.push({ draw(c) { chart.guides(c); } });
-  ops.push({ dyn: true, end: chart.end, draw(c, t) { chart.draw(c, t); } });
+  ops.push({ dyn: true, end: chart.end, box: [COL_C - R - 6, CY - R - 6, 2 * R + 13, 2 * R + 13], draw(c, t) { chart.guides(c); chart.draw(c, t); } });
   BOOK.axes.forEach((ax, k) => {
     const a = AX_ANG[k], r = 42;
     const x = Math.round(COL_C + Math.cos(a) * r), y = Math.round(CY + Math.sin(a) * r);
@@ -564,7 +648,7 @@ function recipePage(r) {
 }
 function seal(x, y, t0) {
   // a wax seal dropped onto the page: it falls, squashes into the paper, bounces once and settles
-  const o = { dyn: true, end: t0 + 1.2, draw(c, t) {
+  const o = { dyn: true, end: t0 + 1.2, box: [x - 4, y - 30, 48, 74], draw(c, t) {
     const im = IMG.seal; if (!im) return;
     const tt = t - t0; if (tt < 0) return;
     let h = 0, sq = 0;
@@ -702,6 +786,9 @@ const S = {
   hover: null, mouse: { x: -50, y: -50, in: false }, coverHover: sp(0), clasp: sp(0),
   ribbon: null, dust: [], motes: [], time: 0, lastLand: -9, note: null,
   lift: sp(1), drop: null, fade: 1,      // scene mode: 0 = lying on the counter, 1 = held up in front of you
+  par: { x: sp(0), y: sp(0) },           // where the eye is (follows the pointer): layers shift by depth
+  pop: { key: null, want: null, up: false, delay: 0, b: sp(0) },   // the paper pop-up in the gutter
+  tabRects: [], cardRects: [], claspRect: null, coverRect: null,
 };
 function ribbonInit() {
   const n = 9, segl = 5;
@@ -733,14 +820,20 @@ function puff(x0, y0, x1, y1, n, power, dirx = 0) {
 }
 
 // ------------------------------------------------------------------------------------------ actions
+// screen position of a point of the book (book space) at the book's current slide
+function scr(x, v, z) { const o = proj(x, v, z, Math.round(S.bx.x)); return [o[0], o[1]]; }
+function puffAlong(a, b, n, power, dirx) { puff(a[0], a[1], b[0], b[1], n, power, dirx); }
 function openBook() {
   if (S.mode !== 'closed') return;
   S.mode = 'opening'; S.spread = 0;
   const b = new Board('cover'); b.w = 6.2;
   let fanned = false;
   b.hit = (v) => {
-    if (b.impacts === 1) { puff(S.bx.x + 44, BOARD_Y + 4, S.bx.x + 44, BOARD_Y + BOARD_H - 4, 110, 95 * v / 6, -1); puff(S.bx.x + 50, BOARD_Y + BOARD_H, S.bx.x + 300, BOARD_Y + BOARD_H, 50, 55, 0); ribbonKick(-60); }
-    else if (b.impacts === 2) puff(S.bx.x + 44, BOARD_Y + 30, S.bx.x + 44, BOARD_Y + BOARD_H - 30, 25, 40, -1);
+    // the cover slaps the desk: dust jumps out along its fore-edge and from under its near edge
+    if (b.impacts === 1) {
+      puffAlong(scr(-BOARD_W, BV0, 0), scr(-BOARD_W, BV1, 0), 110, 95 * v / 6, -1);
+      puffAlong(scr(-BOARD_W + 10, BV1, 0), scr(BOARD_W - 20, BV1, 0), 50, 55, 0); ribbonKick(-60);
+    } else if (b.impacts === 2) puffAlong(scr(-BOARD_W, BV0 + 30, 0), scr(-BOARD_W, BV1 - 30, 0), 25, 40, -1);
   };
   b.onStep = () => {
     if (!fanned && b.th > 1.25) {
@@ -759,10 +852,16 @@ function closeBook() {
   if (S.mode !== 'open' || S.sheets.some(s => s.kind === 'turn')) return;
   S.sheets = [];
   S.mode = 'closing';
+  popFold();
   const b = new Board('half'); b.w = 6.4;
   b.closingTex = halfTexture();
+  b.edgeTex = halfEdgeTexture(S.spread);
   b.hit = (v) => {
-    if (b.impacts === 1) { puff(S.bx.x + 596, BOARD_Y + 4, S.bx.x + 596, BOARD_Y + BOARD_H - 4, 110, 95 * v / 6, 1); puff(S.bx.x + 330, BOARD_Y + BOARD_H, S.bx.x + 590, BOARD_Y + BOARD_H, 50, 55, 0); ribbonKick(50); }
+    if (b.impacts === 1) {
+      const zt = BT * 2 + BLK0 + SHEETS * LEAF;
+      puffAlong(scr(BOARD_W, BV0, zt), scr(BOARD_W, BV1, zt), 110, 95 * v / 6, 1);
+      puffAlong(scr(10, BV1, 0), scr(BOARD_W - 6, BV1, 0), 50, 55, 0); ribbonKick(50);
+    }
   };
   S.board = b;
 }
@@ -779,7 +878,7 @@ function liftBook() {
 }
 function lowerBook() {
   if (S.mode !== 'open' || S.sheets.some(s => s.kind === 'turn')) return;
-  S.sheets = []; S.note = null;
+  S.sheets = []; S.note = null; popFold();
   S.mode = 'lowering';
   // a small lift to clear the hand, then it falls back to the counter under its own weight
   S.lift.v = 0.55; S.drop = { hits: 0, rest: 0 }; S.fade = 1;
@@ -792,7 +891,6 @@ function goTo(target) {
   S.sheets = S.sheets.filter(s => s.kind !== 'peek' || s.i === -1);
   const from = S.spread; if (target === from) return;
   const dir = target > from ? 1 : -1;
-  const count = Math.abs(target - from);
   // a long jump riffles: up to seven real leaves fly, the rest of the block just changes hands
   let idx = [];
   if (dir > 0) for (let i = from; i < target; i++) idx.push(i); else for (let i = from - 1; i >= target; i--) idx.push(i);
@@ -805,6 +903,7 @@ function goTo(target) {
     S.sheets.push(s);
   });
   S.riffle = { from, target, dir, idx };
+  popFold();
   ribbonKick(dir * (single ? 90 : 160));
 }
 function landed() {
@@ -812,44 +911,58 @@ function landed() {
   S.spread = r.target; S.riffle = null; S.lastLand = S.time;
   ribbonKick(r.dir * 40);
   for (const p of SPREADS[S.spread]) if (p && !p.seen && p.t0 === null) p.t0 = S.time;
+  popRaise(S.spread, 0.12);
   if (S.queue.length) { const t = S.queue.shift(); setTimeout(() => goTo(t), 0); }
 }
-function pageAt(mx, my) {
-  // which page (and where on it) is under the pointer, when the spread is at rest
-  const ox = Math.round(S.bx.x);
-  const x = mx - ox, y = my - PAGE_Y;
-  if (y < 0 || y >= PAGE_H) return null;
-  if (x >= PAGE_L && x < SPINE) return { side: 'L', page: SPREADS[S.spread][0], px: x - PAGE_L, py: y };
-  if (x >= SPINE && x < SPINE + PAGE_W) return { side: 'R', page: SPREADS[S.spread][1], px: x - SPINE, py: y };
+// ---- the pop-up: which paper piece stands in this spread's gutter
+function popKeyFor(n) {
+  const P = BOOK.config.popups || {};
+  if (n === 0) return P.title || null;
+  for (const s of BOOK.sections) if (SEC_SPREAD[s.id] === n && P[s.id]) return P[s.id];
+  for (const ing of BOOK.ingredients) if (ingPageIndex[ing.id] === n && ing.images.popup) return ing.images.popup;
+  for (const r of BOOK.recipes) if (recipeSpread[r.id] === n) return 'popup_' + r.id + '.png';
   return null;
 }
+function popRaise(n, delay = 0) { const P = S.pop; P.want = popKeyFor(n); if (P.want && !IMG[P.want]) P.want = null; P.up = !!P.want; P.delay = delay; }
+function popFold() { S.pop.up = false; }
+function popStep(dt) {
+  const P = S.pop, b = P.b;
+  if (P.delay > 0) P.delay -= dt;
+  if (P.key !== P.want) {
+    // the old piece folds flat before the new one rises
+    if (!P.key || b.x < 0.04) { P.key = P.want; b.x = 0; b.v = 0; }
+    else spring(b, 0, 260, 24, dt);
+  } else if (P.up && P.key && P.delay <= 0) spring(b, POP_REST, 120, 7.5, dt);   // springs up past its rest, settles
+  else spring(b, 0, 260, 24, dt);
+  if (b.x < 0) { b.x = 0; if (b.v < 0) b.v = -b.v * 0.25; }   // it can't fold through the paper
+}
+function pageAt(mx, my) {
+  // which page (and where on it) is under the pointer: read back from the last frame's raster
+  const x = Math.floor(mx), y = Math.floor(my);
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  const i = y * W + x, s = HS[i];
+  if (!s) return null;
+  const side = s === 1 ? 'L' : 'R', col = HX[i], row = HY[i];
+  return { side, page: SPREADS[S.spread][side === 'L' ? 0 : 1], px: side === 'L' ? col - TAB_W : col, py: row };
+}
+const inRect = (mx, my, r, m = 0) => r && mx >= r.x - m && mx < r.x + r.w + m && my >= r.y - m && my < r.y + r.h + m;
 function hitTest(mx, my) {
   if (S.mode === 'scene') return inPoly(mx, my, hotspot().polygon) ? { k: 'ledger' } : null;
-  if (S.mode === 'closed') {
-    const ox = Math.round(S.bx.x);
-    if (mx > ox + SPINE - SPINE_W && mx < ox + SPINE + BOARD_W && my > BOARD_Y && my < BOARD_Y + BOARD_H) return { k: 'cover' };
-    return null;
-  }
+  if (S.mode === 'closed') return inRect(mx, my, S.coverRect) ? { k: 'cover' } : null;
   if (S.mode !== 'open') return null;
-  const ox = Math.round(S.bx.x);
-  // clasp
-  if (mx > ox + 588 && mx < ox + 616 && my > 326 && my < 348) return { k: 'clasp' };
+  if (inRect(mx, my, S.claspRect, 1)) return { k: 'clasp' };
+  for (const r of S.tabRects) if (inRect(mx, my, r, 1)) return { k: 'tab', t: r.t };
   // in the scene, a click on the room around the book sets it back down
-  if (SCENE && (mx < 30 || mx > 612 || my < 20 || my > 352)) return { k: 'away' };
-  // tabs
-  for (const t of TABS) {
-    const onRight = t.spread >= S.spread;
-    const y = PAGE_Y + TAB_Y[t.k];
-    if (my < y + 2 || my > y + 48) continue;
-    if (onRight && mx >= ox + SPINE + PAGE_W && mx < ox + SPINE + PAGE_W + TAB_W + 2) return { k: 'tab', t };
-    if (!onRight && mx >= ox + PAGE_L - TAB_W - 2 && mx < ox + PAGE_L) return { k: 'tab', t };
+  if (SCENE) {
+    // the book fills most of the frame in perspective: test its own outline (a few px of slack), not a box
+    const q = bookQuad(), cx = (q[0][0] + q[1][0]) / 2, cy = (q[0][1] + q[2][1]) / 2;
+    const g = q.map(([x, y]) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return [x + dx / l * 8, y + dy / l * 8]; });
+    if (!inPoly(mx, my, g)) return { k: 'away' };
   }
+  for (let i = S.cardRects.length - 1; i >= 0; i--) if (inRect(mx, my, S.cardRects[i])) return { k: 'card', cd: S.cardRects[i].cd };
   const pa = pageAt(mx, my);
   if (!pa) return null;
-  if (pa.page) {
-    for (const cd of pa.page.cards) if (pa.px >= cd.x && pa.px < cd.x + 98 && pa.py >= cd.y && pa.py < cd.y + 106) return { k: 'card', cd };
-    for (const l of pa.page.ops.links || []) if (pa.px >= l.x && pa.px < l.x + l.w && pa.py >= l.y && pa.py < l.y + l.h) return { k: 'link', l, side: pa.side };
-  }
+  if (pa.page) for (const l of pa.page.ops.links || []) if (pa.px >= l.x && pa.px < l.x + l.w && pa.py >= l.y && pa.py < l.y + l.h) return { k: 'link', l, side: pa.side };
   // corners turn the page
   if (pa.side === 'R' && pa.px > PAGE_W - 46 && pa.py > PAGE_H - 46 && S.spread < SPREADS.length - 1) return { k: 'corner', dir: 1 };
   if (pa.side === 'L' && pa.px < 46 && pa.py > PAGE_H - 46 && S.spread > 0) return { k: 'corner', dir: -1 };
@@ -907,7 +1020,7 @@ function liftStep(dt) {
     const u = Math.min(1, S.drop.t / 0.22), tgt = 1 - (1 - u) * (1 - u);
     spring(L, tgt, LIFT_K, LIFT_C, dt);
     S.fade = clamp(L.x / 0.08, 0, 1);
-    if (u >= 1 && Math.abs(L.x - 1) < 0.003 && Math.abs(L.v) < 0.06) { L.x = 1; L.v = 0; S.mode = 'open'; S.fade = 1; S.drop = null; }
+    if (u >= 1 && Math.abs(L.x - 1) < 0.003 && Math.abs(L.v) < 0.06) { L.x = 1; L.v = 0; S.mode = 'open'; S.fade = 1; S.drop = null; popRaise(S.spread, 0.05); }
   } else if (S.mode === 'lowering') {
     const d = S.drop;
     if (d.hits === 0 || L.x > 0 || Math.abs(L.v) > 0.05) {
@@ -941,19 +1054,27 @@ function simStep(dt) {
   else spring(S.bx, CLOSED_BX, 60, 12, dt);
   spring(S.coverHover, (S.mode === 'closed' || S.mode === 'scene') && S.hover && (S.hover.k === 'cover' || S.hover.k === 'ledger') ? 1 : 0, 220, 14, dt);
   spring(S.clasp, S.hover && S.hover.k === 'clasp' ? 1 : 0, 400, 16, dt);
+  // the eye drifts after the pointer (a heavy, damped follow: no jitter)
+  const m = S.mouse, tx = m.in ? clamp((m.x - W / 2) / (W / 2), -1, 1) : 0, ty = m.in ? clamp((m.y - H / 2) / (H / 2), -1, 1) : 0;
+  spring(S.par.x, tx, 18, 8.5, dt); spring(S.par.y, ty, 18, 8.5, dt);
   if (S.board) {
     S.board.step(dt); S.board.onStep && S.board.onStep();
     if (S.board.done) {
-      if (S.mode === 'opening') { S.mode = 'open'; S.board = null; for (const p of SPREADS[0]) if (p && p.t0 === null) p.t0 = S.time; }
+      if (S.mode === 'opening') { S.mode = 'open'; S.board = null; for (const p of SPREADS[0]) if (p && p.t0 === null) p.t0 = S.time; popRaise(0, 0.05); }
       else if (S.mode === 'closing' && Math.abs(S.bx.x - CLOSED_BX) < 0.6 && Math.abs(S.bx.v) < 2) { S.mode = 'closed'; S.board = null; S.spread = 0; }
     }
   }
   for (const s of S.sheets) s.step(dt);
   const wasTurning = S.riffle && S.sheets.some(s => s.kind === 'turn');
   // leaves that slap down kick up a breath of dust at the fore-edge
-  for (const s of S.sheets) if (s.kind === 'turn' && s.landed && !s.puffed) { s.puffed = true; const x = S.bx.x + SPINE + s.dir * -PAGE_W; puff(x, PAGE_Y + 40, x, PAGE_Y + PAGE_H - 20, 6, 22, -s.dir); }
+  for (const s of S.sheets) if (s.kind === 'turn' && s.landed && !s.puffed) {
+    s.puffed = true;
+    const x = -s.dir * PAGE_W, z = BT + 4 + 0.3 * SHEETS * LEAF;
+    puffAlong(scr(x, 40, z), scr(x, PAGE_H - 20, z), 6, 22, -s.dir);
+  }
   S.sheets = S.sheets.filter(s => !s.done);
   if (wasTurning && !S.sheets.some(s => s.kind === 'turn')) landed();
+  popStep(dt);
   // springs on tabs and cards
   for (const t of TABS) spring(t.slide, t.hover ? 1 : 0, 520, 18, dt);
   for (const p of SPREADS[S.spread] || []) if (p) for (const cd of p.cards) {
@@ -973,154 +1094,674 @@ function simStep(dt) {
   }
 }
 
-// ------------------------------------------------------------------------------------------ rendering
-const SHADE_CACHE = new Map();
-// warm multiply for faces turned from the lamp (paper in shadow goes brown, not grey), a faint warm
-// lift for faces turned toward it
-const SHADE_MUL = [null, [236, 222, 210], [212, 190, 178], [184, 158, 150], [156, 128, 126]];
-function shaded(tex, lv) {
-  if (lv === 0) return tex;
-  let m = SHADE_CACHE.get(tex); if (!m) { m = {}; SHADE_CACHE.set(tex, m); }
-  if (m[lv]) return m[lv];
-  const [cv, cx] = mk(tex.width, tex.height);
-  cx.drawImage(tex, 0, 0);
-  if (lv > 0) { cx.globalCompositeOperation = 'lighter'; cx.fillStyle = 'rgb(20,15,6)'; }
-  else { cx.globalCompositeOperation = 'multiply'; cx.fillStyle = rgb(SHADE_MUL[-lv]); }
-  cx.fillRect(0, 0, tex.width, tex.height);
-  cx.globalCompositeOperation = 'destination-in'; cx.drawImage(tex, 0, 0);
-  m[lv] = cv; return cv;
+// ------------------------------------------------------------------------------------------ the 3D book
+/* The ledger is a real object lying on the desk, seen from the brewer's chair. Every surface (the two
+   boards and their cut edges, the page blocks with their bowed top leaves, gilt fore-edges and near
+   faces, the leaves in flight, the cover, the round of the spine, the paper pop-ups) is a ruled surface
+   in book space (x across from the spine, v down the page in rows, z up from the desk) put through one
+   perspective camera looking down at ~58 degrees, and rasterised in software texel by texel (nearest),
+   so the painted pixels are never smeared. The magnification never drops below 1 on the book, so no
+   texel row is lost. Ink and small sprites are not resampled at all: each letter is set where its
+   origin lands on the bowed page. Lamp at the upper left: each face is shaded by how it turns to it. */
+const SINP = 0.8, COSP = 0.6, CAMD = 3000, VC = 148, SCY = 180;
+const CAMF = CAMD + (VC + 8) / SINP * COSP;        // scale 1 at the head of the book, a little more toward you
+const BT = 6, LEAF = 0.6, BLK0 = 1.6, HUMP = 7, HINGE_Z = BT + 1;
+const LAMP = [-0.5, -0.3, 0.81];
+const BV0 = BOARD_Y - PAGE_Y, BV1 = BV0 + BOARD_H;  // the boards' far and near edges, in page rows
+const POP_V = 122, POP_REST = 0.95;
+const POP_K = 1 / Math.sin(POP_REST + Math.atan2(SINP, COSP));   // world height per texel row, 1:1 at rest
+function zc(z) { return z < 60 ? z : 60 + 180 * Math.tanh((z - 60) / 180); }
+function proj(x, v, z, ox, out) {
+  const zz = zc(z), r = v - VC;
+  const s = CAMF / (CAMD - r / SINP * COSP - zz * SINP);
+  out = out || [0, 0, 0];
+  out[0] = SPINE + (x + ox) * s; out[1] = SCY + (r - zz * COSP) * s; out[2] = CAMD - r / SINP * COSP - zz * SINP;
+  return out;
 }
-/* Draw a bending surface column by column: X(u), Z(u) for each texture column u (arc length from the
-   spine). Raised columns are drawn larger and higher (they come toward the brewer's eye), each column
-   picks the face that looks up at us (front or back) and a shade from its slope to the lamp. */
-function drawSurface(c, X, Z, n, mir, ox, y0, h, front, back, frontMirror, backMirror, texW) {
-  // project each vertex once so neighbouring columns share their edges (no cracks)
-  const PX = new Float32Array(n + 1);
-  for (let u = 0; u <= n; u++) PX[u] = SPINE + ox + mir * X[u] * (1 + Z[u] * KP);
-  const cols = [];
-  for (let u = 0; u < n; u++) {
-    const dX = X[u + 1] - X[u], dZ = Z[u + 1] - Z[u];
-    const L = Math.hypot(dX, dZ) || 1;
-    const facingFront = dX > 0;
-    let nx = -dZ / L, nz = dX / L; if (!facingFront) { nx = -nx; nz = -nz; }
-    const lam = mir * nx * LIGHT[0] + nz * LIGHT[1];
-    const lv = clamp(Math.round((lam - 0.89) * 5.5), -4, 1);
-    const zc = (Z[u] + Z[u + 1]) / 2;
-    cols.push({ u, xa: PX[u], xb: PX[u + 1], z: zc, s: 1 + zc * KP, facingFront, lv });
+
+// ---- the page block: its top leaf rises steeply out of the gutter, swells and settles toward the
+// fore-edge (f = 1); shut, the block is pressed flat (f = 0)
+const PROF = new Map();
+function profile(n, f = 1) {
+  const key = n + ':' + f.toFixed(3);
+  let p = PROF.get(key); if (p) return p;
+  const T = BLK0 + n * LEAF, hump = Math.min(HUMP, 1 + T * 0.4) * f, N = TEXW + 1;
+  const X = new Float32Array(N + 1), Z = new Float32Array(N + 1), shR = new Float32Array(N), shL = new Float32Array(N);
+  for (let u = 0; u <= N; u++) Z[u] = BT + 1 + (T - 1 + hump * (1 - Math.min(u, PAGE_W) / PAGE_W)) * (1 - f * Math.exp(-u / 16));
+  for (let u = 0; u < N; u++) {
+    const s = Z[u + 1] - Z[u], l = Math.hypot(1, s);
+    X[u + 1] = X[u] + 1 / l;
+    const nx = -s / l, nz = 1 / l;
+    const ao = 1 - f * (0.3 * Math.exp(-u / 3) + 0.1 * Math.exp(-u / 16));
+    shR[u] = clamp(1 + (nx * LAMP[0] + nz * LAMP[2] - LAMP[2]) * 1.5, 0.5, 1.12) * ao;
+    shL[u] = clamp(1 + (-nx * LAMP[0] + nz * LAMP[2] - LAMP[2]) * 1.5, 0.5, 1.12) * ao;
   }
-  cols.sort((a, b) => a.z - b.z);
-  const cy = y0 + h / 2;
-  for (const col of cols) {
-    const tex = col.facingFront ? front : back; if (!tex) continue;
-    const mirT = col.facingFront ? frontMirror : backMirror;
-    const tu = mirT ? texW - 1 - col.u : col.u;
-    const img = shaded(tex, col.lv);
-    const hh = Math.round(h * col.s), yt = Math.round(cy - hh / 2 - col.z * TILT);
-    const x0 = Math.floor(Math.min(col.xa, col.xb)), x1 = Math.floor(Math.max(col.xa, col.xb));
-    for (let x = x0; x < x1; x++) c.drawImage(img, tu, 0, 1, h, x, yt, 1, hh);
+  p = { n, T, X, Z, shR, shL, edge: 1 + n * 0.22, top: Z[PAGE_W] };
+  if (PROF.size > 300) PROF.clear();
+  PROF.set(key, p);
+  return p;
+}
+function blockAt(p, x) {   // height of a block's top at distance x from the spine
+  if (x >= p.X[PAGE_W]) return BT;
+  let u = Math.min(PAGE_W, Math.round(x)); while (u > 0 && p.X[u] > x) u--;
+  return p.Z[u];
+}
+
+// ---- texels of images and canvases
+const TEXD = new WeakMap(); let TAINT = false;
+function texOf(src, fresh) {
+  if (!src) return null;
+  let t = TEXD.get(src);
+  if (t && !fresh) return t;
+  const w = src.width, h = src.height;
+  let d;
+  try {
+    let cx;
+    if (src instanceof HTMLCanvasElement) cx = src.getContext('2d'); else { cx = mk(w, h)[1]; cx.drawImage(src, 0, 0); }
+    d = new Uint32Array(cx.getImageData(0, 0, w, h).data.buffer);
+  } catch (e) {
+    if (!TAINT) { TAINT = true; console.warn('the browser will not let the page read these image pixels; serve the folder over http or rebuild recipe_book.html'); }
+    d = new Uint32Array(w * h);
+  }
+  t = { w, h, d }; TEXD.set(src, t);
+  return t;
+}
+
+// ---- the software raster: colour buffers, and one shared record of which page texel is where
+function makeBuf() { const [cv, cx] = mk(W, H); const img = cx.createImageData(W, H); return { cv, cx, img, d: new Uint32Array(img.data.buffer), x0: 0, y0: 0, x1: W, y1: H }; }
+const HS = new Uint8Array(W * H), HX = new Int16Array(W * H), HY = new Int16Array(W * H);
+// only the part that was drawn into is cleared and handed over (x0..x1, y0..y1)
+function bufClear(b) {
+  if (b.x1 > b.x0) for (let y = b.y0; y < b.y1; y++) b.d.fill(0, y * W + b.x0, y * W + b.x1);
+  b.x0 = W; b.y0 = H; b.x1 = 0; b.y1 = 0;
+}
+function touch(b, x0, y0, x1, y1) { if (x0 < b.x0) b.x0 = Math.max(0, x0); if (y0 < b.y0) b.y0 = Math.max(0, y0); if (x1 > b.x1) b.x1 = Math.min(W, x1); if (y1 > b.y1) b.y1 = Math.min(H, y1); }
+function bufFlush(b, c) {
+  const w = b.x1 - b.x0, h = b.y1 - b.y0; if (w <= 0 || h <= 0) return;
+  b.cx.putImageData(b.img, 0, 0, b.x0, b.y0, w, h);
+  c.drawImage(b.cv, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+}
+function shadePx(c, sh) {
+  // turned from the lamp paper goes warm brown, not grey; turned toward it, a warm lift
+  let r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
+  if (sh < 0.995) { r = r * Math.pow(sh, 0.8); g = g * sh; b = b * Math.pow(sh, 1.25); }
+  else if (sh > 1.005) { const k = sh - 1; r += (255 - r) * k * 0.9; g += (255 - g) * k * 0.72; b += (255 - b) * k * 0.4; }
+  return pack(r > 255 ? 255 : r | 0, g > 255 ? 255 : g | 0, b > 255 ? 255 : b | 0);
+}
+const _A = [0, 0, 0], _B = [0, 0, 0];
+let SPX = new Float32Array(0), SPY, SPD, SQX, SQY, SQD;
+function grow(n) { if (SPX.length < n) { SPX = new Float32Array(n); SPY = new Float32Array(n); SPD = new Float32Array(n); SQX = new Float32Array(n); SQY = new Float32Array(n); SQD = new Float32Array(n); } }
+/* A ruled surface: n quads between the lines i and i+1, each line running from A_i to B_i. Quad i
+   shows texel column tf[i] of `front` (rows t0..t1 from A to B, perspective-correct), or column tb[i]
+   of `back` when it is turned away; shade sh[i], or from its normal and the lamp. */
+function strip(buf, g) {
+  const n = g.n, ox = g.ox || 0;
+  grow(n + 1);
+  for (let i = 0; i <= n; i++) {
+    proj(g.ax[i], g.av[i], g.az[i], ox, _A); SPX[i] = _A[0]; SPY[i] = _A[1]; SPD[i] = _A[2];
+    proj(g.bx[i], g.bv[i], g.bz[i], ox, _B); SQX[i] = _B[0]; SQY[i] = _B[1]; SQD[i] = _B[2];
+  }
+  let order = null;
+  if (g.sort) { order = []; for (let i = 0; i < n; i++) order.push(i); order.sort((a, b) => (SPD[b] + SQD[b]) - (SPD[a] + SQD[a])); }
+  const d = buf.d, hit = g.hit || 0, lo = g.lo ?? 0.4;
+  for (let k = 0; k < n; k++) {
+    const i = order ? order[k] : k;
+    const x0 = SPX[i], y0 = SPY[i], x1 = SPX[i + 1], y1 = SPY[i + 1], x2 = SQX[i + 1], y2 = SQY[i + 1], x3 = SQX[i], y3 = SQY[i];
+    const area = (x1 - x0) * (y3 - y0) - (y1 - y0) * (x3 - x0) + (x2 - x3) * (y2 - y1) - (y2 - y3) * (x2 - x1);
+    const isFront = area * (g.wind || 1) > 0;
+    const tex = isFront ? g.front : g.back; if (!tex) continue;
+    const col = isFront ? (g.tf ? g.tf[i] : i) : (g.tb ? g.tb[i] : (g.tf ? g.tf[i] : i));
+    if (col < 0 || col >= tex.w) continue;
+    let sh;
+    const sa = isFront ? g.sh : (g.shb || g.sh);
+    if (sa) sh = sa[i];
+    else {
+      // the face's normal in the world (rows stretched back to depth), turned toward the eye
+      const ex = g.ax[i + 1] - g.ax[i], ey = (g.av[i + 1] - g.av[i]) / SINP, ez = g.az[i + 1] - g.az[i];
+      const fx = g.bx[i] - g.ax[i], fy = (g.bv[i] - g.av[i]) / SINP, fz = g.bz[i] - g.az[i];
+      let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      if (ny * COSP + nz * SINP < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      sh = clamp(1 + (nx * LAMP[0] + ny * LAMP[1] + nz * LAMP[2] - LAMP[2]) * (g.gain || 1.1), lo, 1.16);
+    }
+    if (g.extra) sh *= g.extra[i];
+    const tt0 = g.t0, tt1 = g.t1;
+    const mx0 = (x0 + x1) / 2, my0 = (y0 + y1) / 2, mdx = (x2 + x3) / 2 - mx0, mdy = (y2 + y3) / 2 - my0;
+    const md0 = (SPD[i] + SPD[i + 1]) / 2, md1 = (SQD[i] + SQD[i + 1]) / 2;
+    const inv = 1 / (mdx * mdx + mdy * mdy || 1);
+    const ys = Math.max(0, Math.ceil(Math.min(y0, y1, y2, y3) - 0.5)), ye = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2, y3) - 0.5) - 1);
+    if (ye < ys) continue;
+    touch(buf, Math.floor(Math.min(x0, x1, x2, x3)), ys, Math.ceil(Math.max(x0, x1, x2, x3)) + 1, ye + 1);
+    const tw = tex.w, td = tex.d, th = tex.h;
+    // shadePx's curve, folded into per-quad factors: c' = c * m + (255 - c) * a per channel
+    let mr = 1, mg = 1, mb = 1, ar = 0, ag = 0, ab = 0;
+    if (sh < 0.995) { mr = Math.pow(sh, 0.8); mg = sh; mb = Math.pow(sh, 1.25); }
+    else if (sh > 1.005) { const k = sh - 1; ar = k * 0.9; ag = k * 0.72; ab = k * 0.4; }
+    let lastC = -1, lastS = 0;
+    for (let y = ys; y <= ye; y++) {
+      const yc = y + 0.5;
+      let xl = 1e9, xr = -1e9;
+      if ((y0 <= yc) !== (y1 <= yc)) { const x = x0 + (yc - y0) * (x1 - x0) / (y1 - y0); if (x < xl) xl = x; if (x > xr) xr = x; }
+      if ((y1 <= yc) !== (y2 <= yc)) { const x = x1 + (yc - y1) * (x2 - x1) / (y2 - y1); if (x < xl) xl = x; if (x > xr) xr = x; }
+      if ((y2 <= yc) !== (y3 <= yc)) { const x = x2 + (yc - y2) * (x3 - x2) / (y3 - y2); if (x < xl) xl = x; if (x > xr) xr = x; }
+      if ((y3 <= yc) !== (y0 <= yc)) { const x = x3 + (yc - y3) * (x0 - x3) / (y0 - y3); if (x < xl) xl = x; if (x > xr) xr = x; }
+      if (xl > xr) continue;
+      const xs = Math.max(0, Math.ceil(xl - 0.5)), xe = Math.min(W - 1, Math.ceil(xr - 0.5) - 1);
+      const row = y * W;
+      for (let x = xs; x <= xe; x++) {
+        let lam = ((x + 0.5 - mx0) * mdx + (yc - my0) * mdy) * inv;
+        lam = lam < 0 ? 0 : lam > 1 ? 1 : lam;
+        const t = (lam / md1) / ((1 - lam) / md0 + lam / md1);
+        let r = (tt0 + (tt1 - tt0) * t) | 0; if (r >= th) r = th - 1; if (r < 0) r = 0;
+        const c = td[r * tw + col];
+        if ((c >>> 24) < 128) continue;
+        let o;
+        if (c === lastC) o = lastS;
+        else {
+          const r0 = c & 255, g0 = (c >>> 8) & 255, b0 = (c >>> 16) & 255;
+          const r1 = (r0 * mr + (255 - r0) * ar) | 0, g1 = (g0 * mg + (255 - g0) * ag) | 0, b1 = (b0 * mb + (255 - b0) * ab) | 0;
+          o = (0xff000000 | (b1 > 255 ? 255 : b1) << 16 | (g1 > 255 ? 255 : g1) << 8 | (r1 > 255 ? 255 : r1)) >>> 0;
+          lastC = c; lastS = o;
+        }
+        d[row + x] = o;
+        if (hit) { HS[row + x] = hit; HX[row + x] = col; HY[row + x] = r; }
+      }
+    }
   }
 }
-function castShadow(c, X, Z, n, mir, ox, y0 = PAGE_Y + 2, h = PAGE_H - 2) {
-  /* The lifted leaf's shadow on what lies under it. The lamp is up and to the left, so every point of
-     the leaf lands on the block a little to the right of where it is, further the higher it is; the
-     higher the leaf, the paler and softer its shadow. */
-  const sh = new Float32Array(W);
-  const proj = (u) => SPINE + ox + mir * X[u] + Z[u] * 0.5;
-  for (let u = 0; u < n; u++) {
-    const z = (Z[u] + Z[u + 1]) / 2; if (z < 1.2) continue;
-    const a = clamp(0.4 - z / 520, 0.12, 0.4);
-    const p0 = proj(u), p1 = proj(u + 1);
-    const lo = Math.floor(Math.min(p0, p1)), hi = Math.ceil(Math.max(p0, p1));
-    for (let x = lo; x <= hi; x++) if (x >= 0 && x < W && sh[x] < a) sh[x] = a;
-  }
-  // penumbra: soften the shadow's edges by a few pixels, more for high leaves
-  const soft = new Float32Array(W);
-  for (let x = 0; x < W; x++) { let m = 0; for (let k = -3; k <= 3; k++) { const v = sh[clamp(x + k, 0, W - 1)] * (1 - Math.abs(k) / 4); if (v > m) m = v; } soft[x] = Math.max(sh[x], m * 0.75); }
-  for (let x = 0; x < W; x++) {
-    if (soft[x] <= 0.02) continue;
-    const a = Math.round(soft[x] * 10) / 10;
-    c.fillStyle = `rgba(52,26,26,${a})`;
-    c.fillRect(x, y0, 1, h);
+// a sprite set into a buffer as it is (alpha blended), and a polygon filled in whole pixels
+function blit(buf, tex, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  const d = buf.d, td = tex.d, tw = tex.w;
+  touch(buf, x, y, x + tw, y + tex.h);
+  for (let j = 0; j < tex.h; j++) {
+    const yy = y + j; if (yy < 0 || yy >= H) continue;
+    for (let i = 0; i < tw; i++) {
+      const xx = x + i; if (xx < 0 || xx >= W) continue;
+      const c = td[j * tw + i], a = c >>> 24; if (!a) continue;
+      const k = yy * W + xx;
+      if (a === 255) { d[k] = c; continue; }
+      const b = d[k], f = a / 255, e = 1 - f;
+      d[k] = pack(((c & 255) * f + (b & 255) * e) | 0, (((c >>> 8) & 255) * f + ((b >>> 8) & 255) * e) | 0, (((c >>> 16) & 255) * f + ((b >>> 16) & 255) * e) | 0);
+    }
   }
 }
-function drawStack(c, ox, side, count) {
-  // the page block's near face (gilt, worn), its thickness by how many leaves lie on this side
-  const th = 2 + Math.round(6 * count / Math.max(1, SHEETS));
-  const im = IMG.stack_near;
-  const x = side === 'R' ? SPINE + ox : PAGE_L + ox;
-  if (im) c.drawImage(im, 0, 0, PAGE_W, th, x, PAGE_Y + PAGE_H, PAGE_W, th);
-  // fore-edge sliver
-  c.fillStyle = rgb([186, 158, 120]);
-  const fx = side === 'R' ? SPINE + ox + PAGE_W : PAGE_L + ox - 1;
-  for (let i = 0; i < Math.min(3, th); i++) { c.fillStyle = rgb(i % 2 ? [156, 128, 100] : [208, 184, 140]); c.fillRect(fx + (side === 'R' ? i : -i), PAGE_Y + 2 + i, 1, PAGE_H); }
-  // gutter shading where the block meets the spine
-  c.fillStyle = 'rgba(30,14,20,0.5)'; c.fillRect(SPINE + ox - 1, PAGE_Y + PAGE_H, 2, th + 2);
+function fillPoly(c, pts, style) {
+  c.fillStyle = style;
+  let ylo = 1e9, yhi = -1e9; for (const p of pts) { ylo = Math.min(ylo, p[1]); yhi = Math.max(yhi, p[1]); }
+  const ys = Math.max(0, Math.ceil(ylo - 0.5)), ye = Math.min(H - 1, Math.ceil(yhi - 0.5) - 1);
+  for (let y = ys; y <= ye; y++) {
+    const yc = y + 0.5; let xl = 1e9, xr = -1e9;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a[1] <= yc) !== (b[1] <= yc)) { const x = a[0] + (yc - a[1]) * (b[0] - a[0]) / (b[1] - a[1]); xl = Math.min(xl, x); xr = Math.max(xr, x); }
+    }
+    if (xl > xr) continue;
+    const xs = Math.ceil(xl - 0.5), xe = Math.ceil(xr - 0.5);
+    if (xe > xs) c.fillRect(xs, y, xe - xs, 1);
+  }
 }
-function bookShadow(c, ox, closed) {
-  c.fillStyle = 'rgba(8,4,6,0.42)';
-  if (closed) { c.fillRect(SPINE - SPINE_W + ox + 6, BOARD_Y + 8, BOARD_W + SPINE_W, BOARD_H + 6); c.fillStyle = 'rgba(8,4,6,0.22)'; c.fillRect(SPINE - SPINE_W + ox + 3, BOARD_Y + 4, BOARD_W + SPINE_W + 8, BOARD_H + 12); }
-  else { c.fillRect(SPINE - BOARD_W + ox + 6, BOARD_Y + 8, BOARD_W * 2, BOARD_H + 6); c.fillStyle = 'rgba(8,4,6,0.22)'; c.fillRect(SPINE - BOARD_W + ox + 2, BOARD_Y + 4, BOARD_W * 2 + 8, BOARD_H + 12); }
+const F32 = (n, v = 0) => new Float32Array(n).fill(v);
+const BUF_A = makeBuf(), BUF_B = makeBuf(), BUF_C = makeBuf();
+
+// ---- boards: the inner face lying flat, and the cut edge toward you (leather turned over, brass corner)
+function boardTop(buf, side, img, ox) {
+  const tex = texOf(img), n = BOARD_W, mir = side === 'L' ? -1 : 1;
+  const ax = F32(n + 1), az = F32(n + 1, BT);
+  for (let u = 0; u <= n; u++) ax[u] = mir * u;
+  const tf = new Int16Array(n); for (let u = 0; u < n; u++) tf[u] = side === 'L' ? tex.w - 1 - u : u;
+  strip(buf, { n, ax, av: F32(n + 1, BV0), az, bx: ax, bv: F32(n + 1, BV1), bz: az, ox, front: tex, back: tex, tf, t0: 0, t1: tex.h, sh: F32(n, 1) });
 }
-function boardEdge(c, x, w) {
-  // the board's own thickness under it
-  c.fillStyle = rgb([38, 16, 22]); c.fillRect(x + 2, BOARD_Y + BOARD_H, w - 4, 2);
-  c.fillStyle = rgb([22, 10, 16]); c.fillRect(x + 3, BOARD_Y + BOARD_H + 2, w - 6, 1);
+function boardNear(buf, side, ox) {
+  const tex = texOf(side === 'L' ? IMG.board_edge_L : IMG.board_edge_R), n = BOARD_W, mir = side === 'L' ? -1 : 1;
+  const ax = F32(n + 1); for (let u = 0; u <= n; u++) ax[u] = mir * u;
+  const tf = new Int16Array(n); for (let u = 0; u < n; u++) tf[u] = side === 'L' ? n - 1 - u : u;
+  strip(buf, { n, ax, av: F32(n + 1, BV1), az: F32(n + 1, BT), bx: ax, bv: F32(n + 1, BV1), bz: F32(n + 1, 0), ox, front: tex, back: tex, tf, t0: 0, t1: tex.h, sh: F32(n, 0.8) });
 }
+// ---- a page block: the gilt fore-edge falling from the top leaf to the board, and the near face
+// (a row per few leaves), so the stack visibly grows and shrinks as you go through the book
+function blockFaces(buf, side, p, ox) {
+  if (p.n <= 0) return;
+  const mir = side === 'L' ? -1 : 1, edge = texOf(IMG.block_edge), near = texOf(IMG.block_near);
+  const xe = p.X[PAGE_W], ze = p.top, K = Math.max(2, Math.round(p.edge + 1));
+  const ax = F32(K + 1), az = F32(K + 1), tf = new Int16Array(K);
+  for (let k = 0; k <= K; k++) { const f = k / K; ax[k] = mir * (xe - 0.6 + (p.edge + 0.6) * Math.pow(f, 0.7)); az[k] = ze + 0.6 + (BT - ze - 0.6) * f; }
+  for (let k = 0; k < K; k++) tf[k] = Math.min(edge.w - 1, Math.round(k * p.n / K));
+  strip(buf, { n: K, ax, av: F32(K + 1, 0), az, bx: ax, bv: F32(K + 1, PAGE_H), bz: az, ox, front: edge, back: edge, tf, t0: 0, t1: edge.h, gain: 1.2, lo: 0.62 });
+  const n = PAGE_W, x = F32(n + 1), za = F32(n + 1);
+  for (let u = 0; u <= n; u++) { x[u] = mir * p.X[u]; za[u] = p.Z[u] + 0.7; }
+  const rows = Math.max(2, Math.round((ze - BT) * COSP * 1.05));
+  const tf2 = new Int16Array(n), sh = F32(n);
+  for (let u = 0; u < n; u++) { tf2[u] = side === 'L' ? n - 1 - u : u; sh[u] = 0.84 - 0.32 * Math.exp(-u / 5); }
+  strip(buf, { n, ax: x, av: F32(n + 1, PAGE_H - 0.6), az: za, bx: x, bv: F32(n + 1, PAGE_H), bz: F32(n + 1, BT), ox, front: near, back: near, tf: tf2, t0: 0, t1: Math.min(near.h, rows), sh });
+}
+function pageSurface(buf, side, p, canvas, ox, extra, hit) {
+  // the top leaf of a block: its paper on the bowed surface
+  const tex = texOf(canvas), n = PAGE_W, mir = side === 'L' ? -1 : 1;
+  const ax = F32(n + 1), az = F32(n + 1);
+  for (let u = 0; u <= n; u++) { ax[u] = mir * p.X[u]; az[u] = p.Z[u] + 0.25; }
+  const tf = new Int16Array(n); for (let u = 0; u < n; u++) tf[u] = side === 'L' ? TEXW - 1 - u : u;
+  strip(buf, { n, ax, av: F32(n + 1, 0), az, bx: ax, bv: F32(n + 1, PAGE_H), bz: az, ox, front: tex, back: tex, tf, t0: 0, t1: PAGE_H, sh: side === 'L' ? p.shL : p.shR, extra, hit });
+}
+// where a point of a page lands on the screen (texel centre to pixel)
+function surfProj(side, X, Z, ox) {
+  const mir = side === 'L' ? -1 : 1, o = [0, 0, 0];
+  return (px, py, dz = 0) => {
+    const u = clamp(side === 'R' ? px + 0.5 : PAGE_W - px - 0.5, 0, PAGE_W);
+    const i = Math.min(PAGE_W - 1, Math.floor(u)), f = u - i;
+    proj(mir * (X[i] + (X[i + 1] - X[i]) * f), py + 0.5, Z[i] + (Z[i + 1] - Z[i]) * f + 0.25 + dz, ox, o);
+    return [Math.floor(o[0]), Math.floor(o[1])];
+  };
+}
+const pageProj = (side, p, ox) => surfProj(side, p.X, p.Z, ox);
 function pageTime(p) { return p && p.t0 !== null ? S.time - p.t0 : -1; }
-function drawStaticPage(c, p, side, ox, live) {
-  if (!p) return;
-  const x = side === 'R' ? SPINE + ox : PAGE_L + ox - TAB_W;
-  const t = pageTime(p);
-  const dynamic = live && !p.seen;
-  if (dynamic && t >= 0 && t > p.dynEnd) p.seen = true;
-  if (!live) { c.drawImage(p.texture(p.seen), x, PAGE_Y); return; }
-  // live page: paper + content, revealed by its own clock, cards on springs
-  const pap = IMG[p.paper];
-  const px = side === 'R' ? SPINE + ox : PAGE_L + ox;
-  if (pap) c.drawImage(pap, px, PAGE_Y);
-  c.save(); c.translate(px, PAGE_Y);
-  for (const o of p.ops) if (o.draw) o.draw(c, o.dyn ? (p.seen ? 1e9 : t) : 1e9, true);
-  c.restore();
-  for (const cd of p.cards) drawCard(c, cd, px, PAGE_Y, true);
-  // a hovered link is underlined
-  const hv = S.hover;
-  if (hv && hv.k === 'link' && (p.ops.links || []).includes(hv.l) && hv.l.ul) {
-    const [x0, x1, y] = hv.l.ul;
-    c.fillStyle = rgb(RED); c.fillRect(px + x0, PAGE_Y + y, x1 - x0 + 1, 1);
+// the page's ink and sprites, set into the raster on top of its paper
+function drawBoxOp(buf, o, t, P) {
+  const b = o.box; if (!b) return;
+  let e = o.__bb;
+  if (!e) { const [cv, cx] = mk(b[2], b[3], true); e = o.__bb = { cv, cx, t: NaN, tex: null }; }
+  const end = o.end || 0;
+  if (!e.tex || (o.dyn && e.t !== t && !(e.t >= end && t >= end))) {
+    e.cx.clearRect(0, 0, b[2], b[3]); e.cx.save(); e.cx.translate(-b[0], -b[1]); o.draw(e.cx, t, true); e.cx.restore();
+    e.tex = texOf(e.cv, true); e.t = t;
   }
-  if (p.tab) {
-    const tb = TABS.find(q => q.sec === p.tab);
-    const im = side === 'R' ? IMG['tab_' + p.tab] : IMG['tab_' + p.tab + '_back'];
-    const sx = Math.round(tb.slide.x * 4) * (side === 'R' ? 1 : -1);
-    if (im) c.drawImage(im, side === 'R' ? SPINE + ox + PAGE_W - 6 + sx : PAGE_L + ox - TAB_W + sx, PAGE_Y + TAB_Y[tb.k]);
+  const q = P(b[0], b[1]);
+  blit(buf, e.tex, q[0], q[1]);
+}
+function drawPageContent(buf, p, P, live) {
+  const t = pageTime(p);
+  if (live && !p.seen && t >= 0 && t > p.dynEnd) p.seen = true;
+  const tt = p.seen ? 1e9 : live ? t : -1;
+  for (const o of p.ops) {
+    if (o instanceof Ink) o.drawBB(buf, o.dyn ? tt : 1e9, P);
+    else if (o.box) drawBoxOp(buf, o, o.dyn ? tt : 1e9, P);
   }
 }
-function drawUnderTabs(c, ox, cur, turning) {
-  // tabs of the leaves deeper in the block peek out from under the top page
-  for (const t of TABS) {
-    const p = SPREADS[t.spread][1];
-    if (turning.has(t.spread)) continue;
-    const sx = Math.round(t.slide.x * 4);
-    if (t.spread > cur.right) { const im = IMG['tab_' + t.sec]; if (im) c.drawImage(im, SPINE + ox + PAGE_W - 6 + sx, PAGE_Y + TAB_Y[t.k]); }
-    else if (t.spread < cur.left - 1) { const im = IMG['tab_' + t.sec + '_back']; if (im) c.drawImage(im, PAGE_L + ox - TAB_W - sx, PAGE_Y + TAB_Y[t.k]); }
+// ---- tipped-in cards: they stand off the page (their own thickness, their shadow, a curled corner)
+function drawCard3D(c, cd, P, live) {
+  const lift = live ? cd.lift.x : 0, ang = live ? cd.ang.x : 0, shake = live ? cd.shake.x : 0;
+  const [bx, by] = P(cd.x, cd.y);
+  const L = Math.max(0, Math.round(lift)), par = Math.round(S.par.x.x * 1.2);
+  const x = Math.round(bx + shake) + par, y = by - 1 - L;
+  // its shadow on the page, away from the lamp: tight while glued down, wider and paler as it lifts
+  c.fillStyle = `rgba(58,32,28,${(0.15 - L * 0.01).toFixed(3)})`; c.fillRect(bx + 2 + L, by + 2 + L, 98, 106);
+  c.fillStyle = `rgba(58,32,28,${(0.2 - L * 0.025).toFixed(3)})`; c.fillRect(bx + 1, by + 1, 98, 106);
+  const face = cardFace(cd), tg = Math.tan(ang);
+  c.fillStyle = 'rgb(160,128,94)';      // the card's cut edge along its near side
+  if (Math.abs(tg * 49) < 0.5) { c.fillRect(x + 1, y + 106, 97 - CURL, 1); c.drawImage(face, x, y); }
+  else for (let col = 0; col < 98; col++) {
+    const yy = y + Math.round(tg * (col - 49));
+    c.drawImage(face, col, 0, 1, 106, x + col, yy, 1, 106);
+    if (col > 0 && col < 98 - CURL) c.fillRect(x + col, yy + 106, 1, 1);
   }
+  if (live) S.cardRects.push({ cd, x, y, w: 98, h: 106 });
+}
+function drawCards(c, p, P, live) { if (p) for (const cd of p.cards) drawCard3D(c, cd, P, live); }
+// ---- cloth tabs: tongues glued round the fore-edge of their leaf, at that leaf's height in the block
+function tabAt(c, t, side, xe, z, ox, onPage) {
+  const im = IMG['tab_' + t.sec + (side === 'R' ? '' : '_back')]; if (!im) return;
+  const mir = side === 'R' ? 1 : -1, v = TAB_Y[t.k];
+  const o = proj(mir * xe, v, z, ox);
+  const x = Math.floor(side === 'R' ? o[0] - 6 : o[0] - im.width + 6) + Math.round(t.slide.x * 3) * mir, y = Math.floor(o[1]);
+  // its shadow on the board below, away from the lamp
+  const h = Math.max(0, z - BT), s = proj(mir * xe + 0.62 * h, v + 0.31 * h, BT, ox);
+  const px = side === 'R' ? x + 6 : x, pw = im.width - 6;
+  c.fillStyle = 'rgba(24,10,10,0.26)'; c.fillRect(px + Math.round(s[0] - o[0]), y + Math.round(s[1] - o[1]) + 1, pw, im.height - 2);
+  if (onPage) c.drawImage(im, x, y);
+  else if (side === 'R') c.drawImage(im, 6, 0, pw, im.height, x + 6, y, pw, im.height);
+  else c.drawImage(im, 0, 0, pw, im.height, x, y, pw, im.height);
+  S.tabRects.push({ t, x: px, y, w: pw, h: im.height });
+}
+function drawTab3D(c, t, side, p, depth, ox, onPage) {
+  const f = clamp(depth / Math.max(1, p.n), 0, 1);
+  tabAt(c, t, side, p.X[PAGE_W] + p.edge * Math.pow(f, 0.7), p.top + (BT + 0.6 - p.top) * f, ox, onPage);
+}
+function drawTabsUnder(c, ox, pL, pR, leftIdx, rightIdx, busy) {
+  // the tabs of deeper leaves stand out of the fore-edge, lower the deeper they are
+  for (const t of TABS) {
+    if (busy.has(t.spread)) continue;
+    if (pR && t.spread > rightIdx) drawTab3D(c, t, 'R', pR, t.spread - rightIdx, ox, false);
+    else if (pL && t.spread < leftIdx - 1) drawTab3D(c, t, 'L', pL, leftIdx - 1 - t.spread, ox, false);
+  }
+}
+const tabOf = (p) => p && p.tab ? TABS.find(q => q.sec === p.tab) : null;
+
+// ---- the leaves in flight ride on the blocks wherever they lie on them
+function sheetGeom(s, pL, pR) {
+  const [X, Z] = s.columns(), n = TEXW;
+  pL = pL || pR;
+  const ax = F32(n + 1), az = F32(n + 1);
+  for (let u = 0; u <= n; u++) {
+    const x = s.dir * X[u], p = x >= 0 ? pR : pL, a = Math.abs(x);
+    const k = Math.min(PAGE_W, Math.floor(a)), comp = k > 0 ? p.X[k] / k : 1;
+    ax[u] = x * comp;
+    az[u] = blockAt(p, a * comp) + 0.45 + Z[u];        // its lift, over the block under it
+  }
+  return { ax, az };
+}
+function drawSheet3D(buf, s, g, ox) {
+  const n = TEXW;
+  const fr = texOf(s.front.texture(s.front.seen)), bk = s.back ? texOf(s.back.texture(s.back.seen)) : null;
+  const tf = new Int16Array(n), tb = new Int16Array(n);
+  // forward: the front is a right page (texture x = u), the back a left page (mirrored); backward: reverse
+  for (let u = 0; u < n; u++) { if (s.dir > 0) { tf[u] = u; tb[u] = TEXW - 1 - u; } else { tf[u] = TEXW - 1 - u; tb[u] = u; } }
+  strip(buf, { n, ax: g.ax, av: F32(n + 1, 0), az: g.az, bx: g.ax, bv: F32(n + 1, PAGE_H), bz: g.az, ox, front: fr, back: bk, tf, tb, t0: 0, t1: PAGE_H, wind: s.dir, sort: true, gain: 1.3 });
+}
+function sheetEdge(c, g, pL, pR, ox) {
+  // the leaf's own thickness along its near edge, where it is off the block
+  const o = [0, 0, 0];
+  c.fillStyle = 'rgb(198,174,136)';
+  let last = -1;
+  for (let u = 0; u < PAGE_W; u++) {
+    const x = g.ax[u], p = x >= 0 ? pR : (pL || pR);
+    if (g.az[u] - blockAt(p, Math.abs(x)) < 1.5) continue;
+    proj(x, PAGE_H, g.az[u], ox, o);
+    const px = Math.floor(o[0]); if (px === last) continue; last = px;
+    c.fillRect(px, Math.floor(o[1]), 1, 1);
+  }
+}
+// a leaf lifted at its corner (the hover peek) is still near flat: it keeps the crisp page look
+function drawSheetFlat(c, buf, s, g, pL, pR, ox) {
+  let sx = 0; for (let u = 0; u <= PAGE_W; u += 16) sx += g.ax[u];
+  const side = sx >= 0 ? 'R' : 'L', page = (s.dir > 0) === (side === 'R') ? s.front : s.back;
+  if (!page) return;
+  const X = F32(TEXW + 1), Z = F32(TEXW + 1);
+  for (let u = 0; u <= TEXW; u++) { X[u] = Math.abs(g.ax[u]); Z[u] = g.az[u] - 0.25; }
+  const tex = texOf(page.paperLayer()), n = PAGE_W;
+  bufClear(buf);
+  const tf = new Int16Array(n); for (let u = 0; u < n; u++) tf[u] = side === 'L' ? TEXW - 1 - u : u;
+  strip(buf, { n, ax: g.ax, av: F32(n + 1, 0), az: g.az, bx: g.ax, bv: F32(n + 1, PAGE_H), bz: g.az, ox, front: tex, back: tex, tf, t0: 0, t1: PAGE_H, gain: 1.3, hit: side === 'L' ? 1 : 2 });
+  const P = surfProj(side, X, Z, ox);
+  drawPageContent(buf, page, P, true);
+  bufFlush(buf, c);
+  const t = tabOf(page);
+  if (t) tabAt(c, t, side, X[PAGE_W], Z[PAGE_W], ox, true);
+  drawCards(c, page, P, true);
+}
+// ---- the stiff boards on their hinge (the cover opening, the half-book closing): two faces, each
+// shown while it is turned to you, and the cut edge toward you
+function slab(buf, o) {
+  const n = o.len, ca = Math.cos(o.th), sa = Math.sin(o.th), mir = o.mir, h = o.thick / 2;
+  const nx = -mir * sa, nz = ca;              // the outer face's normal: up while it lies on its own side
+  const ox_ = F32(n + 1), oz = F32(n + 1), ix = F32(n + 1), iz = F32(n + 1);
+  for (let u = 0; u <= n; u++) {
+    const x = mir * u * ca, z = o.hz + u * sa;
+    ox_[u] = x + nx * h; oz[u] = z + nz * h; ix[u] = x - nx * h; iz[u] = z - nz * h;
+  }
+  const v0 = F32(n + 1, BV0), v1 = F32(n + 1, BV1), tf = new Int16Array(n);
+  for (let u = 0; u < n; u++) tf[u] = u;
+  strip(buf, { n, ax: ox_, av: v0, az: oz, bx: ox_, bv: v1, bz: oz, ox: o.ox, front: o.front, back: null, tf, t0: 0, t1: BOARD_H, wind: mir, gain: 1.2 });
+  strip(buf, { n, ax: ix, av: v0, az: iz, bx: ix, bv: v1, bz: iz, ox: o.ox, front: null, back: o.back, tf, tb: tf, t0: 0, t1: BOARD_H, wind: mir, gain: 1.2 });
+  if (o.edge) strip(buf, { n, ax: ox_, av: v1, az: oz, bx: ix, bv: v1, bz: iz, ox: o.ox, front: o.edge, back: o.edge, tf, t0: 0, t1: o.edge.h, sh: F32(n, 0.8) });
+}
+function spine3D(buf, ox, ztop) {
+  // the padded round of the spine of the shut book
+  const tex = texOf(IMG.spine), n = 16, hz = ztop / 2, r = Math.min(SPINE_W + 2, hz + 2);
+  const ax = F32(n + 1), az = F32(n + 1), tf = new Int16Array(n);
+  for (let i = 0; i <= n; i++) { const a = Math.PI * i / n; ax[i] = -r * Math.sin(a); az[i] = hz + hz * Math.cos(a); }
+  for (let i = 0; i < n; i++) tf[i] = Math.min(tex.w - 1, Math.floor(i * tex.w / n));
+  strip(buf, { n, ax, av: F32(n + 1, BV0 + 1), az, bx: ax, bv: F32(n + 1, BV1 - 1), bz: az, ox, front: tex, back: tex, tf, t0: 0, t1: tex.h, sort: true, gain: 1.4, lo: 0.5 });
+}
+const FACE_CACHE = new Map();
+function boardFace(img, off, mirror) {
+  // a BOARD_W-wide face indexed by distance from the hinge
+  const key = img; let m = FACE_CACHE.get(key); if (!m) { m = {}; FACE_CACHE.set(key, m); }
+  const k = off + ':' + mirror; if (m[k]) return m[k];
+  const [cv, cx] = mk(BOARD_W, BOARD_H);
+  if (mirror) { cx.translate(BOARD_W, 0); cx.scale(-1, 1); cx.drawImage(img, off, 0, BOARD_W, BOARD_H, 0, 0, BOARD_W, BOARD_H); }
+  else cx.drawImage(img, off, 0, BOARD_W, BOARD_H, 0, 0, BOARD_W, BOARD_H);
+  m[k] = cv; return cv;
 }
 function halfTexture() {
-  // the whole left half (board, block, top page and the tabs standing off it) as one stiff face for
-  // closing, indexed from the hinge outward
+  // the whole left half (board, top leaf and the tabs standing off it) as one stiff face for closing,
+  // indexed from the hinge outward
   const TW = BOARD_W + 12, o = TW - BOARD_W;
   const [nat, nx] = mk(TW, BOARD_H);
   nx.drawImage(IMG.cover_inside, o, 0);
   const p = SPREADS[S.spread][0];
   const py = PAGE_Y - BOARD_Y, px = o + BOARD_W - PAGE_W;
-  if (p) {
-    nx.drawImage(IMG.stack_near, 0, 0, PAGE_W, 4, px, py + PAGE_H, PAGE_W, 4);
-    nx.drawImage(p.texture(true), TAB_W, 0, PAGE_W, PAGE_H, px, py, PAGE_W, PAGE_H);
-  }
+  if (p) nx.drawImage(p.texture(true), TAB_W, 0, PAGE_W, PAGE_H, px, py, PAGE_W, PAGE_H);
   for (const t of TABS) if (t.spread < S.spread) { const im = IMG['tab_' + t.sec + '_back']; if (im) nx.drawImage(im, px - TAB_W, py + TAB_Y[t.k]); }
   const [cv, cx] = mk(TW, BOARD_H);
   cx.translate(TW, 0); cx.scale(-1, 1); cx.drawImage(nat, 0, 0);
   return cv;
+}
+function halfEdgeTexture(nL) {
+  // its cut edge: the pages' near face (top leaf first), then the board's leather
+  const pr = nL > 0 ? Math.max(1, Math.round(5 * nL * LEAF / BT)) : 0, br = 5;
+  const [cv, cx] = mk(BOARD_W + 12, pr + br);
+  if (pr) cx.drawImage(IMG.block_near, 0, 0, PAGE_W, Math.min(pr, 40), 0, 0, PAGE_W, pr);
+  cx.drawImage(IMG.board_edge_R, 0, pr);
+  return cv;
+}
+// ---- the paper pop-up standing in the gutter: a die-cut piece with a soft V crease, glued along the
+// bowed pages at its foot; it springs up when the spread lands and folds flat when a leaf is lifted
+function drawPopup(c, ox, pL, pR) {
+  const P = S.pop; if (!P.key) return;
+  const beta = P.b.x; if (beta < 0.02) return;
+  const front = texOf(IMG[P.key]); if (!front) return;
+  const back = texOf(IMG[P.key.replace(/\.png$/, '_back.png')]) || front;
+  const n = front.w, half = n / 2, hw = front.h * POP_K, ca = Math.cos(beta), sa = Math.sin(beta);
+  const vee = 2 * Math.min(1, beta / 0.5), par = Math.round(S.par.x.x * 2.5);
+  // its foot stands in the fold, glued a little way up each page
+  const pg = (p, x) => p ? blockAt(p, x) : BT;
+  const zf = (pg(pL || pR, 4) + pg(pR, 4)) / 2 + 0.3;
+  const ax = F32(n + 1), av = F32(n + 1), az = F32(n + 1), bx = F32(n + 1), bv = F32(n + 1), bz = F32(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const s = i - half, zb = zf;
+    const bul = vee * (1 - Math.abs(s) / half);       // the crease bows toward you
+    bx[i] = ax[i] = s;
+    bv[i] = POP_V + bul * sa * SINP; bz[i] = zb + bul * ca;
+    av[i] = bv[i] - hw * ca * SINP; az[i] = bz[i] + hw * sa;
+  }
+  // its shadow on the pages: the cut-out's own silhouette thrown along the lamp's rays
+  const sx = F32(n + 1), sv = F32(n + 1), sz = F32(n + 1, zf + 0.2), fz = F32(n + 1, zf + 0.2);
+  for (let i = 0; i <= n; i++) { const h = az[i] - zf; sx[i] = ax[i] + 0.62 * h; sv[i] = av[i] + 0.37 * h * SINP; }
+  const st = shadowTex(front);
+  bufClear(BUF_C);
+  strip(BUF_C, { n, ax: sx, av: sv, az: sz, bx, bv, bz: fz, ox, front: st, back: st, t0: 0, t1: front.h, sh: F32(n, 1) });
+  c.globalAlpha = 0.3 * Math.min(1, beta / 0.6); bufFlush(BUF_C, c); c.globalAlpha = 1;
+  bufClear(BUF_C);
+  strip(BUF_C, { n, ax, av, az, bx, bv, bz, ox: ox + par, front, back, t0: 0, t1: front.h, gain: 1.4, lo: 0.55 });
+  bufFlush(BUF_C, c);
+}
+const SHADOW_TEX = new WeakMap();
+function shadowTex(t) {
+  let s = SHADOW_TEX.get(t); if (s) return s;
+  const d = new Uint32Array(t.d.length), k = pack(40, 18, 16);
+  for (let i = 0; i < d.length; i++) if ((t.d[i] >>> 24) >= 128) d[i] = k;
+  s = { w: t.w, h: t.h, d }; SHADOW_TEX.set(t, s); return s;
+}
+// ---- what the leaves in flight shade on the pages under them (per page column)
+function sheetShadows(geos, pL, pR) {
+  const sh = { L: F32(TEXW, 1), R: F32(TEXW, 1) };
+  for (const g of geos) {
+    let prev = null;
+    for (let u = 0; u <= TEXW; u++) {
+      const x = g.ax[u], p = x >= 0 ? pR : (pL || pR), h = g.az[u] - blockAt(p, Math.abs(x));
+      if (h < 1.2) { prev = null; continue; }
+      const a = clamp(0.5 - h / 420, 0.16, 0.5), xs = x + h * 0.55;      // falls away from the lamp
+      const sd = xs >= 0 ? 'R' : 'L', pp = sd === 'R' ? pR : (pL || pR), ax_ = Math.abs(xs);
+      let k = 0; while (k < PAGE_W - 1 && pp.X[k] < ax_) k++;
+      const lo = prev && prev[0] === sd ? Math.min(prev[1], k) : k, hi = prev && prev[0] === sd ? Math.max(prev[1], k) : k;
+      for (let kk = lo - 2; kk <= hi + 2; kk++) if (kk >= 0 && kk < PAGE_W) sh[sd][kk] = Math.min(sh[sd][kk], 1 - a * (kk < lo || kk > hi ? 0.5 : 1));
+      prev = [sd, k];
+    }
+  }
+  return sh;
+}
+// ---- the desk under the book: its contact shadow, soft and wide on the side away from the lamp
+function contactShadow(c, ox, reach) {
+  // reach: how far over the desk the left half lies (0 = shut, 1 = open flat); a board standing up
+  // or swinging over has no footprint yet, so the shadow follows the board, not the end state
+  const o = [0, 0, 0], xl = -SPINE_W - 3 - (BOARD_W - SPINE_W - 3) * reach, xr = BOARD_W;
+  const quad = (g, dx, dy) => [[xl - g, BV0 - g], [xr + g, BV0 - g], [xr + g, BV1 + g], [xl - g, BV1 + g]]
+    .map(([x, v]) => { proj(x + dx, v + dy, 0, ox, o); return [o[0], o[1]]; });
+  const k = 1.6 - 0.6 * reach;
+  fillPoly(c, quad(10 * k, 9 * k, 7 * k), 'rgba(10,4,4,0.14)');
+  fillPoly(c, quad(5 * k, 5 * k, 4 * k), 'rgba(10,4,4,0.18)');
+  fillPoly(c, quad(1.5, 2.5, 2), 'rgba(8,2,4,0.3)');
+  fillPoly(c, quad(0, 1, 1), 'rgba(6,2,4,0.45)');
+}
+function rectOf(pts) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.floor(Math.min(...xs)), y = Math.floor(Math.min(...ys));
+  return { x, y, w: Math.ceil(Math.max(...xs)) - x, h: Math.ceil(Math.max(...ys)) - y };
+}
+
+function drawBook(c, ox) {
+  S.tabRects = []; S.cardRects = []; S.claspRect = null; S.coverRect = null;
+  if (S.mode === 'closed' || S.mode === 'opening') { BUF_A.key = null; HS.fill(0); drawShut(c, ox); } else drawOpen(c, ox);
+  drawRibbon(c, ox);
+}
+function drawShut(c, ox) {
+  const b = S.board, th = b ? b.th : S.coverHover.x * 0.05;
+  const pR = profile(SHEETS, clamp(th / 1.2, 0, 1));     // the block relaxes into its bow as the cover lifts
+  const Tflat = BLK0 + SHEETS * LEAF;
+  if (!SCENE) contactShadow(c, ox, Math.max(0, -Math.cos(th)));
+  bufClear(BUF_A);
+  boardTop(BUF_A, 'R', IMG.board_back, ox); boardNear(BUF_A, 'R', ox);
+  blockFaces(BUF_A, 'R', pR, ox);
+  let under = 0, pg = null;
+  if (S.mode === 'opening') {
+    under = S.sheets.length ? Math.max(...S.sheets.map(s => s.i)) + 1 : 0;
+    pg = SPREADS[under][1];
+    // the raised cover throws its shadow across the first leaf, away from the lamp, thinning as it stands up
+    let ext = null;
+    if (th > 0.05 && th < 2.2) {
+      ext = F32(TEXW, 1);
+      const h = BOARD_W * Math.sin(th), tip = BOARD_W * Math.cos(th) + h * 0.55, a = clamp(0.42 - h / 700, 0.12, 0.42) * clamp((2.2 - th) * 2, 0, 1);
+      for (let u = 0; u < PAGE_W; u++) {
+        const x = pR.X[u]; if (x > tip + 6) break;
+        ext[u] = 1 - a * (x > tip ? (tip + 6 - x) / 6 : 1);
+      }
+    }
+    pageSurface(BUF_A, 'R', pR, pg.paperLayer(), ox, ext, 0);
+    drawPageContent(BUF_A, pg, pageProj('R', pR, ox), false);
+  }
+  bufFlush(BUF_A, c);
+  drawTabsUnder(c, ox, null, pR, 0, under, new Set(S.sheets.map(s => s.i)));
+  if (pg) { const t = tabOf(pg); if (t) drawTab3D(c, t, 'R', pR, 0, ox, true); drawCards(c, pg, pageProj('R', pR, ox), false); }
+  bufClear(BUF_B);
+  for (const s of S.sheets.slice().reverse()) drawSheet3D(BUF_B, s, sheetGeom(s, null, pR), ox);
+  const hz = lerp(BT / 2, BT + Tflat + BT / 2, (1 + Math.cos(th)) / 2);
+  if (th < 1.7) spine3D(BUF_B, ox, hz + BT / 2);
+  slab(BUF_B, { th, mir: 1, hz, thick: BT, len: BOARD_W, ox, front: texOf(boardFace(IMG.cover_front, SPINE_W, false)), back: texOf(boardFace(IMG.cover_inside, 0, true)), edge: texOf(IMG.board_edge_R) });
+  bufFlush(BUF_B, c);
+  const zt = BT * 2 + Tflat;
+  S.coverRect = rectOf([[-SPINE_W - 2, BV0, zt], [BOARD_W, BV0, zt], [BOARD_W, BV1, 0], [-SPINE_W - 2, BV1, 0]].map(([x, v, z]) => proj(x, v, z, ox)));
+}
+function drawOpen(c, ox) {
+  const closing = S.mode === 'closing', movers = S.sheets;
+  let leftIdx = S.spread, rightIdx = S.spread;
+  if (movers.length) {
+    leftIdx = Math.min(...movers.map(s => s.i)); rightIdx = Math.max(...movers.map(s => s.i)) + 1;
+    if (S.riffle) { leftIdx = Math.min(S.riffle.from, S.riffle.target); rightIdx = Math.max(S.riffle.from, S.riffle.target); }
+  }
+  const pL = profile(leftIdx), pR = profile(SHEETS - rightIdx);
+  const pageL = closing ? null : SPREADS[leftIdx][0], pageR = SPREADS[rightIdx][1];
+  const atRest = !movers.length && S.mode === 'open';
+  const flatPeek = movers.length === 1 && movers[0].kind === 'peek';
+  const liveL = atRest || (leftIdx === S.spread && !movers.some(s => s.dir < 0));
+  const liveR = atRest || (rightIdx === S.spread && !movers.some(s => s.dir > 0));
+  if (!SCENE) contactShadow(c, ox, closing ? (S.board ? Math.max(0, Math.cos(S.board.th)) : 0) : 1);
+  const geos = movers.map(s => sheetGeom(s, pL, pR));
+  const shad = movers.length ? sheetShadows(geos, pL, pR) : null;
+  // the boards, the blocks and their top leaves, with the ink set on them (kept while nothing on them moves)
+  const still = atRest && !S.note && (!pageL || pageL.seen) && (!pageR || pageR.seen) && !(S.hover && S.hover.k === 'link');
+  const key = still ? ox + ':' + S.spread : null;
+  let PL = null, PR = null;
+  if (key && key === BUF_A.key) {
+    if (pageL) PL = pageProj('L', pL, ox);
+    if (pageR) PR = pageProj('R', pR, ox);
+  } else {
+  BUF_A.key = key; HS.fill(0);
+  bufClear(BUF_A);
+  if (!closing) { boardTop(BUF_A, 'L', IMG.cover_inside, ox); boardNear(BUF_A, 'L', ox); }
+  boardTop(BUF_A, 'R', IMG.board_back, ox); boardNear(BUF_A, 'R', ox);
+  if (!closing) {
+    blockFaces(BUF_A, 'L', pL, ox);
+    if (pageL) { pageSurface(BUF_A, 'L', pL, pageL.paperLayer(), ox, shad && shad.L, 1); PL = pageProj('L', pL, ox); drawPageContent(BUF_A, pageL, PL, liveL); }
+  }
+  blockFaces(BUF_A, 'R', pR, ox);
+  if (pageR) { pageSurface(BUF_A, 'R', pR, pageR.paperLayer(), ox, shad && shad.R, 2); PR = pageProj('R', pR, ox); drawPageContent(BUF_A, pageR, PR, liveR); }
+  if (S.note && S.mode === 'open' && !movers.length) {
+    const nt = S.note, age = S.time - nt.t;
+    const pg = SPREADS[S.spread].findIndex(p => p && p.cards.includes(nt.cd));
+    if (age < 4.5 && pg >= 0) nt.ink.drawBB(BUF_A, S.time, pg === 1 ? PR : PL, COL_X, 252);
+    else S.note = null;
+  }
+  }
+  bufFlush(BUF_A, c);
+  // the spine's tail between the boards at the near edge
+  const o = proj(0, BV1, 1, ox);
+  c.fillStyle = 'rgb(30,12,16)'; c.fillRect(Math.round(o[0]) - 5, Math.round(o[1]) - 3, 10, 4);
+  c.fillStyle = 'rgb(58,24,28)'; c.fillRect(Math.round(o[0]) - 3, Math.round(o[1]) - 3, 6, 1);
+  // a hovered link is underlined in red
+  const hv = S.hover;
+  if (atRest && hv && hv.k === 'link' && hv.l.ul) {
+    const P = hv.side === 'L' ? PL : PR, [x0, x1, y] = hv.l.ul;
+    if (P) { const a = P(x0, y), b = P(x1, y); c.fillStyle = rgb(RED); c.fillRect(a[0], a[1], b[0] - a[0] + 1, 1); }
+  }
+  // cloth tabs: deeper leaves' standing out of the fore-edges, then the top leaves' own
+  drawTabsUnder(c, ox, closing ? null : pL, pR, leftIdx, rightIdx, new Set(movers.map(s => s.i)));
+  if (tabOf(pageL)) drawTab3D(c, tabOf(pageL), 'L', pL, 0, ox, true);
+  if (tabOf(pageR)) drawTab3D(c, tabOf(pageR), 'R', pR, 0, ox, true);
+  if (PL) drawCards(c, pageL, PL, liveL);
+  if (PR) drawCards(c, pageR, PR, liveR);
+  // the pop-up stands on the top leaves: over a leaf lifted at its corner, under leaves in flight
+  if (!flatPeek) drawPopup(c, ox, closing ? null : pL, pR);
+  if (flatPeek) { drawSheetFlat(c, BUF_B, movers[0], geos[0], pL, pR, ox); drawPopup(c, ox, pL, pR); }
+  else if (movers.length || closing) {
+    bufClear(BUF_B);
+    const order = movers.map((s, i) => i).sort((a, b) => Math.abs(Math.abs(movers[b].angle()) - Math.PI / 2) - Math.abs(Math.abs(movers[a].angle()) - Math.PI / 2));
+    for (const i of order) drawSheet3D(BUF_B, movers[i], geos[i], ox);
+    if (closing) {
+      const b = S.board, nl = S.spread, thick = BT + nl * LEAF;
+      const hz = lerp(thick / 2, BT + BLK0 + (SHEETS - nl) * LEAF + thick / 2, (1 - Math.cos(b.th)) / 2);
+      slab(BUF_B, { th: b.th, mir: -1, hz, thick, len: b.closingTex.width, ox, front: texOf(b.closingTex), back: texOf(boardFace(IMG.cover_front, SPINE_W, false)), edge: texOf(b.edgeTex) });
+    }
+    bufFlush(BUF_B, c);
+    for (const i of order) sheetEdge(c, geos[i], pL, pR, ox);
+  }
+  if (!closing) drawClasp(c, ox);
+}
+function drawClasp(c, ox) {
+  // a strap round the right board's near edge ending in a domed brass catch; it lifts when you reach for it
+  const im = IMG.clasp; if (!im) return;
+  const o = proj(BOARD_W - 32, BV1, BT, ox);
+  const x = Math.round(o[0]) - 4, y = Math.round(o[1]) - 12 - Math.round(S.clasp.x * 2);
+  dropShadow(c, im, x, y + Math.round(S.clasp.x * 2), 2);
+  c.drawImage(im, x, y);
+  // the lamp's glint on the dome moves with your eye
+  const gx = x + 21 + Math.round(S.par.x.x * 1.6), gy = y + 9 + Math.round(S.par.y.x * 1.2);
+  c.fillStyle = 'rgba(255,250,224,0.9)'; c.fillRect(gx, gy, 1, 1);
+  S.claspRect = { x, y, w: im.width, h: im.height };
+}
+/* ---- the silk ribbon: a rope swinging from the head of the gutter's near end; the band twists as it
+   hangs (its width is the band seen at that twist: the front catches the lamp, the back is deeper red) */
+function drawRibbon(c, ox) {
+  const r = S.ribbon, T = texOf(IMG.ribbon); if (!T || !r) return;
+  const o = proj(0, PAGE_H - 2, HINGE_Z + 1, ox), ax = o[0], ay = o[1];
+  const tone = (col, row) => { const v = T.d[Math.min(T.h - 1, row) * T.w + col]; return `rgb(${v & 255},${(v >>> 8) & 255},${(v >>> 16) & 255})`; };
+  let acc = 0;
+  for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = r.pts[i], b = r.pts[i + 1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+    const sway = Math.atan2(b.x - a.x, b.y - a.y);
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), row = Math.floor(acc);
+      const tw = acc * 0.05 + 0.5 * Math.sin(S.time * 0.9 + acc * 0.03) + sway * 2.2;
+      const cs = Math.cos(tw), hw = Math.max(0.5, 3 * Math.abs(cs)), ac = Math.abs(cs);
+      const face = cs > 0 ? (ac > 0.75 && Math.sin(tw) < 0 ? 3 : 0) : (ac > 0.4 ? 1 : 2);
+      const x0 = Math.round(ax + x - hw), x1 = Math.round(ax + x + hw), yy = Math.round(ay + y);
+      c.fillStyle = tone(face, row); c.fillRect(x0, yy, Math.max(1, x1 - x0), 1);
+      if (x1 - x0 > 2) { c.fillStyle = tone(2, row); c.fillRect(x1 - 1, yy, 1, 1); }
+      acc += 1;
+    }
+  }
+  // the fishtail end
+  const e = r.pts[r.pts.length - 1];
+  c.fillStyle = tone(2, 0); c.fillRect(Math.round(ax + e.x) - 2, Math.round(ay + e.y), 1, 2); c.fillRect(Math.round(ax + e.x) + 1, Math.round(ay + e.y), 1, 2);
 }
 /* ---- the brew station behind the book: drawn from its own scene.json (layers, sprite sheets, additive
    light), on the book's clock so recordings stay deterministic */
@@ -1189,16 +1830,27 @@ function homography(src, dst) {
   const h = bb.map((v, i) => v / A[i][i]);
   return (x, y) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
 }
-const LIFT_SRC = [24, 18, 628, 354];               // the part of the book render that travels (boards, tabs, clasp, ribbon)
-const BOARD_RECT = [[SPINE - BOARD_W, BOARD_Y], [SPINE + BOARD_W, BOARD_Y], [SPINE + BOARD_W, BOARD_Y + BOARD_H], [SPINE - BOARD_W, BOARD_Y + BOARD_H]];
+// the book's board corners on screen (open, at rest) and the part of the render that travels with it
+let BOOK_QUAD = null, LIFT_SRC = null;
+function bookQuad() {
+  if (!BOOK_QUAD) BOOK_QUAD = [[-BOARD_W, BV0], [BOARD_W, BV0], [BOARD_W, BV1], [-BOARD_W, BV1]].map(([x, v]) => { const o = proj(x, v, BT / 2, 0); return [o[0], o[1]]; });
+  return BOOK_QUAD;
+}
+function liftSrc() {
+  if (!LIFT_SRC) {
+    const q = bookQuad(), xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+    LIFT_SRC = [Math.max(0, Math.floor(Math.min(...xs) - 22)), Math.max(0, Math.floor(Math.min(...ys) - 22)), Math.min(W, Math.ceil(Math.max(...xs) + 22)), Math.min(H, Math.ceil(Math.max(...ys) + 12))];
+  }
+  return LIFT_SRC;
+}
 let LIFT_Q0 = null;
 function liftStartQuad() {
   // where the book's corners sit when it lies on the counter: the hotspot's quad (far-left, far-right,
   // near-right, near-left) is the board; everything else hangs off it by the same projection
   if (LIFT_Q0) return LIFT_Q0;
   const p = hotspot().polygon;                     // listed near-left, near-right, far-right, far-left
-  const Hs = homography(BOARD_RECT, [p[3], p[2], p[1], p[0]]);
-  const [x0, y0, x1, y1] = LIFT_SRC;
+  const Hs = homography(bookQuad(), [p[3], p[2], p[1], p[0]]);
+  const [x0, y0, x1, y1] = liftSrc();
   LIFT_Q0 = [Hs(x0, y0), Hs(x1, y0), Hs(x1, y1), Hs(x0, y1)];
   return LIFT_Q0;
 }
@@ -1210,7 +1862,7 @@ function drawLiftedBook(c, p) {
   // the open book in the hand: its four corners travel from the counter to the reading pose
   bookCx.setTransform(1, 0, 0, 1, 0, 0); bookCx.clearRect(0, 0, W, H);
   drawBook(bookCx, 0);
-  const Q0 = liftStartQuad(), [x0, y0, x1, y1] = LIFT_SRC;
+  const Q0 = liftStartQuad(), [x0, y0, x1, y1] = liftSrc();
   const Q1 = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   // it grows to full size by p = 0.9 and from there only rises into place (overshooting a few pixels and
   // settling), so the last, slowest part of the move is a crisp whole-pixel translation, never a resample
@@ -1277,13 +1929,17 @@ function render() {
       }
     }
   } else {
+    // the desk: a little larger than the screen, it slides the other way from your eye (it is further)
     const bg = IMG.background;
-    if (bg) c.drawImage(bg, 0, 0, W, H); else { c.fillStyle = '#2a1a16'; c.fillRect(0, 0, W, H); }
+    if (!bg) { c.fillStyle = '#2a1a16'; c.fillRect(0, 0, W, H); }
+    else if (bg.width > W || bg.height > H) c.drawImage(bg, Math.round((W - bg.width) / 2 - S.par.x.x * 3), Math.round((H - bg.height) / 2 - S.par.y.x * 2));
+    else c.drawImage(bg, 0, 0, W, H);
   }
-  c.fillStyle = `rgba(12,6,8,${(BOOK.config.background_dim * up).toFixed(3)})`; c.fillRect(0, 0, W, H);
+  const dim = SCENE ? (BOOK.config.scene_dim ?? 0.42) : (BOOK.config.background_dim || 0);
+  if (dim > 0) { c.fillStyle = `rgba(12,6,8,${(dim * up).toFixed(3)})`; c.fillRect(0, 0, W, H); }
   if (lifting || (SCENE && S.mode === 'open' && S.lift.x < 1)) drawLiftedBook(c, S.lift.x);
   else if (S.mode !== 'scene') drawBook(c, Math.round(S.bx.x));
-  // dust from the landings, then the motes in the lamp light, then the lamp's falloff
+  // dust from the landings, then the motes in the lamp light (nearest your eye), then the lamp's falloff
   for (const d of S.dust) {
     // motes of old paper and leather dust: bright where the lamp catches them, fading as they drift
     const f = 1 - d.life / d.max;
@@ -1294,11 +1950,12 @@ function render() {
     if (d.s === 2 && f > 0.5) { c.fillStyle = `rgba(214,190,152,${(a * 0.4).toFixed(2)})`; c.fillRect(x - 1, y, 1, 1); c.fillRect(x + 2, y + 1, 1, 1); c.fillRect(x, y - 1, 1, 1); }
   }
   if (up > 0.05) {
+    const mx = S.par.x.x * 5, my = S.par.y.x * 3;
     for (const m of S.motes) {
       const beam = clamp(1 - Math.hypot((m.x - 220) / 330, (m.y - 110) / 230), 0, 1);
       const tw = 0.5 + 0.5 * noise1(S.time * 0.7 + m.b * 50);
       const a = Math.round(beam * tw * 4 * up) / 6; if (a <= 0) continue;
-      c.fillStyle = `rgba(255,232,186,${a})`; c.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+      c.fillStyle = `rgba(255,232,186,${a})`; c.fillRect(Math.round(m.x + mx), Math.round(m.y + my), 1, 1);
     }
     if (IMG.vignette) { c.globalAlpha = up; c.drawImage(IMG.vignette, 0, 0); c.globalAlpha = 1; }
     const fl = (0.035 + 0.02 * noise1(S.time * 2.1) + 0.012 * noise1(S.time * 7.3)) * up;
@@ -1306,118 +1963,6 @@ function render() {
   }
   // the pointer: an ink nib
   if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
-}
-function drawBook(c, ox) {
-  const turning = S.sheets;
-  if (S.mode === 'closed' || S.mode === 'opening') {
-    bookShadow(c, ox, S.mode === 'closed' || (S.board && S.board.th < 1.4));
-    // the right half: back board, block, title page
-    c.drawImage(IMG.board_back, SPINE + ox, BOARD_Y);
-    boardEdge(c, SPINE + ox, BOARD_W);
-    drawStack(c, ox, 'R', SHEETS);
-    if (S.mode === 'opening') {
-      const under = S.sheets.length ? Math.max(...S.sheets.map(s => s.i)) + 1 : 0;
-      drawUnderTabs(c, ox, { left: 0, right: under }, new Set());
-      drawStaticPage(c, SPREADS[under][1], 'R', ox, false);
-      for (const s of S.sheets.slice().reverse()) drawSheet(c, s, ox);
-    }
-    // the spine (seen while the book is shut)
-    const cover = IMG.cover_front;
-    const b = S.board;
-    const th = b ? b.th : S.coverHover.x * 0.05;
-    if (th < 0.002) {
-      c.drawImage(cover, SPINE - SPINE_W + ox, BOARD_Y - 3);
-      // the closed block's near face: the gilt edge between the boards
-      c.drawImage(IMG.stack_near, 0, 0, PAGE_W, 8, SPINE + ox + 2, BOARD_Y + BOARD_H - 3, PAGE_W, 8);
-      c.fillStyle = rgb([38, 16, 22]); c.fillRect(SPINE + ox + 2, BOARD_Y + BOARD_H - 3, BOARD_W - 4, 1);
-    } else {
-      c.drawImage(cover, 0, 0, SPINE_W, BOARD_H, SPINE - SPINE_W + ox, BOARD_Y - 3, SPINE_W, BOARD_H);
-      rigid(c, th, ox, 1, boardFace(cover, SPINE_W, false), boardFace(IMG.cover_inside, 0, true), 10);
-    }
-  } else {
-    bookShadow(c, ox, false);
-    const closing = S.mode === 'closing';
-    // boards
-    if (!closing) { c.drawImage(IMG.cover_inside, SPINE - BOARD_W + ox, BOARD_Y); boardEdge(c, SPINE - BOARD_W + ox, BOARD_W); }
-    c.drawImage(IMG.board_back, SPINE + ox, BOARD_Y);
-    boardEdge(c, SPINE + ox, BOARD_W);
-    // which pages lie still under the moving leaves
-    let leftIdx = S.spread, rightIdx = S.spread;
-    const movers = turning;
-    if (movers.length) { leftIdx = Math.min(...movers.map(s => s.i)); rightIdx = Math.max(...movers.map(s => s.i)) + 1; if (S.riffle) { leftIdx = Math.min(S.riffle.from, S.riffle.target); rightIdx = Math.max(S.riffle.from, S.riffle.target); } }
-    const busy = new Set(movers.map(s => s.i));
-    if (!closing) drawStack(c, ox, 'L', leftIdx);
-    drawStack(c, ox, 'R', SHEETS - rightIdx);
-    drawUnderTabs(c, ox, { left: closing ? -99 : leftIdx, right: rightIdx }, busy);
-    const atRest = !movers.length && S.mode === 'open';
-    if (!closing) drawStaticPage(c, SPREADS[leftIdx][0], 'L', ox, atRest || leftIdx === S.spread && !movers.some(s => s.dir < 0));
-    drawStaticPage(c, SPREADS[rightIdx][1], 'R', ox, atRest || rightIdx === S.spread && !movers.some(s => s.dir > 0));
-    // the gutter: the two blocks dip into a shadowed fold
-    c.fillStyle = 'rgba(30,14,20,0.35)'; c.fillRect(SPINE + ox - 1, PAGE_Y, 2, PAGE_H);
-    // the hint line for a locked specimen
-    if (S.note && S.mode === 'open' && !movers.length) {
-      const n = S.note, age = S.time - n.t;
-      const pg = SPREADS[S.spread].findIndex(p => p && p.cards.includes(n.cd));
-      if (age < 4.5 && pg >= 0) {
-        const px = (pg === 1 ? SPINE + ox : PAGE_L + ox) + COL_X;
-        c.save(); c.translate(px, PAGE_Y + 252); n.ink.draw(c, S.time); c.restore();
-      } else S.note = null;
-    }
-    // moving leaves, ordered so the one nearest upright is on top
-    const order = movers.slice().sort((a, b) => Math.abs(Math.abs(b.angle()) - Math.PI / 2) - Math.abs(Math.abs(a.angle()) - Math.PI / 2));
-    for (const s of order) { const [X, Z] = s.columns(); castShadow(c, X, Z, TEXW, s.dir, ox); }
-    for (const s of order) drawSheet(c, s, ox);
-    if (closing) {
-      const b = S.board;
-      rigid(c, b.th, ox, -1, b.closingTex, boardFace(IMG.cover_front, SPINE_W, false), 0);
-    }
-    // clasp: a strap with a brass catch off the near edge; it lifts when you reach for it
-    if (!closing && IMG.clasp) c.drawImage(IMG.clasp, ox + 590, 326 - Math.round(S.clasp.x * 2));
-  }
-  // ribbon bookmark hanging from the gutter
-  drawRibbon(c, ox);
-}
-function drawSheet(c, s, ox) {
-  const [X, Z] = s.columns();
-  const fr = s.front.texture(s.front.seen), bk = s.back ? s.back.texture(s.back.seen) : null;
-  // forward: front is a right page (u = texture x), back a left page (mirrored); backward: the reverse
-  if (s.dir > 0) drawSurface(c, X, Z, TEXW, 1, ox, PAGE_Y, PAGE_H, fr, bk, false, true, TEXW);
-  else drawSurface(c, X, Z, TEXW, -1, ox, PAGE_Y, PAGE_H, fr, bk, true, false, TEXW);
-}
-function rigid(c, th, ox, mir, front, back, lift) {
-  // a stiff board on the hinge: straight X(u) = u cos(th), Z(u) = u sin(th) (+ the block's height)
-  const n = Math.max(front.width, back.width);
-  const X = new Float32Array(n + 1), Z = new Float32Array(n + 1);
-  const base = lift * (1 + Math.cos(th)) / 2;
-  for (let u = 0; u <= n; u++) { X[u] = u * Math.cos(th); Z[u] = u * Math.sin(th) + base; }
-  castShadow(c, X, Z, n, mir, ox, BOARD_Y + 4, BOARD_H - 4);
-  drawSurface(c, X, Z, n, mir, ox, BOARD_Y, BOARD_H, front, back, false, false, n);
-}
-const FACE_CACHE = new Map();
-function boardFace(img, off, mirror) {
-  // a BOARD_W-wide face indexed by distance from the hinge
-  const key = img; let m = FACE_CACHE.get(key); if (!m) { m = {}; FACE_CACHE.set(key, m); }
-  const k = off + ':' + mirror; if (m[k]) return m[k];
-  const [cv, cx] = mk(BOARD_W, BOARD_H);
-  if (mirror) { cx.translate(BOARD_W, 0); cx.scale(-1, 1); cx.drawImage(img, off, 0, BOARD_W, BOARD_H, 0, 0, BOARD_W, BOARD_H); }
-  else cx.drawImage(img, off, 0, BOARD_W, BOARD_H, 0, 0, BOARD_W, BOARD_H);
-  m[k] = cv; return cv;
-}
-function drawRibbon(c, ox) {
-  const r = S.ribbon, im = IMG.ribbon; if (!im) return;
-  const ax = SPINE + ox - 2, ay = PAGE_Y + PAGE_H - 6;
-  // along the rope, a 6 px band of silk; the light catches it where it faces up-left
-  let acc = 0;
-  for (let i = 0; i < r.pts.length - 1; i++) {
-    const a = r.pts[i], b = r.pts[i + 1];
-    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps, x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t);
-      const row = Math.min(im.height - 1, Math.floor(acc));
-      c.drawImage(im, 0, row, im.width, 1, Math.round(ax + x - 3), Math.round(ay + y), im.width, 1);
-      acc += 1;
-    }
-  }
 }
 
 // ------------------------------------------------------------------------------------------ loop + input
@@ -1443,34 +1988,53 @@ addEventListener('keydown', (e) => {
 });
 
 // deterministic control for recordings and tests
+function spreadProfiles() {
+  const n = S.spread;
+  return { L: profile(n), R: profile(SHEETS - n) };
+}
 window.LEDGER = {
   ready: false,
   manual(on) { manual = on; if (!on) { last = null; requestAnimationFrame(frame); } },
   advance(dt) { const n = Math.round(dt / DT); for (let i = 0; i < n; i++) simStep(DT); render(); },
   pointer(x, y, type) { S.mouse.x = x; S.mouse.y = y; S.mouse.in = true; hover(x, y); if (type === 'down') click(x, y); },
-  jump(n) { S.mode = 'open'; S.lift.x = 1; S.lift.v = 0; S.fade = 1; S.board = null; S.sheets = []; S.bx.x = 0; S.bx.v = 0; S.spread = n; for (const pg of SPREADS[n]) if (pg) { pg.seen = true; pg.t0 = S.time; } render(); },
+  jump(n) {
+    S.mode = 'open'; S.lift.x = 1; S.lift.v = 0; S.fade = 1; S.board = null; S.sheets = []; S.bx.x = 0; S.bx.v = 0; S.spread = n;
+    for (const pg of SPREADS[n]) if (pg) { pg.seen = true; pg.t0 = S.time; }
+    const P = S.pop; P.want = P.key = popKeyFor(n); if (P.key && !IMG[P.key]) P.want = P.key = null; P.up = !!P.key; P.delay = 0; P.b.x = P.key ? POP_REST : 0; P.b.v = 0;
+    render();
+  },
   key(k) { dispatchEvent(new KeyboardEvent('keydown', { key: k })); },
-  dbg() { return JSON.stringify(S.sheets.map(s => ({i: s.i, k: s.kind, th: +s.th.toFixed(2), w: +s.w.toFixed(2), b: +s.b.toFixed(2), h: s.hand && s.hand.on, done: s.done}))) + ' mode=' + S.mode + ' spread=' + S.spread; },
-  state() { return { mode: S.mode, lift: +S.lift.x.toFixed(3), scene: !!SCENE, hotspot: SCENE ? hotspot().polygon : null, spread: S.spread, sheets: S.sheets.length, spreads: SPREADS.length, tabs: TABS.map(t => [t.sec, t.spread]), ingPage: ingPageIndex }; },
-  tabPoint(sec) { const t = TABS.find(q => q.sec === sec); const onRight = t.spread >= S.spread; const ox = Math.round(S.bx.x); return [onRight ? ox + SPINE + PAGE_W + 9 : ox + PAGE_L - 9, PAGE_Y + TAB_Y[t.k] + 24]; },
-  cardPoint(id) { const p = SPREADS[S.spread]; for (let s = 0; s < 2; s++) { const pg = p[s]; if (!pg) continue; for (const cd of pg.cards) if (cd.ing.id === id) { const ox = Math.round(S.bx.x) + (s ? SPINE : PAGE_L); return [ox + cd.x + 49, PAGE_Y + cd.y + 50]; } } return null; },
+  dbg() { return JSON.stringify(S.sheets.map(s => ({i: s.i, k: s.kind, th: +s.th.toFixed(2), w: +s.w.toFixed(2), b: +s.b.toFixed(2), h: s.hand && s.hand.on, done: s.done}))) + ' mode=' + S.mode + ' spread=' + S.spread + ' pop=' + S.pop.key + ':' + S.pop.b.x.toFixed(2); },
+  state() { return { mode: S.mode, lift: +S.lift.x.toFixed(3), scene: !!SCENE, hotspot: SCENE ? hotspot().polygon : null, spread: S.spread, sheets: S.sheets.length, spreads: SPREADS.length, tabs: TABS.map(t => [t.sec, t.spread]), ingPage: ingPageIndex, pop: S.pop.key }; },
+  // screen points of things on the last drawn frame (for scripted pointers)
+  tabPoint(sec) { const r = S.tabRects.find(q => q.t.sec === sec); return r ? [r.x + (r.w >> 1), r.y + (r.h >> 1)] : null; },
+  cardPoint(id) { const r = S.cardRects.find(q => q.cd.ing.id === id); return r ? [r.x + 49, r.y + 50] : null; },
+  pagePoint(side, px, py) { const p = spreadProfiles(); return pageProj(side, p[side], Math.round(S.bx.x))(px, py); },
+  coverPoint() { const r = S.coverRect; return r ? [r.x + (r.w >> 1), r.y + (r.h >> 1)] : null; },
+  claspPoint() { const r = S.claspRect; return r ? [r.x + 23, r.y + 12] : null; },
 };
 
 (async function main() {
   BOOK = await loadJSON('book_data.json', EMBED_BOOK);
   FONTS = await loadJSON('fonts.json', EMBED_FONTS);
-  // quick overrides without editing the data: ?bg=<image>&dim=<0..1>&open=1
+  // quick overrides without editing the data: ?bg=<image or scene.json>&dim=<0..1>&open=1
   const q = new URLSearchParams(location.search);
   if (q.get('bg')) BOOK.config.background = q.get('bg');
-  if (q.get('dim')) BOOK.config.background_dim = +q.get('dim');
+  if (q.get('dim')) BOOK.config.background_dim = BOOK.config.scene_dim = +q.get('dim');
   if (q.get('open')) BOOK.config.start_open = true;
-  prepFont('body', FONTS.body); prepFont('display', FONTS.display);
-  const names = ['cover_front', 'cover_inside', 'board_back', 'stack_near', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'cup_blank'];
+  for (const f of ['body', 'display', 'display_alt']) if (FONTS[f]) prepFont(f, FONTS[f]);
+  const names = ['cover_front', 'cover_inside', 'board_back', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'thumb_frame', 'cup_blank',
+    'block_edge', 'block_near', 'board_edge_L', 'board_edge_R', 'spine'];
   for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);
   for (const n of ['leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone', 'drop', 'arrow', 'plus', 'seal', 'ring']) names.push('icon_' + n);
   for (const s of BOOK.sections) names.push('tab_' + s.id, 'tab_' + s.id + '_back');
   for (const r of BOOK.recipes) names.push('cup_' + r.id);
   const jobs = names.map(n => loadImg(n + '.png').then(im => { IMG[n] = im; }));
+  // the paper pop-ups (front and back of each piece), keyed by path
+  const pops = new Set(Object.values(BOOK.config.popups || {}));
+  for (const r of BOOK.recipes) pops.add('popup_' + r.id + '.png');
+  for (const ing of BOOK.ingredients) if (ing.images.popup) pops.add(ing.images.popup);
+  for (const p of pops) for (const f of [p, p.replace(/\.png$/, '_back.png')]) jobs.push(loadImg(f).then(im => { IMG[f] = im; }));
   // the background: a scene (its scene.json: live layers, drawn on the book's clock) or a single image
   const bgPath = BOOK.config.background;
   if (/\.json$/i.test(bgPath)) {
@@ -1495,7 +2059,7 @@ window.LEDGER = {
   buildBook();
   ribbonInit(); motesInit();
   if (SCENE) { makeGlow(); S.mode = 'scene'; S.lift.x = 0; S.fade = 0; }
-  if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; S.lift.x = 1; S.fade = 1; }
+  if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; S.lift.x = 1; S.fade = 1; for (const p of SPREADS[0]) if (p) p.t0 = S.time; popRaise(0, 0.3); }
   window.LEDGER.ready = true;
   requestAnimationFrame(frame);
 })();

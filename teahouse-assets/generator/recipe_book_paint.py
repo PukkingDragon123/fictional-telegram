@@ -27,6 +27,9 @@ BOOK_RAMPS = {
     # rubbed suede / worn leather edges
     'suede':  [(70, 40, 34), (102, 62, 44), (134, 88, 58), (164, 118, 78), (192, 150, 104)],
     # old laid paper, warm cream with a grey-violet shadow end
+    # the ledger's pages: a finer ramp of warm cream, so the painted tone can move in small steps
+    'paper':  [(150, 116, 92), (176, 144, 110), (198, 168, 128), (213, 187, 144), (223, 201, 157),
+               (231, 213, 170), (238, 223, 183), (244, 233, 197), (249, 241, 212)],
     'parch':  [(92, 72, 66), (124, 100, 84), (156, 128, 100), (186, 158, 120), (208, 184, 140),
                (226, 206, 162), (238, 224, 186), (248, 238, 208)],
     # brass fittings and gilt

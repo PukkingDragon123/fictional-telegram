@@ -216,12 +216,21 @@ def render(a, x, y, s, rgb, font=None, spacing=1):
     return cx
 
 
+def lettered():
+    """The title capitals, lettered with a broad nib (recipe_book_brush.nib_glyphs): two variants of
+    every letter, '#' full ink and '+' the lighter ink where the nib grazed the pixel."""
+    import recipe_book_brush as BR
+    return [{ch: (rows, 0) for ch, rows in BR.nib_glyphs(v).items()} for v in (0, 1)]
+
+
 def export(path):
     def pack(font, h):
         return {ch: {'rows': rows, 'top': top} for ch, (rows, top) in font.items()} | {}
+    d0, d1 = lettered()
     data = {
         'body': {'height': BODY_H, 'line': BODY_LINE, 'glyphs': pack(BODY, BODY_H)},
-        'display': {'height': DISPLAY_H, 'line': 14, 'glyphs': pack(DISPLAY, DISPLAY_H)},
+        'display': {'height': 12, 'line': 15, 'glyphs': pack(d0, 12)},
+        'display_alt': {'height': 12, 'line': 15, 'glyphs': pack(d1, 12)},
     }
     with open(path, 'w') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))

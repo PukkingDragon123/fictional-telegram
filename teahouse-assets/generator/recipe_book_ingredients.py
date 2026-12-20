@@ -813,11 +813,52 @@ def heartbark(pt):
     P.shift_ramp(a, gr, -2)
 
 
+def matcha(pt):
+    """The ledger's original matcha study (restored): a lumpy heap of fine powder, ray-marched from the
+    brewer's eye, with its grain, a dusting on the paper round its foot, a couple of tencha flakes and
+    the bamboo scoop resting against it with its curled tip loaded."""
+    rng = pt.rng
+    a = pt.a
+    H, W = a.shape[:2]
+    X, Y = P.grid(W, H)
+    # two tencha flakes (the leaf matcha is milled from) beside the heap
+    if pt.mode == 'plate':
+        for (cx, cy, r) in ((24, 118, 6), (128, 122, 5)):
+            pts = [(cx + math.cos(t) * r * rng.uniform(0.7, 1.15), cy + math.sin(t) * r * 0.55 * rng.uniform(0.7, 1.15))
+                   for t in np.linspace(0, 2 * math.pi, 9)[:-1]]
+            blob(pt, pts, 'sencha', 2, 5, dark=1)
+    # dust skirt on the paper first (under the heap): kept close to its foot
+    if pt.mode != 'thumb':
+        for _ in range(int(70 * pt.k)):
+            ang = rng.uniform(0, 2 * math.pi)
+            rr = rng.uniform(0.95, 1.16) ** 1.5
+            x, y = 70 + math.cos(ang) * 50 * rr, 122 + math.sin(ang) * 15 * rr
+            xx, yy = pt.p(x, y)
+            xx, yy = int(xx), int(yy)
+            if 0 <= xx < W and 0 <= yy < H:
+                a[yy, xx, :3] = P.C('matcha', rng.choice((2, 3, 3, 4)))
+                a[yy, xx, 3] = 255
+    m = heap(pt, 70, 122, 50, 52, 'matcha', 0, 6, bumps=((-14, 6, 12, -5), (16, -4, 10, 4), (4, 14, 8, -3)),
+             grain=0.14)
+    P.inner_outline(a, m, 1, 0)
+    if pt.mode != 'thumb':
+        # the bamboo scoop resting against the heap, its curled tip loaded with powder
+        sc = P.bez((150, 92), (130, 100), (110, 106), (98, 104), n=40)
+        sm = tube(pt, sc, 3.2, 2.8, 'comb', 0, 4, dark=1)
+        nx_, ny_ = pt.p(126, 100)
+        nm = sm & (np.abs(X - nx_) < max(0.6, pt.l(1.2)))
+        P.shift_ramp(a, nm, -2)
+        P.shift_ramp(a, P.shift(nm, 1, 0) & sm & ~nm, 1)
+        tip = P.bez((100, 104), (94, 103), (91, 100), (92, 96), n=12)
+        tube(pt, tip, 2.8, 2.0, 'comb', 1, 4, dark=1)
+        heap(pt, 96, 103, 7, 5, 'matcha', 2, 6, grain=0.05, seed=9)
+
+
 import recipe_book_specimens as SP  # noqa: E402  (the repainted processed teas)
 
 PAINTERS = {
     'sencha': SP.sencha,
-    'matcha': SP.matcha,
+    'matcha': matcha,
     'hojicha': SP.hojicha,
     'jade_oolong': jade_oolong,
     'red_tea': SP.red_tea,
@@ -927,16 +968,28 @@ def _plate(ing):
     return _raw(ing, 'plate', (cx - S / 2, cy - S / 2, cx + S / 2, cy + S / 2))
 
 
+WC_STRENGTH = {'matcha': 0.55}         # the restored matcha keeps its own grain; a lighter hand on it
+
+
+def _wc(ing, a, k):
+    """The pen-and-wash treatment (recipe_book_brush.watercolour) with this ingredient's seed."""
+    import recipe_book_brush as BR
+    return BR.watercolour(a, k, P.rng_of(ing, 'wash').randrange(1 << 20), strength=WC_STRENGTH.get(ing, 1.0))
+
+
 def paint(ing, mode):
-    """plate: the specimen centred on its 150 px plate at the shared scale, with its contact shadow.
-    card: the same composition repainted natively at card size. thumb: the plate boxed down. All three
-    share the shadow treatment."""
-    plate = _plate(ing)
+    """plate: the specimen centred on its 150 px plate at the shared scale, painted over in pen and wash,
+    with its contact shadow and the colour run past the line. card: the same composition repainted
+    natively at card size and washed the same way. thumb: the washed plate boxed down."""
+    import recipe_book_brush as BR
+    seed = P.rng_of(ing, 'bleed').randrange(1 << 20)
+    plate = _wc(ing, _plate(ing), 1.0)
     if mode == 'plate':
-        return contact_shadow(centre(plate), 2)
+        return BR.bleed(contact_shadow(centre(plate), 2), 1.0, seed)
     if mode == 'card':
         x0, y0, x1, y1 = _subject(ing)
-        return contact_shadow(centre(_raw(ing, 'card', (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 3)), 1)
+        card = _wc(ing, _raw(ing, 'card', (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 3), 0.56)
+        return BR.bleed(contact_shadow(centre(card), 1), 0.56, seed)
     return contact_shadow(thumb_from(plate, 30, 2), 1)
 
 

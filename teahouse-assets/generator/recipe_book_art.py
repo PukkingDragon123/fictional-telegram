@@ -31,8 +31,12 @@ def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False, cl
     if clean:
         ring = dog_ear = heavy_fox = False
         ruled = None
-        v = 0.70 + 0.025 * P.vnoise(W, H, 70, rng, 2) + 0.01 * P.vnoise(W, H, 18, rng, 2)
-        v -= 0.06 * np.exp(-edge_d / 16.0)
+        import recipe_book_brush as BR
+        # a painted ground: broad uneven washes laid in horizontal strokes, warmer and darker toward
+        # the handled outer margins, the sheet a little paler where the lamp falls
+        v = 0.70 + BR.wash_field(W, H, rng, 1.25)
+        tn = P.vnoise(W, H, 16, rng, 2)
+        v -= 0.075 * np.exp(-edge_d / (14.0 + 6 * tn)) + 0.03 * np.exp(-edge_d / 40.0)
     else:
         v = 0.64 + 0.06 * P.vnoise(W, H, 70, rng, 2) + 0.03 * P.vnoise(W, H, 18, rng, 2)
         # sun and fingers have aged the outer margins: an irregular toned band with a defined tide line
@@ -41,12 +45,23 @@ def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False, cl
     # a lighter patch where the lamp falls (upper left of the spread)
     lx = 0.25 * W if side == 'L' else 0.1 * W
     v += 0.05 * np.exp(-(((X - lx) / 160) ** 2 + ((Y - 60) / 150) ** 2))
-    rgb, idx = P.quant(np.clip(v, 0, 0.999), 'parch', 2, 7, dither=0.25 if clean else 0.4)
+    if clean:
+        # quantised by hand-placed clusters (a 2 px blotchy threshold), not an ordered dither
+        cols = np.array(P.R('paper'), float)
+        lo_, hi_ = 2, len(cols) - 1
+        cl = (P.vnoise(W, H, 1.6, rng, 1) + 1) / 2
+        f = np.clip(v, 0, 0.999) * (hi_ - lo_ + 1) + lo_ - 0.5
+        idx = np.clip(np.floor(f + 0.5 * (cl - 0.5) + 0.5).astype(int), lo_, hi_)
+        rgb = cols[idx].astype(np.uint8)
+    else:
+        rgb, idx = P.quant(np.clip(v, 0, 0.999), 'parch', 2, 7, dither=0.4)
     a = P.canvas(W, H)
     P.put(a, np.ones((H, W), bool), rgb)
     # the page bows up out of the gutter: deep shadow in the fold, a soft swell (dithered, it is a
     # smooth curve), then flat
     gsh = 0.42 * np.exp(-gx / 4.0) + 0.16 * np.exp(-gx / 13.0) - 0.05 * np.exp(-((gx - 26) / 10.0) ** 2)
+    if clean:
+        gsh = 0.3 * np.exp(-gx / 3.0) + 0.05 * np.exp(-gx / 10.0)     # the 3D page does the rest
     yy0, xx0 = np.mgrid[0:H, 0:W]
     dth = BAY[yy0 % 4, xx0 % 4] if not clean else 0.5 + 0.12 * BAY[yy0 % 4, xx0 % 4]
     steps = np.floor(gsh * 7 + dth).astype(int)
@@ -500,10 +515,8 @@ def cover_front(seed=7):
         bm, bh, bn, u, vv = brass_corner(W, H, corner, rng)
         bm &= m
         paint_brass(a, bm, bh, bn, u, vv, rng)
-    # scuffs and scratches, a water ring, a small scorch from the stove
+    # rubbed with handling: scuffs and fine scratches (no stains)
     scuffs(a, m, rng, 26)
-    water_ring(a, rng, W * 0.68, H * 0.78, 17)
-    scorch(a, m, rng, W * 0.12, H * 0.9)
     bevel(a, m, 2)
     # the cloth hinge line (the joint) next to the spine
     j = np.zeros((H, W), bool)

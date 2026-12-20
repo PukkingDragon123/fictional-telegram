@@ -1,10 +1,20 @@
 {
  "config": {
-  "background": "../brew_station/scene.json",
-  "background_note": "One value. A scene.json (default: the brew station, ../brew_station/scene.json) draws that scene's live layers behind the book; the ledger lies open on the counter at its recipe_book_hotspot and you pick it up from there. Any image path (640x360, e.g. bg_counter.png, the standalone desk) instead shows the closed ledger on that picture with the cover-opening flow. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: recipe_book.html?bg=bg_counter.png&dim=0.3&open=1",
+  "background": "desk.png",
+  "background_note": "One value. An image (default: desk.png, the brewer's walnut desk under the lamp, painted by the generator; any picture works, 640x360 or a few px larger for the mouse parallax) shows the closed ledger lying on it with the cover-opening flow. A scene.json (e.g. the brew station, ../brew_station/scene.json) instead draws that scene's live layers behind the book; the ledger lies open on the counter at its recipe_book_hotspot and you pick it up from there. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: recipe_book.html?bg=../brew_station/scene.json&dim=0.3&open=1",
   "scene_patch": "scene_counter_patch.png",
   "scene_patch_note": "the bare counter under the ledger, painted by the generator from the scene (shown while the book is in your hands); regenerate after the scene changes",
-  "background_dim": 0.42,
+  "background_dim": 0.0,
+  "scene_dim": 0.42,
+  "scene_dim_note": "how much a scene.json background is dimmed while the ledger is held up",
+  "popups": {
+   "title": "popup_title.png",
+   "brews": "popup_hearthside.png",
+   "leaves": "ing/sencha_popup.png",
+   "blossoms": "ing/osmanthus_popup.png",
+   "forest": "ing/lantern_cap_popup.png"
+  },
+  "popups_note": "the paper cut-out that unfolds out of the gutter when a spread lands (each ingredient spread uses ing/<id>_popup.png, each recipe spread popup_<id>.png; the back of each is <name>_back.png)",
   "scale": "auto",
   "start_open": false
  },
@@ -124,7 +134,8 @@
    "images": {
     "plate": "ing/sencha_plate.png",
     "card": "ing/sencha_card.png",
-    "thumb": "ing/sencha_thumb.png"
+    "thumb": "ing/sencha_thumb.png",
+    "popup": "ing/sencha_popup.png"
    },
    "blots": {
     "card": "ing/sencha_card_blot.png",
@@ -171,7 +182,8 @@
    "images": {
     "plate": "ing/matcha_plate.png",
     "card": "ing/matcha_card.png",
-    "thumb": "ing/matcha_thumb.png"
+    "thumb": "ing/matcha_thumb.png",
+    "popup": "ing/matcha_popup.png"
    },
    "blots": {
     "card": "ing/matcha_card_blot.png",
@@ -218,7 +230,8 @@
    "images": {
     "plate": "ing/hojicha_plate.png",
     "card": "ing/hojicha_card.png",
-    "thumb": "ing/hojicha_thumb.png"
+    "thumb": "ing/hojicha_thumb.png",
+    "popup": "ing/hojicha_popup.png"
    },
    "blots": {
     "card": "ing/hojicha_card_blot.png",
@@ -265,7 +278,8 @@
    "images": {
     "plate": "ing/jade_oolong_plate.png",
     "card": "ing/jade_oolong_card.png",
-    "thumb": "ing/jade_oolong_thumb.png"
+    "thumb": "ing/jade_oolong_thumb.png",
+    "popup": "ing/jade_oolong_popup.png"
    },
    "blots": {
     "card": "ing/jade_oolong_card_blot.png",
@@ -312,7 +326,8 @@
    "images": {
     "plate": "ing/red_tea_plate.png",
     "card": "ing/red_tea_card.png",
-    "thumb": "ing/red_tea_thumb.png"
+    "thumb": "ing/red_tea_thumb.png",
+    "popup": "ing/red_tea_popup.png"
    },
    "blots": {
     "card": "ing/red_tea_card_blot.png",
@@ -404,7 +419,8 @@
    "images": {
     "plate": "ing/osmanthus_plate.png",
     "card": "ing/osmanthus_card.png",
-    "thumb": "ing/osmanthus_thumb.png"
+    "thumb": "ing/osmanthus_thumb.png",
+    "popup": "ing/osmanthus_popup.png"
    },
    "blots": {
     "card": "ing/osmanthus_card_blot.png",
@@ -451,7 +467,8 @@
    "images": {
     "plate": "ing/goji_plate.png",
     "card": "ing/goji_card.png",
-    "thumb": "ing/goji_thumb.png"
+    "thumb": "ing/goji_thumb.png",
+    "popup": "ing/goji_popup.png"
    },
    "blots": {
     "card": "ing/goji_card_blot.png",
@@ -498,7 +515,8 @@
    "images": {
     "plate": "ing/mistberry_plate.png",
     "card": "ing/mistberry_card.png",
-    "thumb": "ing/mistberry_thumb.png"
+    "thumb": "ing/mistberry_thumb.png",
+    "popup": "ing/mistberry_popup.png"
    },
    "blots": {
     "card": "ing/mistberry_card_blot.png",
@@ -545,7 +563,8 @@
    "images": {
     "plate": "ing/honey_plate.png",
     "card": "ing/honey_card.png",
-    "thumb": "ing/honey_thumb.png"
+    "thumb": "ing/honey_thumb.png",
+    "popup": "ing/honey_popup.png"
    },
    "blots": {
     "card": "ing/honey_card_blot.png",
@@ -592,7 +611,8 @@
    "images": {
     "plate": "ing/mint_plate.png",
     "card": "ing/mint_card.png",
-    "thumb": "ing/mint_thumb.png"
+    "thumb": "ing/mint_thumb.png",
+    "popup": "ing/mint_popup.png"
    },
    "blots": {
     "card": "ing/mint_card_blot.png",
@@ -684,7 +704,8 @@
    "images": {
     "plate": "ing/silence_root_plate.png",
     "card": "ing/silence_root_card.png",
-    "thumb": "ing/silence_root_thumb.png"
+    "thumb": "ing/silence_root_thumb.png",
+    "popup": "ing/silence_root_popup.png"
    },
    "blots": {
     "card": "ing/silence_root_card_blot.png",
@@ -731,7 +752,8 @@
    "images": {
     "plate": "ing/ghostgill_plate.png",
     "card": "ing/ghostgill_card.png",
-    "thumb": "ing/ghostgill_thumb.png"
+    "thumb": "ing/ghostgill_thumb.png",
+    "popup": "ing/ghostgill_popup.png"
    },
    "blots": {
     "card": "ing/ghostgill_card_blot.png",
@@ -778,7 +800,8 @@
    "images": {
     "plate": "ing/ashpuff_plate.png",
     "card": "ing/ashpuff_card.png",
-    "thumb": "ing/ashpuff_thumb.png"
+    "thumb": "ing/ashpuff_thumb.png",
+    "popup": "ing/ashpuff_popup.png"
    },
    "blots": {
     "card": "ing/ashpuff_card_blot.png",
@@ -825,7 +848,8 @@
    "images": {
     "plate": "ing/ash_syrup_plate.png",
     "card": "ing/ash_syrup_card.png",
-    "thumb": "ing/ash_syrup_thumb.png"
+    "thumb": "ing/ash_syrup_thumb.png",
+    "popup": "ing/ash_syrup_popup.png"
    },
    "blots": {
     "card": "ing/ash_syrup_card_blot.png",
@@ -872,7 +896,8 @@
    "images": {
     "plate": "ing/lantern_cap_plate.png",
     "card": "ing/lantern_cap_card.png",
-    "thumb": "ing/lantern_cap_thumb.png"
+    "thumb": "ing/lantern_cap_thumb.png",
+    "popup": "ing/lantern_cap_popup.png"
    },
    "blots": {
     "card": "ing/lantern_cap_card_blot.png",

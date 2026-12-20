@@ -7,8 +7,9 @@ scales it up by whole numbers).
 
     python3 generator/recipe_book.py
 
-The background the book lies over is one config value in book_data.json ("config.background"): a scene.json
-(the brew station by default, drawn live, the ledger picked up off its counter) or any 640x360 image.
+The background the book lies over is one config value in book_data.json ("config.background"): an image
+(desk.png by default, the brewer's desk under the lamp, the closed ledger lying on it) or a scene.json (e.g.
+../brew_station/scene.json, drawn live, the ledger picked up off its counter).
     python3 generator/recipe_book.py html     # only rebuild recipe_book.html (after editing book_data.json)
 """
 import json
@@ -28,6 +29,7 @@ import recipe_book_art as A            # noqa: E402
 import recipe_book_fonts as F          # noqa: E402
 import recipe_book_ingredients as I    # noqa: E402
 import recipe_book_ui as UI            # noqa: E402
+import recipe_book_craft as C          # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'recipe_book')
@@ -476,45 +478,83 @@ def build_assets():
     rng = random.Random(42)
     background()
     vignette()
+    # the default surface the ledger lies on: a close-up of the brewer's walnut desk under the lamp
+    # (a few px larger than the screen so the mouse parallax never shows its edge)
+    save(C.desk(640 + 2 * DESK_PAD, 360 + 2 * DESK_PAD), 'desk.png')
     save(A.cover_front(7), 'cover_front.png')
     save(A.cover_inside(11, 'L'), 'cover_inside.png')
     save(A.cover_inside(13, 'R'), 'board_back.png')
     for i in range(4):
         save(A.paper('L', 100 + i, clean=True), f'paper_L{i}.png')
         save(A.paper('R', 200 + i, clean=True), f'paper_R{i}.png')
-    save(A.stack_near(A.PAGE_W, 10, rng), 'stack_near.png')
-    save(A.ribbon_tex(rng), 'ribbon.png')
+    # the 3D book's own faces: gilt page edges (fore-edge: a column per leaf; near face: a row per
+    # leaf), the boards' cut edges with their brass corners, the round of the spine
+    save(C.block_edge(40, 310), 'block_edge.png')
+    save(C.block_edge(40, A.PAGE_W, random.Random(44)).transpose(1, 0, 2).copy(), 'block_near.png')
+    save(C.board_edge(A.BOARD_W, corners=(True, False)), 'board_edge_L.png')
+    save(C.board_edge(A.BOARD_W, random.Random(45), corners=(False, True)), 'board_edge_R.png')
+    save(C.spine_tex(A.BOARD_H, 24), 'spine.png')
+    save(C.ribbon(), 'ribbon.png')
     save(A.wax_seal(rng), 'seal.png')
     save(A.cursor(rng), 'cursor.png')
-    save(clasp(rng), 'clasp.png')
-    save(UI.emblem(120), 'crest_ink.png')
-    save(UI.plate_frame(176, 192), 'plate_frame.png')
+    save(C.clasp(), 'clasp.png')
+    crest = UI.emblem(120)
+    save(crest, 'crest_ink.png')
+    save(C.plate_frame(176, 192), 'plate_frame.png')
+    tf = C.thumb_frame()
+    save(tf, 'thumb_frame.png')
     for name in ICONS:
         col = {'seal': P.C('rubric', 2), 'ring': P.C('sepia', 4)}.get(name)
         save(UI.icon(name, col), f'icon_{name}.png')
-    card, win = UI.card()
+    card, win = C.card()
     save(card, 'card.png')
-    cardl, _ = UI.card(True)
+    cardl, _ = C.card(True)
     save(cardl, 'card_locked.png')
+    win_bg = C.window_bg(card)
+    tw = tf[4:30, 4:30, :3].reshape(-1, 3)
+    vals, cnt = np.unique(tw, axis=0, return_counts=True)
+    thumb_bg = tuple(int(v) for v in vals[cnt.argmax()])
     for s in SECTIONS:
-        save(UI.tab(s['cloth'], s['icon']), f"tab_{s['id']}.png")
+        save(C.tab(s['cloth'], UI.icon_mask(s['icon'])), f"tab_{s['id']}.png")
         # the same strip of cloth seen from behind once its leaf is turned: no stamping, mirrored
-        save(UI.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
+        save(C.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
+    cups = {}
     for r in RECIPES:
-        save(cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze']), f"cup_{r['id']}.png")
+        cups[r['id']] = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])
+        save(cups[r['id']], f"cup_{r['id']}.png")
     save(blank_cup(), 'cup_blank.png')
+    plates = {}
     for ing in INGREDIENTS:
         for mode in ('plate', 'card', 'thumb'):
             a = I.paint(ing['id'], mode)
             save(a, f"ing/{ing['id']}_{mode}.png")
+            if mode == 'plate':
+                plates[ing['id']] = a
             if mode in ('card', 'thumb'):
-                bg = UI.WIN_BG if mode == 'card' else UI.THUMB_BG
+                bg = win_bg if mode == 'card' else thumb_bg
                 save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
-    # assets of the old hand-annotated look that nothing draws any more
+    # paper pop-ups that stand up out of the gutter when a spread lands: each specimen as a die-cut
+    # paper piece, a sprig for each section, the crest for the title, a cup for the brews
+    def popup(art, name):
+        front, back = C.popup(art, size=46)
+        save(front, name + '.png')
+        save(back, name + '_back.png')
+    for ing in INGREDIENTS:
+        if ing.get('discovered', True):
+            popup(plates[ing['id']], f"ing/{ing['id']}_popup")
+    popup(crest, 'popup_title')
+    for r in RECIPES:
+        popup(cups[r['id']], f"popup_{r['id']}")
+    # assets of earlier looks that nothing draws any more
     for f in os.listdir(OUT):
-        if f.startswith(('doodle_', 'tape_', 'pin_')) or f in ('plate_mount.png', 'icon_kettle.png', 'icon_mortar.png'):
+        if f.startswith(('doodle_', 'tape_', 'pin_')) or f in ('plate_mount.png', 'icon_kettle.png', 'icon_mortar.png',
+                                                             'stack_near.png'):
             os.remove(os.path.join(OUT, f))
     return win
+
+
+DESK_PAD = 6
+POPUP_SECTIONS = {'leaves': 'sencha', 'blossoms': 'osmanthus', 'forest': 'lantern_cap'}
 
 
 def blank_cup():
@@ -547,22 +587,32 @@ def data(card_window):
         d['images'] = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
         d['blots'] = {m: f"ing/{ing['id']}_{m}_blot.png" for m in ('card', 'thumb')}
         d['photo'] = None
+        if d['discovered']:
+            d['images']['popup'] = f"ing/{ing['id']}_popup.png"
         ings.append(d)
     return {
         'config': {
-            'background': SCENE_BG if os.path.exists(os.path.join(SCENE_DIR, 'scene.json')) else 'bg_counter.png',
-            'background_note': 'One value. A scene.json (default: the brew station, ../brew_station/scene.json) '
-                               'draws that scene\'s live layers behind the book; the ledger lies open on the '
-                               'counter at its recipe_book_hotspot and you pick it up from there. Any image path '
-                               '(640x360, e.g. bg_counter.png, the standalone desk) instead shows the closed '
-                               'ledger on that picture with the cover-opening flow. Served over http this file is '
-                               'read live; opened from disk the page uses the copy embedded in recipe_book.html '
-                               '(rebuild with: python3 generator/recipe_book.py html). Per load: '
-                               'recipe_book.html?bg=bg_counter.png&dim=0.3&open=1',
+            'background': 'desk.png',
+            'background_note': 'One value. An image (default: desk.png, the brewer\'s walnut desk under the '
+                               'lamp, painted by the generator; any picture works, 640x360 or a few px larger '
+                               'for the mouse parallax) shows the closed ledger lying on it with the '
+                               'cover-opening flow. A scene.json (e.g. the brew station, ../brew_station/scene.json) '
+                               'instead draws that scene\'s live layers behind the book; the ledger lies open on '
+                               'the counter at its recipe_book_hotspot and you pick it up from there. Served over '
+                               'http this file is read live; opened from disk the page uses the copy embedded in '
+                               'recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: '
+                               'recipe_book.html?bg=../brew_station/scene.json&dim=0.3&open=1',
             'scene_patch': 'scene_counter_patch.png',
             'scene_patch_note': 'the bare counter under the ledger, painted by the generator from the scene '
                                 '(shown while the book is in your hands); regenerate after the scene changes',
-            'background_dim': 0.42,
+            'background_dim': 0.0,
+            'scene_dim': 0.42,
+            'scene_dim_note': 'how much a scene.json background is dimmed while the ledger is held up',
+            'popups': dict({'title': 'popup_title.png', 'brews': 'popup_hearthside.png'},
+                           **{k: f'ing/{v}_popup.png' for k, v in POPUP_SECTIONS.items()}),
+            'popups_note': 'the paper cut-out that unfolds out of the gutter when a spread lands (each '
+                           'ingredient spread uses ing/<id>_popup.png, each recipe spread popup_<id>.png; the '
+                           'back of each is <name>_back.png)',
             'scale': 'auto',
             'start_open': False,
         },
@@ -596,6 +646,16 @@ def build_html(book):
     scene = os.path.join(SCENE_DIR, 'scene.json')
     if os.path.exists(scene):
         html = html.replace('/*@@SCENE@@*/null', json.dumps(json.load(open(scene)), ensure_ascii=False))
+    # the book's own images as data URIs: opened from disk a browser won't let the page read back the
+    # pixels of image files, and the 3D book is rasterised from them (served over http the files are used)
+    import base64
+    emb = {}
+    skip = {'desk.png', 'bg_counter.png', 'scene_counter_patch.png', 'vignette.png', 'cursor.png'}
+    for sub in ('', 'ing/'):
+        for f in sorted(os.listdir(os.path.join(OUT, sub))):
+            if f.endswith('.png') and f not in skip:
+                emb[sub + f] = 'data:image/png;base64,' + base64.b64encode(open(os.path.join(OUT, sub, f), 'rb').read()).decode()
+    html = html.replace('/*@@IMAGES@@*/null', json.dumps(emb))
     with open(os.path.join(OUT, 'recipe_book.html'), 'w') as f:
         f.write(html)
 
