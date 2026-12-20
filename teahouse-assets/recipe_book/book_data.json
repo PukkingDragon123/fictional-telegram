@@ -8,13 +8,38 @@
   "scene_dim": 0.42,
   "scene_dim_note": "how much a scene.json background is dimmed while the ledger is held up",
   "popups": {
-   "title": "popup_title.png",
-   "brews": "popup_hearthside.png",
-   "leaves": "ing/sencha_popup.png",
-   "blossoms": "ing/osmanthus_popup.png",
-   "forest": "ing/lantern_cap_popup.png"
+   "title": {
+    "image": "popup_title.png",
+    "back": "popup_title_back.png",
+    "x": -94,
+    "v": 282
+   },
+   "leaves": {
+    "image": "popup_leaves.png",
+    "back": "popup_leaves_back.png",
+    "x": -51,
+    "v": 290
+   },
+   "blossoms": {
+    "image": "popup_blossoms.png",
+    "back": "popup_blossoms_back.png",
+    "x": -32,
+    "v": 290
+   },
+   "forest": {
+    "image": "popup_forest.png",
+    "back": "popup_forest_back.png",
+    "x": -48,
+    "v": 290
+   },
+   "brews": {
+    "image": "popup_brews.png",
+    "back": "popup_brews_back.png",
+    "x": -98,
+    "v": 287
+   }
   },
-  "popups_note": "the paper cut-out that unfolds out of the gutter when a spread lands (each ingredient spread uses ing/<id>_popup.png, each recipe spread popup_<id>.png; the back of each is <name>_back.png)",
+  "popups_note": "the paper pieces that stand up out of the gutter when a spread lands: the title spread, each section opener and the brews. image/back: the die-cut piece (back = seen from behind); x: page px of its left column from the gutter (negative = over the left page); v: the page row its base stands on. Remove an entry to leave that spread flat.",
   "scale": "auto",
   "start_open": false
  },
@@ -134,8 +159,7 @@
    "images": {
     "plate": "ing/sencha_plate.png",
     "card": "ing/sencha_card.png",
-    "thumb": "ing/sencha_thumb.png",
-    "popup": "ing/sencha_popup.png"
+    "thumb": "ing/sencha_thumb.png"
    },
    "blots": {
     "card": "ing/sencha_card_blot.png",
@@ -182,8 +206,7 @@
    "images": {
     "plate": "ing/matcha_plate.png",
     "card": "ing/matcha_card.png",
-    "thumb": "ing/matcha_thumb.png",
-    "popup": "ing/matcha_popup.png"
+    "thumb": "ing/matcha_thumb.png"
    },
    "blots": {
     "card": "ing/matcha_card_blot.png",
@@ -230,8 +253,7 @@
    "images": {
     "plate": "ing/hojicha_plate.png",
     "card": "ing/hojicha_card.png",
-    "thumb": "ing/hojicha_thumb.png",
-    "popup": "ing/hojicha_popup.png"
+    "thumb": "ing/hojicha_thumb.png"
    },
    "blots": {
     "card": "ing/hojicha_card_blot.png",
@@ -278,8 +300,7 @@
    "images": {
     "plate": "ing/jade_oolong_plate.png",
     "card": "ing/jade_oolong_card.png",
-    "thumb": "ing/jade_oolong_thumb.png",
-    "popup": "ing/jade_oolong_popup.png"
+    "thumb": "ing/jade_oolong_thumb.png"
    },
    "blots": {
     "card": "ing/jade_oolong_card_blot.png",
@@ -326,8 +347,7 @@
    "images": {
     "plate": "ing/red_tea_plate.png",
     "card": "ing/red_tea_card.png",
-    "thumb": "ing/red_tea_thumb.png",
-    "popup": "ing/red_tea_popup.png"
+    "thumb": "ing/red_tea_thumb.png"
    },
    "blots": {
     "card": "ing/red_tea_card_blot.png",
@@ -419,8 +439,7 @@
    "images": {
     "plate": "ing/osmanthus_plate.png",
     "card": "ing/osmanthus_card.png",
-    "thumb": "ing/osmanthus_thumb.png",
-    "popup": "ing/osmanthus_popup.png"
+    "thumb": "ing/osmanthus_thumb.png"
    },
    "blots": {
     "card": "ing/osmanthus_card_blot.png",
@@ -467,8 +486,7 @@
    "images": {
     "plate": "ing/goji_plate.png",
     "card": "ing/goji_card.png",
-    "thumb": "ing/goji_thumb.png",
-    "popup": "ing/goji_popup.png"
+    "thumb": "ing/goji_thumb.png"
    },
    "blots": {
     "card": "ing/goji_card_blot.png",
@@ -515,8 +533,7 @@
    "images": {
     "plate": "ing/mistberry_plate.png",
     "card": "ing/mistberry_card.png",
-    "thumb": "ing/mistberry_thumb.png",
-    "popup": "ing/mistberry_popup.png"
+    "thumb": "ing/mistberry_thumb.png"
    },
    "blots": {
     "card": "ing/mistberry_card_blot.png",
@@ -563,8 +580,7 @@
    "images": {
     "plate": "ing/honey_plate.png",
     "card": "ing/honey_card.png",
-    "thumb": "ing/honey_thumb.png",
-    "popup": "ing/honey_popup.png"
+    "thumb": "ing/honey_thumb.png"
    },
    "blots": {
     "card": "ing/honey_card_blot.png",
@@ -611,8 +627,7 @@
    "images": {
     "plate": "ing/mint_plate.png",
     "card": "ing/mint_card.png",
-    "thumb": "ing/mint_thumb.png",
-    "popup": "ing/mint_popup.png"
+    "thumb": "ing/mint_thumb.png"
    },
    "blots": {
     "card": "ing/mint_card_blot.png",
@@ -704,8 +719,7 @@
    "images": {
     "plate": "ing/silence_root_plate.png",
     "card": "ing/silence_root_card.png",
-    "thumb": "ing/silence_root_thumb.png",
-    "popup": "ing/silence_root_popup.png"
+    "thumb": "ing/silence_root_thumb.png"
    },
    "blots": {
     "card": "ing/silence_root_card_blot.png",
@@ -752,8 +766,7 @@
    "images": {
     "plate": "ing/ghostgill_plate.png",
     "card": "ing/ghostgill_card.png",
-    "thumb": "ing/ghostgill_thumb.png",
-    "popup": "ing/ghostgill_popup.png"
+    "thumb": "ing/ghostgill_thumb.png"
    },
    "blots": {
     "card": "ing/ghostgill_card_blot.png",
@@ -800,8 +813,7 @@
    "images": {
     "plate": "ing/ashpuff_plate.png",
     "card": "ing/ashpuff_card.png",
-    "thumb": "ing/ashpuff_thumb.png",
-    "popup": "ing/ashpuff_popup.png"
+    "thumb": "ing/ashpuff_thumb.png"
    },
    "blots": {
     "card": "ing/ashpuff_card_blot.png",
@@ -848,8 +860,7 @@
    "images": {
     "plate": "ing/ash_syrup_plate.png",
     "card": "ing/ash_syrup_card.png",
-    "thumb": "ing/ash_syrup_thumb.png",
-    "popup": "ing/ash_syrup_popup.png"
+    "thumb": "ing/ash_syrup_thumb.png"
    },
    "blots": {
     "card": "ing/ash_syrup_card_blot.png",
@@ -896,8 +907,7 @@
    "images": {
     "plate": "ing/lantern_cap_plate.png",
     "card": "ing/lantern_cap_card.png",
-    "thumb": "ing/lantern_cap_thumb.png",
-    "popup": "ing/lantern_cap_popup.png"
+    "thumb": "ing/lantern_cap_thumb.png"
    },
    "blots": {
     "card": "ing/lantern_cap_card_blot.png",

@@ -496,20 +496,6 @@ def cover_front(seed=7):
     dot = np.abs(X - W / 2) + np.abs(Y - fy - 0.5) < 2
     P.put(a, dot, P.C('brass', 6))
     P.shift_ramp(a, P.shift(fl | dot, 1, 1) & ~(fl | dot), -2)
-    # small rune line under the title (the teahouse's own script, blind-tooled)
-    rl = np.zeros((H, W), bool)
-    import pixel as PX
-    rx = W // 2 - (PX.text_width('OLD TEAHOUSE')) // 2
-    for ch in 'OLD TEAHOUSE':
-        g = PX.RUNES.get(ch)
-        if g:
-            for gy, row in enumerate(g):
-                for gx_, c in enumerate(row):
-                    if c == '#':
-                        rl[title_y + 30 + gy, rx + gx_] = True
-        rx += 4
-    P.shift_ramp(a, rl, -2)
-    P.shift_ramp(a, P.shift(rl, 1, 1) & ~rl, 1)
     # brass corners on the fore-edge
     for corner in ('tr', 'br'):
         bm, bh, bn, u, vv = brass_corner(W, H, corner, rng)
@@ -579,7 +565,8 @@ def corner_sprig(a, x, y, sx, sy, rng):
             m[int(bud[1] + dy), int(bud[0] + dx)] = True
     worn = P.vnoise(W, H, 3, rng, 1) > 0.6
     P.put(a, m & ~worn, P.C('brass', 5))
-    P.put(a, m & worn, P.C('leath', 1))
+    # rubbed gilt goes dull, it does not vanish: the letter keeps its whole shape
+    P.put(a, m & worn, P.C('brass', 2))
     P.shift_ramp(a, P.shift(m, 1, 1) & ~m, -2)
 
 
@@ -598,7 +585,8 @@ def gilt_text(a, s, cx, y, rng, font, upper=False):
     P.put(a, m & ~worn, P.C('brass', 4))
     P.put(a, m & ~worn & (top | ~P.shift(m, 1, 0)), P.C('brass', 6))
     P.put(a, m & ~worn & ~P.shift(m, 0, -1), P.C('brass', 3))
-    P.put(a, m & worn, P.C('leath', 1))
+    # rubbed gilt goes dull, it does not vanish: the letter keeps its whole shape
+    P.put(a, m & worn, P.C('brass', 2))
     P.shift_ramp(a, P.shift(m, 1, 1) & ~m, -2)
 
 
@@ -727,7 +715,7 @@ def cover_inside(seed=11, side='L'):
         diag = (np.abs(np.abs(X - cx) - np.abs(Y - cy)) < 0.6) & (np.hypot(X - cx, Y - cy) < inset * 1.4)
         P.shift_ramp(a, diag & m & ~pd, -1)
     if side == 'L':
-        UI.bookplate(a, W // 2 - 4, int(H * 0.46))
+        UI.bookplate(a, W // 2 - 4, int(H * 0.31))      # high on the board: the gutter's pop-up stands below it
     bevel(a, m, 1)
     a[~m] = 0
     return a

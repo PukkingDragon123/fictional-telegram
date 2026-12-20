@@ -155,21 +155,27 @@ def tab(ramp, icon_mask=None):
 # ===================================================================================== 3D book parts
 def block_edge(n_leaves=40, length=310, rng=None):
     """The page block's edge seen side on (fore-edge and near face): one column per leaf (top leaf
-    first), rows along the edge. Gilt, worn through to the cream sheets in places."""
+    first), rows along the edge. Fine parallel leaf lines in cream paper, each leaf unbroken along its
+    whole length: light and shade alternate leaf by leaf, a signature's fold shows as a darker line
+    every few leaves, deeper leaves sit a little further in shadow, the edge darkens gently along its
+    length, and here and there one leaf stands a touch proud (lighter) or sits back (darker) for a
+    stretch. No patches, no pattern."""
     rng = rng or random.Random(41)
     a = P.canvas(n_leaves, length)
-    wear = P.vnoise(n_leaves, length, 9, rng, 2)
+    t = np.arange(length) / max(1, length - 1)
+    sig = rng.randint(5, 7)
     for x in range(n_leaves):
-        for y in range(length):
-            light = (x % 2 == 0)
-            if wear[y, x] < 0.15:
-                c = P.C('brass', 5 if light else 4)
-                if (y * 7 + x * 13) % 29 == 0:
-                    c = P.C('brass', 6)
-            else:
-                c = P.C('paper', 4 if light else 2)
-            a[y, x, :3] = c
-            a[y, x, 3] = 255
+        base = (5.2 if x % 2 == 0 else 4.25) + rng.uniform(-0.2, 0.2) - 0.7 * x / n_leaves
+        if x % sig == sig - 1:
+            base -= 0.85                                   # the fold of a signature
+        ph, fr = rng.uniform(0, 2 * math.pi), rng.uniform(0.8, 1.8)
+        v = base + 0.5 * (0.5 - t) + 0.14 * np.sin(t * fr * 2 * math.pi + ph)
+        for _ in range(rng.choice((0, 0, 1, 1, 2))):
+            y0, ln = rng.randrange(length), rng.randint(12, 70)
+            v[y0:y0 + ln] += rng.choice((0.75, -0.7))
+        idx = np.clip(np.round(v), 2, 7).astype(int)
+        a[:, x, :3] = P.R('paper')[idx]
+        a[:, x, 3] = 255
     return a
 
 
@@ -265,50 +271,115 @@ def ribbon(rng=None, w=6, h=120):
 
 
 # ===================================================================================== pop-ups
-PAPER_RIM = (246, 237, 204)
-PAPER_CUT = (198, 168, 128)
+POP_CARD = (249, 243, 222)       # white card stock: a step lighter than the page it stands on
+POP_FOLD = (232, 220, 190)       # the foot, turned a little from the lamp where it goes into the fold
+POP_CUT = (176, 146, 110)        # the die-cut edge, so the piece reads apart from the paper behind it
+POP_BACK = (236, 226, 198)
+POP_FOOT = 4                     # rows of foot strip under the art (the renderer runs it on into the gutter)
 
 
-def popup(art, size=54, pad=3):
-    """A paper cut-out for a pop-up: the painted subject boxed down to size, a die-cut paper rim round
-    it and a fold foot along the bottom. Returns (front, back) RGBA."""
-    import recipe_book_ingredients as I
-    sub = I.thumb_from(art, size - 2 * pad, 0)
-    S = size
-    out = P.canvas(S, S)
-    h, w = sub.shape[:2]
-    ox, oy = (S - w) // 2, S - pad - h - 2
-    out[oy:oy + h, ox:ox + w] = sub
-    m = out[..., 3] > 0
-    rim = P.dilate(m, 2) & ~m
-    ys, xs = np.nonzero(m)
-    foot = np.zeros((S, S), bool)
-    fy = ys.max() + 1
-    cx = (xs.min() + xs.max()) / 2
-    hw = max(8, (xs.max() - xs.min()) * 0.3)
-    X, Y = _g(S, S)
-    foot |= (np.abs(X - cx) < hw) & (Y >= fy - 2) & (Y < fy + 3)
-    rim |= foot & ~m
-    # die-cut from one piece of card: whatever the art encloses is card too
-    outside = np.zeros((S, S), bool)
-    outside[0, :] = outside[-1, :] = outside[:, 0] = outside[:, -1] = True
-    outside &= ~(m | rim)
+def _label(m):
+    """4-connected components of a mask: (labels, count)."""
+    H, W = m.shape
+    lab = np.zeros((H, W), np.int32)
+    n = 0
+    for y0, x0 in zip(*np.nonzero(m)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        st = [(y0, x0)]
+        lab[y0, x0] = n
+        while st:
+            y, x = st.pop()
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < H and 0 <= xx < W and m[yy, xx] and not lab[yy, xx]:
+                    lab[yy, xx] = n
+                    st.append((yy, xx))
+    return lab, n
+
+
+def popup_piece(art, cx, rim=2, reach=9):
+    """A pop-up piece die-cut from white card. art: the painted subject (RGBA, drawn at the size it is
+    shown, 1:1). cx: where the art's centre stands, in page px from the gutter (negative = over the left
+    page). Round the subject goes a narrow card rim (holes it encloses are card too); under it runs a
+    foot strip across the gutter, `reach` px past it each side, which the V-fold tabs fold out of.
+    Returns (front, back, x0): back is the bare card seen from behind (mirrored); x0 is the page x of
+    column 0 (so the gutter is at column -x0)."""
+    m0 = art[..., 3] > 0
+    # stray specks far from the subject would come out as confetti: keep only the real pieces
+    lab, n = _label(P.dilate(m0, rim))
+    if n > 1:
+        sizes = np.bincount(lab[m0], minlength=n + 1)
+        keep = np.zeros(n + 1, bool)
+        keep[1:] = sizes[1:] >= max(40, 0.05 * sizes[1:].max())
+        m0 &= keep[lab]
+        art = art.copy()
+        art[~m0] = 0
+    ys, xs = np.nonzero(m0)
+    art = art[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    m0 = art[..., 3] > 0
+    ah, aw = m0.shape
+    ax0 = int(round(cx - aw / 2))                      # page x of the art's left column
+    L = min(ax0 - rim - 1, -reach - 1)
+    R = max(ax0 + aw + rim + 1, reach + 2)
+    W, H = R - L, ah + rim + 1 + POP_FOOT
+    g = -L                                             # the gutter's column
+    out = P.canvas(W, H)
+    ox, oy = ax0 - L, rim + 1
+    m = np.zeros((H, W), bool)
+    m[oy:oy + ah, ox:ox + aw] = m0
+    card = P.dilate(m, rim) & ~m
+    # the foot: from under the subject's own footing (its lowest rows) across the gutter
+    fb = oy + ah                                       # first row under the art
+    # every separate piece of the subject stands on the foot: under its lowest few px the card runs
+    # straight down to the strip (a short post), and the strip spans all of them and the gutter
+    X, Y = _g(W, H)
+    lab, n = _label(P.dilate(m, rim))
+    posts = np.zeros((H, W), bool)
+    xs_all = [g - reach, g + reach]
+    for k in range(1, n + 1):
+        cm = m & (lab == k)
+        if not cm.any():
+            continue
+        yb = np.nonzero(cm.any(1))[0].max()
+        # it sits on what it has within a few px of its lowest point (a mound on its whole base)
+        near = cm[max(0, yb - 5):yb + 1].any(0)
+        cols = np.nonzero(near)[0]
+        low = np.where(cm.any(0), H - 1 - np.argmax(cm[::-1], axis=0), -1)
+        for x in cols:
+            posts[low[x] + 1:fb, x] = True
+        xs_all += [cols.min(), cols.max()]
+    f0, f1 = min(xs_all), max(xs_all)
+    foot = np.zeros((H, W), bool)
+    foot[fb - 1:, f0:f1 + 1] = True
+    card |= foot | ((posts | (P.dilate(posts, 1) & (Y >= fb - 2))) & ~m)
+    # die-cut from one piece: whatever the outline encloses is card too
+    solid = m | card
+    outside = np.zeros((H, W), bool)
+    outside[0, :] = outside[:, 0] = outside[:, -1] = True
+    outside &= ~solid
     while True:
-        grown = P.dilate(outside, 1, diag=False) & ~(m | rim)
+        grown = P.dilate(outside, 1, diag=False) & ~solid
         if (grown == outside).all():
             break
         outside = grown
-    rim |= ~outside & ~m
-    P.put(out, rim, PAPER_RIM)
-    allm = m | rim
-    e = allm & ~P.erode(allm, 1)
-    P.put(out, e & ~m, PAPER_CUT)
-    back = P.canvas(S, S)
-    P.put(back, allm, (232, 218, 182))
-    P.put(back, e, PAPER_CUT)
-    # the back is printed with nothing; a faint fold crease down the middle
-    P.put(back, allm & (np.abs(X - cx) < 0.5), (214, 196, 156))
-    return out, back[:, ::-1].copy()
+    card |= ~outside & ~m
+    solid = m | card
+    # paint: the subject 1:1 (its washed edge pixels sit on the card), white card round it
+    a = out
+    P.put(a, card, POP_CARD)
+    a[m, :3] = art[m0][:, :3]
+    a[m, 3] = 255
+    # the foot turns away from the lamp into the fold
+    P.put(a, foot & ~m & (Y >= H - 2), POP_FOLD)
+    # the cut edge: one px round the outline (not along the bottom row, which runs on into the gutter)
+    e = solid & ~P.erode(solid, 1)
+    e[H - 1, f0 + 1:f1] = False
+    P.put(a, e & ~m, POP_CUT)
+    back = P.canvas(W, H)
+    P.put(back, solid, POP_BACK)
+    P.put(back, e, POP_CUT)
+    return a, back[:, ::-1].copy(), int(L)
 
 
 # ===================================================================================== the desk

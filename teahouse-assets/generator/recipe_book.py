@@ -173,53 +173,54 @@ def vignette():
 
 
 # ===================================================================================== little paintings
-def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
+def cup(rng, tea='roast', tea_lo=2, glaze='jade', S=1.0):
     """The finished brew: a thrown yunomi on a lacquered wooden chataku, seen from the brewer's chair.
     Lathe-built and lit from the lamp (upper left): glaze poured over the top two thirds, pooled and
     darker at its drip line with a few runs, fine crackle, glaze thinning to clay at the lip; bare
     toasted clay below with throwing ridges and a trimmed foot; inside, the far wall and the tea with
-    the lamp's reflection and a meniscus."""
-    W, H = 46, 46
+    the lamp's reflection and a meniscus. S scales the whole drawing (it is painted at that size, not
+    resampled)."""
+    W, H = int(round(46 * S)), int(round(46 * S))
     a = P.canvas(W, H)
     Yi, Xi = np.mgrid[0:H, 0:W]
-    cx = 23.0
+    cx = 23.0 * S
     K = 0.42                                   # ellipse squash for a ~25 degree look down
-    top, bot = 14.0, 35.0                      # rim centre, foot centre (screen y)
+    top, bot = 14.0 * S, 35.0 * S                    # rim centre, foot centre (screen y)
 
     def rad(t):                                # the thrown profile: flared lip, full belly, tucked foot
-        return 10.4 - 0.5 * math.exp(-t / 0.08) + 1.6 * math.sin(min(1, t / 0.45) * math.pi / 2) \
-            - 5.4 * max(0, (t - 0.45) / 0.55) ** 1.5
+        return S * (10.4 - 0.5 * math.exp(-t / 0.08) + 1.6 * math.sin(min(1, t / 0.45) * math.pi / 2)
+                    - 5.4 * max(0, (t - 0.45) / 0.55) ** 1.5)
     # ---- the chataku (saucer): lacquered wood with grain, rim catching the light
-    scx, scy, srx, sry = cx + 0.5, 39.0, 21.0, 5.6
+    scx, scy, srx, sry = cx + 0.5 * S, 39.0 * S, 21.0 * S, 5.6 * S
     sd = ((Xi + 0.5 - scx) / srx) ** 2 + ((Yi + 0.5 - scy) / sry) ** 2
-    side = (((Xi + 0.5 - scx) / srx) ** 2 + ((Yi - 1.5 - scy) / sry) ** 2 <= 1) & (sd > 1) & (Yi + 0.5 > scy)
+    side = (((Xi + 0.5 - scx) / srx) ** 2 + ((Yi - 1.5 * S - scy) / sry) ** 2 <= 1) & (sd > 1) & (Yi + 0.5 > scy)
     face = sd <= 1
     P.put(a, side, P.C('roast', 1))
-    P.put(a, side & (Xi < scx - 6), P.C('roast', 2))
+    P.put(a, side & (Xi < scx - 6 * S), P.C('roast', 2))
     g = (Xi + 0.5 - scx) / srx
-    gv = 0.45 + 0.18 * np.sin((Xi * 0.9 + np.sin(Yi * 1.7) * 2.0)) * 0.5 - 0.25 * g + 0.12 * (Yi - scy) / sry
+    gv = 0.45 + 0.18 * np.sin((Xi * 0.9 / S + np.sin(Yi * 1.7 / S) * 2.0)) * 0.5 - 0.25 * g + 0.12 * (Yi - scy) / sry
     grgb, _ = P.quant(np.clip(gv, 0, 0.999), 'roast', 2, 5, dither=0.3)
     P.put(a, face, grgb)
     rimr = face & (sd > 0.72)
-    P.put(a, rimr & (Yi + 0.5 < scy) & (Xi < scx + 6), P.C('roast', 6))
+    P.put(a, rimr & (Yi + 0.5 < scy) & (Xi < scx + 6 * S), P.C('roast', 6))
     P.put(a, rimr & (Yi + 0.5 >= scy), P.C('roast', 3))
     P.put(a, face & (sd < 0.55) & (sd > 0.42), P.C('roast', 2))         # the turned recess
     # ---- body: sample the lathe surface, keep the point nearest the eye per pixel
     depth = np.full((H, W), -1e9); T = np.zeros((H, W)); PH = np.zeros((H, W)); NL = np.zeros((H, W))
     L = np.array([-0.55, 0.62, 0.56]); L /= np.linalg.norm(L)
     Hh = bot - top
-    for t in np.linspace(0, 1, 160):
+    for t in np.linspace(0, 1, int(160 * S)):
         r = rad(t)
         dr = (rad(min(1, t + 0.01)) - rad(max(0, t - 0.01))) / (0.02 * Hh)
         al = math.atan(dr)                     # >0: the wall faces down here
         y0 = top + t * Hh
-        for ph in np.linspace(-math.pi / 2, math.pi / 2, 120):
+        for ph in np.linspace(-math.pi / 2, math.pi / 2, int(120 * S)):
             x = cx + r * math.sin(ph)
             y = y0 + r * K * math.cos(ph)
             xi, yi = int(x), int(y)
             if not (0 <= xi < W and 0 <= yi < H):
                 continue
-            d = r * math.cos(ph) - t * 3
+            d = r * math.cos(ph) - t * 3 * S
             if d > depth[yi, xi]:
                 depth[yi, xi] = d
                 T[yi, xi] = t; PH[yi, xi] = ph
@@ -227,7 +228,7 @@ def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
                 NL[yi, xi] = float(n @ L) / np.linalg.norm(n)
     body = depth > -1e8
     # the wall shades onto the saucer first: a soft contact shadow to the right of the foot
-    sh = face & (((Xi + 0.5 - cx - 3) / 10.5) ** 2 + ((Yi + 0.5 - bot - 1.5) / 3.6) ** 2 <= 1)
+    sh = face & (((Xi + 0.5 - cx - 3 * S) / (10.5 * S)) ** 2 + ((Yi + 0.5 - bot - 1.5 * S) / (3.6 * S)) ** 2 <= 1)
     P.shift_ramp(a, sh, -2)
     # glaze line: wavers round the pot, with three runs that went further and beaded
     seed = rng.random() * 6
@@ -245,31 +246,31 @@ def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
     P.shift_ramp(a, pool, -1)
     P.shift_ramp(a, bead, -1)
     # crackle in the glaze: a sparse network of hair lines
-    cr = P.vnoise(W, H, 4, rng, 2)
+    cr = P.vnoise(W, H, 4 * S, rng, 2)
     P.shift_ramp(a, glazed & ~pool & (np.abs(cr) < 0.018) & (NL > 0.45) & (T > 0.08), -1)
     # specular: the lamp's highlight runs down the upper left of the belly
     spec = glazed & (NL > 0.93)
     P.put(a, spec, P.C(glaze, gn - 1))
     P.put(a, glazed & (NL > 0.975) & (T > 0.12) & (T < 0.45), (255, 246, 222))
     # bare clay: toasted, throwing ridges, darker in the foot's undercut
-    cv = np.clip(0.2 + 0.7 * NL + 0.08 * np.sin(T * 70), 0, 0.999)
+    cv = np.clip(0.2 + 0.7 * NL + 0.08 * np.sin(T * 70 / max(1, S * 0.8)), 0, 0.999)
     crgb, _ = P.quant(cv, 'roast', 3, 6, dither=0.0)
     P.put(a, clay, crgb)
     P.shift_ramp(a, clay & (T > 0.93), -1)
     # ---- the mouth: lip (glaze thin, clay shows through), far inner wall, the tea
     rim_o = ((Xi + 0.5 - cx) / rad(0)) ** 2 + ((Yi + 0.5 - top) / (rad(0) * K)) ** 2 <= 1
-    ri = rad(0) - 1.3
+    ri = rad(0) - 1.3 * S
     rim_i = ((Xi + 0.5 - cx) / ri) ** 2 + ((Yi + 0.5 - top) / (ri * K)) ** 2 <= 1
     lip = rim_o & ~rim_i
     P.put(a, lip, P.C(glaze, min(gn - 1, 3)))
-    P.put(a, lip & (Xi < cx - 3) & (Yi + 0.5 < top), P.C(glaze, gn - 1))
-    P.put(a, lip & (Yi + 0.5 >= top + 1), P.C('roast', 5))                    # kuchibeni: the lip's clay
+    P.put(a, lip & (Xi < cx - 3 * S) & (Yi + 0.5 < top), P.C(glaze, gn - 1))
+    P.put(a, lip & (Yi + 0.5 >= top + 1 * S), P.C('roast', 5))                    # kuchibeni: the lip's clay
     inner = rim_i
     iv = np.clip(0.25 + 0.5 * ((Xi + 0.5 - cx) / ri) * 0.5 + 0.25, 0, 0.999)  # far wall lit on the right
     irgb, _ = P.quant(iv, glaze, 0, max(1, gn - 3))
     P.put(a, inner, irgb)
-    tl = top + 1.3
-    tr_ = ri - 0.4
+    tl = top + 1.3 * S
+    tr_ = ri - 0.4 * S
     tea_m = inner & (((Xi + 0.5 - cx) / tr_) ** 2 + ((Yi + 0.5 - tl) / (tr_ * K)) ** 2 <= 1)
     tn = len(P.R(tea))
     tv = np.clip(0.3 + 0.5 * (Yi + 0.5 - (tl - tr_ * K)) / (2 * tr_ * K), 0, 0.999)
@@ -278,9 +279,9 @@ def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
     # meniscus on the near side, the lamp mirrored on the far side
     men = tea_m & ~P.shift(tea_m, 0, -1)
     P.put(a, men & (Yi + 0.5 > tl), P.C(tea, min(tn - 1, tea_lo + 3)))
-    refl = tea_m & (((Xi + 0.5 - (cx - 3.5)) / 2.6) ** 2 + ((Yi + 0.5 - (tl - 0.8)) / 0.9) ** 2 <= 1)
+    refl = tea_m & (((Xi + 0.5 - (cx - 3.5 * S)) / (2.6 * S)) ** 2 + ((Yi + 0.5 - (tl - 0.8 * S)) / (0.9 * S)) ** 2 <= 1)
     P.put(a, refl, P.C(tea, min(tn - 1, tea_lo + 4)))
-    P.put(a, refl & (Xi + 0.5 < cx - 3.5), (255, 240, 206))
+    P.put(a, refl & (Xi + 0.5 < cx - 3.5 * S), (255, 240, 206))
     a = P.finish(a, 2, 1, 0)
     return a
 
@@ -533,28 +534,42 @@ def build_assets():
             if mode in ('card', 'thumb'):
                 bg = win_bg if mode == 'card' else thumb_bg
                 save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
-    # paper pop-ups that stand up out of the gutter when a spread lands: each specimen as a die-cut
-    # paper piece, a sprig for each section, the crest for the title, a cup for the brews
-    def popup(art, name):
-        front, back = C.popup(art, size=46)
-        save(front, name + '.png')
-        save(back, name + '_back.png')
-    for ing in INGREDIENTS:
-        if ing.get('discovered', True):
-            popup(plates[ing['id']], f"ing/{ing['id']}_popup")
-    popup(crest, 'popup_title')
-    for r in RECIPES:
-        popup(cups[r['id']], f"popup_{r['id']}")
+    # paper pop-ups: a few big die-cut pieces that stand up out of the gutter on the spreads that keep a
+    # clear zone for them (title, section openers, brews), each painted at the size it is shown
+    for key, spec in POPUPS.items():
+        if 'cup' in spec:
+            r = next(r for r in RECIPES if r['id'] == spec['cup'])
+            art = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S'])
+        else:
+            art = I.popup_art(spec['ing'], spec['h'], spec['max_w'])
+        front, back, x0 = C.popup_piece(art, spec['cx'], reach=spec.get('reach', 9))
+        save(front, f'popup_{key}.png')
+        save(back, f'popup_{key}_back.png')
+        POPUP_X0[key] = x0
     # assets of earlier looks that nothing draws any more
     for f in os.listdir(OUT):
         if f.startswith(('doodle_', 'tape_', 'pin_')) or f in ('plate_mount.png', 'icon_kettle.png', 'icon_mortar.png',
                                                              'stack_near.png'):
             os.remove(os.path.join(OUT, f))
+        elif f.startswith('popup_') and f[6:].replace('_back', '').replace('.png', '') not in POPUPS:
+            os.remove(os.path.join(OUT, f))
+    for f in os.listdir(os.path.join(OUT, 'ing')):
+        if '_popup' in f:
+            os.remove(os.path.join(OUT, 'ing', f))
     return win
 
 
 DESK_PAD = 6
-POPUP_SECTIONS = {'leaves': 'sencha', 'blossoms': 'osmanthus', 'forest': 'lantern_cap'}
+# the pop-ups: what each is painted from, how big (px, shown 1:1), where its art stands (cx: page px from
+# the gutter, negative = left) and its base line (v: page row). Each spread lays out round its zone.
+POPUPS = {
+    'title': {'ing': 'sencha', 'h': 104, 'max_w': 104, 'cx': -38, 'v': 282, 'reach': 5},
+    'leaves': {'ing': 'matcha', 'h': 52, 'max_w': 124, 'cx': 0, 'v': 290},
+    'blossoms': {'ing': 'osmanthus', 'h': 56, 'max_w': 124, 'cx': 0, 'v': 290},
+    'forest': {'ing': 'lantern_cap', 'h': 54, 'max_w': 124, 'cx': 0, 'v': 290},
+    'brews': {'cup': 'hearthside', 'S': 2.0, 'cx': -52, 'v': 287, 'reach': 5},
+}
+POPUP_X0 = {}
 
 
 def blank_cup():
@@ -587,8 +602,6 @@ def data(card_window):
         d['images'] = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
         d['blots'] = {m: f"ing/{ing['id']}_{m}_blot.png" for m in ('card', 'thumb')}
         d['photo'] = None
-        if d['discovered']:
-            d['images']['popup'] = f"ing/{ing['id']}_popup.png"
         ings.append(d)
     return {
         'config': {
@@ -608,11 +621,13 @@ def data(card_window):
             'background_dim': 0.0,
             'scene_dim': 0.42,
             'scene_dim_note': 'how much a scene.json background is dimmed while the ledger is held up',
-            'popups': dict({'title': 'popup_title.png', 'brews': 'popup_hearthside.png'},
-                           **{k: f'ing/{v}_popup.png' for k, v in POPUP_SECTIONS.items()}),
-            'popups_note': 'the paper cut-out that unfolds out of the gutter when a spread lands (each '
-                           'ingredient spread uses ing/<id>_popup.png, each recipe spread popup_<id>.png; the '
-                           'back of each is <name>_back.png)',
+            'popups': {k: {'image': f'popup_{k}.png', 'back': f'popup_{k}_back.png', 'x': POPUP_X0.get(k, 0),
+                           'v': v['v']} for k, v in POPUPS.items()},
+            'popups_note': 'the paper pieces that stand up out of the gutter when a spread lands: the title '
+                           'spread, each section opener and the brews. image/back: the die-cut piece (back = '
+                           'seen from behind); x: page px of its left column from the gutter (negative = over '
+                           'the left page); v: the page row its base stands on. Remove an entry to leave that '
+                           'spread flat.',
             'scale': 'auto',
             'start_open': False,
         },

@@ -993,6 +993,30 @@ def paint(ing, mode):
     return contact_shadow(thumb_from(plate, 30, 2), 1)
 
 
+def popup_art(ing, h, max_w=None):
+    """The specimen repainted natively for a paper pop-up piece: h px tall (narrower if max_w caps its
+    width), drawn at that size by the same painter and washed like the plate, so it stays crisp at
+    1:1 (no boxing down from the plate)."""
+    import recipe_book_brush as BR
+    x0, y0, x1, y1 = _subject(ing)
+    sw, sh = x1 - x0 + 2, y1 - y0 + 2
+    k = h / sh if not max_w else min(h / sh, max_w / sw)
+    for _ in range(3):
+        W, H = int(math.ceil(sw * k)) + 4, int(math.ceil(sh * k)) + 4
+        mode = f'pop{W}x{H}'
+        SIZES[mode] = (W, H)
+        raw = _raw(ing, mode, (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 2)
+        # some painters leave out plate-only extras (loose berries, crumbs): fit what was drawn
+        ys, xs = np.nonzero(raw[..., 3] == 255)
+        bw, bh = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
+        f = min(h / bh, (max_w or 1e9) / bw)
+        if f < 1.04:
+            break
+        k *= f * 0.98
+    seed = P.rng_of(ing, 'bleed').randrange(1 << 20)
+    return BR.bleed(_wc(ing, raw, k), k, seed)
+
+
 def silhouette(a, rng):
     """The locked state: an ink blot in the shape of the thing, with splatter and a bleed halo."""
     m = P.alpha(a)
