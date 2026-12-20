@@ -1,8 +1,9 @@
 """Hand-painted ingredient plates for the tea master's ledger.
 
-Every ingredient is a small still life composed in a 150x150 "plate" frame and painted natively at three
-sizes (no resampling): the naturalist's plate on the detail page, the specimen card in the index grid,
-and the thumbnail on the recipe pages. The card and thumb crop in on the main element. Forms are masks
+Every ingredient is a small still life composed in a 150x150 "plate" frame: the naturalist's plate on the
+detail page, repainted natively (no resampling) for the specimen card in the index grid, and boxed down
+from the plate for the thumbnails, so every size shows the same composition. Each plate is painted at the
+scale that gives all specimens the same visual weight, centred, with one shared contact shadow. Forms are masks
 with height fields lit from the upper left and snapped to hue-shifted ramps; every part gets its own
 inner outline, the whole sprite a selective outline (ash_palette.selout), stray pixels are despeckled.
 """
@@ -19,11 +20,11 @@ SIZES = {'plate': (150, 150), 'card': (84, 78), 'thumb': (30, 30)}
 class Pt:
     """Maps plate coordinates (0..150) onto the target canvas for one size."""
 
-    def __init__(self, mode, crop, seed):
+    def __init__(self, mode, crop, seed, margin=1):
         W, H = SIZES[mode]
         self.W, self.H, self.mode = W, H, mode
         x0, y0, x1, y1 = crop
-        self.k = min((W - 2) / (x1 - x0), (H - 2) / (y1 - y0))
+        self.k = min((W - 2 * margin) / (x1 - x0), (H - 2 * margin) / (y1 - y0))
         self.ox = (W - (x1 - x0) * self.k) / 2 - x0 * self.k
         self.oy = (H - (y1 - y0) * self.k) / 2 - y0 * self.k
         self.a = P.canvas(W, H)
@@ -267,39 +268,6 @@ def ellipse_poly(cx, cy, rx, ry, n=24, wob=0.0, rng=None, rot=0.0):
 
 
 # ======================================================================================= ingredients
-def sencha(pt):
-    rng = pt.rng
-    # rolled needles of the finished tea scattered at the foot (behind the sprig)
-    if pt.mode == 'plate':
-        for i in range(11):
-            cx, cy = rng.uniform(96, 140), rng.uniform(112, 142)
-            ang = rng.uniform(-0.5, 0.5) + (0.6 if i % 2 else -0.4)
-            ln = rng.uniform(10, 16)
-            bend = rng.uniform(-2, 2)
-            p0 = (cx - math.cos(ang) * ln / 2, cy - math.sin(ang) * ln / 2)
-            p1 = (cx + math.cos(ang) * ln / 2, cy + math.sin(ang) * ln / 2)
-            pm = ((p0[0] + p1[0]) / 2 - math.sin(ang) * bend, (p0[1] + p1[1]) / 2 + math.cos(ang) * bend)
-            tube(pt, P.bez(p0, pm, p1, n=16), 1.5, 0.8, 'sencha', 0, 4, rings=3)
-    # the sprig: a green shoot, two leaves and a bud
-    stem_pts = P.bez((50, 148), (58, 112), (74, 62), (92, 22), n=60)
-    leaf(pt, (64, 104), (14, 120), 16, 'sencha', 1, 5, bend=-0.16, serr=0.22, nserr=16, gloss=0.25, pucker=0.4)
-    leaf(pt, (72, 80), (128, 96), 17, 'sencha', 1, 5, bend=0.14, serr=0.2, nserr=16, gloss=0.3, pucker=0.4)
-    tube(pt, stem_pts, 2.6, 1.2, 'sencha', 2, 5)
-    leaf(pt, (82, 50), (36, 28), 12, 'sencha', 2, 6, bend=0.18, serr=0.18, nserr=14, gloss=0.2)
-    leaf(pt, (89, 32), (126, 18), 9.5, 'sencha', 3, 7, bend=-0.2, serr=0.15, nserr=12)
-    # the bud: slender, pale, downy
-    bud = leaf(pt, (91, 25), (100, 2), 3.6, 'matcha', 3, 6, bend=0.12, veins=False, fold=0.2, shape=0.6)
-    if pt.k > 0.4:
-        e = P.edge_of(bud)
-        ys, xs = np.nonzero(e)
-        for y, x in zip(ys, xs):
-            if rng.random() < 0.45:
-                pt.a[y, x, :3] = P.C('jasm', 3)
-    # leaf scars / axils
-    for (x, y) in ((64, 104), (72, 80), (82, 50)):
-        px, py = pt.p(x, y)
-        if 0 <= int(py) < pt.H and 0 <= int(px) < pt.W:
-            pt.a[int(py), int(px), :3] = P.C('sencha', 1)
 
 
 def heap(pt, cx, base_y, R, H0, ramp, lo, hi, phi=0.62, bumps=(), grain=0.0, seed=3):
@@ -347,90 +315,11 @@ def heap(pt, cx, base_y, R, H0, ramp, lo, hi, phi=0.62, bumps=(), grain=0.0, see
     return hit
 
 
-def matcha(pt):
-    rng = pt.rng
-    a = pt.a
-    H, W = a.shape[:2]
-    X, Y = P.grid(W, H)
-    # a few tencha flakes (the leaf matcha is milled from) behind
-    if pt.mode == 'plate':
-        for (cx, cy, r) in ((22, 112, 7), (30, 124, 5), (132, 118, 6)):
-            pts = [(cx + math.cos(t) * r * rng.uniform(0.6, 1.2), cy + math.sin(t) * r * 0.55 * rng.uniform(0.6, 1.2))
-                   for t in np.linspace(0, 2 * math.pi, 9)[:-1]]
-            blob(pt, pts, 'sencha', 2, 5, dark=1)
-    # dust skirt on the paper first (under the heap)
-    if pt.mode != 'thumb':
-        for _ in range(int(120 * pt.k)):
-            ang = rng.uniform(0, 2 * math.pi)
-            rr = rng.uniform(0.95, 1.3) ** 1.5
-            x, y = 70 + math.cos(ang) * 50 * rr, 122 + math.sin(ang) * 15 * rr
-            xx, yy = pt.p(x, y)
-            xx, yy = int(xx), int(yy)
-            if 0 <= xx < W and 0 <= yy < H:
-                a[yy, xx, :3] = P.C('matcha', rng.choice((2, 3, 3, 4)))
-                a[yy, xx, 3] = 255
-    m = heap(pt, 70, 122, 50, 52, 'matcha', 0, 6, bumps=((-14, 6, 12, -5), (16, -4, 10, 4), (4, 14, 8, -3)),
-             grain=0.14)
-    P.inner_outline(a, m, 1, 0)
-    if pt.mode != 'thumb':
-        # the bamboo scoop resting against the heap, its curled tip loaded with powder
-        sc = P.bez((150, 92), (130, 100), (110, 106), (98, 104), n=40)
-        sm = tube(pt, sc, 3.2, 2.8, 'comb', 0, 4, dark=1)
-        nx_, ny_ = pt.p(126, 100)
-        nm = sm & (np.abs(X - nx_) < max(0.6, pt.l(1.2)))
-        P.shift_ramp(a, nm, -2)
-        P.shift_ramp(a, P.shift(nm, 1, 0) & sm & ~nm, 1)
-        tip = P.bez((100, 104), (94, 103), (91, 100), (92, 96), n=12)
-        tube(pt, tip, 2.8, 2.0, 'comb', 1, 4, dark=1)
-        heap(pt, 96, 103, 7, 5, 'matcha', 2, 6, grain=0.05, seed=9)
-
-
-def pile_spots(rng, n, cx, base_y, rx, h, power=0.8):
-    """Positions filling a mound silhouette, sorted back (top) to front."""
-    out = []
-    while len(out) < n:
-        u = rng.uniform(-1, 1)
-        top = base_y - h * (1 - abs(u) ** 1.6) ** power
-        y = rng.uniform(top, base_y)
-        out.append((y, cx + u * rx))
-    out.sort()
-    return out
-
-
-def hojicha(pt):
-    rng = pt.rng
-    n = 34 if pt.mode == 'plate' else (24 if pt.mode == 'card' else 12)
-    for i, (y, x) in enumerate(pile_spots(rng, n, 75, 136, 60, 64)):
-        ang = rng.uniform(-0.9, 0.9) + (math.pi / 2 if rng.random() < 0.3 else 0)
-        if rng.random() < 0.24:
-            # roasted stem (kukicha): pale tan stick with darker nodes
-            ln = rng.uniform(18, 30)
-            p0 = (x - math.cos(ang) * ln / 2, y - math.sin(ang) * ln / 2)
-            pm = (x + rng.uniform(-2, 2), y + rng.uniform(-2, 2))
-            p1 = (x + math.cos(ang) * ln / 2, y + math.sin(ang) * ln / 2)
-            tube(pt, P.bez(p0, pm, p1, n=12), 2.2, 1.6, 'roast', 4, 7, rings=8, ring_dark=2)
-        else:
-            # a broken leaf, roasted unevenly: some toasty tan, some deep chestnut
-            ln = rng.uniform(18, 28)
-            p0 = (x - math.cos(ang) * ln / 2, y - math.sin(ang) * ln / 2)
-            p1 = (x + math.cos(ang) * ln / 2, y + math.sin(ang) * ln / 2)
-            lo = rng.choice((0, 0, 1, 1, 2, 3))
-            leaf(pt, p0, p1, rng.uniform(6, 9), 'roast', lo, lo + 4, bend=rng.uniform(-0.3, 0.3),
-                 serr=0.3, nserr=rng.randint(5, 9), shape=rng.uniform(0.5, 1.1), wilt=0.3, fold=1.0,
-                 curl_under=0.15)
-    # a curl of roasting smoke in pencil
-    if pt.mode == 'plate':
-        a = pt.a
-        for k, x0 in enumerate((62, 76, 90)):
-            pts = [(x0 + 3.5 * math.sin(t * 0.3 + k * 1.3), 62 - t * 1.4) for t in range(20 - 4 * (k != 1))]
-            P.polyline_px(a, pt.ps(pts), P.C('graph', 3 if k != 1 else 2), gaps=0.25, rng=rng)
-
-
 def jade_oolong(pt):
     rng = pt.rng
     # the unfurled leaf: green with the oxidised red rim, crinkled from rolling
-    leaf(pt, (26, 98), (132, 26), 23, 'oolong', 1, 6, bend=0.12, serr=0.18, nserr=22, edge_ramp='rubric',
-         edge_w=0.16, pucker=0.9, gloss=0.18, fold=0.7)
+    leaf(pt, (26, 98), (132, 26), 23, 'oolong', 1, 6, bend=0.12, serr=0.07, nserr=22, edge_ramp='rubric',
+         edge_w=0.1, pucker=0.9, gloss=0.18, fold=0.7)
     tube(pt, [(10, 112), (20, 104), (27, 98)], 1.8, 1.4, 'oolong', 2, 5)
     # rolled pearls
     pearls = [(46, 124, 10), (66, 132, 9), (84, 122, 10.5), (104, 132, 9), (122, 120, 8.5), (60, 112, 8),
@@ -459,43 +348,6 @@ def jade_oolong(pt):
             if 0 <= int(sy) < H and 0 <= int(sx) < W:
                 a[int(sy), int(sx), :3] = P.C('roast', 4)
                 a[int(sy), int(sx), 3] = 255
-
-
-def red_tea(pt):
-    rng = pt.rng
-    a = pt.a
-    n = 56 if pt.mode == 'plate' else (36 if pt.mode == 'card' else 16)
-    for (y, x) in pile_spots(rng, n, 75, 138, 60, 60):
-        ang = rng.uniform(0, math.pi)
-        ln = rng.uniform(11, 18)
-        curl = rng.uniform(-5, 5)
-        pts = []
-        for k in range(16):
-            t = k / 15
-            s_ = (t - 0.5) * ln
-            wob = curl * (t - 0.5) ** 2 * 2 + math.sin(t * 6 + x) * 0.8
-            pts.append((x + math.cos(ang) * s_ - math.sin(ang) * wob, y + math.sin(ang) * s_ + math.cos(ang) * wob))
-        H, W = a.shape[:2]
-        pp = np.array(pt.ps(pts))
-        m, ac, al = P.tube(W, H, pp, pt.l(1.9, 0.6), pt.l(1.2, 0.5))
-        if not m.any():
-            continue
-        # the twist: diagonal light bands wind along the wiry leaf
-        Lp = np.sum(np.linalg.norm(np.diff(pp, axis=0), axis=1))
-        band = ((al * Lp / max(2.0, pt.l(4.5)) + ac * 0.45) % 1.0)
-        v = 0.25 + 0.55 * np.sin(band * math.pi) - 0.25 * ac
-        rgb, _ = P.quant(np.clip(v, 0, 0.999), 'redtea', 0, 5)
-        P.put(a, m, rgb)
-        P.inner_outline(a, m, 1, 0)
-        # golden tips: downy bud ends
-        if rng.random() < 0.42:
-            tip = pts[-5:] if rng.random() < 0.5 else pts[:5][::-1]
-            tm = tube(pt, tip, 1.5, 0.9, 'tip', 0, 4, dark=1)
-            if pt.k > 0.45:
-                ys, xs = np.nonzero(P.edge_of(tm))
-                for yy, xx in zip(ys, xs):
-                    if rng.random() < 0.5:
-                        a[yy, xx, :3] = P.C('tip', 4)
 
 
 def tea_brick(pt):
@@ -550,17 +402,17 @@ def osmanthus(pt):
         clusters = [(46, 100, 9), (76, 64, 8)]
     for (cx, cy, n) in clusters:
         fl = []
-        for _ in range(n):
+        for _ in range(400):
+            if len(fl) >= min(n, 6):
+                break
             ang = rng.uniform(0, 2 * math.pi)
-            r = rng.uniform(2, 12)
-            fl.append((cy + math.sin(ang) * r * 0.8, cx + math.cos(ang) * r))
+            r = rng.uniform(0, 9)
+            q = (cy + math.sin(ang) * r * 0.8, cx + math.cos(ang) * r)
+            if all((q[0] - o[0]) ** 2 + (q[1] - o[1]) ** 2 > 6.2 ** 2 for o in fl):
+                fl.append(q)
         fl.sort()
         for y, x in fl:
-            blossom4(pt, x, y, rng.uniform(4.4, 5.6), 'osman', rng)
-    # dried blossoms fallen below
-    if pt.mode == 'plate':
-        for _ in range(8):
-            blossom4(pt, rng.uniform(84, 140), rng.uniform(118, 146), 2.8, 'osman', rng, dried=True)
+            blossom4(pt, x, y, 5.2, 'osman', rng)
 
 
 def blossom4(pt, x, y, r, ramp, rng, dried=False):
@@ -578,15 +430,13 @@ def blossom4(pt, x, y, r, ramp, rng, dried=False):
         m |= np.hypot((X - px) / 1.0, (Y - py) / 0.9) < rp * 0.42
     if not m.any():
         return
-    hf = P.dome(m, None)
-    v = P.lit(hf, amb=0.25)
-    lo, hi = (0, 3) if dried else (1, 4)
-    rgb, _ = P.quant(np.clip(v, 0, 0.999), ramp, lo, hi)
-    if dried:
-        rgb, _ = P.quant(np.clip(v, 0, 0.999), 'roast', 2, 5)
-    P.put(a, m, rgb)
-    centre = np.hypot(X - cx, Y - cy) < max(0.6, rp * 0.22)
-    P.put(a, centre, P.C('osman', 0) if not dried else P.C('roast', 1))
+    # flat petals: a lit upper-left half and a shaded lower-right half, a dark eye
+    P.shift_ramp(a, P.shift(m, 1, 1) & ~m & (a[..., 3] == 255), -1)
+    P.put(a, m, P.C(ramp, 3))
+    P.put(a, m & ((X - cx) + (Y - cy) < -rp * 0.15), P.C(ramp, 4))
+    P.put(a, m & ((X - cx) + (Y - cy) > rp * 0.45), P.C(ramp, 2))
+    centre = np.hypot(X - cx, Y - cy) < max(0.7, rp * 0.2)
+    P.put(a, centre, P.C('osman', 0))
     P.inner_outline(a, m, 1, 0)
 
 
@@ -656,90 +506,6 @@ def mistberry(pt):
             crown = (np.hypot(X - ccx, Y - ccy) < rp * 0.28)
             P.put(a, crown & m, P.C('mistberry', 0))
             P.put(a, crown & m & (np.hypot(X - ccx, Y - ccy) < rp * 0.12), P.C('mistberry', 2))
-
-
-def honey(pt):
-    rng = pt.rng
-    a = pt.a
-    H, W = a.shape[:2]
-    X, Y = P.grid(W, H)
-    # a broken chunk of comb lying on the page, seen from above-front: the cell face on top and the
-    # cut side below it, honey oozing out over the break
-    face = [(16, 52), (58, 34), (118, 30), (140, 58), (132, 92), (84, 104), (30, 98)]
-    jag = []
-    for i in range(len(face)):
-        p0, p1 = face[i], face[(i + 1) % len(face)]
-        for t in np.linspace(0, 1, 6)[:-1]:
-            jag.append((p0[0] + (p1[0] - p0[0]) * t + rng.uniform(-2, 2), p0[1] + (p1[1] - p0[1]) * t + rng.uniform(-2, 2)))
-    fm = P.poly(W, H, pt.ps(jag))
-    thick = int(round(pt.l(14)))
-    side = np.zeros((H, W), bool)
-    for d in range(1, thick + 1):
-        side |= P.shift(fm, 0, d)
-    side &= ~fm
-    # the cut side: cell walls in section (vertical wax ribs) with honey in the channels
-    cell_w = max(2.0, pt.l(7.5))
-    rib = side & (((X + 0.5 * (Y // max(1, pt.l(5)))) / cell_w) % 1.0 < 0.3)
-    sv = 0.55 - 0.35 * ((Y - Y[side].min()) / max(1, thick) if side.any() else 0)
-    hrgb, _ = P.quant(np.clip(np.full((H, W), 0.5) + 0.25 * np.sin(X / cell_w * math.pi), 0, 0.999), 'honey', 1, 4)
-    P.put(a, side, hrgb)
-    P.put(a, rib, P.C('comb', 1))
-    P.put(a, rib & ~P.shift(rib, 1, 0), P.C('comb', 3))
-    # the comb face: wax ground, then cells
-    P.put(a, fm, P.C('comb', 3))
-    r = 7.2
-    hx = r * math.sqrt(3)
-    for row in range(-1, 12):
-        for col in range(-1, 12):
-            px = 10 + col * hx + (row % 2) * hx / 2 + row * 1.2
-            py = 26 + row * r * 1.5 * 0.82
-            cx, cy = pt.p(px, py)
-            rr = pt.l(r * 0.9)
-            if rr < 1.2:
-                continue
-            pts = [(cx + rr * math.cos(math.pi / 6 + i * math.pi / 3), cy + rr * 0.8 * math.sin(math.pi / 6 + i * math.pi / 3))
-                   for i in range(6)]
-            hm = P.poly(W, H, pts) & P.erode(fm, 1)
-            if hm.sum() < 3:
-                continue
-            u = (px - 16) / 124.0
-            capped = rng.random() < (0.62 if u < 0.45 else 0.2)
-            if capped:
-                hf = P.dome(hm, None) + 0.3 * P.vnoise(W, H, 1.5, rng, 1)
-                vv = P.lit(hf, amb=0.3)
-                rgb, _ = P.quant(np.clip(vv, 0, 0.999), 'comb', 2, 4)
-                P.put(a, hm, rgb)
-            else:
-                dy = np.clip((Y - cy) / max(1, rr), -1, 1)
-                vv = 0.25 + 0.55 * (dy + 1) / 2
-                rgb, _ = P.quant(np.clip(vv, 0, 0.999), 'honey', 1, 5)
-                P.put(a, hm, rgb)
-                gl = hm & (np.hypot(X - (cx - rr * 0.32), Y - (cy - rr * 0.22)) < max(0.6, rr * 0.2))
-                P.put(a, gl, P.C('honey', 6))
-            # cell walls: lit on the far (top) rim, shadowed on the near rim
-            e = P.dilate(hm, 1, diag=False) & ~hm & fm
-            P.put(a, e & (Y < cy), P.C('comb', 4))
-            P.put(a, e & (Y >= cy), P.C('comb', 2))
-    P.inner_outline(a, fm, 1, -1)
-    # honey sheeting over the broken front edge and dripping onto the paper
-    over = side & (P.vnoise(W, H, max(2, pt.l(7)), rng, 1) > 0.15)
-    orgb, _ = P.quant(np.clip(0.45 + 0.3 * np.sin(X / max(1, pt.l(4))), 0, 0.999), 'honey', 2, 5)
-    P.put(a, over, orgb)
-    P.inner_outline(a, side | fm, 1, 0)
-    for (dx, ln) in ((48, 18), (92, 12), (118, 24)):
-        ys = np.nonzero(side[:, int(min(W - 1, pt.p(dx, 0)[0]))])[0]
-        if len(ys) == 0:
-            continue
-        y0 = (ys.max() - pt.oy) / pt.k
-        drip = [(dx, y0 - 2), (dx + 0.5, y0 + ln * 0.6), (dx, y0 + ln)]
-        tube(pt, drip, 2.2, 1.3, 'honey', 2, 5, spec=True, dark=1)
-        sphere(pt, dx, y0 + ln + 2, 3.4, 4.0, 'honey', 2, 6, spec=0.7)
-    # a little pool spreading on the paper under the drips
-    if pt.mode == 'plate':
-        pool = P.ellipse(W, H, *pt.p(118, 140), pt.l(12), pt.l(3.5))
-        pool &= ~P.alpha(a)
-        P.put(a, pool, P.C('honey', 3))
-        P.put(a, pool & (Y < pt.p(0, 139)[1]), P.C('honey', 5))
 
 
 def _bilerp(q, u, v):
@@ -877,11 +643,6 @@ def ghostgill(pt):
     shrooms = [(52, 58, 30, 1.0), (104, 82, 22, 0.8), (78, 104, 14, 0.6)]
     if pt.mode == 'thumb':
         shrooms = [(70, 60, 34, 1.0)]
-    # moss at the foot
-    if pt.mode != 'thumb':
-        for _ in range(int(60 * pt.k) + 6):
-            x, y = rng.uniform(30, 130), rng.uniform(134, 146)
-            blobpx(pt, x, y, rng.choice(('sage', 'sage')), rng.randint(2, 5))
     for (x, y, r, s) in shrooms:
         foot = 140 if pt.mode != 'thumb' else 140
         stem_pts = P.bez((x + 2, y), (x - 4 * s, (y + foot) / 2), (x + 4 * s, foot - 10), (x + 1, foot), n=30)
@@ -912,17 +673,6 @@ def ghostgill(pt):
         P.put(a, rim & (X < cx + rp * 0.4), P.C('ghost', 5))
         # faint gill lines seen through the thin cap
         P.inner_outline(a, capm | gills, 1, 0)
-
-
-def blobpx(pt, x, y, ramp, n):
-    a = pt.a
-    H, W = a.shape[:2]
-    cx, cy = pt.p(x, y)
-    for i in range(n):
-        xx, yy = int(cx + pt.rng.uniform(-1.5, 1.5)), int(cy + pt.rng.uniform(-1, 1))
-        if 0 <= xx < W and 0 <= yy < H:
-            a[yy, xx, :3] = P.C(ramp, 2 + (i % 3))
-            a[yy, xx, 3] = 255
 
 
 def ashpuff(pt):
@@ -957,31 +707,6 @@ def ashpuff(pt):
             px, py = cx + rxp * 0.1, cy - ryp * 0.78
             pore = np.hypot(X - px, (Y - py) * 1.6) < max(1, rxp * 0.12)
             P.put(a, pore & m, P.C('ashsoil', 0))
-            if pt.mode != 'thumb':
-                puff(pt, px, py, rxp)
-        # mycelium threads at the base
-        if pt.mode == 'plate':
-            for _ in range(4):
-                bx, by = x + rng.uniform(-rx * 0.6, rx * 0.6), y + ry * 0.9
-                pts = [(bx + t * rng.choice((-1, 1)) * 0.8, by + t * 0.35 + math.sin(t) * 0.6) for t in np.linspace(0, 12, 10)]
-                P.polyline_px(a, pt.ps(pts), P.C('silroot', 3))
-
-
-def puff(pt, px, py, size):
-    """A little exhaled dust cloud, as soft clusters (not a gradient)."""
-    a = pt.a
-    H, W = a.shape[:2]
-    X, Y = P.grid(W, H)
-    rng = pt.rng
-    for k in range(5):
-        cx = px + rng.uniform(-0.3, 0.6) * size * 0.4 + k * size * 0.08
-        cy = py - size * (0.18 + 0.16 * k)
-        r = size * (0.12 + 0.05 * k)
-        m = (np.hypot(X - cx, Y - cy) < r) & ~P.alpha(a)
-        yy, xx = np.mgrid[0:H, 0:W]
-        dens = (xx + yy * 2) % (2 + k // 2) == 0
-        P.put(a, m & dens, P.C('ash', 6 - k // 2))
-        P.put(a, m & (np.hypot(X - cx + r * 0.3, Y - cy + r * 0.3) < r * 0.45) & ((xx + yy) % 2 == 0), P.C('ash', 7))
 
 
 def ash_syrup(pt):
@@ -1020,7 +745,8 @@ def ash_syrup(pt):
     P.put(a, pool, prgb)
     glow = pool & (np.hypot(X - cx - rx * 0.1, Y - cy - ry * 0.05) < max(1, rx * 0.22))
     yy, xx = np.mgrid[0:H, 0:W]
-    P.put(a, glow & ((xx + yy) % 2 == 0), P.C('spirit', 4))
+    P.put(a, glow, P.C('lamp', 4))
+    P.put(a, glow & (np.hypot(X - cx - rx * 0.1, Y - cy - ry * 0.05) < max(0.7, rx * 0.11)), P.C('spirit', 4))
     P.put(a, pool & (np.hypot(X - cx + rx * 0.35, Y - cy + ry * 0.3) < max(0.8, rx * 0.12)), P.C('lamp', 5))
     P.shift_ramp(a, P.edge_of(pool) & ~P.edge_dir(pool, 0, -1), -1)
     # a slow drop leaving the bowl's lip
@@ -1035,21 +761,18 @@ def lantern_cap(pt):
     H, W = a.shape[:2]
     X, Y = P.grid(W, H)
     # a mossy chunk of ash log
-    log = P.bez((4, 126), (50, 116), (100, 112), (148, 118), n=40)
+    log = P.bez((16, 124), (52, 116), (96, 112), (134, 118), n=40)
     m = tube(pt, log, 15, 13, 'ashsoil', 1, 5, dark=1)
     fis = m & (np.sin((X * 0.18 + Y * 1.0) / max(1, pt.l(2.2)) + P.vnoise(W, H, max(2, pt.l(6)), rng, 1) * 2) > 0.75)
     P.shift_ramp(a, fis, -2)
     P.shift_ramp(a, P.shift(fis, 0, -1) & m & ~fis, 1)
     # the log's cut end
-    ex, ey = pt.p(147, 118)
+    ex, ey = pt.p(133, 118)
     end = P.ellipse(W, H, ex, ey, pt.l(5, 1), pt.l(13, 2))
     P.put(a, end, P.C('hinoki', 3))
     rr = np.hypot((X - ex) / pt.l(5, 1), (Y - ey) / pt.l(13, 2))
     P.put(a, end & (np.abs(rr - 0.55) < 0.12), P.C('hinoki', 2))
     P.inner_outline(a, end, 1, 0)
-    if pt.mode != 'thumb':
-        for _ in range(int(40 * pt.k) + 4):
-            blobpx(pt, rng.uniform(20, 130), rng.uniform(100, 112), 'sage', 4)
     caps = [(44, 74, 16), (78, 62, 20), (112, 80, 13), (64, 92, 9)]
     for (x, y, r) in caps:
         stem = [(x, y), (x + 1, y + 14), (x, 106)]
@@ -1073,7 +796,6 @@ def lantern_cap(pt):
     # glow: sparse warm pixels in the air round the caps
 
 
-
 def heartbark(pt):
     rng = pt.rng
     a = pt.a
@@ -1091,36 +813,39 @@ def heartbark(pt):
     P.shift_ramp(a, gr, -2)
 
 
+import recipe_book_specimens as SP  # noqa: E402  (the repainted processed teas)
+
 PAINTERS = {
-    'sencha': (sencha, {'card': (8, 0, 140, 128), 'thumb': (60, 0, 132, 62)}),
-    'matcha': (matcha, {'card': (16, 64, 150, 140), 'thumb': (22, 64, 120, 128)}),
-    'hojicha': (hojicha, {'card': (14, 58, 140, 148), 'thumb': 'plate'}),
-    'jade_oolong': (jade_oolong, {'card': (6, 18, 146, 146), 'thumb': 'plate'}),
-    'red_tea': (red_tea, {'card': (14, 66, 140, 146), 'thumb': 'plate'}),
-    'tea_brick': (tea_brick, {'card': (14, 36, 146, 126), 'thumb': (14, 36, 146, 126)}),
-    'osmanthus': (osmanthus, {'card': (4, 18, 146, 146), 'thumb': (30, 50, 100, 116)}),
-    'goji': (goji, {'card': (4, 10, 146, 106), 'thumb': (60, 22, 120, 90)}),
-    'mistberry': (mistberry, {'card': (16, 2, 126, 140), 'thumb': (30, 66, 110, 140)}),
-    'honey': (honey, {'card': (14, 26, 146, 146), 'thumb': 'plate'}),
-    'mint': (mint, {'card': (16, 4, 134, 150), 'thumb': 'plate'}),
-    'moon_jasmine': (moon_jasmine, {'card': (6, 20, 146, 146), 'thumb': (20, 40, 110, 130)}),
-    'silence_root': (silence_root, {'card': (8, 0, 146, 148), 'thumb': (40, 8, 100, 90)}),
-    'ghostgill': (ghostgill, {'card': (14, 22, 140, 148), 'thumb': 'plate'}),
-    'ashpuff': (ashpuff, {'card': (10, 40, 140, 146), 'thumb': (24, 46, 116, 140)}),
-    'ash_syrup': (ash_syrup, {'card': (12, 14, 150, 146), 'thumb': (20, 66, 96, 134)}),
-    'lantern_cap': (lantern_cap, {'card': (6, 34, 150, 148), 'thumb': 'plate'}),
-    'heartbark': (heartbark, {'card': (6, 14, 150, 142), 'thumb': (6, 14, 150, 142)}),
+    'sencha': SP.sencha,
+    'matcha': SP.matcha,
+    'hojicha': SP.hojicha,
+    'jade_oolong': jade_oolong,
+    'red_tea': SP.red_tea,
+    'tea_brick': tea_brick,
+    'osmanthus': osmanthus,
+    'goji': goji,
+    'mistberry': mistberry,
+    'honey': SP.honey,
+    'mint': mint,
+    'moon_jasmine': moon_jasmine,
+    'silence_root': silence_root,
+    'ghostgill': ghostgill,
+    'ashpuff': ashpuff,
+    'ash_syrup': ash_syrup,
+    'lantern_cap': lantern_cap,
+    'heartbark': heartbark,
 }
 
 
 def thumb_from(a, size=30, pad=1):
     """A thumbnail made from the finished plate: the whole silhouette boxed down to size, each pixel
-    snapped back to a colour the plate already uses, then outlined again. Used where a native 30 px
-    repaint of a small crop of the scene loses what the thing is (a pile, a comb, a cluster)."""
+    snapped back to a colour the plate already uses, then outlined again, so the pairing and recipe
+    thumbnails are the plate itself in miniature."""
     from PIL import Image
-    m = a[..., 3] > 0
+    m = a[..., 3] == 255
     ys, xs = np.nonzero(m)
     sub = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(float)
+    sub[..., 3] = np.where(sub[..., 3] == 255, 255, 0)
     h, w = sub.shape[:2]
     s = (size - 2 * pad) / max(h, w)
     nw, nh = max(1, round(w * s)), max(1, round(h * s))
@@ -1133,22 +858,86 @@ def thumb_from(a, size=30, pad=1):
     q = pal[((rgb[..., None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)]
     out = np.zeros((size, size, 4), np.uint8)
     ox, oy = (size - nw) // 2, (size - nh) // 2
-    mm = al > 110
+    mm = al > 100
     out[oy:oy + nh, ox:ox + nw][mm, :3] = q[mm]
     out[oy:oy + nh, ox:ox + nw][mm, 3] = 255
     return P.finish(out, 1, 1, 0)
 
 
+SHADOW_RGB = (72, 48, 44)
+
+
+def centre(a, dy=0):
+    """Move the painted subject so its bounding box sits in the middle of the canvas."""
+    m = a[..., 3] == 255
+    if not m.any():
+        return a
+    H, W = m.shape
+    ys, xs = np.nonzero(m)
+    ox = int(round(W / 2 - (xs.min() + xs.max() + 1) / 2))
+    oy = int(round(H / 2 - (ys.min() + ys.max() + 1) / 2)) + dy
+    return P.shift(a, ox, oy)
+
+
+def contact_shadow(a, d=2):
+    """The one shadow every specimen casts on its mount: the silhouette, offset down and right (the
+    light is top left), translucent warm brown with a softer one-pixel fringe. Same for every plate."""
+    m = a[..., 3] == 255
+    core = P.shift(m, d, d) & ~m
+    fringe = (P.shift(m, d + 1, d + 1) | P.shift(m, d, d + 1) | P.shift(m, d + 1, d)) & ~m & ~core
+    out = a.copy()
+    out[core, :3] = SHADOW_RGB
+    out[core, 3] = 92
+    out[fringe, :3] = SHADOW_RGB
+    out[fringe, 3] = 44
+    return out
+
+
+_RAW = {}
+
+
+def _raw(ing, mode, crop, margin=1):
+    key = (ing, mode, crop, margin)
+    if key not in _RAW:
+        fn = PAINTERS[ing]
+        pt = Pt(mode, crop, P.rng_of(ing, 'v3').random() * 1e9, margin)
+        fn(pt)
+        _RAW[key] = P.finish(pt.a, 2, 1, 1 if mode != 'thumb' else 0)
+    return _RAW[key]
+
+
+PLATE_MAX, PLATE_MEAN = 134, 118      # every subject: longest side <= 134 px, sqrt(w*h) ~ 118 px
+
+
+def _subject(ing):
+    """The subject's box in plate coordinates (from a first pass at the nominal scale)."""
+    base = _raw(ing, 'plate', (0, 0, 150, 150))
+    k0 = 148 / 150
+    ys, xs = np.nonzero(base[..., 3] == 255)
+    return ((xs.min() - 1) / k0, (ys.min() - 1) / k0, (xs.max() + 1 - 1) / k0, (ys.max() + 1 - 1) / k0)
+
+
+def _plate(ing):
+    """The plate repainted at the scale that gives every specimen the same visual weight."""
+    x0, y0, x1, y1 = _subject(ing)
+    w, h = x1 - x0, y1 - y0
+    k = min(PLATE_MAX / max(w, h), PLATE_MEAN / math.sqrt(w * h))
+    S = 148 / k
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return _raw(ing, 'plate', (cx - S / 2, cy - S / 2, cx + S / 2, cy + S / 2))
+
+
 def paint(ing, mode):
-    fn, crops = PAINTERS[ing]
-    if mode == 'thumb' and crops.get('thumb') == 'plate':
-        return thumb_from(paint(ing, 'plate'))
-    crop = (0, 0, 150, 150) if mode == 'plate' else crops[mode]
-    pt = Pt(mode, crop, P.rng_of(ing, 'v3').random() * 1e9)
-    fn(pt)
-    a = pt.a
-    a = P.finish(a, 2, 1, 1 if mode != 'thumb' else 0)
-    return a
+    """plate: the specimen centred on its 150 px plate at the shared scale, with its contact shadow.
+    card: the same composition repainted natively at card size. thumb: the plate boxed down. All three
+    share the shadow treatment."""
+    plate = _plate(ing)
+    if mode == 'plate':
+        return contact_shadow(centre(plate), 2)
+    if mode == 'card':
+        x0, y0, x1, y1 = _subject(ing)
+        return contact_shadow(centre(_raw(ing, 'card', (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 3)), 1)
+    return contact_shadow(thumb_from(plate, 30, 2), 1)
 
 
 def silhouette(a, rng):

@@ -17,30 +17,38 @@ TAB_W = 18                           # cloth tabs stick out of the fore-edge by 
 
 
 # ===================================================================================== paper
-def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False):
+def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False, clean=False):
     """One parchment page (PAGE_W x PAGE_H). side 'L' has its gutter on the right, 'R' on the left.
-    ruled: (y0, y1, step) pencil guide lines for a text column. Returns RGBA."""
+    ruled: (y0, y1, step) pencil guide lines for a text column. clean: a fine, even sheet (no foxing,
+    stains, chain lines or tide line; only a soft tone at the margins, the gutter's shadow and a
+    barely-visible grain). Returns RGBA."""
     rng = random.Random(seed)
     W, H = PAGE_W, PAGE_H
     X, Y = P.grid(W, H)
     gx = (W - X) if side == 'L' else X                     # distance from the gutter
     fx = X if side == 'L' else (W - X)                     # distance from the fore-edge
     edge_d = np.minimum(np.minimum(fx, Y), H - Y)
-    v = 0.64 + 0.06 * P.vnoise(W, H, 70, rng, 2) + 0.03 * P.vnoise(W, H, 18, rng, 2)
-    # sun and fingers have aged the outer margins: an irregular toned band with a defined tide line
-    tn = P.vnoise(W, H, 12, rng, 2)
-    v -= 0.07 * (edge_d < 9 + 4 * tn) + 0.06 * (edge_d < 3.5 + 2 * tn) + 0.05 * np.exp(-edge_d / 30.0)
+    if clean:
+        ring = dog_ear = heavy_fox = False
+        ruled = None
+        v = 0.70 + 0.025 * P.vnoise(W, H, 70, rng, 2) + 0.01 * P.vnoise(W, H, 18, rng, 2)
+        v -= 0.06 * np.exp(-edge_d / 16.0)
+    else:
+        v = 0.64 + 0.06 * P.vnoise(W, H, 70, rng, 2) + 0.03 * P.vnoise(W, H, 18, rng, 2)
+        # sun and fingers have aged the outer margins: an irregular toned band with a defined tide line
+        tn = P.vnoise(W, H, 12, rng, 2)
+        v -= 0.07 * (edge_d < 9 + 4 * tn) + 0.06 * (edge_d < 3.5 + 2 * tn) + 0.05 * np.exp(-edge_d / 30.0)
     # a lighter patch where the lamp falls (upper left of the spread)
     lx = 0.25 * W if side == 'L' else 0.1 * W
     v += 0.05 * np.exp(-(((X - lx) / 160) ** 2 + ((Y - 60) / 150) ** 2))
-    rgb, idx = P.quant(np.clip(v, 0, 0.999), 'parch', 2, 7, dither=0.4)
+    rgb, idx = P.quant(np.clip(v, 0, 0.999), 'parch', 2, 7, dither=0.25 if clean else 0.4)
     a = P.canvas(W, H)
     P.put(a, np.ones((H, W), bool), rgb)
     # the page bows up out of the gutter: deep shadow in the fold, a soft swell (dithered, it is a
     # smooth curve), then flat
     gsh = 0.42 * np.exp(-gx / 4.0) + 0.16 * np.exp(-gx / 13.0) - 0.05 * np.exp(-((gx - 26) / 10.0) ** 2)
     yy0, xx0 = np.mgrid[0:H, 0:W]
-    dth = BAY[yy0 % 4, xx0 % 4]
+    dth = BAY[yy0 % 4, xx0 % 4] if not clean else 0.5 + 0.12 * BAY[yy0 % 4, xx0 % 4]
     steps = np.floor(gsh * 7 + dth).astype(int)
     for k in range(1, 5):
         P.shift_ramp(a, steps == k, -k)
@@ -48,13 +56,13 @@ def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False):
     # paper tooth: small clusters a shade off, not per-pixel noise
     tooth = P.vnoise(W, H, 1.7, rng, 1)
     tooth2 = P.vnoise(W, H, 6, rng, 1)
-    P.shift_ramp(a, (tooth > 0.62) & (tooth2 > -0.2), -1)
-    P.shift_ramp(a, (tooth < -0.7) & (tooth2 < 0.3), 1)
+    P.shift_ramp(a, (tooth > (0.74 if clean else 0.62)) & (tooth2 > -0.2), -1)
+    P.shift_ramp(a, (tooth < (-0.82 if clean else -0.7)) & (tooth2 < 0.3), 1)
     def step_at(m, n):
         P.shift_ramp(a, m, n)
 
     # paper fibres: short hairs, a shade lighter or darker than the sheet
-    for _ in range(int(W * H / 260)):
+    for _ in range(int(W * H / (1400 if clean else 260))):
         x, y = rng.uniform(0, W), rng.uniform(0, H)
         ang = rng.uniform(0, math.pi)
         ln = rng.choice((2, 2, 3, 3, 4, 5))
@@ -66,13 +74,13 @@ def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False):
                 m[iy, ix] = True
         step_at(m, -1 if rng.random() < 0.55 else 1)
     # laid-paper chain lines: very faint, vertical, every ~22 px, broken by the fibre
-    for cx in range(rng.randint(6, 16), W, 22):
+    for cx in ([] if clean else range(rng.randint(6, 16), W, 22)):
         m = np.zeros((H, W), bool)
         col = np.array([rng.random() < 0.35 for _ in range(H)])
         m[:, cx] = col
         step_at(m, 1)
     # foxing: rust freckles in clusters, each with a faint halo
-    nfox = rng.randint(14, 22) + (18 if heavy_fox else 0)
+    nfox = 0 if clean else rng.randint(14, 22) + (18 if heavy_fox else 0)
     for _ in range(nfox):
         if rng.random() < 0.7:          # most near the edges
             if rng.random() < 0.5:
@@ -137,15 +145,16 @@ def paper(side, seed, ring=False, ruled=None, dog_ear=False, heavy_fox=False):
     # deckle: the hand-made sheet's ragged outer edges
     alpha = np.ones((H, W), bool)
     jag = P.vnoise(W + H, 1, 3, rng, 1)[0]
+    amp, base = (0.7, 0.1) if clean else (1.6, 0.6)
     for y in range(H):
-        cut = int(max(0, jag[y] * 1.6 + 0.6))
+        cut = int(max(0, jag[y] * amp + base))
         if side == 'L':
             alpha[y, :cut] = False
         else:
             alpha[y, W - cut:] = False
     for x in range(W):
-        alpha[:int(max(0, jag[H + x % W] * 1.4 + 0.4)), x] = False
-        alpha[H - int(max(0, jag[(x * 7) % (W + H)] * 1.4 + 0.5)):, x] = False
+        alpha[:int(max(0, jag[H + x % W] * amp + base)), x] = False
+        alpha[H - int(max(0, jag[(x * 7) % (W + H)] * amp + base)):, x] = False
     a[~alpha] = 0
     # the outer edge darkens where it was handled
     e = P.edge_of(alpha) & ~((gx < 2))
@@ -694,7 +703,8 @@ def cover_inside(seed=11, side='L'):
         pd = (X > inset) & (X < W - 1) & (Y > inset) & (Y < H - inset)
     else:
         pd = (X > 0) & (X < W - inset) & (Y > inset) & (Y < H - inset)
-    mb = marbled(W, H, seed + 3)
+    import recipe_book_ui as UI
+    mb = UI.damask(W, H, 'indigo', 1)
     P.put(a, pd, mb[..., :3])
     # the turn-in edge: the leather's cut edge under the paper, then the paper's own edge and shadow
     P.shift_ramp(a, P.dilate(pd, 1, diag=False) & ~pd & m, -2)
@@ -704,7 +714,7 @@ def cover_inside(seed=11, side='L'):
         diag = (np.abs(np.abs(X - cx) - np.abs(Y - cy)) < 0.6) & (np.hypot(X - cx, Y - cy) < inset * 1.4)
         P.shift_ramp(a, diag & m & ~pd, -1)
     if side == 'L':
-        bookplate(a, rng, W // 2 - 4, int(H * 0.46))
+        UI.bookplate(a, W // 2 - 4, int(H * 0.46))
     bevel(a, m, 1)
     a[~m] = 0
     return a

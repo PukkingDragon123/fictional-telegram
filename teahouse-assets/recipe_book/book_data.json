@@ -73,7 +73,7 @@
    "title": "Brews",
    "icon": "cup",
    "cloth": "gold",
-   "intro": "House recipes. A wax seal means the master is satisfied; pencil means keep practising."
+   "intro": "The house recipes. A wax seal marks a brew the master has perfected; the rest are still being refined."
   },
   {
    "id": "notes",
@@ -97,14 +97,12 @@
     2
    ],
    "flavour": "First flush, steamed the morning it was picked. Grassy and bright, like rain on a warm stone. Keep the water off the boil or it turns bitter and sulks.",
-   "found": "Terraces below the east ridge, in spring.",
+   "found": "Terraced gardens below the east ridge, first flush.",
    "pairs": [
     "mint",
     "honey"
    ],
    "steep": "70°C · 1 min",
-   "note": "a bud and two leaves, never more",
-   "doodle": "leaf_study",
    "discovered": true,
    "wash": [
     [
@@ -146,14 +144,12 @@
     3
    ],
    "flavour": "Shade-grown leaf, stone-milled to a green dust. Whisk it, never stir it, until it froths like moss on a log. Rich and savoury, with a long sweet finish.",
-   "found": "Milled at the river wheel. Ask the miller's wife.",
+   "found": "Stone-milled at the river mill.",
    "pairs": [
     "honey",
     "osmanthus"
    ],
    "steep": "80°C · whisk 15 s",
-   "note": "sift twice or the hedgehog sneezes",
-   "doodle": "steam",
    "discovered": true,
    "wash": [
     [
@@ -195,14 +191,12 @@
     3
    ],
    "flavour": "Green leaf and stem roasted over charcoal until it smells of toast and autumn. Kind to the stomach, kind at bedtime, kind to a bad day.",
-   "found": "Roasted here, in the iron pan over the stove.",
+   "found": "Roasted in-house over charcoal.",
    "pairs": [
     "honey",
     "ash_syrup"
    ],
    "steep": "90°C · 30 s",
-   "note": "the stove spirit roasts it best when it is in a good mood",
-   "doodle": "hedgehog_stove",
    "discovered": true,
    "wash": [
     [
@@ -244,14 +238,12 @@
     4
    ],
    "flavour": "Rolled by hand into tight pearls that open in the pot like slow fists unclenching. Orchid, butter and a cool green breath.",
-   "found": "Mountain gardens past the old shrine. Traded for salt.",
+   "found": "Mountain gardens beyond the old shrine.",
    "pairs": [
     "osmanthus",
     "mistberry"
    ],
    "steep": "90°C · 2 min, five pots",
-   "note": "seven pearls to a cup",
-   "doodle": "kettle",
    "discovered": true,
    "wash": [
     [
@@ -293,14 +285,12 @@
     4
    ],
    "flavour": "Leaves bruised and left to darken until they smell of malt, plum skins and woodsmoke. The golden tips are for guests who notice.",
-   "found": "Southern estates, carried up on the river barge.",
+   "found": "Southern estates, by river barge.",
    "pairs": [
     "goji",
     "honey"
    ],
    "steep": "95°C · 3 min",
-   "note": "a drop of syrup for the night shift",
-   "doodle": "moth",
    "discovered": true,
    "wash": [
     [
@@ -347,8 +337,6 @@
    "hint": "They say there is one behind the loose stone in the cellar.",
    "pairs": [],
    "steep": "",
-   "note": "",
-   "doodle": "",
    "wash": [
     [
      104,
@@ -389,14 +377,12 @@
     5
    ],
    "flavour": "Tiny apricot-gold flowers that scent a whole lane in autumn. A pinch in the pot smells like the last warm evening of the year.",
-   "found": "The old tree by the well. Shake the branch over a cloth.",
+   "found": "The old tree by the well, late autumn.",
    "pairs": [
     "jade_oolong",
     "matcha"
    ],
    "steep": "with green or oolong",
-   "note": "late October, before the first frost",
-   "doodle": "steam",
    "discovered": true,
    "wash": [
     [
@@ -438,14 +424,12 @@
     4
    ],
    "flavour": "Small and bright, a little bitter at the skin and sweet inside. Dried on the sill they wrinkle up like tiny red purses.",
-   "found": "The hedge along the south wall. The birds take half.",
+   "found": "The hedge along the south wall, late summer.",
    "pairs": [
     "red_tea",
     "silence_root"
    ],
    "steep": "simmer 5 min",
-   "note": "soak the dried ones first",
-   "doodle": "cat",
    "discovered": true,
    "wash": [
     [
@@ -487,14 +471,12 @@
     4
    ],
    "flavour": "Dusky berries with a bloom like fog on a window. Tart first, then honeyed, then gone before you can name it.",
-   "found": "Ashwood clearings, where the mist sits longest.",
+   "found": "Ashwood clearings where the mist settles.",
    "pairs": [
     "jade_oolong",
     "ghostgill"
    ],
    "steep": "crush, then 85°C",
-   "note": "they stain. wear the old apron",
-   "doodle": "moth",
    "discovered": true,
    "wash": [
     [
@@ -536,14 +518,12 @@
     5
    ],
    "flavour": "From the hive in the hollow ash. Thick and dark, it tastes of chestnut flowers and a little of smoke.",
-   "found": "The hollow ash past the forest hut. Bring smoke and patience.",
+   "found": "The hive in the hollow ash, Ashwood.",
    "pairs": [
     "hojicha",
     "matcha"
    ],
    "steep": "stir in, never boil",
-   "note": "the hedgehog steals it. count the jars",
-   "doodle": "hedgehog_stove",
    "discovered": true,
    "wash": [
     [
@@ -585,14 +565,12 @@
     1
    ],
    "flavour": "Cool as a draught under the door. Bruise one leaf between your fingers before it goes in. Never chop it.",
-   "found": "Wild in the gutter by the back door. Don't tell it.",
+   "found": "Grown wild by the back door.",
    "pairs": [
     "sencha",
     "silence_root"
    ],
    "steep": "80°C · 3 min",
-   "note": "it will take the whole garden if you let it",
-   "doodle": "leaf_study",
    "discovered": true,
    "wash": [
     [
@@ -639,8 +617,6 @@
    "hint": "Opens only at night, somewhere along the river.",
    "pairs": [],
    "steep": "",
-   "note": "",
-   "doodle": "",
    "wash": [
     [
      204,
@@ -681,14 +657,12 @@
     1
    ],
    "flavour": "Bone-white root that hushes a busy head. Shave one curl into the pot. It tastes of cold earth and clean linen.",
-   "found": "Under the dead ash in the Ashwood. Dried on the beam.",
+   "found": "Beneath the dead ash, Ashwood. Dried on the beam.",
    "pairs": [
     "mint",
     "goji"
    ],
    "steep": "95°C · 6 min",
-   "note": "one curl. two and the guest sleeps at the counter",
-   "doodle": "leaf_study",
    "discovered": true,
    "wash": [
     [
@@ -736,8 +710,6 @@
     "hojicha"
    ],
    "steep": "dry first, 90°C",
-   "note": "never the ones that glow green",
-   "doodle": "moth",
    "discovered": true,
    "wash": [
     [
@@ -785,8 +757,6 @@
     "honey"
    ],
    "steep": "toast, then 95°C",
-   "note": "do not sneeze near the jar",
-   "doodle": "steam",
    "discovered": true,
    "wash": [
     [
@@ -828,14 +798,12 @@
     5
    ],
    "flavour": "Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow nobody can explain.",
-   "found": "The tribe's tapping trees, early spring.",
+   "found": "Tapping trees of the ash tribe, early spring.",
    "pairs": [
     "hojicha",
     "red_tea"
    ],
    "steep": "one drop, stirred",
-   "note": "trade: two cups for a pail",
-   "doodle": "kettle",
    "discovered": true,
    "wash": [
     [
@@ -877,14 +845,12 @@
     3
    ],
    "flavour": "Glows amber on a dark night. Brewed, it tastes of roast chestnut, and the cup glows faintly for a minute.",
-   "found": "Old logs by the hut step.",
+   "found": "Old logs by the forest hut.",
    "pairs": [
     "ash_syrup",
     "hojicha"
    ],
    "steep": "90°C · 4 min",
-   "note": "good for the night shift. bad for sleeping",
-   "doodle": "cat",
    "discovered": true,
    "wash": [
     [
@@ -931,8 +897,6 @@
    "hint": "Only where the forest spirits once lived.",
    "pairs": [],
    "steep": "",
-   "note": "",
-   "doodle": "",
    "wash": [
     [
      104,

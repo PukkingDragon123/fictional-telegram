@@ -33,7 +33,7 @@ const SUB = 120, DT = 1 / SUB;
 const CLOSED_BX = -133;
 const TILT = 0.24, KP = 0.0008;
 const TAB_Y = [12, 66, 120, 174, 228];
-const INK = [34, 24, 32], RED = [156, 44, 38], PENCIL = [110, 106, 112], PENCIL_L = [138, 134, 136];
+const INK = [34, 24, 32], RED = [156, 44, 38];
 const LIGHT = [-0.45, 0.89];
 
 const screen = document.getElementById('screen');
@@ -164,7 +164,7 @@ class Ink {
 }
 
 // ------------------------------------------------------------------------------------------ the chart
-/* Five-petal tea-blossom chart: each petal's length is one quality. Drawn on the page in pencil guides;
+/* Five-petal tea-blossom chart: each petal's length is one quality. Drawn on the page over light guides;
    when the page lands the petals are traced in ink and a watercolour wash blooms out from the heart. */
 const AX_ANG = [0, 1, 2, 3, 4].map(k => -Math.PI / 2 + k * 2 * Math.PI / 5);
 function petalR(th, L) {
@@ -195,9 +195,9 @@ class Chart {
     this.end = t0 + 2.2;
   }
   guides(c) {
-    // pencil guides: three five-lobed rings and the five axes, dotted
+    // light sepia guides: three five-lobed rings and the five axes, dotted
     const { cx, cy, R } = this;
-    c.fillStyle = rgb(PENCIL_L);
+    c.fillStyle = rgb(HAIR);
     for (const f of [0.4, 0.7, 1.0]) {
       const L = [R * f, R * f, R * f, R * f, R * f];
       for (let i = 0; i < 360; i += (f === 1 ? 1.2 : 2.4)) {
@@ -287,13 +287,31 @@ function dropShadow(c, im, x, y, d = 2) {
   c.drawImage(s, x + d, y + d);
 }
 function ink(o) { const k = new Ink(o); k.draw = k.draw.bind(k); return k; }
-function rule(x0, x1, y, col = INK, t0) {
-  const px = []; for (let x = x0; x <= x1; x++) px.push(x);
-  return { dyn: t0 !== undefined, end: (t0 || 0) + 0.5, draw(c, t) { const n = t0 === undefined ? px.length : clamp(Math.floor((t - t0) / 0.35 * px.length), 0, px.length); c.fillStyle = rgb(col); for (let i = 0; i < n; i++) { c.fillRect(px[i], y + ((px[i] * 7) % 13 === 0 ? 1 : 0), 1, 1); } } };
+// ---- the type system: one grid for every page, one title style, one body style, one meta style
+const META = [100, 74, 58], HAIR = [186, 158, 120], RULE_C = [128, 100, 76], WIN = [226, 206, 162];
+const COL_X = 28, COL_W = 212, COL_C = 134;               // the text column (same on both pages) and its axis
+const TITLE_Y = 26, SUB_Y = 42, RULE_Y = 56, BODY_Y = 68, FOLIO_Y = 279;
+const CARD_X = [29, 141], CARD_TOP = 18, CARD_ROW = 136;  // specimen-card slots
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII'];
+function rule(x0, x1, y, col = HAIR) {
+  return { draw(c) { c.fillStyle = rgb(col); c.fillRect(x0, y, x1 - x0 + 1, 1); } };
 }
-function ornament(cx, y, col = INK) {
-  return { draw(c) { c.fillStyle = rgb(col); for (let x = -26; x <= 26; x++) { if (Math.abs(x) < 4) continue; c.fillRect(cx + x, y + Math.round(Math.sin(x * 0.45) * 0.8 * (Math.abs(x) > 8)), 1, 1); } c.fillStyle = rgb(RED); c.fillRect(cx - 1, y - 1, 3, 3); c.fillStyle = rgb(INK); c.fillRect(cx, y, 1, 1); } };
+function ornament(y, cx = COL_C) {
+  // the one centred rule used everywhere: two hairlines and a small red lozenge
+  return { draw(c) {
+    c.fillStyle = rgb(RULE_C); c.fillRect(cx - 44, y, 39, 1); c.fillRect(cx + 6, y, 39, 1);
+    c.fillStyle = rgb(RED); c.fillRect(cx - 1, y - 1, 3, 3); c.fillRect(cx - 2, y, 5, 1); c.fillRect(cx, y - 2, 1, 5);
+  } };
 }
+function title(text, o = {}) { return txt({ font: 'display', text: text.toUpperCase(), x: COL_X, y: o.y ?? TITLE_Y, w: COL_W, align: 'center', initial: true, t0: o.t0 }); }
+function subtitle(text, o = {}) { return txt({ text, x: COL_X, y: o.y ?? SUB_Y, w: COL_W, align: 'center', color: META, t0: o.t0 }); }
+function body(text, y, o = {}) {
+  const w = o.w ?? (COL_X + COL_W - (o.x ?? COL_X));
+  return txt({ text, x: o.x ?? COL_X, y, w, align: o.align, color: o.color || INK, t0: o.t0, cps: o.cps, lines: o.lines });
+}
+function meta(text, y, o = {}) { return body(text, y, Object.assign({}, o, { color: META })); }
+function head(t, sub, o = {}) { return [title(t, o), subtitle(sub, { t0: o.t0 }), ornament(RULE_Y)]; }
+function folio(n) { return txt({ text: String(n), x: COL_X, y: FOLIO_Y, w: COL_W, align: 'center', color: META }); }
 function photoOr(ing, mode) { return ing.photoImg || IMG[ing.images[mode]]; }
 function drawFitted(c, im, x, y, w, h) {
   // painted art is drawn 1:1, centred; a dropped-in photo is fitted and cropped into the frame
@@ -302,6 +320,13 @@ function drawFitted(c, im, x, y, w, h) {
   const s = Math.max(w / im.width, h / im.height), sw = w / s, sh = h / s;
   c.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h);
 }
+// the one small frame used for every thumbnail (pairings, recipe ingredients): 32 x 32
+function thumbFrame(c, im, x, y) {
+  c.fillStyle = rgb(META); c.fillRect(x, y, 32, 32);
+  c.fillStyle = rgb(WIN); c.fillRect(x + 1, y + 1, 30, 30);
+  if (im) drawFitted(c, im, x + 1, y + 1, 30, 30);
+}
+function thumb(ing, x, y) { return { draw(c) { thumbFrame(c, photoOr(ing, 'thumb'), x, y); } }; }
 
 // ---- cards (specimen cards in the index grid): they ride springs when hovered
 function drawCard(c, cd, ox, oy, live) {
@@ -309,10 +334,10 @@ function drawCard(c, cd, ox, oy, live) {
   const lift = live ? cd.lift.x : 0, ang = live ? cd.ang.x : 0, shake = live ? cd.shake.x : 0;
   const x = Math.round(ox + cd.x + shake), y = Math.round(oy + cd.y);
   // shadow grows and softens as the card lifts off the page
-  c.fillStyle = 'rgba(70,44,36,0.30)';
+  c.fillStyle = 'rgba(70,44,36,0.26)';
   const l = Math.round(lift);
-  c.fillRect(x + 2 + Math.round(l * 0.5), y + 3 + l, 98, 106);
-  if (l > 1) { c.fillStyle = 'rgba(70,44,36,0.14)'; c.fillRect(x + 1 + l, y + 2 + l * 2, 100, 108); }
+  c.fillRect(x + 2 + Math.round(l * 0.5), y + 2 + l, 98, 106);
+  if (l > 1) { c.fillStyle = 'rgba(70,44,36,0.12)'; c.fillRect(x + 1 + l, y + 2 + l * 2, 100, 108); }
   let face = cd.face;
   if (!face) {
     const [cv, cx] = mk(98, 106);
@@ -320,24 +345,13 @@ function drawCard(c, cd, ox, oy, live) {
     const [wx, wy, ww, wh] = BOOK.card_window;
     const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
     if (art) drawFitted(cx, art, wx, wy, ww, wh);
-    if (locked) {
-      const qx = wx + ww / 2 - 3, qy = wy + wh / 2 - 6;
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) new Ink({ font: 'display', text: '?', x: qx + dx, y: qy + dy, color: [30, 20, 28] }).draw(cx);
-      new Ink({ font: 'display', text: '?', x: qx, y: qy, color: [236, 220, 178] }).draw(cx);
-    }
-    const name = locked ? '? ? ?' : ing.name;
-    const lbl = new Ink({ text: name, x: 4, y: 90, w: 90, align: 'center', color: locked ? PENCIL : INK });
-    lbl.draw(cx);
+    new Ink({ text: locked ? 'Undiscovered' : ing.name, x: 4, y: 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
     face = cd.face = cv;
   }
   // tilt: a pixel-art rotation by shearing columns (no resampling, stays crisp)
   const tg = Math.tan(ang);
   if (Math.abs(tg * 49) < 0.5) c.drawImage(face, x, y - l);
   else for (let col = 0; col < 98; col++) c.drawImage(face, col, 0, 1, 106, x + col, y - l + Math.round(tg * (col - 49)), 1, 106);
-  if (live && cd.hover && !locked) {
-    // a pencil tick appears by the hovered card
-    c.fillStyle = rgb(PENCIL); c.fillRect(x + 92, y - l + 2, 1, 1); c.fillRect(x + 93, y - l + 3, 1, 1); c.fillRect(x + 94, y - l + 2, 1, 1); c.fillRect(x + 95, y - l + 1, 1, 1);
-  }
 }
 
 // ---- page builders
@@ -353,20 +367,21 @@ function buildBook() {
 
   // 0: endpaper (the board itself) | title page
   sp.push([null, R(titlePage())]);
-  sp.push([L(contentsPage()), R(waterPage())]);
+  const contents = L(contentsPage());
+  sp.push([contents, R(waterPage())]);
   const secSpread = {};
-  for (const sec of BOOK.sections.slice(0, 3)) {
+  BOOK.sections.slice(0, 3).forEach((sec, k) => {
     const list = ings.filter(i => i.section === sec.id);
-    const left = L(sectionLeft(sec, list)), right = R([]);
-    right.ops.push(...gridRight(sec, list, right));
-    left.cards = list.slice(0, 2).map((ing, i) => newCard(ing, 22 + i * 120, 168));
+    const left = L(sectionLeft(sec, list, k)), right = R([]);
+    left.cards = list.slice(0, 2).map((ing, i) => newCard(ing, CARD_X[i], CARD_ROW));
+    right.cards = list.slice(2, 6).map((ing, i) => newCard(ing, CARD_X[i % 2], i < 2 ? CARD_TOP : CARD_ROW));
     secSpread[sec.id] = sp.length;
     sp.push([left, right]);
     for (const ing of list.filter(i => i.discovered)) {
       ingPageIndex[ing.id] = sp.length;
-      sp.push([L(platePage(ing, sp.length)), R(infoPage(ing))]);
+      sp.push([L(platePage(ing)), R(infoPage(ing))]);
     }
-  }
+  });
   secSpread.brews = sp.length;
   const rs = BOOK.recipes;
   [0, 1, 1, 2].forEach((d, i) => { if (rs[i]) recipeSpread[rs[i].id] = sp.length + d; });
@@ -375,6 +390,12 @@ function buildBook() {
   sp.push([L(recipePage(rs[3])), R(blankRecipe())]);
   secSpread.notes = sp.length;
   sp.push([L(notesLeft()), R(notesRight())]);
+  fillContents(contents, secSpread);
+  // folios: the title page is page 1 (unnumbered), then every page in order
+  sp.forEach((s, i) => {
+    if (s[0]) s[0].ops.push(folio(2 * i));
+    if (i > 0) s[1].ops.push(folio(2 * i + 1));
+  });
   SPREADS = sp;
   SHEETS = sp.length - 1;
   BOOK.sections.forEach((s, k) => {
@@ -384,207 +405,162 @@ function buildBook() {
     // the tab is glued round the edge of that leaf: its back shows on the next spread's left page
     if (sp[secSpread[s.id] + 1]) sp[secSpread[s.id] + 1][0].tab = s.id;
   });
-  // the paper under text columns gets ruled guide lines
-  for (const s of sp) for (const p of s) if (p && p.ruled) p.paper = p.side === 'L' ? 'paper_L' + p.ruled : 'paper_R' + p.ruled;
 }
 function newCard(ing, x, y) { return { ing, x, y, lift: sp(), ang: sp(), shake: sp(), hover: false, face: null }; }
 
 function titlePage() {
   return [
-    img('crest_ink', 74, 24),
-    txt({ font: 'display', text: "THE TEA MASTER'S", x: 0, y: 156, w: PAGE_W, align: 'center', initial: true }),
-    txt({ font: 'display', text: 'LEDGER', x: 0, y: 172, w: PAGE_W, align: 'center' }),
-    ornament(134, 192),
-    txt({ text: 'of leaves, blossoms, roots & brews', x: 0, y: 202, w: PAGE_W, align: 'center' }),
-    txt({ text: 'kept at the counter of the Old Teahouse', x: 0, y: 214, w: PAGE_W, align: 'center' }),
-    txt({ text: 'begun in the year of the long rain', x: 0, y: 252, w: PAGE_W, align: 'center', color: PENCIL, pencil: true }),
-    img('doodle_steam', 106, 232 - 0),
-  ].filter((o, i) => i !== 7);
+    img('crest_ink', 74, 30),
+    txt({ font: 'display', text: "THE TEA MASTER'S", x: COL_X, y: 164, w: COL_W, align: 'center', initial: true }),
+    txt({ font: 'display', text: 'LEDGER', x: COL_X, y: 180, w: COL_W, align: 'center' }),
+    ornament(200),
+    meta('Of leaves, blossoms, roots & brews', 212, { align: 'center' }),
+    meta('Kept at the counter of the Old Teahouse', 224, { align: 'center' }),
+  ];
 }
 function contentsPage() {
-  const ops = [txt({ font: 'display', text: 'CONTENTS', x: 22, y: 24, w: 218, align: 'center', initial: true }), ornament(131, 42)];
-  const rows = [['leaf', 'Leaves', 'i'], ['blossom', 'Blossoms & Fruit', 'ii'], ['root', 'Roots & Forest', 'iii'], ['cup', 'Brews', 'iv'], ['quill', 'Notes', 'v']];
-  rows.forEach(([ic, name, n], i) => {
-    const y = 64 + i * 26;
-    ops.push(img('icon_' + ic, 26, y - 2));
-    ops.push(txt({ text: name, x: 44, y }));
-    const w = textWidth('body', name);
-    ops.push({ draw(c) { c.fillStyle = rgb(PENCIL_L); for (let x = 48 + w; x < 222; x += 3) c.fillRect(x, y + 6, 1, 1); } });
-    ops.push(txt({ text: n, x: 224, y, w: 16, align: 'right' }));
-  });
-  ops.push(img('doodle_cat', 150, 214));
-  ops.push(txt({ text: 'the cat is not an ingredient', x: 26, y: 238, w: 120, color: PENCIL, pencil: true, lines: ['the cat is not', 'an ingredient.', '(again.)'] }));
-  ops.links = rows.map((r, i) => ({ x: 20, y: 60 + i * 26, w: 224, h: 16, tab: i }));
+  const ops = head('Contents', 'Five sections');
+  ops.links = [];
   return ops;
+}
+function fillContents(page, secSpread) {
+  BOOK.sections.forEach((s, i) => {
+    const y = 72 + i * 30, pg = 2 * secSpread[s.id];
+    const list = BOOK.ingredients.filter(g => g.section === s.id);
+    const sub = list.length ? `${list.filter(g => g.discovered).length} of ${list.length} recorded`
+      : s.id === 'brews' ? `${BOOK.recipes.length} recipes` : `${BOOK.notes.length} entries`;
+    const tx = COL_X + 20, tw = textWidth('body', s.title), nw = textWidth('body', String(pg));
+    page.ops.push(img('icon_' + s.icon, COL_X, y - 2));
+    page.ops.push(body(s.title, y, { x: tx }));
+    page.ops.push(meta(sub, y + 11, { x: tx }));
+    page.ops.push({ draw(c) { c.fillStyle = rgb(HAIR); for (let x = tx + tw + 4; x < COL_X + COL_W - nw - 3; x += 3) c.fillRect(x, y + 7, 1, 1); } });
+    page.ops.push(body(String(pg), y, { align: 'right' }));
+    page.ops.links.push({ x: COL_X - 4, y: y - 4, w: COL_W + 8, h: 26, tab: i, ul: [tx, tx + tw - 1, y + 10] });
+  });
 }
 function waterPage() {
-  const ops = [txt({ font: 'display', text: 'WATER & HEAT', x: 28, y: 24, w: 218, align: 'center', initial: true }), ornament(137, 42)];
-  ops.push(txt({ text: 'Let the kettle sing, then hush it. Water too hot bruises a green leaf; too cool and a roasted one sulks. Listen for the sound before you trust the number.', x: 30, y: 56, w: 212 }));
-  const rows = [['70\u00b0', 'sencha, young greens'], ['80\u00b0', 'matcha, mint, blossoms'], ['90\u00b0', 'oolong, hojicha, caps'], ['95\u00b0', 'red tea, roots, bark']];
-  ops.push(img('doodle_kettle', 182, 118));
-  // a thermometer drawn up the margin with the four marks
-  ops.push({ draw(c) {
-    c.fillStyle = rgb(INK); for (let y = 122; y < 212; y++) { c.fillRect(34, y, 1, 1); c.fillRect(39, y, 1, 1); }
-    c.fillRect(35, 121, 4, 1); for (let x = 32; x < 42; x++) for (let y = 212; y < 221; y++) if (Math.hypot(x - 36.5, y - 216) < 4.6 && Math.hypot(x - 36.5, y - 216) > 3.6) c.fillRect(x, y, 1, 1);
-    c.fillStyle = rgb(RED); c.fillRect(36, 150, 2, 64); for (let x = 33; x < 41; x++) for (let y = 213; y < 220; y++) if (Math.hypot(x - 36.5, y - 216) < 3.4) c.fillRect(x, y, 1, 1);
-  } });
-  rows.forEach(([t, s], i) => {
-    const y = 128 + i * 22;
-    ops.push(rule(41, 46, y + 3, INK));
-    ops.push(txt({ text: t, x: 50, y, color: RED }));
-    ops.push(txt({ text: s, x: 72, y }));
-  });
-  ops.push(txt({ text: 'rain water for everything if the well is low', x: 30, y: 246, w: 212, color: PENCIL, pencil: true }));
+  const ops = head('Water & Heat', 'Before every brew');
+  const intro = body('Let the kettle sing, then hush it. Water too hot bruises a green leaf; too cool and a roasted one stays closed. Listen for the sound before you trust the number.', BODY_Y);
+  ops.push(intro);
+  const rows = [['70\u00b0C', 'Sencha and young greens'], ['80\u00b0C', 'Matcha, mint and blossoms'], ['90\u00b0C', 'Oolong, hojicha and caps'], ['95\u00b0C', 'Red tea, roots and bark']];
+  let y = BODY_Y + intro.h + 14;
+  ops.push(meta('Water', y), meta('Leaf', y, { x: COL_X + 48 }));
+  y += 13; ops.push(rule(COL_X, COL_X + COL_W, y));
+  for (const [t, s] of rows) {
+    y += 6;
+    ops.push(body(t, y, { color: RED }), body(s, y, { x: COL_X + 48 }));
+    y += 14; ops.push(rule(COL_X, COL_X + COL_W, y));
+  }
   return ops;
 }
-function sectionLeft(sec, list) {
+function sectionLeft(sec, list, k) {
   const n = list.filter(i => i.discovered).length;
-  const ops = [
-    img('icon_' + sec.icon, 125, 18),
-    txt({ font: 'display', text: sec.title.toUpperCase(), x: 22, y: 34, w: 218, align: 'center', initial: true }),
-    ornament(131, 52),
-    txt({ text: sec.intro, x: 26, y: 64, w: 212 }),
-    txt({ text: `${n} of ${list.length} found`, x: 30, y: 122, color: PENCIL, pencil: true }),
-    txt({ text: 'touch one to read its plate', x: 30, y: 134, color: PENCIL_L, pencil: true }),
-    img('doodle_' + ({ leaves: 'leaf_study', blossoms: 'moth', forest: 'hedgehog_stove' }[sec.id] || 'steam'), 176, 108),
-  ];
+  const ops = head(sec.title, 'Section ' + ROMAN[k]);
+  ops.push(body(sec.intro, BODY_Y));
+  ops.push(meta(`${n} of ${list.length} recorded`, 118, { align: 'center' }));
   return ops;
 }
-function gridRight(sec, list, page) {
-  page.cards = list.slice(2, 6).map((ing, i) => newCard(ing, 34 + (i % 2) * 112, 28 + Math.floor(i / 2) * 124));
-  return [];
-}
-const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi', 'xvii', 'xviii'];
-function platePage(ing, n) {
-  const k = BOOK.ingredients.filter(i => i.discovered).indexOf(ing);
+function plateNo(ing) { return ROMAN[BOOK.ingredients.filter(i => i.discovered).indexOf(ing)]; }
+function platePage(ing) {
   const ops = [];
-  const MX = 46, MY = 14;            // the specimen mount tipped onto the leaf
+  const MX = 46, MY = 16, FW = 176, FH = 192;      // the plate mount, centred on the column
   ops.push({ draw(c) {
-    c.fillStyle = 'rgba(86,56,46,0.35)'; c.fillRect(MX + 3, MY + 4, 176, 186);
-    c.fillStyle = 'rgba(86,56,46,0.18)'; c.fillRect(MX + 1, MY + 2, 179, 189);
-    if (IMG.plate_mount) c.drawImage(IMG.plate_mount, MX, MY);
+    c.fillStyle = 'rgba(86,56,46,0.14)'; c.fillRect(MX + 3, MY + 3, FW, FH);
+    c.fillStyle = 'rgba(86,56,46,0.20)'; c.fillRect(MX + 2, MY + 2, FW, FH);
+    if (IMG.plate_frame) c.drawImage(IMG.plate_frame, MX, MY);
     const im = photoOr(ing, 'plate'); if (!im) return;
-    if (!ing.photoImg) { dropShadow(c, im, MX + 13, MY + 10, 2); c.drawImage(im, MX + 13, MY + 10); }
-    else { drawFitted(c, im, MX + 13, MY + 10, 150, 150); }
+    if (!ing.photoImg) c.drawImage(im, MX + 13, MY + 10);
+    else drawFitted(c, im, MX + 13, MY + 10, 150, 150);
   } });
-  for (const [n, x, y] of [['tape_tl', MX - 13, MY - 12], ['tape_tr', MX + 176 - 15, MY - 12], ['tape_bl', MX - 13, MY + 186 - 16], ['tape_br', MX + 176 - 15, MY + 186 - 16]]) ops.push(img(n, x, y));
-  ops.push(txt({ text: 'Pl. ' + ROMAN[k], x: MX + 12, y: MY + 168, color: PENCIL, pencil: true }));
-  ops.push(txt({ text: ing.name.toUpperCase(), x: MX + 20, y: MY + 168, w: 146, align: 'center', color: INK, sp: 2 }));
-  // scale bar, inked on the mount
-  ops.push({ draw(c) { const x = MX + 144, y = MY + 176; c.fillStyle = rgb(INK); c.fillRect(x, y, 21, 1); for (let i = 0; i <= 3; i++) c.fillRect(x + i * 7, y - (i % 3 ? 1 : 2), 1, i % 3 ? 1 : 2); } });
-  ops.push(txt({ text: ing.found, x: 22, y: MY + 196, w: 224, align: 'center', color: INK }));
-  if (ing.doodle) ops.push(img('doodle_' + ing.doodle, 190, 238));
-  if (ing.note) ops.push(txt({ text: ing.note, x: 26, y: 238, w: 156, color: PENCIL, pencil: true, t0: 2.6 }));
+  ops.push(txt({ text: `Plate ${plateNo(ing)} \u00b7 ${ing.name}`, x: MX + 8, y: MY + FH - 20, w: FW - 16, align: 'center', color: INK }));
+  ops.push(meta('Provenance', MY + FH + 10, { align: 'center' }));
+  ops.push(body(ing.found, MY + FH + 22, { align: 'center' }));
   return ops;
 }
 function infoPage(ing) {
-  const ops = [];
-  const t0 = 0.25;
-  ops.push(txt({ font: 'display', text: ing.name.toUpperCase(), x: 28, y: 18, w: 218, align: 'center', initial: true, t0 }));
-  const CY = 106;
-  const chart = new Chart(ing, 134, CY, 44, 0.55);
+  const sec = BOOK.sections.find(s => s.id === ing.section);
+  const ops = head(ing.name, `${sec.title} \u00b7 Plate ${plateNo(ing)}`, { t0: 0.25 });
+  const CY = 114, R = 30;
+  const chart = new Chart(ing, COL_C, CY, R, 0.55);
   ops.push({ draw(c) { chart.guides(c); } });
   ops.push({ dyn: true, end: chart.end, draw(c, t) { chart.draw(c, t); } });
-  // axis icons and labels
   BOOK.axes.forEach((ax, k) => {
-    const a = AX_ANG[k], r = 56;
-    const x = Math.round(134 + Math.cos(a) * r), y = Math.round(CY + Math.sin(a) * r);
+    const a = AX_ANG[k], r = 42;
+    const x = Math.round(COL_C + Math.cos(a) * r), y = Math.round(CY + Math.sin(a) * r);
     ops.push(img(ax.icon.replace('.png', ''), x - 6, y - 6));
     const lw = textWidth('body', ax.label);
-    const lx = k === 0 ? x + 9 : (Math.cos(a) > 0 ? x + 8 : x - 8 - lw);
-    const ly = y - 4;
-    ops.push(txt({ text: ax.label, x: Math.round(lx), y: ly, color: PENCIL, pencil: true }));
+    const lx = k === 0 ? x + 10 : (Math.cos(a) > 0 ? x + 10 : x - 10 - lw);
+    ops.push(meta(ax.label, y - 4, { x: Math.round(lx), w: lw + 2 }));
   });
-  ops.push(txt({ text: ing.flavour, x: 30, y: 172, w: 214, t0: 1.1, cps: 130 }));
-  const fy = 172 + wrap('body', ing.flavour, 214).length * 10 + 4;
-  ops.push(img('icon_clock', 28, fy - 1));
-  ops.push(txt({ text: ing.steep, x: 44, y: fy, color: INK, t0: 2.3 }));
-  const py = fy + 18;
-  ops.push(txt({ text: 'pairs with', x: 30, y: py + 10, color: PENCIL, pencil: true }));
+  const fl = body(ing.flavour, 162, { t0: 1.1, cps: 130 });
+  ops.push(fl);
+  const fy = 162 + fl.h + 4;
+  ops.push(img('icon_clock', COL_X, fy - 2));
+  ops.push(body(ing.steep, fy, { x: COL_X + 18, t0: 2.3 }));
+  const py = 228;
+  ops.push(meta('Pairs with', py));
   ing.pairs.forEach((pid, i) => {
     const p = ING[pid]; if (!p) return;
-    const x = 84 + i * 82;
-    ops.push({ draw(c) { const im = photoOr(p, 'thumb'); c.fillStyle = 'rgba(92,62,50,0.25)'; c.fillRect(x + 1, py + 1, 32, 32); c.fillStyle = rgb([236, 222, 186]); c.fillRect(x - 1, py - 1, 32, 32); c.fillStyle = rgb(PENCIL_L); c.fillRect(x - 1, py - 1, 32, 1); c.fillRect(x - 1, py + 30, 32, 1); c.fillRect(x - 1, py - 1, 1, 32); c.fillRect(x + 30, py - 1, 1, 32); if (im) drawFitted(c, im, x, py, 30, 30); } });
-    ops.push(txt({ text: p.name, x: x + 34, y: py + 5, w: 50, lines: p.name.split(' '), t0: 2.5 + i * 0.2 }));
+    const x = COL_X + i * 108, y = py + 12;
+    ops.push(thumb(p, x, y));
+    const words = p.name.split(' ');
+    ops.push(body(p.name, y + 16 - words.length * 5, { x: x + 38, w: 66, lines: words, t0: 2.5 + i * 0.2 }));
   });
   return ops;
 }
 function brewsPage() {
   const sec = BOOK.sections.find(s => s.id === 'brews');
-  const ops = [img('icon_cup', 125, 18), txt({ font: 'display', text: 'BREWS', x: 22, y: 34, w: 218, align: 'center', initial: true }), ornament(131, 52), txt({ text: sec.intro, x: 26, y: 64, w: 212 })];
+  const ops = head('Brews', 'Section IV');
+  const intro = body(sec.intro, BODY_Y);
+  ops.push(intro);
   ops.links = [];
-  BOOK.recipes.forEach((r, i) => {
-    const y = 112 + i * 16;
-    ops.push(txt({ text: r.name, x: 34, y }));
-    ops.push({ draw(c) { c.fillStyle = rgb(r.mastered ? RED : PENCIL_L); c.fillRect(26, y + 3, 3, 3); } });
-    ops.links.push({ x: 22, y: y - 3, w: 200, h: 14, recipe: r.id });
+  let y = BODY_Y + intro.h + 20;
+  ops.push(rule(COL_X, COL_X + COL_W, y - 7));
+  BOOK.recipes.forEach((r) => {
+    const tx = COL_X + 20, tw = textWidth('body', r.name);
+    ops.push(img(r.mastered ? 'icon_seal' : 'icon_ring', COL_X, y - 2));
+    ops.push(body(r.name, y, { x: tx }));
+    ops.push(meta(r.mastered ? 'Mastered' : 'In development', y, { align: 'right' }));
+    ops.links.push({ x: COL_X - 4, y: y - 6, w: COL_W + 8, h: 22, recipe: r.id, ul: [tx, tx + tw - 1, y + 10] });
+    y += 22;
+    ops.push(rule(COL_X, COL_X + COL_W, y - 7));
   });
-  // the week's orders, kept in pencil tallies
-  ops.push(txt({ text: 'orders this week', x: 30, y: 192, color: PENCIL, pencil: true }));
-  const counts = [12, 7, 3, 9];
-  BOOK.recipes.forEach((r, i) => {
-    const y = 206 + i * 14;
-    ops.push(txt({ text: r.name.split(' ')[0].toLowerCase(), x: 34, y, color: PENCIL, pencil: true }));
-    ops.push({ draw(c) {
-      c.fillStyle = rgb(PENCIL);
-      for (let k = 0; k < counts[i]; k++) {
-        const g = Math.floor(k / 5), j = k % 5, x = 100 + g * 16 + j * 3;
-        if (j < 4) for (let yy = 0; yy < 8; yy++) c.fillRect(x + (yy < 2 && (k * 7) % 3 === 0 ? 1 : 0), y + yy, 1, 1);
-        else for (let xx = -1; xx < 12; xx++) c.fillRect(x - 12 + xx, y + 6 - Math.round(xx * 0.45), 1, 1);
-      }
-    } });
-  });
-  ops.push(img('doodle_kettle', 186, 196));
   return ops;
 }
 function recipePage(r) {
-  const ops = [];
-  ops.push(txt({ font: 'display', text: r.name.toUpperCase(), x: 22, y: 18, w: 224, align: 'center', initial: true, t0: 0.2 }));
-  ops.push(txt({ text: r.mastered ? 'a house recipe' : 'still being worked out', x: 22, y: 34, w: 224, align: 'center', color: PENCIL, pencil: true }));
-  // ingredients -> cup
-  const n = r.ingredients.length, step = 46;
-  const x0 = Math.round(134 - ((n * 34 + (n - 1) * 12) + 40) / 2);
+  const ops = head(r.name, r.mastered ? 'House recipe' : 'In development', { t0: 0.2 });
+  // ingredients + ... -> the cup
+  const n = r.ingredients.length, pitch = 48;
+  const total = n * 32 + (n - 1) * 16 + 16 + 46;
+  const x0 = Math.round(COL_C - total / 2), ty = 66;
   r.ingredients.forEach((id, i) => {
-    const p = ING[id]; const x = x0 + i * step, y = 54;
-    ops.push({ draw(c) { const im = photoOr(p, 'thumb'); c.fillStyle = 'rgba(92,62,50,0.25)'; c.fillRect(x + 1, y + 1, 34, 34); c.fillStyle = rgb([238, 226, 192]); c.fillRect(x - 1, y - 1, 34, 34); c.fillStyle = rgb(INK); c.fillRect(x - 1, y - 1, 34, 1); c.fillRect(x - 1, y + 32, 34, 1); c.fillRect(x - 1, y - 1, 1, 34); c.fillRect(x + 32, y - 1, 1, 34); if (im) drawFitted(c, im, x + 1, y + 1, 30, 30); } });
-    ops.push(txt({ text: p.name, x: x - 8, y: 92, w: 48, align: 'center', color: PENCIL, pencil: true, lines: p.name.split(' ').slice(0, 2) }));
-    if (i < n - 1) ops.push(img('icon_plus', x + 33, y + 10));
+    const p = ING[id], x = x0 + i * pitch;
+    ops.push(thumb(p, x, ty));
+    ops.push(meta(p.name, ty + 35, { x: x - 8, w: 48, align: 'center', lines: p.name.split(' ').slice(0, 2) }));
+    if (i < n - 1) ops.push(img('icon_plus', x + 33, ty + 10));
   });
-  const ax = x0 + n * step - 12;
-  ops.push(img('icon_arrow', ax, 64));
-  ops.push(img('cup_' + r.id, ax + 14, 46, { shadow: 2 }));
-  ops.push(img('icon_clock', 40, 110));
-  ops.push(txt({ text: r.time, x: 56, y: 112, t0: 0.8 }));
-  ops.push(img('icon_thermo', 130, 110));
-  ops.push(txt({ text: r.temp, x: 146, y: 112, t0: 0.95 }));
-  ops.push(rule(30, 238, 128, PENCIL_L));
-  let y = 138, t = 0.9;
+  const ax = x0 + n * pitch - 16;
+  ops.push(img('icon_arrow', ax + 1, ty + 10));
+  ops.push(img('cup_' + r.id, ax + 16, ty - 7, { shadow: 2 }));
+  // time and temperature on one centred meta line
+  const tw = 13 + 4 + textWidth('body', r.time), hw = 13 + 4 + textWidth('body', r.temp), mx = Math.round(COL_C - (tw + 18 + hw) / 2);
+  ops.push(img('icon_clock', mx, 124), body(r.time, 126, { x: mx + 17, t0: 0.8 }));
+  ops.push(img('icon_thermo', mx + tw + 18, 124), body(r.temp, 126, { x: mx + tw + 35, t0: 0.95 }));
+  ops.push(rule(COL_X, COL_X + COL_W, 141));
+  let y = 149, t = 0.9;
   r.steps.forEach((s, i) => {
-    ops.push(txt({ text: String(i + 1), x: 30, y, color: RED, t0: t }));
-    const k = txt({ text: s, x: 42, y, w: 196, t0: t + 0.1, cps: 115 });
-    ops.push(k); y += k.h + 6; t = k.end - 0.42;
+    ops.push(body(String(i + 1), y, { color: RED, t0: t }));
+    const k = body(s, y, { x: COL_X + 12, t0: t + 0.1, cps: 115 });
+    ops.push(k); y += k.h + 4; t = k.end - 0.42;
   });
-  const note = txt({ text: r.note, x: 30, y: y + 6, w: 210, color: PENCIL, pencil: true, t0: t, cps: 110 });
+  const note = meta(r.note, y + 4, { w: COL_W - 52, t0: t, cps: 110 });
   ops.push(note);
-  const noteEnd = y + 6 + note.h;
-  // what the cup tastes of: the ingredients' petals averaged, drawn small at the foot of the page,
-  // washed in the colour of the tea
-  const prof = [0, 1, 2, 3, 4].map(k => r.ingredients.reduce((a, id) => a + ING[id].profile[k], 0) / r.ingredients.length);
-  const cy = clamp(noteEnd + 28, 250, 266), R = 22;
-  const ch = new Chart({ profile: prof, wash: r.tea_wash || ING[r.ingredients[0]].wash }, 60, cy, R, note.end - 0.2);
-  ops.push({ draw(c) { ch.guides(c); } });
-  ops.push({ dyn: true, end: ch.end, draw(c, tt) { ch.draw(c, tt); } });
-  ops.push(txt({ text: 'in the cup', x: 92, y: cy - 4, color: PENCIL, pencil: true }));
-  t = note.end - 0.5;
   if (r.mastered) {
-    const sx = 186, sy = cy - 22;
-    ops.push(seal(sx, sy, t + 0.4));
-    ops.push(txt({ text: 'mastered', x: sx - 2, y: sy + 40, w: 42, align: 'center', color: RED, t0: t + 1.0 }));
-  } else {
-    ops.push(txt({ text: 'keep practising', x: 160, y: cy - 4, color: PENCIL, pencil: true, t0: t + 0.3 }));
-    ops.push({ draw(c) { c.fillStyle = rgb(PENCIL); for (let i = 0; i < 12; i++) c.fillRect(160 + i * 5, cy + 7 + (i % 2), 3, 1); } });
+    const sx = COL_X + COL_W - 38, sy = 226;
+    ops.push(seal(sx, sy, note.end));
+    ops.push(meta('Mastered', sy + 40, { x: sx - 10, w: 58, align: 'center', t0: note.end + 0.6 }));
   }
-  const p = ops; p.ruled = 0; return ops;
+  return ops;
 }
 function seal(x, y, t0) {
   // a wax seal dropped onto the page: it falls, squashes into the paper, bounces once and settles
@@ -603,37 +579,24 @@ function seal(x, y, t0) {
   return o;
 }
 function blankRecipe() {
-  return [txt({ text: 'next: something with lantern caps for the night shift?', x: 30, y: 40, w: 200, color: PENCIL, pencil: true }),
-    img('doodle_moth', 170, 70), txt({ text: '- ash syrup  - hojicha  - ???', x: 34, y: 140, w: 200, color: PENCIL_L, pencil: true }),
-    (() => { const ch = new Chart({ profile: [3, 2, 4, 1, 2], wash: [PENCIL_L, PENCIL_L, PENCIL_L] }, 134, 214, 34, 0); return { draw(c) { ch.guides(c); c.fillStyle = rgb(PENCIL); for (let k = 0; k < 5; k++) { const L = [3, 2, 4, 1, 2][k] / 5 * 34; for (let r = 2; r < L; r += 1.5) c.fillRect(Math.round(134 + Math.cos(AX_ANG[k]) * r), Math.round(214 + Math.sin(AX_ANG[k]) * r), 1, 1); } } }; })(),
-    txt({ text: 'guessing - taste it first', x: 0, y: 262, w: PAGE_W, align: 'center', color: PENCIL, pencil: true })];
+  // an empty recipe slot: the cup blind-stamped into the page, a neat question mark, one meta line
+  return [
+    { draw(c) { const im = IMG.cup_blank; if (im) c.drawImage(im, COL_C - (im.width >> 1), 132 - (im.height >> 1)); } },
+    meta('Not yet recorded', 176, { align: 'center' }),
+  ];
 }
-function notesLeft() {
-  const ops = [txt({ font: 'display', text: 'NOTES', x: 22, y: 22, w: 218, align: 'center', initial: true }), ornament(131, 40)];
-  let y = 54;
-  BOOK.notes.slice(0, 4).forEach((n, i) => {
-    ops.push({ draw(c) { c.fillStyle = rgb(RED); c.fillRect(26, y + 3, 2, 2); } });
-    const k = txt({ text: n, x: 32, y, w: 206 }); ops.push(k); y += k.h + 8;
-  });
-  ops.push(img('doodle_hedgehog_stove', 120, 222));
-  ops.push(txt({ text: 'he snores', x: 60, y: 260, color: PENCIL, pencil: true }));
-  return ops;
-}
-function notesRight() {
+function notesList(list, start, y0) {
   const ops = [];
-  let y = 28;
-  BOOK.notes.slice(4).forEach((n, i) => {
-    ops.push({ draw(c) { c.fillStyle = rgb(RED); c.fillRect(32, y + 3, 2, 2); } });
-    const k = txt({ text: n, x: 38, y, w: 200 }); ops.push(k); y += k.h + 8;
+  let y = y0;
+  list.forEach((n, i) => {
+    ops.push(body(`${start + i}.`, y, { color: RED }));
+    const k = body(n, y, { x: COL_X + 14 });
+    ops.push(k); y += k.h + 8;
   });
-  // a pressed mint leaf taped in
-  ops.push({ draw(c) { const im = IMG[ING.mint.images.card]; if (im) { dropShadow(c, im, 92, 122, 2); c.drawImage(im, 92, 122); } } });
-  ops.push(img('tape_2', 80, 120));
-  ops.push(img('tape_1', 160, 190));
-  ops.push(txt({ text: 'mint from the gutter, pressed in spring', x: 30, y: 210, w: 210, align: 'center', color: PENCIL, pencil: true }));
-  ops.push(img('doodle_cat', 40, 236));
   return ops;
 }
+function notesLeft() { return [...head('Notes', 'Kept at the counter'), ...notesList(BOOK.notes.slice(0, 4), 1, BODY_Y)]; }
+function notesRight() { return notesList(BOOK.notes.slice(4), 5, TITLE_Y); }
 
 // ------------------------------------------------------------------------------------------ sheets (physics)
 /* A leaf of paper on its hinge at the spine. Its state is the hinge angle (theta, omega) and a bend
@@ -910,8 +873,8 @@ function click(mx, my) {
   }
 }
 function showNote(cd) {
-  // a pencil note scribbled on the page under the locked card
-  S.note = { ink: new Ink({ text: cd.ing.hint || 'not found yet', x: 0, y: 0, w: 200, color: PENCIL, pencil: true, t0: S.time, cps: 70 }), t: S.time, cd };
+  // a short line of text written under the locked card's row
+  S.note = { ink: new Ink({ text: cd.ing.hint || 'Not yet found.', x: 0, y: 0, w: COL_W, align: 'center', color: META, t0: S.time, cps: 70 }), t: S.time, cd };
 }
 function hover(mx, my) {
   const h = hitTest(mx, my);
@@ -1119,12 +1082,11 @@ function drawStaticPage(c, p, side, ox, live) {
   for (const o of p.ops) if (o.draw) o.draw(c, o.dyn ? (p.seen ? 1e9 : t) : 1e9, true);
   c.restore();
   for (const cd of p.cards) drawCard(c, cd, px, PAGE_Y, true);
-  // a hovered link gets a quick pencil underline
+  // a hovered link is underlined
   const hv = S.hover;
-  if (hv && hv.k === 'link' && (p.ops.links || []).includes(hv.l)) {
-    c.fillStyle = rgb(PENCIL);
-    const l = hv.l, y = PAGE_Y + l.y + l.h - 2;
-    for (let x = l.x + 12; x < l.x + l.w - 30; x++) c.fillRect(px + x, y + ((x * 5) % 11 === 0 ? 1 : 0), 1, 1);
+  if (hv && hv.k === 'link' && (p.ops.links || []).includes(hv.l) && hv.l.ul) {
+    const [x0, x1, y] = hv.l.ul;
+    c.fillStyle = rgb(RED); c.fillRect(px + x0, PAGE_Y + y, x1 - x0 + 1, 1);
   }
   if (p.tab) {
     const tb = TABS.find(q => q.sec === p.tab);
@@ -1392,13 +1354,13 @@ function drawBook(c, ox) {
     drawStaticPage(c, SPREADS[rightIdx][1], 'R', ox, atRest || rightIdx === S.spread && !movers.some(s => s.dir > 0));
     // the gutter: the two blocks dip into a shadowed fold
     c.fillStyle = 'rgba(30,14,20,0.35)'; c.fillRect(SPINE + ox - 1, PAGE_Y, 2, PAGE_H);
-    // pencil note for a locked specimen
+    // the hint line for a locked specimen
     if (S.note && S.mode === 'open' && !movers.length) {
       const n = S.note, age = S.time - n.t;
       const pg = SPREADS[S.spread].findIndex(p => p && p.cards.includes(n.cd));
       if (age < 4.5 && pg >= 0) {
-        const px = pg === 1 ? SPINE + ox + 34 : PAGE_L + ox + 30;
-        c.save(); c.translate(px, PAGE_Y + 268); n.ink.draw(c, S.time); c.restore();
+        const px = (pg === 1 ? SPINE + ox : PAGE_L + ox) + COL_X;
+        c.save(); c.translate(px, PAGE_Y + 252); n.ink.draw(c, S.time); c.restore();
       } else S.note = null;
     }
     // moving leaves, ordered so the one nearest upright is on top
@@ -1503,10 +1465,9 @@ window.LEDGER = {
   if (q.get('dim')) BOOK.config.background_dim = +q.get('dim');
   if (q.get('open')) BOOK.config.start_open = true;
   prepFont('body', FONTS.body); prepFont('display', FONTS.display);
-  const names = ['cover_front', 'cover_inside', 'board_back', 'stack_near', 'ribbon', 'seal', 'tape_0', 'tape_1', 'tape_2', 'pin_red', 'pin_brass', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_mount', 'tape_tl', 'tape_tr', 'tape_bl', 'tape_br'];
+  const names = ['cover_front', 'cover_inside', 'board_back', 'stack_near', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'cup_blank'];
   for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);
-  for (const n of ['leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'kettle', 'flame', 'moon', 'sun', 'stone', 'drop', 'arrow', 'plus', 'mortar']) names.push('icon_' + n);
-  for (const n of ['hedgehog_stove', 'steam', 'moth', 'leaf_study', 'kettle', 'cat']) names.push('doodle_' + n);
+  for (const n of ['leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone', 'drop', 'arrow', 'plus', 'seal', 'ring']) names.push('icon_' + n);
   for (const s of BOOK.sections) names.push('tab_' + s.id, 'tab_' + s.id + '_back');
   for (const r of BOOK.recipes) names.push('cup_' + r.id);
   const jobs = names.map(n => loadImg(n + '.png').then(im => { IMG[n] = im; }));

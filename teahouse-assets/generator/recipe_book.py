@@ -27,6 +27,7 @@ import recipe_book_paint as P          # noqa: E402
 import recipe_book_art as A            # noqa: E402
 import recipe_book_fonts as F          # noqa: E402
 import recipe_book_ingredients as I    # noqa: E402
+import recipe_book_ui as UI            # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'recipe_book')
@@ -157,16 +158,15 @@ def background():
 
 
 def vignette():
-    """Warm lamplight falling from the upper left; the corners sink into the dark. Dithered bands."""
+    """Warm lamplight falling from the upper left; the corners sink into the dark. A smooth falloff
+    (a light overlay, not a dither pattern, so the pages stay clean)."""
     W, H = 640, 360
     X, Y = P.grid(W, H)
     d = np.hypot((X - 250) / 420, (Y - 120) / 300)
     v = np.clip((d - 0.42) * 1.5, 0, 1)
-    yy, xx = np.mgrid[0:H, 0:W]
-    lv = np.floor(v * 5 + A.BAY[yy % 4, xx % 4] - 0.5).clip(0, 4)
     a = np.zeros((H, W, 4), np.uint8)
     a[..., 0], a[..., 1], a[..., 2] = 14, 8, 10
-    a[..., 3] = (lv * 38).astype(np.uint8)
+    a[..., 3] = np.round(v ** 1.15 * 150).astype(np.uint8)
     Image.fromarray(a, 'RGBA').save(os.path.join(OUT, 'vignette.png'), optimize=True)
 
 
@@ -176,7 +176,7 @@ def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
     Lathe-built and lit from the lamp (upper left): glaze poured over the top two thirds, pooled and
     darker at its drip line with a few runs, fine crackle, glaze thinning to clay at the lip; bare
     toasted clay below with throwing ridges and a trimmed foot; inside, the far wall and the tea with
-    the lamp's reflection and a meniscus; pencil steam above."""
+    the lamp's reflection and a meniscus."""
     W, H = 46, 46
     a = P.canvas(W, H)
     Yi, Xi = np.mgrid[0:H, 0:W]
@@ -280,25 +280,6 @@ def cup(rng, tea='roast', tea_lo=2, glaze='jade'):
     P.put(a, refl, P.C(tea, min(tn - 1, tea_lo + 4)))
     P.put(a, refl & (Xi + 0.5 < cx - 3.5), (255, 240, 206))
     a = P.finish(a, 2, 1, 0)
-    # steam in pencil, rising off the tea and leaning away from the lamp's warm air
-    for k, (x0, ph) in enumerate(((cx - 3, 0.0), (cx + 2, 1.9), (cx + 6, 3.4))):
-        n = 9 - 2 * (k == 2)
-        pts = [(x0 + 1.6 * math.sin(t * 0.55 + ph) + t * 0.18, top - 6 - t) for t in range(n)]
-        P.polyline_px(a, pts, P.C('graph', 3 if k != 1 else 2), gaps=0.25, rng=rng)
-    return a
-
-
-def crest_ink(rng):
-    """The crest redrawn in ink for the title page."""
-    W = H = 120
-    hgt, gilt, iron = A.kettle_crest(W, H, W / 2, H / 2, 48, rng)
-    a = P.canvas(W, H)
-    m = (hgt > 0.3)
-    e = P.edge_of(m)
-    P.put(a, e, P.C('sepia', 1))
-    yy, xx = np.mgrid[0:H, 0:W]
-    P.put(a, gilt & ~e & ((xx + yy) % 2 == 0), P.C('rubric', 3))
-    P.put(a, iron & ~e & ~gilt & ((xx + 2 * yy) % 4 == 0), P.C('sepia', 3))
     return a
 
 
@@ -326,19 +307,6 @@ def clasp(rng):
     return P.finish(a, 2, 1, 0)
 
 
-def tab_back(tab_img):
-    """The back of a cloth tab (seen on the left stack): the same cloth, no stamping."""
-    b = tab_img.copy()
-    m = P.alpha(b)
-    # repaint the stamped area with the cloth's mid colour (sampled), keep weave/edges
-    H, W = m.shape
-    mid = tuple(int(v) for v in b[H // 2, W - 6, :3])
-    inner = m & (np.arange(W)[None, :] > 7) & (np.arange(W)[None, :] < W - 2)
-    light = np.array([[sum(b[y, x, :3]) for x in range(W)] for y in range(H)]) > sum(mid) + 60
-    P.put(b, inner & light, mid)
-    return b[:, ::-1].copy()
-
-
 # ===================================================================================== content
 SECTIONS = [
     {'id': 'leaves', 'tab': 'LEAVES', 'title': 'Leaves', 'icon': 'leaf', 'cloth': 'jade',
@@ -351,7 +319,7 @@ SECTIONS = [
      'intro': 'Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, '
               'and never take the last one.'},
     {'id': 'brews', 'tab': 'BREWS', 'title': 'Brews', 'icon': 'cup', 'cloth': 'gold',
-     'intro': 'House recipes. A wax seal means the master is satisfied; pencil means keep practising.'},
+     'intro': 'The house recipes. A wax seal marks a brew the master has perfected; the rest are still being refined.'},
     {'id': 'notes', 'tab': 'NOTES', 'title': 'Notes', 'icon': 'quill', 'cloth': 'indigo',
      'intro': ''},
 ]
@@ -363,107 +331,105 @@ INGREDIENTS = [
          profile=[1, 3, 5, 1, 2],
          flavour='First flush, steamed the morning it was picked. Grassy and bright, like rain on a warm '
                  'stone. Keep the water off the boil or it turns bitter and sulks.',
-         found='Terraces below the east ridge, in spring.', pairs=['mint', 'honey'],
-         steep='70\u00b0C \u00b7 1 min', note='a bud and two leaves, never more', doodle='leaf_study'),
+         found='Terraced gardens below the east ridge, first flush.', pairs=['mint', 'honey'],
+         steep='70\u00b0C \u00b7 1 min'),
     dict(id='matcha', name='Matcha', section='leaves', wash=('matcha', 3, 5),
          profile=[2, 4, 4, 3, 3],
          flavour='Shade-grown leaf, stone-milled to a green dust. Whisk it, never stir it, until it froths '
                  'like moss on a log. Rich and savoury, with a long sweet finish.',
-         found='Milled at the river wheel. Ask the miller\'s wife.', pairs=['honey', 'osmanthus'],
-         steep='80\u00b0C \u00b7 whisk 15 s', note='sift twice or the hedgehog sneezes', doodle='steam'),
+         found='Stone-milled at the river mill.', pairs=['honey', 'osmanthus'],
+         steep='80\u00b0C \u00b7 whisk 15 s'),
     dict(id='hojicha', name='Hojicha', section='leaves', wash=('roast', 4, 6),
          profile=[5, 4, 1, 4, 3],
          flavour='Green leaf and stem roasted over charcoal until it smells of toast and autumn. Kind to '
                  'the stomach, kind at bedtime, kind to a bad day.',
-         found='Roasted here, in the iron pan over the stove.', pairs=['honey', 'ash_syrup'],
-         steep='90\u00b0C \u00b7 30 s', note='the stove spirit roasts it best when it is in a good mood',
-         doodle='hedgehog_stove'),
+         found='Roasted in-house over charcoal.', pairs=['honey', 'ash_syrup'],
+         steep='90\u00b0C \u00b7 30 s'),
     dict(id='jade_oolong', name='Jade Oolong', section='leaves', wash=('oolong', 4, 6),
          profile=[3, 3, 4, 2, 4],
          flavour='Rolled by hand into tight pearls that open in the pot like slow fists unclenching. '
                  'Orchid, butter and a cool green breath.',
-         found='Mountain gardens past the old shrine. Traded for salt.', pairs=['osmanthus', 'mistberry'],
-         steep='90\u00b0C \u00b7 2 min, five pots', note='seven pearls to a cup', doodle='kettle'),
+         found='Mountain gardens beyond the old shrine.', pairs=['osmanthus', 'mistberry'],
+         steep='90\u00b0C \u00b7 2 min, five pots'),
     dict(id='red_tea', name='Red Tea', section='leaves', wash=('rubric', 2, 4),
          profile=[5, 2, 2, 3, 4],
          flavour='Leaves bruised and left to darken until they smell of malt, plum skins and woodsmoke. '
                  'The golden tips are for guests who notice.',
-         found='Southern estates, carried up on the river barge.', pairs=['goji', 'honey'],
-         steep='95\u00b0C \u00b7 3 min', note='a drop of syrup for the night shift', doodle='moth'),
+         found='Southern estates, by river barge.', pairs=['goji', 'honey'],
+         steep='95\u00b0C \u00b7 3 min'),
     dict(id='tea_brick', name='Aged Tea Brick', section='leaves', wash=('brick', 3, 5), discovered=False,
          profile=[4, 4, 1, 5, 2],
          flavour='Pressed leaf, aged in the dark for longer than anyone remembers.',
          found='', hint='They say there is one behind the loose stone in the cellar.', pairs=[],
-         steep='', note='', doodle=''),
+         steep=''),
     # ---- blossoms & fruit
     dict(id='osmanthus', name='Osmanthus', section='blossoms', wash=('osman', 2, 4),
          profile=[3, 4, 4, 1, 5],
          flavour='Tiny apricot-gold flowers that scent a whole lane in autumn. A pinch in the pot smells '
                  'like the last warm evening of the year.',
-         found='The old tree by the well. Shake the branch over a cloth.', pairs=['jade_oolong', 'matcha'],
-         steep='with green or oolong', note='late October, before the first frost', doodle='steam'),
+         found='The old tree by the well, late autumn.', pairs=['jade_oolong', 'matcha'],
+         steep='with green or oolong'),
     dict(id='goji', name='Goji Berries', section='blossoms', wash=('goji', 2, 4),
          profile=[3, 2, 3, 2, 4],
          flavour='Small and bright, a little bitter at the skin and sweet inside. Dried on the sill they '
                  'wrinkle up like tiny red purses.',
-         found='The hedge along the south wall. The birds take half.', pairs=['red_tea', 'silence_root'],
-         steep='simmer 5 min', note='soak the dried ones first', doodle='cat'),
+         found='The hedge along the south wall, late summer.', pairs=['red_tea', 'silence_root'],
+         steep='simmer 5 min'),
     dict(id='mistberry', name='Mistberry', section='blossoms', wash=('mistberry', 2, 4),
          profile=[1, 4, 3, 2, 4],
          flavour='Dusky berries with a bloom like fog on a window. Tart first, then honeyed, then gone '
                  'before you can name it.',
-         found='Ashwood clearings, where the mist sits longest.', pairs=['jade_oolong', 'ghostgill'],
-         steep='crush, then 85\u00b0C', note='they stain. wear the old apron', doodle='moth'),
+         found='Ashwood clearings where the mist settles.', pairs=['jade_oolong', 'ghostgill'],
+         steep='crush, then 85\u00b0C'),
     dict(id='honey', name='Wild Honey', section='blossoms', wash=('honey', 3, 5),
          profile=[4, 3, 2, 2, 5],
          flavour='From the hive in the hollow ash. Thick and dark, it tastes of chestnut flowers and a '
                  'little of smoke.',
-         found='The hollow ash past the forest hut. Bring smoke and patience.', pairs=['hojicha', 'matcha'],
-         steep='stir in, never boil', note='the hedgehog steals it. count the jars', doodle='hedgehog_stove'),
+         found='The hive in the hollow ash, Ashwood.', pairs=['hojicha', 'matcha'],
+         steep='stir in, never boil'),
     dict(id='mint', name='Fresh Mint', section='blossoms', wash=('mint', 3, 5),
          profile=[0, 3, 5, 1, 1],
          flavour='Cool as a draught under the door. Bruise one leaf between your fingers before it goes in. '
                  'Never chop it.',
-         found='Wild in the gutter by the back door. Don\'t tell it.', pairs=['sencha', 'silence_root'],
-         steep='80\u00b0C \u00b7 3 min', note='it will take the whole garden if you let it', doodle='leaf_study'),
+         found='Grown wild by the back door.', pairs=['sencha', 'silence_root'],
+         steep='80\u00b0C \u00b7 3 min'),
     dict(id='moon_jasmine', name='Moon Jasmine', section='blossoms', wash=('jasm', 2, 4), discovered=False,
          profile=[1, 5, 3, 1, 4], flavour='', found='', hint='Opens only at night, somewhere along the river.',
-         pairs=[], steep='', note='', doodle=''),
+         pairs=[], steep=''),
     # ---- roots & forest
     dict(id='silence_root', name='Silence Root', section='forest', wash=('silroot', 2, 4),
          profile=[1, 5, 1, 5, 1],
          flavour='Bone-white root that hushes a busy head. Shave one curl into the pot. It tastes of cold '
                  'earth and clean linen.',
-         found='Under the dead ash in the Ashwood. Dried on the beam.', pairs=['mint', 'goji'],
-         steep='95\u00b0C \u00b7 6 min', note='one curl. two and the guest sleeps at the counter',
-         doodle='leaf_study'),
+         found='Beneath the dead ash, Ashwood. Dried on the beam.', pairs=['mint', 'goji'],
+         steep='95\u00b0C \u00b7 6 min'),
     dict(id='ghostgill', name='Ghostgill', section='forest', wash=('ghost', 2, 4),
          profile=[1, 4, 2, 4, 2],
          flavour='Pale as mist, with gills you can see through. Mild and cool, like a cellar on a summer '
                  'afternoon.',
          found='North side of fallen logs, Ashwood.', pairs=['mistberry', 'hojicha'],
-         steep='dry first, 90\u00b0C', note='never the ones that glow green', doodle='moth'),
+         steep='dry first, 90\u00b0C'),
     dict(id='ashpuff', name='Ashpuff', section='forest', wash=('ashsoil', 3, 5),
          profile=[3, 3, 1, 5, 3],
          flavour='Squeeze one and it sighs out grey dust. Earthy and a little sweet. Toast it first or it '
                  'tastes of the floor.',
          found='Grey clearings, the morning after rain.', pairs=['red_tea', 'honey'],
-         steep='toast, then 95\u00b0C', note='do not sneeze near the jar', doodle='steam'),
+         steep='toast, then 95\u00b0C'),
     dict(id='ash_syrup', name='Ash Syrup', section='forest', wash=('lamp', 2, 4),
          profile=[4, 3, 2, 3, 5],
          flavour='Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow '
                  'nobody can explain.',
-         found='The tribe\'s tapping trees, early spring.', pairs=['hojicha', 'red_tea'],
-         steep='one drop, stirred', note='trade: two cups for a pail', doodle='kettle'),
+         found='Tapping trees of the ash tribe, early spring.', pairs=['hojicha', 'red_tea'],
+         steep='one drop, stirred'),
     dict(id='lantern_cap', name='Lantern Cap', section='forest', wash=('lcap', 2, 4),
          profile=[4, 2, 4, 3, 3],
          flavour='Glows amber on a dark night. Brewed, it tastes of roast chestnut, and the cup glows '
                  'faintly for a minute.',
-         found='Old logs by the hut step.', pairs=['ash_syrup', 'hojicha'],
-         steep='90\u00b0C \u00b7 4 min', note='good for the night shift. bad for sleeping', doodle='cat'),
+         found='Old logs by the forest hut.', pairs=['ash_syrup', 'hojicha'],
+         steep='90\u00b0C \u00b7 4 min'),
     dict(id='heartbark', name='Violet Heartbark', section='forest', wash=('spirit', 2, 4), discovered=False,
          profile=[3, 4, 2, 4, 2], flavour='', found='', hint='Only where the forest spirits once lived.',
-         pairs=[], steep='', note='', doodle=''),
+         pairs=[], steep=''),
 ]
 
 RECIPES = [
@@ -513,48 +479,62 @@ def build_assets():
     save(A.cover_front(7), 'cover_front.png')
     save(A.cover_inside(11, 'L'), 'cover_inside.png')
     save(A.cover_inside(13, 'R'), 'board_back.png')
-    papers = {}
     for i in range(4):
-        save(A.paper('L', 100 + i, ring=(i == 2), dog_ear=(i == 1), heavy_fox=(i == 3)), f'paper_L{i}.png')
-        save(A.paper('R', 200 + i, ring=(i == 1), dog_ear=(i == 3)), f'paper_R{i}.png')
+        save(A.paper('L', 100 + i, clean=True), f'paper_L{i}.png')
+        save(A.paper('R', 200 + i, clean=True), f'paper_R{i}.png')
     save(A.stack_near(A.PAGE_W, 10, rng), 'stack_near.png')
     save(A.ribbon_tex(rng), 'ribbon.png')
     save(A.wax_seal(rng), 'seal.png')
-    for i, (w, h, ang) in enumerate(((26, 8, -0.35), (22, 8, 0.4), (30, 9, 0.12))):
-        save(A.tape(w, h, random.Random(i), ang), f'tape_{i}.png')
-    # diagonal corner tapes for the specimen mounts
-    for name, ang in (('tl', -0.8), ('tr', 0.78), ('bl', 0.74), ('br', -0.82)):
-        save(A.tape(26, 9, random.Random(name), ang), f'tape_{name}.png')
-    save(A.plate_mount(176, 186, random.Random(77)), 'plate_mount.png')
-    save(A.pin(rng, 'rubric'), 'pin_red.png')
-    save(A.pin(rng, 'brass'), 'pin_brass.png')
     save(A.cursor(rng), 'cursor.png')
     save(clasp(rng), 'clasp.png')
-    save(crest_ink(rng), 'crest_ink.png')
-    for name in ('leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'kettle', 'flame', 'moon', 'sun',
-                 'stone', 'drop', 'arrow', 'plus', 'mortar'):
-        save(A.icon(name, rng), f'icon_{name}.png')
-    for name in ('hedgehog_stove', 'steam', 'moth', 'leaf_study', 'kettle', 'cat'):
-        save(A.doodle(name, random.Random(name)), f'doodle_{name}.png')
-    card, win = A.specimen_card(98, 106, random.Random(5))
+    save(UI.emblem(120), 'crest_ink.png')
+    save(UI.plate_frame(176, 192), 'plate_frame.png')
+    for name in ICONS:
+        col = {'seal': P.C('rubric', 2), 'ring': P.C('sepia', 4)}.get(name)
+        save(UI.icon(name, col), f'icon_{name}.png')
+    card, win = UI.card()
     save(card, 'card.png')
-    cardl, _ = A.specimen_card(98, 106, random.Random(6), locked=True)
+    cardl, _ = UI.card(True)
     save(cardl, 'card_locked.png')
     for s in SECTIONS:
-        cloth = s['cloth'] if s['cloth'] in P.BOOK_RAMPS or s['cloth'] in __import__('pixel').RAMPS else 'linen'
-        t = A.tab(cloth, A.tab_icon(s['icon'], rng), s['tab'], random.Random(s['id']))
-        save(t, f"tab_{s['id']}.png")
+        save(UI.tab(s['cloth'], s['icon']), f"tab_{s['id']}.png")
         # the same strip of cloth seen from behind once its leaf is turned: no stamping, mirrored
-        save(A.tab(cloth, None, '', random.Random(s['id']))[:, ::-1].copy(), f"tab_{s['id']}_back.png")
+        save(UI.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
     for r in RECIPES:
         save(cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze']), f"cup_{r['id']}.png")
+    save(blank_cup(), 'cup_blank.png')
     for ing in INGREDIENTS:
         for mode in ('plate', 'card', 'thumb'):
             a = I.paint(ing['id'], mode)
             save(a, f"ing/{ing['id']}_{mode}.png")
             if mode in ('card', 'thumb'):
-                save(I.silhouette(a, random.Random(ing['id'] + mode)), f"ing/{ing['id']}_{mode}_blot.png")
+                bg = UI.WIN_BG if mode == 'card' else UI.THUMB_BG
+                save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
+    # assets of the old hand-annotated look that nothing draws any more
+    for f in os.listdir(OUT):
+        if f.startswith(('doodle_', 'tape_', 'pin_')) or f in ('plate_mount.png', 'icon_kettle.png', 'icon_mortar.png'):
+            os.remove(os.path.join(OUT, f))
     return win
+
+
+def blank_cup():
+    """The empty recipe slot: a clean teacup-and-saucer silhouette blind-stamped into the page with a
+    neat question mark."""
+    W, H = 72, 52
+    Y, X = np.mgrid[0:H, 0:W] + 0.5
+    cx = W / 2
+    bowl = (Y > 6) & (Y < 36) & (np.abs(X - cx) < 24 * np.sqrt(np.clip(1 - ((Y - 6) / 31.0) ** 2, 0, 1)) + 0.01)
+    foot = (Y >= 35) & (Y < 39) & (np.abs(X - cx) < 10)
+    saucer = (((X - cx) / 34.0) ** 2 + ((Y - 41) / 6.0) ** 2 < 1)
+    handle = (np.abs(np.hypot((X - cx - 25) / 7.0, (Y - 17) / 8.0) - 1) < 0.28) & (X > cx + 22)
+    sil = bowl | foot | saucer | handle
+    art = P.canvas(W, H)
+    P.put(art, sil, (0, 0, 0))
+    return UI.deboss(art, P.C('parch', 6), mark=True, qy=14)
+
+
+ICONS = ('leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone',
+         'drop', 'arrow', 'plus', 'seal', 'ring')
 
 
 def data(card_window):
