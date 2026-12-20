@@ -6,7 +6,7 @@ fire spirit's furnace at your left, the customer's seat across the bench and the
 
 Writes teahouse-assets/brew_station/:
 
-    layers/00_window_view(_sheet).png   the outside, seen through the back window (remake/layers/outside)
+    layers/00_window_view(_sheet).png   the outside, seen through the back window (brew_station_window)
     layers/10_room.png                  the seating room, its window panes left clear
     layers/20_bench.png                 the counter, the furnace (mouth left clear) and the tools on it
     props/*                             the animated parts (sheets) and the reused fire-spirit sheets
@@ -41,11 +41,11 @@ import brew_station_room as RM                        # noqa: E402
 import brew_station_props as PR                       # noqa: E402
 import brew_station_light as LT                       # noqa: E402
 import brew_station_fx as FX                          # noqa: E402
+import brew_station_window as WV                      # noqa: E402
 
 W, H = K.W, K.H
 FPS = 10
 LOOP = 96                     # the master loop: 9.6 s; every animation's loop divides it
-OUTSIDE_OFF = (220, 54)       # outside panorama px shown at screen (0, 0) through the window
 LANTERNS = [(-0.62, 1.95, 2.0), (0.64, 1.93, 2.05)]
 
 
@@ -152,30 +152,6 @@ def add(dst, src, x, y):
     d = dst[y0:y1, x0:x1, :3].astype(np.int32)
     dst[y0:y1, x0:x1, :3] = np.clip(d + s[..., :3] * m, 0, 255).astype(np.uint8)
     return dst
-
-
-def outside_frame(f, n=LOOP):
-    """the outside as seen through the window at loop frame f (each layer re-timed to fit the loop)"""
-    od = os.path.join(ROOT, 'remake', 'layers', 'outside')
-    sc = json.load(open(os.path.join(ROOT, 'remake', 'scene.json')))
-    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    ox, oy = OUTSIDE_OFF
-    for L in sc['layers']:
-        if not L['file'].startswith('layers/outside'):
-            continue
-        frames = L.get('frames', 1)
-        y = L.get('y', 0)
-        if frames > 1:
-            loops = max(1, round(n / FPS * L.get('fps', 6) / frames))
-            k = int(f * frames * loops // n) % frames
-            sh = _sheet_cache(os.path.join(ROOT, 'remake', L['sheet']))
-            cols = L.get('sheet_cols', 1)
-            fw, fh = L['w'], L['h']
-            fr = sh.crop(((k % cols) * fw, (k // cols) * fh, (k % cols) * fw + fw, (k // cols) * fh + fh))
-        else:
-            fr = _sheet_cache(os.path.join(ROOT, 'remake', L['file']))
-        img.alpha_composite(fr, (-ox, y - oy)) if -ox >= 0 else img.paste(fr, (-ox, y - oy), fr)
-    return np.array(img)
 
 
 _SC = {}
@@ -318,19 +294,8 @@ def build_all(quick=False, log=print):
     furnace = [('furnace_fire', fire, (B.FIRE_SX, B.FIRE_SY), 10), ('stove_heat_mouth', heat, (B.FIRE_SX, B.FIRE_SY), 10),
                ('hedgehog_spirit', spirit, B.SPIRIT_XY, 10), ('furnace_coals', coals, (B.FIRE_SX, B.FIRE_SY), 10)]
     win = S['orect']['box']
-    view = []
-    if not quick:
-        for f in range(LOOP):
-            ov = outside_frame(f)
-            fr = ov[win[1]:win[1] + win[3], win[0]:win[0] + win[2]].copy()
-            m = S['orect']['mask'][win[1]:win[1] + win[3], win[0]:win[0] + win[2]]
-            fr[~m] = 0
-            view.append(fr)
-    else:
-        ov = outside_frame(0)
-        fr = ov[win[1]:win[1] + win[3], win[0]:win[0] + win[2]].copy()
-        fr[~S['orect']['mask'][win[1]:win[1] + win[3], win[0]:win[0] + win[2]]] = 0
-        view = [fr] * LOOP
+    gm = S['orect']['mask'][win[1]:win[1] + win[3], win[0]:win[0] + win[2]]
+    view = WV.window_view(ROOT, win, gm)
     log(f'  window view {time.time() - t0:.1f}s')
     return dict(S=S, lit=lit, base=base, fire_add=(fire_add, (fx0, fy0)), brz_add=(brz_add, (bx0, by0)), fx=fx,
                 furnace=furnace, view=view, win=win, kf=kf_f, kb=kb_f, kf0=kf0, kb0=kb0)
@@ -438,8 +403,11 @@ def export(A, log=print):
     layers = [
         dict(name='00_window_view', file=files['00_window_view'], sheet=files['00_window_view_sheet'], x=A['win'][0],
              y=A['win'][1], w=A['win'][2], h=A['win'][3], frames=LOOP, fps=FPS, sheet_cols=12,
-             note='the outside (remake/layers/outside, every layer re-timed onto the 9.6 s loop) through the back '
-                  'window; draw it first, the room layer frames it'),
+             note='the view out of the back window, framed for this camera: sky and a cumulus in the transom, '
+                  'the far snow range and the wooded far shore a little below eye level, the lake a calm band '
+                  'with their reflection (a rare glint), the flowering bank, a maple branch and a pine bough '
+                  'swinging on spring chains in the wind, a bird or two in bounding flight; draw it first, the '
+                  'room layer frames it'),
         dict(name='10_room', file=files['10_room'], x=0, y=0, w=W, h=H, frames=1,
              note='the seating room across the counter: walls, window frame (panes clear), curtains, scrolls, '
                   'tables, the doorway, the customer\'s stool; light baked in'),

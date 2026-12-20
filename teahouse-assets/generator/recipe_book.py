@@ -32,6 +32,63 @@ ING = os.path.join(OUT, 'ing')
 BG_SRC = os.path.join(ROOT, 'remake', 'lighting', 'preview', 'room1_cook_lit_3x.png')
 
 
+SCENE_DIR = os.path.join(ROOT, 'brew_station')
+
+
+def scene_patch():
+    """The counter without the ledger on it, for while the book is lifted out of the brew station
+    scene: the hotspot (plus the ledger's own pale pages and red ribbon just outside it) refilled with
+    counter wood, sampled along the planks' perspective lines (they meet the horizon off to the right)
+    from the nearest plain wood on either side. Read-only on brew_station/."""
+    from PIL import ImageDraw
+    sc = json.load(open(os.path.join(SCENE_DIR, 'scene.json')))
+    hs = sc['anchors']['recipe_book_hotspot']
+    bench = np.array(Image.open(os.path.join(SCENE_DIR, 'layers', '20_bench.png')).convert('RGBA')).astype(float)
+    H, W = bench.shape[:2]
+    m = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(m).polygon([tuple(p) for p in hs['polygon']], fill=255)
+    mask = np.array(m) > 0
+
+    def dil(a, n):
+        o = a.copy()
+        for _ in range(n):
+            o = o | np.roll(o, 1, 0) | np.roll(o, -1, 0) | np.roll(o, 1, 1) | np.roll(o, -1, 1)
+        return o
+    rgb = bench[..., :3]
+    lum = rgb.mean(-1)
+    redish = (rgb[..., 0] > rgb[..., 1] * 1.6) & (rgb[..., 0] > 120)
+    yellow = rgb[..., 1] > 0.72 * rgb[..., 0]
+    pale = (lum > 170) & ~(yellow & (rgb[..., 2] < 0.7 * rgb[..., 1]))
+    mask = dil(mask, 3) | (dil(mask, 8) & pale) | (dil(mask, 16) & redish & (rgb[..., 1] < 90))
+    mask = dil(mask, 1)
+    lip = sc['camera'].get('counter_near_y', 348) - 7
+    vp2 = np.array([782.0, float(sc['camera']['vanishing_point'][1])])
+    wood = (lum < 140) & (rgb[..., 0] - rgb[..., 1] > 22) & ~yellow & (rgb[..., 1] >= rgb[..., 2] - 4) & ~redish
+    out = bench.copy()
+    for y, x in zip(*np.nonzero(mask)):
+        if y >= lip:
+            continue
+        dv = vp2 - (x, y)
+        dv /= np.linalg.norm(dv)
+        best = None
+        for sgn in (1, -1):
+            for t in np.arange(1, 200, 0.5):
+                ix, iy = int(round(x + sgn * dv[0] * t)), int(round(y + sgn * dv[1] * t))
+                if not (0 <= ix < W and 0 <= iy < lip):
+                    break
+                if not mask[iy, ix] and wood[iy, ix]:
+                    if best is None or t < best[0]:
+                        best = (t, iy, ix)
+                    break
+        if best:
+            out[y, x] = bench[best[1], best[2]]
+    mask[lip:] = False
+    res = np.zeros_like(bench)
+    res[mask] = out[mask]
+    res[..., 3] = np.where(mask, 255, 0)
+    Image.fromarray(res.astype(np.uint8)).save(os.path.join(OUT, 'scene_counter_patch.png'))
+
+
 def save(a, name):
     P.save(a, os.path.join(OUT, name))
 
@@ -503,6 +560,8 @@ def build_html(book):
 def main():
     os.makedirs(OUT, exist_ok=True)
     win = build_assets()
+    if os.path.exists(os.path.join(SCENE_DIR, 'scene.json')):
+        scene_patch()
     F.export(os.path.join(OUT, 'fonts.json'))
     book = data(win)
     with open(os.path.join(OUT, 'book_data.json'), 'w') as f:
