@@ -22,8 +22,9 @@
    Motion is simulated at a fixed 120 Hz: the pages are Verlet chains with bending stiffness, gravity, air
    drag and a floor (they curl, slap down and flutter); the cover is a hinged board under gravity that
    lands and bounces; the ribbon is a damped rope; tabs and cards ride springs. */
-const EMBED_BOOK = {"config": {"background": "bg_counter.png", "background_note": "Any 640x360 image (or larger, it is drawn at 640x360 with nearest-neighbour). Point this at the brew station render to lay the book on the brewer's counter. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Or override per load: recipe_book.html?bg=../brew_station/<image>.png&dim=0.3", "background_dim": 0.42, "scale": "auto", "start_open": false}, "images_note": "Every ingredient has painted art in ing/ (plate 150x150, card 84x78, thumb 30x30). To use a real photo instead, set \"photo\" to an image path or URL (JPG/PNG, any size): it replaces all three and is fitted and cropped into each frame. Or replace a single entry in \"images\". Locked ingredients show their \"blots\" until \"discovered\" is true.", "axes": [{"id": "warmth", "label": "Warmth", "icon": "icon_flame.png"}, {"id": "calm", "label": "Calm", "icon": "icon_moon.png"}, {"id": "brightness", "label": "Bright", "icon": "icon_sun.png"}, {"id": "earth", "label": "Earth", "icon": "icon_stone.png"}, {"id": "sweetness", "label": "Sweet", "icon": "icon_drop.png"}], "card_window": [7, 7, 84, 78], "sections": [{"id": "leaves", "tab": "LEAVES", "title": "Leaves", "icon": "leaf", "cloth": "jade", "intro": "Camellia leaf in all its moods: steamed green, rolled, roasted, milled, darkened. Every pot in the house begins on this page."}, {"id": "blossoms", "tab": "BLOOMS", "title": "Blossoms & Fruit", "icon": "blossom", "cloth": "rubric", "intro": "What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, and keep them away from the stove."}, {"id": "forest", "tab": "FOREST", "title": "Roots & Forest", "icon": "root", "cloth": "purp", "intro": "Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, and never take the last one."}, {"id": "brews", "tab": "BREWS", "title": "Brews", "icon": "cup", "cloth": "gold", "intro": "House recipes. A wax seal means the master is satisfied; pencil means keep practising."}, {"id": "notes", "tab": "NOTES", "title": "Notes", "icon": "quill", "cloth": "indigo", "intro": ""}], "ingredients": [{"id": "sencha", "name": "Sencha", "section": "leaves", "profile": [1, 3, 5, 1, 2], "flavour": "First flush, steamed the morning it was picked. Grassy and bright, like rain on a warm stone. Keep the water off the boil or it turns bitter and sulks.", "found": "Terraces below the east ridge, in spring.", "pairs": ["mint", "honey"], "steep": "70°C · 1 min", "note": "a bud and two leaves, never more", "doodle": "leaf_study", "discovered": true, "wash": [[70, 124, 56], [156, 190, 90], [28, 68, 44]], "images": {"plate": "ing/sencha_plate.png", "card": "ing/sencha_card.png", "thumb": "ing/sencha_thumb.png"}, "blots": {"card": "ing/sencha_card_blot.png", "thumb": "ing/sencha_thumb_blot.png"}, "photo": null}, {"id": "matcha", "name": "Matcha", "section": "leaves", "profile": [2, 4, 4, 3, 3], "flavour": "Shade-grown leaf, stone-milled to a green dust. Whisk it, never stir it, until it froths like moss on a log. Rich and savoury, with a long sweet finish.", "found": "Milled at the river wheel. Ask the miller's wife.", "pairs": ["honey", "osmanthus"], "steep": "80°C · whisk 15 s", "note": "sift twice or the hedgehog sneezes", "doodle": "steam", "discovered": true, "wash": [[96, 152, 48], [178, 214, 94], [40, 80, 34]], "images": {"plate": "ing/matcha_plate.png", "card": "ing/matcha_card.png", "thumb": "ing/matcha_thumb.png"}, "blots": {"card": "ing/matcha_card_blot.png", "thumb": "ing/matcha_thumb_blot.png"}, "photo": null}, {"id": "hojicha", "name": "Hojicha", "section": "leaves", "profile": [5, 4, 1, 4, 3], "flavour": "Green leaf and stem roasted over charcoal until it smells of toast and autumn. Kind to the stomach, kind at bedtime, kind to a bad day.", "found": "Roasted here, in the iron pan over the stove.", "pairs": ["honey", "ash_syrup"], "steep": "90°C · 30 s", "note": "the stove spirit roasts it best when it is in a good mood", "doodle": "hedgehog_stove", "discovered": true, "wash": [[154, 90, 48], [214, 158, 98], [88, 44, 28]], "images": {"plate": "ing/hojicha_plate.png", "card": "ing/hojicha_card.png", "thumb": "ing/hojicha_thumb.png"}, "blots": {"card": "ing/hojicha_card_blot.png", "thumb": "ing/hojicha_thumb_blot.png"}, "photo": null}, {"id": "jade_oolong", "name": "Jade Oolong", "section": "leaves", "profile": [3, 3, 4, 2, 4], "flavour": "Rolled by hand into tight pearls that open in the pot like slow fists unclenching. Orchid, butter and a cool green breath.", "found": "Mountain gardens past the old shrine. Traded for salt.", "pairs": ["osmanthus", "mistberry"], "steep": "90°C · 2 min, five pots", "note": "seven pearls to a cup", "doodle": "kettle", "discovered": true, "wash": [[84, 130, 70], [172, 196, 118], [34, 74, 52]], "images": {"plate": "ing/jade_oolong_plate.png", "card": "ing/jade_oolong_card.png", "thumb": "ing/jade_oolong_thumb.png"}, "blots": {"card": "ing/jade_oolong_card_blot.png", "thumb": "ing/jade_oolong_thumb_blot.png"}, "photo": null}, {"id": "red_tea", "name": "Red Tea", "section": "leaves", "profile": [5, 2, 2, 3, 4], "flavour": "Leaves bruised and left to darken until they smell of malt, plum skins and woodsmoke. The golden tips are for guests who notice.", "found": "Southern estates, carried up on the river barge.", "pairs": ["goji", "honey"], "steep": "95°C · 3 min", "note": "a drop of syrup for the night shift", "doodle": "moth", "discovered": true, "wash": [[156, 44, 38], [226, 112, 74], [70, 18, 24]], "images": {"plate": "ing/red_tea_plate.png", "card": "ing/red_tea_card.png", "thumb": "ing/red_tea_thumb.png"}, "blots": {"card": "ing/red_tea_card_blot.png", "thumb": "ing/red_tea_thumb_blot.png"}, "photo": null}, {"id": "tea_brick", "name": "Aged Tea Brick", "section": "leaves", "discovered": false, "profile": [4, 4, 1, 5, 2], "flavour": "Pressed leaf, aged in the dark for longer than anyone remembers.", "found": "", "hint": "They say there is one behind the loose stone in the cellar.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[104, 62, 36], [160, 110, 64], [52, 28, 20]], "images": {"plate": "ing/tea_brick_plate.png", "card": "ing/tea_brick_card.png", "thumb": "ing/tea_brick_thumb.png"}, "blots": {"card": "ing/tea_brick_card_blot.png", "thumb": "ing/tea_brick_thumb_blot.png"}, "photo": null}, {"id": "osmanthus", "name": "Osmanthus", "section": "blossoms", "profile": [3, 4, 4, 1, 5], "flavour": "Tiny apricot-gold flowers that scent a whole lane in autumn. A pinch in the pot smells like the last warm evening of the year.", "found": "The old tree by the well. Shake the branch over a cloth.", "pairs": ["jade_oolong", "matcha"], "steep": "with green or oolong", "note": "late October, before the first frost", "doodle": "steam", "discovered": true, "wash": [[216, 112, 28], [252, 196, 90], [110, 40, 12]], "images": {"plate": "ing/osmanthus_plate.png", "card": "ing/osmanthus_card.png", "thumb": "ing/osmanthus_thumb.png"}, "blots": {"card": "ing/osmanthus_card_blot.png", "thumb": "ing/osmanthus_thumb_blot.png"}, "photo": null}, {"id": "goji", "name": "Goji Berries", "section": "blossoms", "profile": [3, 2, 3, 2, 4], "flavour": "Small and bright, a little bitter at the skin and sweet inside. Dried on the sill they wrinkle up like tiny red purses.", "found": "The hedge along the south wall. The birds take half.", "pairs": ["red_tea", "silence_root"], "steep": "simmer 5 min", "note": "soak the dried ones first", "doodle": "cat", "discovered": true, "wash": [[168, 34, 26], [238, 104, 52], [70, 10, 18]], "images": {"plate": "ing/goji_plate.png", "card": "ing/goji_card.png", "thumb": "ing/goji_thumb.png"}, "blots": {"card": "ing/goji_card_blot.png", "thumb": "ing/goji_thumb_blot.png"}, "photo": null}, {"id": "mistberry", "name": "Mistberry", "section": "blossoms", "profile": [1, 4, 3, 2, 4], "flavour": "Dusky berries with a bloom like fog on a window. Tart first, then honeyed, then gone before you can name it.", "found": "Ashwood clearings, where the mist sits longest.", "pairs": ["jade_oolong", "ghostgill"], "steep": "crush, then 85°C", "note": "they stain. wear the old apron", "doodle": "moth", "discovered": true, "wash": [[70, 66, 144], [152, 160, 226], [26, 24, 58]], "images": {"plate": "ing/mistberry_plate.png", "card": "ing/mistberry_card.png", "thumb": "ing/mistberry_thumb.png"}, "blots": {"card": "ing/mistberry_card_blot.png", "thumb": "ing/mistberry_thumb_blot.png"}, "photo": null}, {"id": "honey", "name": "Wild Honey", "section": "blossoms", "profile": [4, 3, 2, 2, 5], "flavour": "From the hive in the hollow ash. Thick and dark, it tastes of chestnut flowers and a little of smoke.", "found": "The hollow ash past the forest hut. Bring smoke and patience.", "pairs": ["hojicha", "matcha"], "steep": "stir in, never boil", "note": "the hedgehog steals it. count the jars", "doodle": "hedgehog_stove", "discovered": true, "wash": [[214, 134, 28], [252, 216, 104], [120, 56, 14]], "images": {"plate": "ing/honey_plate.png", "card": "ing/honey_card.png", "thumb": "ing/honey_thumb.png"}, "blots": {"card": "ing/honey_card_blot.png", "thumb": "ing/honey_thumb_blot.png"}, "photo": null}, {"id": "mint", "name": "Fresh Mint", "section": "blossoms", "profile": [0, 3, 5, 1, 1], "flavour": "Cool as a draught under the door. Bruise one leaf between your fingers before it goes in. Never chop it.", "found": "Wild in the gutter by the back door. Don't tell it.", "pairs": ["sencha", "silence_root"], "steep": "80°C · 3 min", "note": "it will take the whole garden if you let it", "doodle": "leaf_study", "discovered": true, "wash": [[40, 124, 74], [116, 192, 104], [14, 60, 48]], "images": {"plate": "ing/mint_plate.png", "card": "ing/mint_card.png", "thumb": "ing/mint_thumb.png"}, "blots": {"card": "ing/mint_card_blot.png", "thumb": "ing/mint_thumb_blot.png"}, "photo": null}, {"id": "moon_jasmine", "name": "Moon Jasmine", "section": "blossoms", "discovered": false, "profile": [1, 5, 3, 1, 4], "flavour": "", "found": "", "hint": "Opens only at night, somewhere along the river.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[204, 204, 210], [252, 250, 244], [110, 112, 128]], "images": {"plate": "ing/moon_jasmine_plate.png", "card": "ing/moon_jasmine_card.png", "thumb": "ing/moon_jasmine_thumb.png"}, "blots": {"card": "ing/moon_jasmine_card_blot.png", "thumb": "ing/moon_jasmine_thumb_blot.png"}, "photo": null}, {"id": "silence_root", "name": "Silence Root", "section": "forest", "profile": [1, 5, 1, 5, 1], "flavour": "Bone-white root that hushes a busy head. Shave one curl into the pot. It tastes of cold earth and clean linen.", "found": "Under the dead ash in the Ashwood. Dried on the beam.", "pairs": ["mint", "goji"], "steep": "95°C · 6 min", "note": "one curl. two and the guest sleeps at the counter", "doodle": "leaf_study", "discovered": true, "wash": [[136, 146, 148], [218, 222, 214], [62, 68, 76]], "images": {"plate": "ing/silence_root_plate.png", "card": "ing/silence_root_card.png", "thumb": "ing/silence_root_thumb.png"}, "blots": {"card": "ing/silence_root_card_blot.png", "thumb": "ing/silence_root_thumb_blot.png"}, "photo": null}, {"id": "ghostgill", "name": "Ghostgill", "section": "forest", "profile": [1, 4, 2, 4, 2], "flavour": "Pale as mist, with gills you can see through. Mild and cool, like a cellar on a summer afternoon.", "found": "North side of fallen logs, Ashwood.", "pairs": ["mistberry", "hojicha"], "steep": "dry first, 90°C", "note": "never the ones that glow green", "doodle": "moth", "discovered": true, "wash": [[146, 150, 170], [218, 220, 230], [70, 76, 98]], "images": {"plate": "ing/ghostgill_plate.png", "card": "ing/ghostgill_card.png", "thumb": "ing/ghostgill_thumb.png"}, "blots": {"card": "ing/ghostgill_card_blot.png", "thumb": "ing/ghostgill_thumb_blot.png"}, "photo": null}, {"id": "ashpuff", "name": "Ashpuff", "section": "forest", "profile": [3, 3, 1, 5, 3], "flavour": "Squeeze one and it sighs out grey dust. Earthy and a little sweet. Toast it first or it tastes of the floor.", "found": "Grey clearings, the morning after rain.", "pairs": ["red_tea", "honey"], "steep": "toast, then 95°C", "note": "do not sneeze near the jar", "doodle": "steam", "discovered": true, "wash": [[90, 80, 78], [150, 138, 126], [46, 40, 44]], "images": {"plate": "ing/ashpuff_plate.png", "card": "ing/ashpuff_card.png", "thumb": "ing/ashpuff_thumb.png"}, "blots": {"card": "ing/ashpuff_card_blot.png", "thumb": "ing/ashpuff_thumb_blot.png"}, "photo": null}, {"id": "ash_syrup", "name": "Ash Syrup", "section": "forest", "profile": [4, 3, 2, 3, 5], "flavour": "Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow nobody can explain.", "found": "The tribe's tapping trees, early spring.", "pairs": ["hojicha", "red_tea"], "steep": "one drop, stirred", "note": "trade: two cups for a pail", "doodle": "kettle", "discovered": true, "wash": [[210, 120, 52], [255, 218, 138], [98, 40, 30]], "images": {"plate": "ing/ash_syrup_plate.png", "card": "ing/ash_syrup_card.png", "thumb": "ing/ash_syrup_thumb.png"}, "blots": {"card": "ing/ash_syrup_card_blot.png", "thumb": "ing/ash_syrup_thumb_blot.png"}, "photo": null}, {"id": "lantern_cap", "name": "Lantern Cap", "section": "forest", "profile": [4, 2, 4, 3, 3], "flavour": "Glows amber on a dark night. Brewed, it tastes of roast chestnut, and the cup glows faintly for a minute.", "found": "Old logs by the hut step.", "pairs": ["ash_syrup", "hojicha"], "steep": "90°C · 4 min", "note": "good for the night shift. bad for sleeping", "doodle": "cat", "discovered": true, "wash": [[210, 118, 36], [255, 216, 120], [96, 38, 18]], "images": {"plate": "ing/lantern_cap_plate.png", "card": "ing/lantern_cap_card.png", "thumb": "ing/lantern_cap_thumb.png"}, "blots": {"card": "ing/lantern_cap_card_blot.png", "thumb": "ing/lantern_cap_thumb_blot.png"}, "photo": null}, {"id": "heartbark", "name": "Violet Heartbark", "section": "forest", "discovered": false, "profile": [3, 4, 2, 4, 2], "flavour": "", "found": "", "hint": "Only where the forest spirits once lived.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[104, 50, 148], [190, 134, 228], [40, 20, 62]], "images": {"plate": "ing/heartbark_plate.png", "card": "ing/heartbark_card.png", "thumb": "ing/heartbark_thumb.png"}, "blots": {"card": "ing/heartbark_card_blot.png", "thumb": "ing/heartbark_thumb_blot.png"}, "photo": null}], "recipes": [{"id": "hearthside", "name": "Hearthside Hojicha", "mastered": true, "tea": ["roast", 1], "glaze": "jade", "ingredients": ["hojicha", "honey", "ash_syrup"], "temp": "90°C", "time": "45 s", "steps": ["Warm the pot with a splash from the kettle.", "Toast the hojicha again, ten breaths in the dry pan.", "Steep, then stir in honey and a single drop of syrup."], "note": "The regulars ask for it by name.", "tea_wash": [[120, 64, 36], [88, 44, 28], [34, 16, 14]]}, {"id": "autumn_lane", "name": "Autumn Lane Oolong", "mastered": true, "tea": ["osman", 2], "glaze": "stone", "ingredients": ["jade_oolong", "osmanthus"], "temp": "90°C", "time": "2 min", "steps": ["Rinse the pearls once and pour it away.", "Add the blossoms on top, never under.", "Five short steeps. The third is the best."], "note": "Serve in the thin cups.", "tea_wash": [[252, 196, 90], [242, 154, 46], [168, 72, 18]]}, {"id": "quiet_forest", "name": "Quiet Forest", "mastered": false, "tea": ["ghost", 1], "glaze": "indigo", "ingredients": ["silence_root", "ghostgill", "mistberry"], "temp": "95°C", "time": "6 min", "steps": ["Shave one curl of root into the pot.", "Add the dried ghostgill and simmer low.", "Crush three mistberries into the cup, pour over."], "note": "Still too bitter. Less root next time?", "tea_wash": [[186, 188, 204], [146, 150, 170], [70, 76, 98]]}, {"id": "morning_mint", "name": "Morning Mint Sencha", "mastered": false, "tea": ["sencha", 4], "glaze": "hinoki", "ingredients": ["sencha", "mint", "honey"], "temp": "70°C", "time": "1 min", "steps": ["Bruise two mint leaves in your palm.", "Steep the sencha cool and quick.", "Honey only if the guest looks tired."], "note": "For the ferryman, first thing.", "tea_wash": [[156, 190, 90], [108, 156, 66], [44, 94, 50]]}], "notes": ["The stove spirit sleeps in the embers after closing. Do not poke. Leave a pinch of hojicha on the hearthstone and it wakes up kind.", "East well for green teas. Rain barrel for roasted.", "The goat-dragon at the window likes his matcha thick enough to stand a whisk in.", "The kettle lid rattles four times, then a fifth, softer. Pour on the fifth.", "Mistberries stain everything. Wear the old apron.", "Owed: three cups to the river ferryman.", "Lantern caps only after dusk. Thank them before you cut; they keep their glow longer."]};
+const EMBED_BOOK = {"config": {"background": "../brew_station/scene.json", "background_note": "One value. A scene.json (default: the brew station, ../brew_station/scene.json) draws that scene's live layers behind the book; the ledger lies open on the counter at its recipe_book_hotspot and you pick it up from there. Any image path (640x360, e.g. bg_counter.png, the standalone desk) instead shows the closed ledger on that picture with the cover-opening flow. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: recipe_book.html?bg=bg_counter.png&dim=0.3&open=1", "scene_patch": "scene_counter_patch.png", "scene_patch_note": "the bare counter under the ledger, painted by the generator from the scene (shown while the book is in your hands); regenerate after the scene changes", "background_dim": 0.42, "scale": "auto", "start_open": false}, "images_note": "Every ingredient has painted art in ing/ (plate 150x150, card 84x78, thumb 30x30). To use a real photo instead, set \"photo\" to an image path or URL (JPG/PNG, any size): it replaces all three and is fitted and cropped into each frame. Or replace a single entry in \"images\". Locked ingredients show their \"blots\" until \"discovered\" is true.", "axes": [{"id": "warmth", "label": "Warmth", "icon": "icon_flame.png"}, {"id": "calm", "label": "Calm", "icon": "icon_moon.png"}, {"id": "brightness", "label": "Bright", "icon": "icon_sun.png"}, {"id": "earth", "label": "Earth", "icon": "icon_stone.png"}, {"id": "sweetness", "label": "Sweet", "icon": "icon_drop.png"}], "card_window": [7, 7, 84, 78], "sections": [{"id": "leaves", "tab": "LEAVES", "title": "Leaves", "icon": "leaf", "cloth": "jade", "intro": "Camellia leaf in all its moods: steamed green, rolled, roasted, milled, darkened. Every pot in the house begins on this page."}, {"id": "blossoms", "tab": "BLOOMS", "title": "Blossoms & Fruit", "icon": "blossom", "cloth": "rubric", "intro": "What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, and keep them away from the stove."}, {"id": "forest", "tab": "FOREST", "title": "Roots & Forest", "icon": "root", "cloth": "purp", "intro": "Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, and never take the last one."}, {"id": "brews", "tab": "BREWS", "title": "Brews", "icon": "cup", "cloth": "gold", "intro": "House recipes. A wax seal means the master is satisfied; pencil means keep practising."}, {"id": "notes", "tab": "NOTES", "title": "Notes", "icon": "quill", "cloth": "indigo", "intro": ""}], "ingredients": [{"id": "sencha", "name": "Sencha", "section": "leaves", "profile": [1, 3, 5, 1, 2], "flavour": "First flush, steamed the morning it was picked. Grassy and bright, like rain on a warm stone. Keep the water off the boil or it turns bitter and sulks.", "found": "Terraces below the east ridge, in spring.", "pairs": ["mint", "honey"], "steep": "70°C · 1 min", "note": "a bud and two leaves, never more", "doodle": "leaf_study", "discovered": true, "wash": [[70, 124, 56], [156, 190, 90], [28, 68, 44]], "images": {"plate": "ing/sencha_plate.png", "card": "ing/sencha_card.png", "thumb": "ing/sencha_thumb.png"}, "blots": {"card": "ing/sencha_card_blot.png", "thumb": "ing/sencha_thumb_blot.png"}, "photo": null}, {"id": "matcha", "name": "Matcha", "section": "leaves", "profile": [2, 4, 4, 3, 3], "flavour": "Shade-grown leaf, stone-milled to a green dust. Whisk it, never stir it, until it froths like moss on a log. Rich and savoury, with a long sweet finish.", "found": "Milled at the river wheel. Ask the miller's wife.", "pairs": ["honey", "osmanthus"], "steep": "80°C · whisk 15 s", "note": "sift twice or the hedgehog sneezes", "doodle": "steam", "discovered": true, "wash": [[96, 152, 48], [178, 214, 94], [40, 80, 34]], "images": {"plate": "ing/matcha_plate.png", "card": "ing/matcha_card.png", "thumb": "ing/matcha_thumb.png"}, "blots": {"card": "ing/matcha_card_blot.png", "thumb": "ing/matcha_thumb_blot.png"}, "photo": null}, {"id": "hojicha", "name": "Hojicha", "section": "leaves", "profile": [5, 4, 1, 4, 3], "flavour": "Green leaf and stem roasted over charcoal until it smells of toast and autumn. Kind to the stomach, kind at bedtime, kind to a bad day.", "found": "Roasted here, in the iron pan over the stove.", "pairs": ["honey", "ash_syrup"], "steep": "90°C · 30 s", "note": "the stove spirit roasts it best when it is in a good mood", "doodle": "hedgehog_stove", "discovered": true, "wash": [[154, 90, 48], [214, 158, 98], [88, 44, 28]], "images": {"plate": "ing/hojicha_plate.png", "card": "ing/hojicha_card.png", "thumb": "ing/hojicha_thumb.png"}, "blots": {"card": "ing/hojicha_card_blot.png", "thumb": "ing/hojicha_thumb_blot.png"}, "photo": null}, {"id": "jade_oolong", "name": "Jade Oolong", "section": "leaves", "profile": [3, 3, 4, 2, 4], "flavour": "Rolled by hand into tight pearls that open in the pot like slow fists unclenching. Orchid, butter and a cool green breath.", "found": "Mountain gardens past the old shrine. Traded for salt.", "pairs": ["osmanthus", "mistberry"], "steep": "90°C · 2 min, five pots", "note": "seven pearls to a cup", "doodle": "kettle", "discovered": true, "wash": [[84, 130, 70], [172, 196, 118], [34, 74, 52]], "images": {"plate": "ing/jade_oolong_plate.png", "card": "ing/jade_oolong_card.png", "thumb": "ing/jade_oolong_thumb.png"}, "blots": {"card": "ing/jade_oolong_card_blot.png", "thumb": "ing/jade_oolong_thumb_blot.png"}, "photo": null}, {"id": "red_tea", "name": "Red Tea", "section": "leaves", "profile": [5, 2, 2, 3, 4], "flavour": "Leaves bruised and left to darken until they smell of malt, plum skins and woodsmoke. The golden tips are for guests who notice.", "found": "Southern estates, carried up on the river barge.", "pairs": ["goji", "honey"], "steep": "95°C · 3 min", "note": "a drop of syrup for the night shift", "doodle": "moth", "discovered": true, "wash": [[156, 44, 38], [226, 112, 74], [70, 18, 24]], "images": {"plate": "ing/red_tea_plate.png", "card": "ing/red_tea_card.png", "thumb": "ing/red_tea_thumb.png"}, "blots": {"card": "ing/red_tea_card_blot.png", "thumb": "ing/red_tea_thumb_blot.png"}, "photo": null}, {"id": "tea_brick", "name": "Aged Tea Brick", "section": "leaves", "discovered": false, "profile": [4, 4, 1, 5, 2], "flavour": "Pressed leaf, aged in the dark for longer than anyone remembers.", "found": "", "hint": "They say there is one behind the loose stone in the cellar.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[104, 62, 36], [160, 110, 64], [52, 28, 20]], "images": {"plate": "ing/tea_brick_plate.png", "card": "ing/tea_brick_card.png", "thumb": "ing/tea_brick_thumb.png"}, "blots": {"card": "ing/tea_brick_card_blot.png", "thumb": "ing/tea_brick_thumb_blot.png"}, "photo": null}, {"id": "osmanthus", "name": "Osmanthus", "section": "blossoms", "profile": [3, 4, 4, 1, 5], "flavour": "Tiny apricot-gold flowers that scent a whole lane in autumn. A pinch in the pot smells like the last warm evening of the year.", "found": "The old tree by the well. Shake the branch over a cloth.", "pairs": ["jade_oolong", "matcha"], "steep": "with green or oolong", "note": "late October, before the first frost", "doodle": "steam", "discovered": true, "wash": [[216, 112, 28], [252, 196, 90], [110, 40, 12]], "images": {"plate": "ing/osmanthus_plate.png", "card": "ing/osmanthus_card.png", "thumb": "ing/osmanthus_thumb.png"}, "blots": {"card": "ing/osmanthus_card_blot.png", "thumb": "ing/osmanthus_thumb_blot.png"}, "photo": null}, {"id": "goji", "name": "Goji Berries", "section": "blossoms", "profile": [3, 2, 3, 2, 4], "flavour": "Small and bright, a little bitter at the skin and sweet inside. Dried on the sill they wrinkle up like tiny red purses.", "found": "The hedge along the south wall. The birds take half.", "pairs": ["red_tea", "silence_root"], "steep": "simmer 5 min", "note": "soak the dried ones first", "doodle": "cat", "discovered": true, "wash": [[168, 34, 26], [238, 104, 52], [70, 10, 18]], "images": {"plate": "ing/goji_plate.png", "card": "ing/goji_card.png", "thumb": "ing/goji_thumb.png"}, "blots": {"card": "ing/goji_card_blot.png", "thumb": "ing/goji_thumb_blot.png"}, "photo": null}, {"id": "mistberry", "name": "Mistberry", "section": "blossoms", "profile": [1, 4, 3, 2, 4], "flavour": "Dusky berries with a bloom like fog on a window. Tart first, then honeyed, then gone before you can name it.", "found": "Ashwood clearings, where the mist sits longest.", "pairs": ["jade_oolong", "ghostgill"], "steep": "crush, then 85°C", "note": "they stain. wear the old apron", "doodle": "moth", "discovered": true, "wash": [[70, 66, 144], [152, 160, 226], [26, 24, 58]], "images": {"plate": "ing/mistberry_plate.png", "card": "ing/mistberry_card.png", "thumb": "ing/mistberry_thumb.png"}, "blots": {"card": "ing/mistberry_card_blot.png", "thumb": "ing/mistberry_thumb_blot.png"}, "photo": null}, {"id": "honey", "name": "Wild Honey", "section": "blossoms", "profile": [4, 3, 2, 2, 5], "flavour": "From the hive in the hollow ash. Thick and dark, it tastes of chestnut flowers and a little of smoke.", "found": "The hollow ash past the forest hut. Bring smoke and patience.", "pairs": ["hojicha", "matcha"], "steep": "stir in, never boil", "note": "the hedgehog steals it. count the jars", "doodle": "hedgehog_stove", "discovered": true, "wash": [[214, 134, 28], [252, 216, 104], [120, 56, 14]], "images": {"plate": "ing/honey_plate.png", "card": "ing/honey_card.png", "thumb": "ing/honey_thumb.png"}, "blots": {"card": "ing/honey_card_blot.png", "thumb": "ing/honey_thumb_blot.png"}, "photo": null}, {"id": "mint", "name": "Fresh Mint", "section": "blossoms", "profile": [0, 3, 5, 1, 1], "flavour": "Cool as a draught under the door. Bruise one leaf between your fingers before it goes in. Never chop it.", "found": "Wild in the gutter by the back door. Don't tell it.", "pairs": ["sencha", "silence_root"], "steep": "80°C · 3 min", "note": "it will take the whole garden if you let it", "doodle": "leaf_study", "discovered": true, "wash": [[40, 124, 74], [116, 192, 104], [14, 60, 48]], "images": {"plate": "ing/mint_plate.png", "card": "ing/mint_card.png", "thumb": "ing/mint_thumb.png"}, "blots": {"card": "ing/mint_card_blot.png", "thumb": "ing/mint_thumb_blot.png"}, "photo": null}, {"id": "moon_jasmine", "name": "Moon Jasmine", "section": "blossoms", "discovered": false, "profile": [1, 5, 3, 1, 4], "flavour": "", "found": "", "hint": "Opens only at night, somewhere along the river.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[204, 204, 210], [252, 250, 244], [110, 112, 128]], "images": {"plate": "ing/moon_jasmine_plate.png", "card": "ing/moon_jasmine_card.png", "thumb": "ing/moon_jasmine_thumb.png"}, "blots": {"card": "ing/moon_jasmine_card_blot.png", "thumb": "ing/moon_jasmine_thumb_blot.png"}, "photo": null}, {"id": "silence_root", "name": "Silence Root", "section": "forest", "profile": [1, 5, 1, 5, 1], "flavour": "Bone-white root that hushes a busy head. Shave one curl into the pot. It tastes of cold earth and clean linen.", "found": "Under the dead ash in the Ashwood. Dried on the beam.", "pairs": ["mint", "goji"], "steep": "95°C · 6 min", "note": "one curl. two and the guest sleeps at the counter", "doodle": "leaf_study", "discovered": true, "wash": [[136, 146, 148], [218, 222, 214], [62, 68, 76]], "images": {"plate": "ing/silence_root_plate.png", "card": "ing/silence_root_card.png", "thumb": "ing/silence_root_thumb.png"}, "blots": {"card": "ing/silence_root_card_blot.png", "thumb": "ing/silence_root_thumb_blot.png"}, "photo": null}, {"id": "ghostgill", "name": "Ghostgill", "section": "forest", "profile": [1, 4, 2, 4, 2], "flavour": "Pale as mist, with gills you can see through. Mild and cool, like a cellar on a summer afternoon.", "found": "North side of fallen logs, Ashwood.", "pairs": ["mistberry", "hojicha"], "steep": "dry first, 90°C", "note": "never the ones that glow green", "doodle": "moth", "discovered": true, "wash": [[146, 150, 170], [218, 220, 230], [70, 76, 98]], "images": {"plate": "ing/ghostgill_plate.png", "card": "ing/ghostgill_card.png", "thumb": "ing/ghostgill_thumb.png"}, "blots": {"card": "ing/ghostgill_card_blot.png", "thumb": "ing/ghostgill_thumb_blot.png"}, "photo": null}, {"id": "ashpuff", "name": "Ashpuff", "section": "forest", "profile": [3, 3, 1, 5, 3], "flavour": "Squeeze one and it sighs out grey dust. Earthy and a little sweet. Toast it first or it tastes of the floor.", "found": "Grey clearings, the morning after rain.", "pairs": ["red_tea", "honey"], "steep": "toast, then 95°C", "note": "do not sneeze near the jar", "doodle": "steam", "discovered": true, "wash": [[90, 80, 78], [150, 138, 126], [46, 40, 44]], "images": {"plate": "ing/ashpuff_plate.png", "card": "ing/ashpuff_card.png", "thumb": "ing/ashpuff_thumb.png"}, "blots": {"card": "ing/ashpuff_card_blot.png", "thumb": "ing/ashpuff_thumb_blot.png"}, "photo": null}, {"id": "ash_syrup", "name": "Ash Syrup", "section": "forest", "profile": [4, 3, 2, 3, 5], "flavour": "Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow nobody can explain.", "found": "The tribe's tapping trees, early spring.", "pairs": ["hojicha", "red_tea"], "steep": "one drop, stirred", "note": "trade: two cups for a pail", "doodle": "kettle", "discovered": true, "wash": [[210, 120, 52], [255, 218, 138], [98, 40, 30]], "images": {"plate": "ing/ash_syrup_plate.png", "card": "ing/ash_syrup_card.png", "thumb": "ing/ash_syrup_thumb.png"}, "blots": {"card": "ing/ash_syrup_card_blot.png", "thumb": "ing/ash_syrup_thumb_blot.png"}, "photo": null}, {"id": "lantern_cap", "name": "Lantern Cap", "section": "forest", "profile": [4, 2, 4, 3, 3], "flavour": "Glows amber on a dark night. Brewed, it tastes of roast chestnut, and the cup glows faintly for a minute.", "found": "Old logs by the hut step.", "pairs": ["ash_syrup", "hojicha"], "steep": "90°C · 4 min", "note": "good for the night shift. bad for sleeping", "doodle": "cat", "discovered": true, "wash": [[210, 118, 36], [255, 216, 120], [96, 38, 18]], "images": {"plate": "ing/lantern_cap_plate.png", "card": "ing/lantern_cap_card.png", "thumb": "ing/lantern_cap_thumb.png"}, "blots": {"card": "ing/lantern_cap_card_blot.png", "thumb": "ing/lantern_cap_thumb_blot.png"}, "photo": null}, {"id": "heartbark", "name": "Violet Heartbark", "section": "forest", "discovered": false, "profile": [3, 4, 2, 4, 2], "flavour": "", "found": "", "hint": "Only where the forest spirits once lived.", "pairs": [], "steep": "", "note": "", "doodle": "", "wash": [[104, 50, 148], [190, 134, 228], [40, 20, 62]], "images": {"plate": "ing/heartbark_plate.png", "card": "ing/heartbark_card.png", "thumb": "ing/heartbark_thumb.png"}, "blots": {"card": "ing/heartbark_card_blot.png", "thumb": "ing/heartbark_thumb_blot.png"}, "photo": null}], "recipes": [{"id": "hearthside", "name": "Hearthside Hojicha", "mastered": true, "tea": ["roast", 1], "glaze": "jade", "ingredients": ["hojicha", "honey", "ash_syrup"], "temp": "90°C", "time": "45 s", "steps": ["Warm the pot with a splash from the kettle.", "Toast the hojicha again, ten breaths in the dry pan.", "Steep, then stir in honey and a single drop of syrup."], "note": "The regulars ask for it by name.", "tea_wash": [[120, 64, 36], [88, 44, 28], [34, 16, 14]]}, {"id": "autumn_lane", "name": "Autumn Lane Oolong", "mastered": true, "tea": ["osman", 2], "glaze": "stone", "ingredients": ["jade_oolong", "osmanthus"], "temp": "90°C", "time": "2 min", "steps": ["Rinse the pearls once and pour it away.", "Add the blossoms on top, never under.", "Five short steeps. The third is the best."], "note": "Serve in the thin cups.", "tea_wash": [[252, 196, 90], [242, 154, 46], [168, 72, 18]]}, {"id": "quiet_forest", "name": "Quiet Forest", "mastered": false, "tea": ["ghost", 1], "glaze": "indigo", "ingredients": ["silence_root", "ghostgill", "mistberry"], "temp": "95°C", "time": "6 min", "steps": ["Shave one curl of root into the pot.", "Add the dried ghostgill and simmer low.", "Crush three mistberries into the cup, pour over."], "note": "Still too bitter. Less root next time?", "tea_wash": [[186, 188, 204], [146, 150, 170], [70, 76, 98]]}, {"id": "morning_mint", "name": "Morning Mint Sencha", "mastered": false, "tea": ["sencha", 4], "glaze": "hinoki", "ingredients": ["sencha", "mint", "honey"], "temp": "70°C", "time": "1 min", "steps": ["Bruise two mint leaves in your palm.", "Steep the sencha cool and quick.", "Honey only if the guest looks tired."], "note": "For the ferryman, first thing.", "tea_wash": [[156, 190, 90], [108, 156, 66], [44, 94, 50]]}], "notes": ["The stove spirit sleeps in the embers after closing. Do not poke. Leave a pinch of hojicha on the hearthstone and it wakes up kind.", "East well for green teas. Rain barrel for roasted.", "The goat-dragon at the window likes his matcha thick enough to stand a whisk in.", "The kettle lid rattles four times, then a fifth, softer. Pour on the fifth.", "Mistberries stain everything. Wear the old apron.", "Owed: three cups to the river ferryman.", "Lantern caps only after dusk. Thank them before you cut; they keep their glow longer."]};
 const EMBED_FONTS = {"body":{"height":9,"line":10,"glyphs":{"A":{"rows":[".###.","#...#","#...#","#####","#...#","#...#","#...#"],"top":0},"B":{"rows":["####.","#...#","#...#","####.","#...#","#...#","####."],"top":0},"C":{"rows":[".###.","#...#","#....","#....","#....","#...#",".###."],"top":0},"D":{"rows":["####.","#...#","#...#","#...#","#...#","#...#","####."],"top":0},"E":{"rows":["#####","#....","#....","####.","#....","#....","#####"],"top":0},"F":{"rows":["#####","#....","#....","####.","#....","#....","#...."],"top":0},"G":{"rows":[".###.","#...#","#....","#.###","#...#","#...#",".####"],"top":0},"H":{"rows":["#...#","#...#","#...#","#####","#...#","#...#","#...#"],"top":0},"I":{"rows":["###",".#.",".#.",".#.",".#.",".#.","###"],"top":0},"J":{"rows":["..###","...#.","...#.","...#.","...#.","#..#.",".##.."],"top":0},"K":{"rows":["#...#","#..#.","#.#..","##...","#.#..","#..#.","#...#"],"top":0},"L":{"rows":["#....","#....","#....","#....","#....","#....","#####"],"top":0},"M":{"rows":["#...#","##.##","#.#.#","#.#.#","#...#","#...#","#...#"],"top":0},"N":{"rows":["#...#","##..#","#.#.#","#.#.#","#..##","#...#","#...#"],"top":0},"O":{"rows":[".###.","#...#","#...#","#...#","#...#","#...#",".###."],"top":0},"P":{"rows":["####.","#...#","#...#","####.","#....","#....","#...."],"top":0},"Q":{"rows":[".###.","#...#","#...#","#...#","#.#.#","#..#.",".##.#"],"top":0},"R":{"rows":["####.","#...#","#...#","####.","#.#..","#..#.","#...#"],"top":0},"S":{"rows":[".###.","#...#","#....",".###.","....#","#...#",".###."],"top":0},"T":{"rows":["#####","..#..","..#..","..#..","..#..","..#..","..#.."],"top":0},"U":{"rows":["#...#","#...#","#...#","#...#","#...#","#...#",".###."],"top":0},"V":{"rows":["#...#","#...#","#...#","#...#",".#.#.",".#.#.","..#.."],"top":0},"W":{"rows":["#...#","#...#","#...#","#.#.#","#.#.#","##.##","#...#"],"top":0},"X":{"rows":["#...#","#...#",".#.#.","..#..",".#.#.","#...#","#...#"],"top":0},"Y":{"rows":["#...#","#...#",".#.#.","..#..","..#..","..#..","..#.."],"top":0},"Z":{"rows":["#####","....#","...#.","..#..",".#...","#....","#####"],"top":0},"0":{"rows":[".##.","#..#","#.##","##.#","#..#","#..#",".##."],"top":0},"1":{"rows":[".#.","##.",".#.",".#.",".#.",".#.","###"],"top":0},"2":{"rows":[".##.","#..#","...#","..#.",".#..","#...","####"],"top":0},"3":{"rows":["###.","...#","...#",".##.","...#","...#","###."],"top":0},"4":{"rows":["...#","..##",".#.#","#..#","####","...#","...#"],"top":0},"5":{"rows":["####","#...","###.","...#","...#","#..#",".##."],"top":0},"6":{"rows":[".##.","#...","#...","###.","#..#","#..#",".##."],"top":0},"7":{"rows":["####","...#","..#.","..#.",".#..",".#..",".#.."],"top":0},"8":{"rows":[".##.","#..#","#..#",".##.","#..#","#..#",".##."],"top":0},"9":{"rows":[".##.","#..#","#..#",".###","...#","...#",".##."],"top":0},"?":{"rows":[".##.","#..#","...#","..#.",".#..","....",".#.."],"top":0},"!":{"rows":["#","#","#","#","#",".","#"],"top":0},"&":{"rows":[".##..","#..#.",".##..","#.#.#","#..#.","#..##",".##.#"],"top":0},"(":{"rows":[".#","#.","#.","#.","#.","#.",".#"],"top":0},")":{"rows":["#.",".#",".#",".#",".#",".#","#."],"top":0},"/":{"rows":["...#","...#","..#.","..#.",".#..","#...","#..."],"top":0},"'":{"rows":["#","#"],"top":0},"\"":{"rows":["#.#","#.#"],"top":0},"%":{"rows":["##..#","##.#.","...#.","..#..",".#...",".#.##","#..##"],"top":0},"#":{"rows":[".#.#.","#####",".#.#.",".#.#.",".#.#.","#####",".#.#."],"top":0},"a":{"rows":[".##.","...#",".###","#..#",".###"],"top":2},"c":{"rows":[".###","#...","#...","#...",".###"],"top":2},"e":{"rows":[".##.","#..#","####","#...",".###"],"top":2},"m":{"rows":["####.","#.#.#","#.#.#","#.#.#","#.#.#"],"top":2},"n":{"rows":["###.","#..#","#..#","#..#","#..#"],"top":2},"o":{"rows":[".##.","#..#","#..#","#..#",".##."],"top":2},"r":{"rows":["#.##","##..","#...","#...","#..."],"top":2},"s":{"rows":[".###","#...",".##.","...#","###."],"top":2},"u":{"rows":["#..#","#..#","#..#","#..#",".###"],"top":2},"v":{"rows":["#...#","#...#",".#.#.",".#.#.","..#.."],"top":2},"w":{"rows":["#...#","#...#","#.#.#","#.#.#",".#.#."],"top":2},"x":{"rows":["#..#","#..#",".##.","#..#","#..#"],"top":2},"z":{"rows":["####","...#",".##.","#...","####"],"top":2},"b":{"rows":["#...","#...","###.","#..#","#..#","#..#","###."],"top":0},"d":{"rows":["...#","...#",".###","#..#","#..#","#..#",".###"],"top":0},"f":{"rows":["..##",".#..",".#..","###.",".#..",".#..",".#.."],"top":0},"h":{"rows":["#...","#...","###.","#..#","#..#","#..#","#..#"],"top":0},"i":{"rows":["#",".","#","#","#","#","#"],"top":0},"k":{"rows":["#...","#...","#..#","#.#.","##..","#.#.","#..#"],"top":0},"l":{"rows":["#.","#.","#.","#.","#.","#.",".#"],"top":0},"t":{"rows":["....",".#..","###.",".#..",".#..",".#..","..##"],"top":0},"g":{"rows":[".###","#..#","#..#","#..#",".###","...#",".##."],"top":2},"p":{"rows":["###.","#..#","#..#","#..#","###.","#...","#..."],"top":2},"q":{"rows":[".###","#..#","#..#","#..#",".###","...#","...#"],"top":2},"y":{"rows":["#..#","#..#","#..#","#..#",".###","...#",".##."],"top":2},".":{"rows":["#"],"top":6},",":{"rows":[".#","#."],"top":6},":":{"rows":["#",".",".",".","#"],"top":2},";":{"rows":[".#","..","..","..",".#","#."],"top":2},"-":{"rows":["###"],"top":4},"+":{"rows":[".#.","###",".#."],"top":3},"=":{"rows":["###","...","###"],"top":3},"*":{"rows":["#.#",".#.","#.#"],"top":1},"~":{"rows":[".#.#","#.#."],"top":4},">":{"rows":["#..",".#.","..#",".#.","#.."],"top":2},"<":{"rows":["..#",".#.","#..",".#.","..#"],"top":2},"°":{"rows":[".#.","#.#",".#."],"top":0},"·":{"rows":["#"],"top":4},"–":{"rows":["####"],"top":4},"j":{"rows":["..#","...","..#","..#","..#","..#","..#","#.#",".#."],"top":0}," ":{"rows":["..."],"top":0}}},"display":{"height":11,"line":14,"glyphs":{"A":{"rows":["....#....","...##....","...###...","..#.##...","..#.##...","..#..##..",".######..",".#...##..","#....##..","###.####."],"top":0},"B":{"rows":["#####...",".##..#..",".##..##.",".##..#..",".####...",".##..#..",".##..##.",".##..##.",".##..#..","#####..."],"top":0},"C":{"rows":["..####.",".##...#","##....#","##.....","##.....","##.....","##.....","##....#",".##..#.","..###.."],"top":0},"D":{"rows":["#####...",".##..#..",".##...#.",".##...##",".##...##",".##...##",".##...##",".##...#.",".##..#..","#####..."],"top":0},"E":{"rows":["#######",".##...#",".##....",".##..#.",".#####.",".##..#.",".##....",".##....",".##...#","#######"],"top":0},"F":{"rows":["#######",".##...#",".##....",".##..#.",".#####.",".##..#.",".##....",".##....",".##....","####..."],"top":0},"G":{"rows":["..####..",".##...#.","##.....#","##......","##......","##..####","##....##","##....##",".##...##","..####.."],"top":0},"H":{"rows":["####.####",".##...##.",".##...##.",".##...##.",".#######.",".##...##.",".##...##.",".##...##.",".##...##.","####.####"],"top":0},"I":{"rows":["####",".##.",".##.",".##.",".##.",".##.",".##.",".##.",".##.","####"],"top":0},"J":{"rows":["..####","...##.","...##.","...##.","...##.","...##.","...##.","#..##.","#..##.",".###.."],"top":0},"K":{"rows":["####.###",".##...#.",".##..#..",".##.#...",".####...",".##.##..",".##..##.",".##..##.",".##...##","####.###"],"top":0},"L":{"rows":["####...",".##....",".##....",".##....",".##....",".##....",".##....",".##...#",".##..##","#######"],"top":0},"M":{"rows":["###.....###",".##.....##.",".###...###.",".#.##.#.##.",".#.##.#.##.",".#..##..##.",".#..##..##.",".#..#...##.",".#......##.","###....####"],"top":0},"N":{"rows":["###...###",".##....#.",".###...#.",".#.##..#.",".#.##..#.",".#..##.#.",".#..##.#.",".#...###.",".#....##.","###....#."],"top":0},"O":{"rows":["..####..",".##..##.","##....##","##....##","##....##","##....##","##....##","##....##",".##..##.","..####.."],"top":0},"P":{"rows":["######..",".##...#.",".##...##",".##...##",".##...#.",".#####..",".##.....",".##.....",".##.....","####...."],"top":0},"Q":{"rows":["..####..",".##..##.","##....##","##....##","##....##","##....##","##.##.##",".##.###.","..####..",".....##.","......##"],"top":0},"R":{"rows":["######..",".##...#.",".##...##",".##...##",".##...#.",".#####..",".##.##..",".##..##.",".##..##.","####..##"],"top":0},"S":{"rows":[".####.#","##...##","##....#",".##....","..###..","....##.",".....##","#....##","##..##.","#.###.."],"top":0},"T":{"rows":["########","#..##..#","...##...","...##...","...##...","...##...","...##...","...##...","...##...","..####.."],"top":0},"U":{"rows":["####.###",".##...#.",".##...#.",".##...#.",".##...#.",".##...#.",".##...#.",".##...#.","..##.#..","...##..."],"top":0},"V":{"rows":["####..###",".##....#.",".##....#.","..##..#..","..##..#..","..##..#..","...##.#..","...###...","....##...","....#...."],"top":0},"W":{"rows":["###.####.###",".##..##...#.",".##..##...#.",".##..###..#.","..##.#.##.#.","..##.#.##.#.","..####..###.","...###..##..","...##....#..","...#.....#.."],"top":0},"X":{"rows":["####..###",".##....#.","..##..#..","..##.#...","...###...","...###...","..#.##...",".#...##..",".#...##..","###.####."],"top":0},"Y":{"rows":["####..###",".##....#.","..##..#..","..##..#..","...####..","....##...","....##...","....##...","....##...","...####.."],"top":0},"Z":{"rows":["#######","#....##","....##.","...##..","...##..","..##...","..##...",".##....","##....#","#######"],"top":0},"?":{"rows":[".####.","##..##","##..##","....##","...##.","..##..","..##..","......","..##..","..##.."],"top":0},"&":{"rows":["..##....",".#..#...",".#..#...","..##....",".###..#.","#..##.#.","#...##..","#...##..","##..###.",".###..##"],"top":0},"'":{"rows":["##","##",".#","#."],"top":0},"-":{"rows":["....","....","....","....","####","####"],"top":0}," ":{"rows":["...."],"top":0}}}};
+const EMBED_SCENE = {"name": "Brewer's view (brew station)", "version": "brew-1", "native_resolution": [640, 360], "recommended_scale": "integer (3x -> 1920x1080), nearest-neighbour", "camera": {"kind": "one-point perspective, first person behind the counter", "vanishing_point": [320.0, 96.0], "focal_px": 260.0, "eye_height_m": 1.52, "counter_height_m": 0.9, "counter_near_y": 348, "counter_far_y": 207, "note": "world X right, height up, Z away from you; screen = VP + focal * (X, -(h - eye)) / Z"}, "loop": {"frames": 96, "fps": 10, "seconds": 9.6, "note": "every animation divides the 96-frame loop (fire / coals 12, spirit / heat 16), so frame = master_frame % frames"}, "draw_order": ["00_window_view", "10_room", "npc", "lantern_a", "lantern_b", "dust_motes", "20_bench", "61_fire_flicker_add", "62_brazier_flicker_add", "furnace_fire", "stove_heat_mouth", "hedgehog_spirit", "furnace_coals", "furnace_smoke", "brazier_coals", "kettle_steam", "herbs_overhead"], "layers": [{"name": "00_window_view", "file": "layers/00_window_view.png", "sheet": "layers/00_window_view_sheet.png", "x": 236, "y": 58, "w": 168, "h": 76, "frames": 96, "fps": 10, "sheet_cols": 12, "note": "the view out of the back window, framed for this camera: sky and a cumulus in the transom, the far snow range and the wooded far shore a little below eye level, the lake a calm band with their reflection (a rare glint), the flowering bank, a maple branch and a pine bough swinging on spring chains in the wind, a bird or two in bounding flight; draw it first, the room layer frames it"}, {"name": "10_room", "file": "layers/10_room.png", "x": 0, "y": 0, "w": 640, "h": 360, "frames": 1, "note": "the seating room across the counter: walls, window frame (panes clear), curtains, scrolls, tables, the doorway, the customer's stool; light baked in"}, {"name": "npc", "slot": true, "note": "customers go here (see anchors.customer_seat); grade them with lighting/grade_brew.png so they sit in the same light"}, {"name": "20_bench", "file": "layers/20_bench.png", "x": 0, "y": 0, "w": 640, "h": 360, "frames": 1, "note": "your counter, the furnace (mouth filled with the firebox dark) and every tool on the bench; light baked in at the low point of the fire / brazier flicker"}, {"name": "61_fire_flicker_add", "file": "lighting/61_fire_flicker_add_sheet.png", "sheet": "lighting/61_fire_flicker_add_sheet.png", "x": 0, "y": 51, "w": 322, "h": 309, "frames": 12, "fps": 10, "sheet_cols": 12, "blend": "add", "note": "the furnace light rising and falling with the fire sheet (frame k = fire frame k)"}, {"name": "62_brazier_flicker_add", "file": "lighting/62_brazier_flicker_add_sheet.png", "sheet": "lighting/62_brazier_flicker_add_sheet.png", "x": 169, "y": 140, "w": 141, "h": 191, "frames": 96, "fps": 10, "sheet_cols": 12, "blend": "add", "note": "the brazier light breathing with brazier_coals"}], "props": [{"name": "furnace_fire", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 12, "fps": 10, "file": "props/furnace/furnace_fire.png", "sheet": "props/furnace/furnace_fire_sheet.png", "sheet_cols": 12, "loop": true, "desc": "inside the furnace: firebrick, charred logs, the coal bed, flames at the sides (reused from remake/props/room1; the middle is left clear for the spirit)"}, {"name": "stove_heat_mouth", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 16, "fps": 10, "file": "props/furnace/stove_heat_mouth.png", "sheet": "props/furnace/stove_heat_mouth_sheet.png", "sheet_cols": 16, "loop": true, "desc": "heat shimmer inside the furnace mouth (remake stove_heat calm, clipped to the opening)"}, {"name": "hedgehog_spirit", "layer": "furnace", "x": 25, "y": 176, "w": 112, "h": 112, "frames": 16, "fps": 10, "file": "props/furnace/hedgehog_spirit.png", "sheet": "props/furnace/hedgehog_spirit_sheet.png", "sheet_cols": 16, "loop": true, "desc": "the hedgehog fire spirit sitting in the coals (ashwood_forest/hedgehog_spirit idle; every other anim of that set fits the same box: x, y = anchor - (56, 108))"}, {"name": "furnace_coals", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 12, "fps": 10, "file": "props/furnace/furnace_coals.png", "sheet": "props/furnace/furnace_coals_sheet.png", "sheet_cols": 12, "loop": true, "desc": "the front of the coal bed, drawn over the spirit's feet so she sits IN the coals"}, {"name": "lantern_a", "layer": "fx", "x": 207, "y": 0, "w": 64, "h": 75, "frames": 96, "fps": 10, "file": "props/lantern_a.png", "sheet": "props/lantern_a_sheet.png", "sheet_cols": 12, "loop": true, "desc": "paper lantern over the seating room (left): a damped pendulum kicked by the draughts, tassel lagging, flame shivering", "pivot": [239.4, -24.9]}, {"name": "lantern_b", "layer": "fx", "x": 369, "y": 0, "w": 64, "h": 78, "frames": 96, "fps": 10, "file": "props/lantern_b.png", "sheet": "props/lantern_b_sheet.png", "sheet_cols": 12, "loop": true, "desc": "paper lantern over the seating room (right, nearer the doorway, swings harder)", "pivot": [401.2, -22.0]}, {"name": "dust_motes", "layer": "fx", "x": 202, "y": 58, "w": 236, "h": 149, "frames": 96, "fps": 10, "file": "props/dust_motes.png", "sheet": "props/dust_motes_sheet.png", "sheet_cols": 12, "loop": true, "desc": "dust settling and wandering in the window light (behind the counter)"}, {"name": "furnace_smoke", "layer": "fx", "x": 6, "y": 132, "w": 152, "h": 76, "frames": 96, "fps": 10, "file": "props/furnace_smoke.png", "sheet": "props/furnace_smoke_sheet.png", "sheet_cols": 12, "loop": true, "desc": "a thin smoke leaking from the crown of the furnace arch, climbing the stone and spreading under the top slab"}, {"name": "brazier_coals", "layer": "fx", "x": 229, "y": 156, "w": 77, "h": 91, "frames": 96, "fps": 10, "file": "props/brazier_coals.png", "sheet": "props/brazier_coals_sheet.png", "sheet_cols": 12, "loop": true, "desc": "the coals behind the brazier's draught door and in the gap under the kettle, breathing with the draughts; sparks on the strong gusts"}, {"name": "kettle_steam", "layer": "fx", "x": 150, "y": 6, "w": 200, "h": 166, "frames": 96, "fps": 10, "file": "props/kettle_steam.png", "sheet": "props/kettle_steam_sheet.png", "sheet_cols": 12, "loop": true, "desc": "steam from the tetsubin spout and round its lid: buoyant puffs with drag and turbulence, chuffing with the boil, drawn left toward the flue"}, {"name": "herbs_overhead", "layer": "fx", "x": 0, "y": 0, "w": 640, "h": 64, "frames": 96, "fps": 10, "file": "props/herbs_overhead.png", "sheet": "props/herbs_overhead_sheet.png", "sheet_cols": 12, "loop": true, "desc": "bundles of drying herbs hung just over your head (foreground): pendulums with their sprigs swinging on after them"}], "anchors": {"brew_spot": {"x": 331, "y": 268, "tray_box": [284, 252, 96, 42], "note": "centre of the rattan coaster on the negoro tray: put the cup / pot here"}, "customer_seat": {"x": 323, "y": 193, "px_per_m": 130.0, "clip_y": 207, "note": "top of the stool cushion (where the customer sits), 2.0 m away; scale NPCs to about px_per_m (a 0.9 m seated customer is ~117 px tall from the cushion); draw them in the npc slot so the counter (its far edge at clip_y) hides their lap"}, "recipe_book_hotspot": {"x": 431, "y": 263, "w": 161, "h": 85, "polygon": [[493, 348], [593, 323], [512, 267], [432, 282]], "note": "the open brewing ledger at your right hand: click to open the recipe book"}, "hedgehog": {"x": 81, "y": 284, "sprite_xy": [25, 176], "sprite_wh": [112, 112], "sprite_anchor": [56, 108], "mouth_box": [26, 200, 112, 92], "note": "the spirit's feet in the coal bed; sprite top-left = sprite_xy (any hedgehog_spirit_* sheet); draw furnace_fire, stove_heat_mouth, the spirit, then furnace_coals"}, "kettle_spout": [300.5, 164.1], "ingredient_row": [357, 185, 92, 32], "window": {"box": [236, 58, 168, 76]}}, "lighting": {"grade_lut": "lighting/grade_brew.png", "note": "light is baked into the layers (warm firelight left, the brazier, the work lamp over your head, the two lanterns, cool window light behind); the *_add sheets are additive (canvas globalCompositeOperation \"lighter\")"}, "hedgehog_anims": "../ashwood_forest/hedgehog_spirit/hedgehog_spirit_<anim>_sheet.png (112x112 frames) - same sprite_xy for all"};     // the brew station's scene.json, for pages opened from disk
 
 const W = 640, H = 360;
 const PAGE_W = 268, PAGE_H = 296, BOARD_W = 276, BOARD_H = 310, SPINE_W = 10, TAB_W = 18, TEXW = PAGE_W + TAB_W;
@@ -737,6 +738,7 @@ const S = {
   mode: 'closed', spread: 0, bx: sp(CLOSED_BX), sheets: [], board: null, riffleTarget: null, queue: [],
   hover: null, mouse: { x: -50, y: -50, in: false }, coverHover: sp(0), clasp: sp(0),
   ribbon: null, dust: [], motes: [], time: 0, lastLand: -9, note: null,
+  lift: sp(1), drop: null, fade: 1,      // scene mode: 0 = lying on the counter, 1 = held up in front of you
 };
 function ribbonInit() {
   const n = 9, segl = 5;
@@ -801,6 +803,25 @@ function closeBook() {
   };
   S.board = b;
 }
+// ---- scene mode: the ledger lies open on the brewer's counter; you pick it up and set it back down
+function liftBook() {
+  if (S.mode !== 'scene') return;
+  S.mode = 'lifting'; S.lift.x = 0; S.lift.v = 0; S.fade = 0; S.drop = null; S.bx.x = 0; S.bx.v = 0;
+  // the ledger was already written in: its pages come up finished
+  for (const p of SPREADS[S.spread]) if (p && p.t0 === null) { p.t0 = S.time - 60; p.seen = true; }
+  // peeling it off the wood stirs the dust along its near edge
+  const P = hotspot().polygon;
+  puff(P[0][0], P[0][1] - 2, P[1][0], P[1][1] - 2, 18, 26, 0);
+  ribbonKick(-70);
+}
+function lowerBook() {
+  if (S.mode !== 'open' || S.sheets.some(s => s.kind === 'turn')) return;
+  S.sheets = []; S.note = null;
+  S.mode = 'lowering';
+  // a small lift to clear the hand, then it falls back to the counter under its own weight
+  S.lift.v = 0.55; S.drop = { hits: 0, rest: 0 }; S.fade = 1;
+  ribbonKick(60);
+}
 function goTo(target) {
   target = clamp(target, 0, SPREADS.length - 1);
   if (S.mode !== 'open') return;
@@ -840,6 +861,7 @@ function pageAt(mx, my) {
   return null;
 }
 function hitTest(mx, my) {
+  if (S.mode === 'scene') return inPoly(mx, my, hotspot().polygon) ? { k: 'ledger' } : null;
   if (S.mode === 'closed') {
     const ox = Math.round(S.bx.x);
     if (mx > ox + SPINE - SPINE_W && mx < ox + SPINE + BOARD_W && my > BOARD_Y && my < BOARD_Y + BOARD_H) return { k: 'cover' };
@@ -849,6 +871,8 @@ function hitTest(mx, my) {
   const ox = Math.round(S.bx.x);
   // clasp
   if (mx > ox + 588 && mx < ox + 616 && my > 326 && my < 348) return { k: 'clasp' };
+  // in the scene, a click on the room around the book sets it back down
+  if (SCENE && (mx < 30 || mx > 612 || my < 20 || my > 352)) return { k: 'away' };
   // tabs
   for (const t of TABS) {
     const onRight = t.spread >= S.spread;
@@ -872,7 +896,8 @@ function click(mx, my) {
   const h = hitTest(mx, my);
   if (!h) return;
   if (h.k === 'cover') openBook();
-  else if (h.k === 'clasp') closeBook();
+  else if (h.k === 'ledger') liftBook();
+  else if (h.k === 'clasp' || h.k === 'away') SCENE ? lowerBook() : closeBook();
   else if (h.k === 'tab') goTo(h.t.spread);
   else if (h.k === 'link') goTo(h.l.recipe ? recipeSpread[h.l.recipe] : TABS[h.l.tab].spread);
   else if (h.k === 'corner') goTo(S.spread + h.dir);
@@ -909,14 +934,49 @@ function hover(mx, my) {
 }
 
 // ------------------------------------------------------------------------------------------ simulation
+const LIFT_K = 70, LIFT_C = 11.5, LOWER_G = 7.5, LOWER_E = 0.2, LIFT_FULL = 0.9, LIFT_RISE = 140;
+function liftStep(dt) {
+  const L = S.lift;
+  if (S.mode === 'lifting') {
+    // the hand brings it up to reading height: a stiff, slightly underdamped spring (about 5% overshoot)
+    // the hand's target eases off the counter (it has to get under the book first), the book follows on a spring
+    S.drop = S.drop || { t: 0 }; S.drop.t += dt;
+    const u = Math.min(1, S.drop.t / 0.22), tgt = 1 - (1 - u) * (1 - u);
+    spring(L, tgt, LIFT_K, LIFT_C, dt);
+    S.fade = clamp(L.x / 0.08, 0, 1);
+    if (u >= 1 && Math.abs(L.x - 1) < 0.003 && Math.abs(L.v) < 0.06) { L.x = 1; L.v = 0; S.mode = 'open'; S.fade = 1; S.drop = null; }
+  } else if (S.mode === 'lowering') {
+    const d = S.drop;
+    if (d.hits === 0 || L.x > 0 || Math.abs(L.v) > 0.05) {
+      L.v -= LOWER_G * dt; L.x += L.v * dt;
+      if (L.x < 0) {
+        L.x = 0;
+        if (L.v < -0.25) {
+          if (d.hits === 0) {
+            // the boards slap the wood: dust jumps out from under all four edges
+            const P = hotspot().polygon, pw = clamp(-L.v / 4, 0.4, 1.2);
+            for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; puff(a[0], a[1], b[0], b[1], Math.round(16 * pw), 34 * pw, i === 3 ? -1 : i === 1 ? 1 : 0); }
+            ribbonKick(-40);
+          }
+          L.v = -L.v * LOWER_E; d.hits++;
+        } else L.v = 0;
+      }
+    } else {
+      // settled: the held book hands over to the painted one on the counter
+      S.fade = Math.max(0, S.fade - dt / 0.22);
+      if (S.fade <= 0) { S.mode = 'scene'; L.x = 0; S.drop = null; }
+    }
+  } else if (S.mode === 'scene') { L.x = 0; L.v = 0; S.fade = 0; }
+  else { L.x = 1; L.v = 0; S.fade = 1; }
+}
 function simStep(dt) {
   S.time += dt;
   // book slides into place (the brewer's hand pulls it over)
-  const bxTarget = (S.mode === 'closed' || (S.mode === 'closing' && S.board && S.board.done)) ? CLOSED_BX : 0;
-  if (S.mode === 'opening' || S.mode === 'open') spring(S.bx, 0, 70, 13, dt);
+  if (SCENE) { S.bx.x = 0; S.bx.v = 0; liftStep(dt); }
+  else if (S.mode === 'opening' || S.mode === 'open') spring(S.bx, 0, 70, 13, dt);
   else if (S.mode === 'closing') { if (S.board.impacts > 0) spring(S.bx, CLOSED_BX, 60, 12, dt); }
   else spring(S.bx, CLOSED_BX, 60, 12, dt);
-  spring(S.coverHover, S.mode === 'closed' && S.hover && S.hover.k === 'cover' ? 1 : 0, 220, 14, dt);
+  spring(S.coverHover, (S.mode === 'closed' || S.mode === 'scene') && S.hover && (S.hover.k === 'cover' || S.hover.k === 'ledger') ? 1 : 0, 220, 14, dt);
   spring(S.clasp, S.hover && S.hover.k === 'clasp' ? 1 : 0, 400, 16, dt);
   if (S.board) {
     S.board.step(dt); S.board.onStep && S.board.onStep();
@@ -1100,15 +1160,192 @@ function halfTexture() {
   cx.translate(TW, 0); cx.scale(-1, 1); cx.drawImage(nat, 0, 0);
   return cv;
 }
+/* ---- the brew station behind the book: drawn from its own scene.json (layers, sprite sheets, additive
+   light), on the book's clock so recordings stay deterministic */
+let SCENE = null, SCENE_BASE = '';
+const SCENE_ITEMS = {}, SCENE_IMG = {};
+function drawScene(c, t) {
+  const loop = SCENE.loop.frames, f = Math.floor(t * SCENE.loop.fps) % loop;
+  for (const n of SCENE.draw_order) {
+    const it = SCENE_ITEMS[n], im = SCENE_IMG[n];
+    if (!it || !im) continue;
+    const k = (it.frames || 1) > 1 ? f % it.frames : 0, cols = it.sheet_cols || 1;
+    const sx = it.sheet && it.frames > 1 ? (k % cols) * it.w : 0, sy = it.sheet && it.frames > 1 ? Math.floor(k / cols) * it.h : 0;
+    c.globalCompositeOperation = it.blend === 'add' ? 'lighter' : 'source-over';
+    c.drawImage(im, sx, sy, it.w, it.h, it.x, it.y, it.w, it.h);
+    // while the ledger is off the counter, the bare wood under it shows (lit by the layers above)
+    if (n === '20_bench' && S.fade > 0 && IMG.scene_patch) { c.globalAlpha = S.fade; c.drawImage(IMG.scene_patch, 0, 0); c.globalAlpha = 1; }
+  }
+  c.globalCompositeOperation = 'source-over';
+}
+function hotspot() { return SCENE && SCENE.anchors && SCENE.anchors.recipe_book_hotspot; }
+let GLOW = null;
+function makeGlow() {
+  // the warm catch-light on the ledger when you reach for it: crisp to the pixel, strongest on the pale
+  // paper, a bright rim along its edges
+  const P = hotspot().polygon, [g, gx] = mk(W, H);
+  let lum = null;
+  try {
+    const bench = SCENE_IMG['20_bench'];
+    const [t, tx] = mk(W, H); tx.drawImage(bench, 0, 0); lum = tx.getImageData(0, 0, W, H).data;
+  } catch (e) { lum = null; }                     // opened from disk the scene's pixels cannot be read: flat glow
+  const id = gx.createImageData(W, H), o = id.data;
+  const xs = P.map(q => q[0]), ys = P.map(q => q[1]);
+  const inside = (x, y) => inPoly(x + 0.5, y + 0.5, P);
+  for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
+    if (!inside(x, y)) continue;
+    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+    const i = (y * W + x) * 4;
+    const L = lum ? (lum[i] * 0.3 + lum[i + 1] * 0.55 + lum[i + 2] * 0.15) / 255 : 0.6;
+    const a = edge ? 0.55 : L > 0.62 ? 0.30 : L > 0.4 ? 0.16 : 0.07;
+    o[i] = 255; o[i + 1] = 196; o[i + 2] = 120; o[i + 3] = Math.round(a * 255);
+  }
+  gx.putImageData(id, 0, 0);
+  GLOW = g;
+}
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// homography from 4 source corners to 4 destination corners (for laying the book on the counter)
+function homography(src, dst) {
+  const A = [], bb = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); bb.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); bb.push(v);
+  }
+  for (let i = 0; i < 8; i++) {                    // gaussian elimination
+    let mx = i; for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[mx][i])) mx = r;
+    [A[i], A[mx]] = [A[mx], A[i]]; [bb[i], bb[mx]] = [bb[mx], bb[i]];
+    for (let r = 0; r < 8; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let k = i; k < 8; k++) A[r][k] -= f * A[i][k]; bb[r] -= f * bb[i]; }
+  }
+  const h = bb.map((v, i) => v / A[i][i]);
+  return (x, y) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+}
+const LIFT_SRC = [24, 18, 628, 354];               // the part of the book render that travels (boards, tabs, clasp, ribbon)
+const BOARD_RECT = [[SPINE - BOARD_W, BOARD_Y], [SPINE + BOARD_W, BOARD_Y], [SPINE + BOARD_W, BOARD_Y + BOARD_H], [SPINE - BOARD_W, BOARD_Y + BOARD_H]];
+let LIFT_Q0 = null;
+function liftStartQuad() {
+  // where the book's corners sit when it lies on the counter: the hotspot's quad (far-left, far-right,
+  // near-right, near-left) is the board; everything else hangs off it by the same projection
+  if (LIFT_Q0) return LIFT_Q0;
+  const p = hotspot().polygon;                     // listed near-left, near-right, far-right, far-left
+  const Hs = homography(BOARD_RECT, [p[3], p[2], p[1], p[0]]);
+  const [x0, y0, x1, y1] = LIFT_SRC;
+  LIFT_Q0 = [Hs(x0, y0), Hs(x1, y0), Hs(x1, y1), Hs(x0, y1)];
+  return LIFT_Q0;
+}
+const [bookCv, bookCx] = mk(W, H);
+const [bookLv, bookLvCx] = mk(W, H);
+const [bookHalf, bookHalfCx] = mk(W >> 1, H >> 1);
+const [warpCv, warpCx] = mk(W, H);
+function drawLiftedBook(c, p) {
+  // the open book in the hand: its four corners travel from the counter to the reading pose
+  bookCx.setTransform(1, 0, 0, 1, 0, 0); bookCx.clearRect(0, 0, W, H);
+  drawBook(bookCx, 0);
+  const Q0 = liftStartQuad(), [x0, y0, x1, y1] = LIFT_SRC;
+  const Q1 = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  // it grows to full size by p = 0.9 and from there only rises into place (overshooting a few pixels and
+  // settling), so the last, slowest part of the move is a crisp whole-pixel translation, never a resample
+  const s = clamp(p / LIFT_FULL, 0, 1), dy = LIFT_RISE * (1 - p) * s;
+  const Q = Q0.map((q, i) => [q[0] + (Q1[i][0] - q[0]) * s, q[1] + (Q1[i][1] - q[1]) * s + dy]);
+  // its shadow on the counter, where it came from: dark and tight near the wood, soft and faint higher up
+  const lift = clamp(p, 0, 1), sh = Math.pow(1 - lift, 1.5);
+  if (sh > 0.02) {
+    const P = hotspot().polygon, cx = P.reduce((a, q) => a + q[0], 0) / 4, cy = P.reduce((a, q) => a + q[1], 0) / 4;
+    for (const [grow, al] of [[1.18 + lift * 0.5, 0.18], [1.0 + lift * 0.3, 0.32]]) {
+      c.fillStyle = `rgba(20,8,8,${(al * sh * S.fade).toFixed(3)})`;
+      c.beginPath(); P.forEach((q, i) => { const x = cx + (q[0] - cx) * grow + lift * 18, y = cy + (q[1] - cy) * grow + lift * 10; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.fill();
+    }
+  }
+  if (s >= 1) { c.save(); c.globalAlpha = S.fade; c.drawImage(bookCv, 0, Math.round(dy)); c.restore(); return; }
+  // resample the book once to about the size it is drawn at (area-averaged), then warp that copy row by
+  // row at close to 1:1, so a shrinking book doesn't break into moire bands of skipped rows
+  const d = (A, B) => Math.hypot(A[0] - B[0], A[1] - B[1]);
+  const scl = Math.max(d(Q[0], Q[1]) / (x1 - x0), d(Q[3], Q[2]) / (x1 - x0), d(Q[0], Q[3]) / (y1 - y0), d(Q[1], Q[2]) / (y1 - y0));
+  // (the paper's 1px dithers would beat against any scale near 1, so they are first averaged 2x2: a
+  // shrinking book reads soft for a moment instead of crawling with bands)
+  const sc = clamp(scl, 0.08, 0.999);
+  let src, k;
+  bookHalfCx.clearRect(0, 0, W >> 1, H >> 1); bookHalfCx.imageSmoothingEnabled = true; bookHalfCx.imageSmoothingQuality = 'high';
+  bookHalfCx.drawImage(bookCv, 0, 0, W >> 1, H >> 1);
+  if (sc > 0.5) { src = bookHalf; k = 2; }
+  else {
+    bookLvCx.setTransform(1, 0, 0, 1, 0, 0); bookLvCx.clearRect(0, 0, W, H);
+    bookLvCx.imageSmoothingEnabled = true; bookLvCx.imageSmoothingQuality = 'high';
+    bookLvCx.drawImage(bookCv, 0, 0, Math.ceil(W * sc), Math.ceil(H * sc));
+    src = bookLv; k = 1 / sc;
+  }
+  // bands of a few rows, each an affine piece of the projection, filtered; drawn opaque into a scratch
+  // canvas (the bands overlap by a row) and then laid over the scene at the hand-over fade
+  const Hm = homography(Q1, Q), N = 6;
+  warpCx.setTransform(1, 0, 0, 1, 0, 0); warpCx.clearRect(0, 0, W, H);
+  warpCx.imageSmoothingEnabled = true; warpCx.imageSmoothingQuality = 'medium';
+  const sx0 = x0 / k, sw = (x1 - x0) / k;
+  for (let v = Math.floor(y0 / k); v < y1 / k; v += N) {
+    const L = Hm(x0, v * k), R = Hm(x1, v * k), Ln = Hm(x0, (v + N) * k);
+    const a = (R[0] - L[0]) / sw, b = (R[1] - L[1]) / sw, cc = (Ln[0] - L[0]) / N, dd = (Ln[1] - L[1]) / N;
+    warpCx.setTransform(a, b, cc, dd, L[0] - a * sx0 - cc * v, L[1] - b * sx0 - dd * v);
+    warpCx.drawImage(src, sx0, v, sw, N + 1, sx0, v, sw, N + 1);
+  }
+  warpCx.setTransform(1, 0, 0, 1, 0, 0);
+  c.save(); c.globalAlpha = S.fade; c.drawImage(warpCv, 0, 0);
+  c.restore();
+}
 function render() {
   const c = ctx;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.imageSmoothingEnabled = false;
-  // the counter the book lies on
-  const bg = IMG.background;
-  if (bg) c.drawImage(bg, 0, 0, W, H); else { c.fillStyle = '#2a1a16'; c.fillRect(0, 0, W, H); }
-  c.fillStyle = `rgba(12,6,8,${BOOK.config.background_dim})`; c.fillRect(0, 0, W, H);
-  const ox = Math.round(S.bx.x);
+  const lifting = S.mode === 'lifting' || S.mode === 'lowering';
+  const up = SCENE ? clamp(S.lift.x, 0, 1) : 1;   // how far the book is out of the scene and in front of you
+  if (SCENE) {
+    drawScene(c, S.time);
+    if (S.mode === 'scene') {
+      // the ledger on the counter warms when you reach for it
+      const g = clamp(S.coverHover.x, 0, 1.2);
+      if (g > 0.01 && GLOW) {
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, g);
+        c.drawImage(GLOW, 0, 0);
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+      }
+    }
+  } else {
+    const bg = IMG.background;
+    if (bg) c.drawImage(bg, 0, 0, W, H); else { c.fillStyle = '#2a1a16'; c.fillRect(0, 0, W, H); }
+  }
+  c.fillStyle = `rgba(12,6,8,${(BOOK.config.background_dim * up).toFixed(3)})`; c.fillRect(0, 0, W, H);
+  if (lifting || (SCENE && S.mode === 'open' && S.lift.x < 1)) drawLiftedBook(c, S.lift.x);
+  else if (S.mode !== 'scene') drawBook(c, Math.round(S.bx.x));
+  // dust from the landings, then the motes in the lamp light, then the lamp's falloff
+  for (const d of S.dust) {
+    // motes of old paper and leather dust: bright where the lamp catches them, fading as they drift
+    const f = 1 - d.life / d.max;
+    const a = Math.min(1, f * 1.6) * (0.55 + 0.45 * d.b);
+    c.fillStyle = d.b > 0.6 ? `rgba(255,236,196,${(Math.round(a * 5) / 5).toFixed(2)})` : `rgba(214,190,152,${(Math.round(a * 5) / 5).toFixed(2)})`;
+    const x = Math.round(d.x), y = Math.round(d.y);
+    c.fillRect(x, y, d.s, d.s);
+    if (d.s === 2 && f > 0.5) { c.fillStyle = `rgba(214,190,152,${(a * 0.4).toFixed(2)})`; c.fillRect(x - 1, y, 1, 1); c.fillRect(x + 2, y + 1, 1, 1); c.fillRect(x, y - 1, 1, 1); }
+  }
+  if (up > 0.05) {
+    for (const m of S.motes) {
+      const beam = clamp(1 - Math.hypot((m.x - 220) / 330, (m.y - 110) / 230), 0, 1);
+      const tw = 0.5 + 0.5 * noise1(S.time * 0.7 + m.b * 50);
+      const a = Math.round(beam * tw * 4 * up) / 6; if (a <= 0) continue;
+      c.fillStyle = `rgba(255,232,186,${a})`; c.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+    }
+    if (IMG.vignette) { c.globalAlpha = up; c.drawImage(IMG.vignette, 0, 0); c.globalAlpha = 1; }
+    const fl = (0.035 + 0.02 * noise1(S.time * 2.1) + 0.012 * noise1(S.time * 7.3)) * up;
+    c.fillStyle = `rgba(255,170,90,${fl.toFixed(3)})`; c.fillRect(0, 0, W, H);
+  }
+  // the pointer: an ink nib
+  if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
+}
+function drawBook(c, ox) {
   const turning = S.sheets;
   if (S.mode === 'closed' || S.mode === 'opening') {
     bookShadow(c, ox, S.mode === 'closed' || (S.board && S.board.th < 1.4));
@@ -1117,7 +1354,6 @@ function render() {
     boardEdge(c, SPINE + ox, BOARD_W);
     drawStack(c, ox, 'R', SHEETS);
     if (S.mode === 'opening') {
-      const busy = new Set(S.sheets.map(s => s.i));
       const under = S.sheets.length ? Math.max(...S.sheets.map(s => s.i)) + 1 : 0;
       drawUnderTabs(c, ox, { left: 0, right: under }, new Set());
       drawStaticPage(c, SPREADS[under][1], 'R', ox, false);
@@ -1145,7 +1381,7 @@ function render() {
     boardEdge(c, SPINE + ox, BOARD_W);
     // which pages lie still under the moving leaves
     let leftIdx = S.spread, rightIdx = S.spread;
-    const movers = turning.filter(s => true);
+    const movers = turning;
     if (movers.length) { leftIdx = Math.min(...movers.map(s => s.i)); rightIdx = Math.max(...movers.map(s => s.i)) + 1; if (S.riffle) { leftIdx = Math.min(S.riffle.from, S.riffle.target); rightIdx = Math.max(S.riffle.from, S.riffle.target); } }
     const busy = new Set(movers.map(s => s.i));
     if (!closing) drawStack(c, ox, 'L', leftIdx);
@@ -1178,27 +1414,6 @@ function render() {
   }
   // ribbon bookmark hanging from the gutter
   drawRibbon(c, ox);
-  // dust from the landings, then the motes in the lamp light, then the lamp's falloff
-  for (const d of S.dust) {
-    // motes of old paper and leather dust: bright where the lamp catches them, fading as they drift
-    const f = 1 - d.life / d.max;
-    const a = Math.min(1, f * 1.6) * (0.55 + 0.45 * d.b);
-    c.fillStyle = d.b > 0.6 ? `rgba(255,236,196,${(Math.round(a * 5) / 5).toFixed(2)})` : `rgba(214,190,152,${(Math.round(a * 5) / 5).toFixed(2)})`;
-    const x = Math.round(d.x), y = Math.round(d.y);
-    c.fillRect(x, y, d.s, d.s);
-    if (d.s === 2 && f > 0.5) { c.fillStyle = `rgba(214,190,152,${(a * 0.4).toFixed(2)})`; c.fillRect(x - 1, y, 1, 1); c.fillRect(x + 2, y + 1, 1, 1); c.fillRect(x, y - 1, 1, 1); }
-  }
-  for (const m of S.motes) {
-    const beam = clamp(1 - Math.hypot((m.x - 220) / 330, (m.y - 110) / 230), 0, 1);
-    const tw = 0.5 + 0.5 * noise1(S.time * 0.7 + m.b * 50);
-    const a = Math.round(beam * tw * 4) / 6; if (a <= 0) continue;
-    c.fillStyle = `rgba(255,232,186,${a})`; c.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
-  }
-  if (IMG.vignette) c.drawImage(IMG.vignette, 0, 0);
-  const fl = 0.035 + 0.02 * noise1(S.time * 2.1) + 0.012 * noise1(S.time * 7.3);
-  c.fillStyle = `rgba(255,170,90,${fl.toFixed(3)})`; c.fillRect(0, 0, W, H);
-  // the pointer: an ink nib
-  if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
 }
 function drawSheet(c, s, ox) {
   const [X, Z] = s.columns();
@@ -1261,8 +1476,8 @@ screen.addEventListener('pointerdown', (e) => { const [x, y] = toNative(e); clic
 addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') goTo(S.spread + 1);
   else if (e.key === 'ArrowLeft') goTo(S.spread - 1);
-  else if (e.key === 'Escape') closeBook();
-  else if (e.key === 'Enter' || e.key === ' ') { if (S.mode === 'closed') openBook(); }
+  else if (e.key === 'Escape') SCENE ? lowerBook() : closeBook();
+  else if (e.key === 'Enter' || e.key === ' ') { if (S.mode === 'closed') openBook(); else if (S.mode === 'scene') liftBook(); }
 });
 
 // deterministic control for recordings and tests
@@ -1271,10 +1486,10 @@ window.LEDGER = {
   manual(on) { manual = on; if (!on) { last = null; requestAnimationFrame(frame); } },
   advance(dt) { const n = Math.round(dt / DT); for (let i = 0; i < n; i++) simStep(DT); render(); },
   pointer(x, y, type) { S.mouse.x = x; S.mouse.y = y; S.mouse.in = true; hover(x, y); if (type === 'down') click(x, y); },
-  jump(n) { S.mode = 'open'; S.board = null; S.sheets = []; S.bx.x = 0; S.bx.v = 0; S.spread = n; for (const pg of SPREADS[n]) if (pg) { pg.seen = true; pg.t0 = S.time; } render(); },
+  jump(n) { S.mode = 'open'; S.lift.x = 1; S.lift.v = 0; S.fade = 1; S.board = null; S.sheets = []; S.bx.x = 0; S.bx.v = 0; S.spread = n; for (const pg of SPREADS[n]) if (pg) { pg.seen = true; pg.t0 = S.time; } render(); },
   key(k) { dispatchEvent(new KeyboardEvent('keydown', { key: k })); },
   dbg() { return JSON.stringify(S.sheets.map(s => ({i: s.i, k: s.kind, th: +s.th.toFixed(2), w: +s.w.toFixed(2), b: +s.b.toFixed(2), h: s.hand && s.hand.on, done: s.done}))) + ' mode=' + S.mode + ' spread=' + S.spread; },
-  state() { return { mode: S.mode, spread: S.spread, sheets: S.sheets.length, spreads: SPREADS.length, tabs: TABS.map(t => [t.sec, t.spread]), ingPage: ingPageIndex }; },
+  state() { return { mode: S.mode, lift: +S.lift.x.toFixed(3), scene: !!SCENE, hotspot: SCENE ? hotspot().polygon : null, spread: S.spread, sheets: S.sheets.length, spreads: SPREADS.length, tabs: TABS.map(t => [t.sec, t.spread]), ingPage: ingPageIndex }; },
   tabPoint(sec) { const t = TABS.find(q => q.sec === sec); const onRight = t.spread >= S.spread; const ox = Math.round(S.bx.x); return [onRight ? ox + SPINE + PAGE_W + 9 : ox + PAGE_L - 9, PAGE_Y + TAB_Y[t.k] + 24]; },
   cardPoint(id) { const p = SPREADS[S.spread]; for (let s = 0; s < 2; s++) { const pg = p[s]; if (!pg) continue; for (const cd of pg.cards) if (cd.ing.id === id) { const ox = Math.round(S.bx.x) + (s ? SPINE : PAGE_L); return [ox + cd.x + 49, PAGE_Y + cd.y + 50]; } } return null; },
 };
@@ -1295,7 +1510,21 @@ window.LEDGER = {
   for (const s of BOOK.sections) names.push('tab_' + s.id, 'tab_' + s.id + '_back');
   for (const r of BOOK.recipes) names.push('cup_' + r.id);
   const jobs = names.map(n => loadImg(n + '.png').then(im => { IMG[n] = im; }));
-  jobs.push(loadImg(BOOK.config.background).then(im => { IMG.background = im; }));
+  // the background: a scene (its scene.json: live layers, drawn on the book's clock) or a single image
+  const bgPath = BOOK.config.background;
+  if (/\.json$/i.test(bgPath)) {
+    SCENE = await loadJSON(bgPath, EMBED_SCENE);
+    if (SCENE) {
+      SCENE_BASE = bgPath.replace(/[^/]*$/, '');
+      for (const it of [...(SCENE.layers || []), ...(SCENE.props || [])]) SCENE_ITEMS[it.name] = it;
+      for (const n of SCENE.draw_order) {
+        const it = SCENE_ITEMS[n]; if (!it || it.slot) continue;
+        jobs.push(loadImg(SCENE_BASE + (it.sheet || it.file)).then(im => { SCENE_IMG[n] = im; }));
+      }
+      if (BOOK.config.scene_patch) jobs.push(loadImg(BOOK.config.scene_patch).then(im => { IMG.scene_patch = im; }));
+      if (!hotspot()) SCENE = null;
+    }
+  } else jobs.push(loadImg(bgPath).then(im => { IMG.background = im; }));
   for (const ing of BOOK.ingredients) {
     for (const m of ['plate', 'card', 'thumb']) jobs.push(loadImg(ing.images[m]).then(im => { IMG[ing.images[m]] = im; }));
     for (const m of ['card', 'thumb']) jobs.push(loadImg(ing.blots[m]).then(im => { IMG[ing.blots[m]] = im; }));
@@ -1304,7 +1533,8 @@ window.LEDGER = {
   await Promise.all(jobs);
   buildBook();
   ribbonInit(); motesInit();
-  if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; }
+  if (SCENE) { makeGlow(); S.mode = 'scene'; S.lift.x = 0; S.fade = 0; }
+  if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; S.lift.x = 1; S.fade = 1; }
   window.LEDGER.ready = true;
   requestAnimationFrame(frame);
 })();

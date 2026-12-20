@@ -7,7 +7,9 @@ scales it up by whole numbers).
 
     python3 generator/recipe_book.py
 
-The background the book lies over is one config value in book_data.json ("config.background").
+The background the book lies over is one config value in book_data.json ("config.background"): a scene.json
+(the brew station by default, drawn live, the ledger picked up off its counter) or any 640x360 image.
+    python3 generator/recipe_book.py html     # only rebuild recipe_book.html (after editing book_data.json)
 """
 import json
 import math
@@ -33,13 +35,16 @@ BG_SRC = os.path.join(ROOT, 'remake', 'lighting', 'preview', 'room1_cook_lit_3x.
 
 
 SCENE_DIR = os.path.join(ROOT, 'brew_station')
+SCENE_BG = '../brew_station/scene.json'         # relative to recipe_book/
 
 
 def scene_patch():
     """The counter without the ledger on it, for while the book is lifted out of the brew station
-    scene: the hotspot (plus the ledger's own pale pages and red ribbon just outside it) refilled with
-    counter wood, sampled along the planks' perspective lines (they meet the horizon off to the right)
-    from the nearest plain wood on either side. Read-only on brew_station/."""
+    scene: the hotspot, the ledger's pale page edges and board just outside it, and its red ribbon (grown
+    out along its red pixels) are refilled with counter. Planks are carried in along their own direction
+    (measured from the wood round the ledger), from the side with more clean wood, the run of grain just
+    past the edge played back and forth so it isn't one pixel smeared; the lip and front face below
+    are horizontal bands, filled from the same row. Read-only on brew_station/."""
     from PIL import ImageDraw
     sc = json.load(open(os.path.join(SCENE_DIR, 'scene.json')))
     hs = sc['anchors']['recipe_book_hotspot']
@@ -47,7 +52,7 @@ def scene_patch():
     H, W = bench.shape[:2]
     m = Image.new('L', (W, H), 0)
     ImageDraw.Draw(m).polygon([tuple(p) for p in hs['polygon']], fill=255)
-    mask = np.array(m) > 0
+    poly = np.array(m) > 0
 
     def dil(a, n):
         o = a.copy()
@@ -56,33 +61,82 @@ def scene_patch():
         return o
     rgb = bench[..., :3]
     lum = rgb.mean(-1)
-    redish = (rgb[..., 0] > rgb[..., 1] * 1.6) & (rgb[..., 0] > 120)
-    yellow = rgb[..., 1] > 0.72 * rgb[..., 0]
-    pale = (lum > 170) & ~(yellow & (rgb[..., 2] < 0.7 * rgb[..., 1]))
-    mask = dil(mask, 3) | (dil(mask, 8) & pale) | (dil(mask, 16) & redish & (rgb[..., 1] < 90))
-    mask = dil(mask, 1)
-    lip = sc['camera'].get('counter_near_y', 348) - 7
-    vp2 = np.array([782.0, float(sc['camera']['vanishing_point'][1])])
-    wood = (lum < 140) & (rgb[..., 0] - rgb[..., 1] > 22) & ~yellow & (rgb[..., 1] >= rgb[..., 2] - 4) & ~redish
+    R, G, B = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    redish = (R > G * 1.6) & (R > 110) & (G < 100)
+    yellow = G > 0.72 * R
+    pale = (lum > 170) & ~(yellow & (B < 0.7 * G))
+    lip = sc['camera'].get('counter_near_y', 348) - 2          # top of the counter's front lip
+    mask = dil(poly, 4) | (dil(poly, 8) & pale) | (dil(poly, 7) & (B >= G - 4) & (R > G * 1.4))
+    red_ext, grow = dil(redish, 1), mask.copy()
+    for _ in range(80):                                        # the ribbon, wherever it trails off to
+        n = (dil(grow, 1) & red_ext) | grow
+        if (n == grow).all():
+            break
+        grow = n
+    mask = dil(mask, 1) | dil(grow, 2)
+    rows = np.arange(H)[:, None]
+    mask |= dil(grow, 5) & (rows >= lip - 1) & (rows < lip + 6)      # its tip hanging over the lip
+    wood = ~mask & ~redish & ~yellow & (R - G > 8) & (R - B > 14) & (lum < 150) & (G >= B - 2) & ~pale
+    # plank direction: structure tensor in 20px windows of plain wood near the ledger, coherence-weighted
+    gy, gx = np.gradient(lum)
+    near = dil(mask, 40)
+    vs = []
+    for y0 in range(sc['camera'].get('counter_far_y', 207) - 7, lip - 12, 12):
+        for x0 in range(max(0, hs['x'] - 80), W - 12, 12):
+            win = (slice(y0, y0 + 20), slice(x0, x0 + 20))
+            if wood[win].mean() < 0.7 or not near[win].any():
+                continue
+            jxx, jyy, jxy = (gx[win] ** 2).sum(), (gy[win] ** 2).sum(), (gx[win] * gy[win]).sum()
+            coh = np.hypot(jxx - jyy, 2 * jxy) / (jxx + jyy + 1e-6)
+            if coh >= 0.35:
+                th = 0.5 * np.arctan2(2 * jxy, jxx - jyy) + np.pi / 2
+                vs.append((np.cos(2 * th) * coh, np.sin(2 * th) * coh))
+    vs = np.array(vs) if vs else np.array([[0.0, 1.0]])
+    th = 0.5 * np.arctan2(vs[:, 1].sum(), vs[:, 0].sum())
+    d = (np.cos(th), np.sin(th))
+
+    def run(x, y, sgn):
+        t, t1 = 1.0, None
+        while t < 240:
+            ix, iy = int(round(x + sgn * d[0] * t)), int(round(y + sgn * d[1] * t))
+            if not (0 <= ix < W and 0 <= iy < lip):
+                return None
+            if not mask[iy, ix] and wood[iy, ix]:
+                t1 = t
+                break
+            t += 0.5
+        if t1 is None:
+            return None
+        ls = 0.0
+        while ls < 36:
+            ix, iy = int(round(x + sgn * d[0] * (t1 + ls + .5))), int(round(y + sgn * d[1] * (t1 + ls + .5)))
+            if not (0 <= ix < W and 0 <= iy < lip) or mask[iy, ix] or not wood[iy, ix]:
+                break
+            ls += 0.5
+        return t1, ls
     out = bench.copy()
     for y, x in zip(*np.nonzero(mask)):
         if y >= lip:
+            for T in range(1, 200):
+                hit = next((x + s * T for s in (1, -1) if 0 <= x + s * T < W and not mask[y, x + s * T]), None)
+                if hit is not None:
+                    out[y, x] = bench[y, hit]
+                    break
             continue
-        dv = vp2 - (x, y)
-        dv /= np.linalg.norm(dv)
         best = None
         for sgn in (1, -1):
-            for t in np.arange(1, 200, 0.5):
-                ix, iy = int(round(x + sgn * dv[0] * t)), int(round(y + sgn * dv[1] * t))
-                if not (0 <= ix < W and 0 <= iy < lip):
-                    break
-                if not mask[iy, ix] and wood[iy, ix]:
-                    if best is None or t < best[0]:
-                        best = (t, iy, ix)
-                    break
-        if best:
-            out[y, x] = bench[best[1], best[2]]
-    mask[lip:] = False
+            r = run(x, y, sgn)
+            if r and (best is None or min(r[1], 24) - r[0] * .08 > min(best[2], 24) - best[1] * .08):
+                best = (sgn, r[0], r[1])
+        if not best:
+            continue
+        sgn, t1, ls = best
+        off = 0.0
+        if ls >= 3:
+            u = (t1 - 1) % (2 * ls)
+            off = u if u < ls else 2 * ls - u
+        ix, iy = int(round(x + sgn * d[0] * (t1 + off))), int(round(y + sgn * d[1] * (t1 + off)))
+        out[y, x] = bench[iy, ix]
     res = np.zeros_like(bench)
     res[mask] = out[mask]
     res[..., 3] = np.where(mask, 255, 0)
@@ -516,12 +570,18 @@ def data(card_window):
         ings.append(d)
     return {
         'config': {
-            'background': 'bg_counter.png',
-            'background_note': 'Any 640x360 image (or larger, it is drawn at 640x360 with nearest-neighbour). '
-                               'Point this at the brew station render to lay the book on the brewer\'s counter. '
-                               'Served over http this file is read live; opened from disk the page uses the copy '
-                               'embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). '
-                               'Or override per load: recipe_book.html?bg=../brew_station/<image>.png&dim=0.3',
+            'background': SCENE_BG if os.path.exists(os.path.join(SCENE_DIR, 'scene.json')) else 'bg_counter.png',
+            'background_note': 'One value. A scene.json (default: the brew station, ../brew_station/scene.json) '
+                               'draws that scene\'s live layers behind the book; the ledger lies open on the '
+                               'counter at its recipe_book_hotspot and you pick it up from there. Any image path '
+                               '(640x360, e.g. bg_counter.png, the standalone desk) instead shows the closed '
+                               'ledger on that picture with the cover-opening flow. Served over http this file is '
+                               'read live; opened from disk the page uses the copy embedded in recipe_book.html '
+                               '(rebuild with: python3 generator/recipe_book.py html). Per load: '
+                               'recipe_book.html?bg=bg_counter.png&dim=0.3&open=1',
+            'scene_patch': 'scene_counter_patch.png',
+            'scene_patch_note': 'the bare counter under the ledger, painted by the generator from the scene '
+                                '(shown while the book is in your hands); regenerate after the scene changes',
             'background_dim': 0.42,
             'scale': 'auto',
             'start_open': False,
@@ -553,6 +613,9 @@ def build_html(book):
     fonts = open(os.path.join(OUT, 'fonts.json')).read()
     html = html.replace('/*@@BOOK_DATA@@*/null', json.dumps(book, ensure_ascii=False))
     html = html.replace('/*@@FONTS@@*/null', fonts)
+    scene = os.path.join(SCENE_DIR, 'scene.json')
+    if os.path.exists(scene):
+        html = html.replace('/*@@SCENE@@*/null', json.dumps(json.load(open(scene)), ensure_ascii=False))
     with open(os.path.join(OUT, 'recipe_book.html'), 'w') as f:
         f.write(html)
 

@@ -1,7 +1,9 @@
 {
  "config": {
-  "background": "bg_counter.png",
-  "background_note": "Any 640x360 image (or larger, it is drawn at 640x360 with nearest-neighbour). Point this at the brew station render to lay the book on the brewer's counter. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Or override per load: recipe_book.html?bg=../brew_station/<image>.png&dim=0.3",
+  "background": "../brew_station/scene.json",
+  "background_note": "One value. A scene.json (default: the brew station, ../brew_station/scene.json) draws that scene's live layers behind the book; the ledger lies open on the counter at its recipe_book_hotspot and you pick it up from there. Any image path (640x360, e.g. bg_counter.png, the standalone desk) instead shows the closed ledger on that picture with the cover-opening flow. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: recipe_book.html?bg=bg_counter.png&dim=0.3&open=1",
+  "scene_patch": "scene_counter_patch.png",
+  "scene_patch_note": "the bare counter under the ledger, painted by the generator from the scene (shown while the book is in your hands); regenerate after the scene changes",
   "background_dim": 0.42,
   "scale": "auto",
   "start_open": false

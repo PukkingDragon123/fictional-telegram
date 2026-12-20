@@ -308,7 +308,7 @@ def kettle_crest(W, H, cx, cy, rr, rng):
         wdt = 5.2 * math.sin(math.pi * min(1, t * 1.05)) ** 0.8
         m = np.hypot(X - px, Y - py) < max(0.4, wdt)
         leaf |= m
-        lh = np.maximum(lh, np.where(m, 2.4 * (1 - np.hypot(X - px, Y - py) / max(0.5, wdt)) ** 0.5, 0))
+        lh = np.maximum(lh, np.where(m, 2.4 * np.clip(1 - np.hypot(X - px, Y - py) / max(0.5, wdt), 0, None) ** 0.5, 0))
     rib = P.stroke(W, H, lb[5:-4], 1)
     hgt += lh - np.where(rib & leaf, 1.4, 0)
     gilt |= leaf
