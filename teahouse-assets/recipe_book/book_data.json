@@ -1,0 +1,1133 @@
+{
+ "config": {
+  "background": "bg_counter.png",
+  "background_note": "Any 640x360 image (or larger, it is drawn at 640x360 with nearest-neighbour). Point this at the brew station render to lay the book on the brewer's counter. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Or override per load: recipe_book.html?bg=../brew_station/<image>.png&dim=0.3",
+  "background_dim": 0.42,
+  "scale": "auto",
+  "start_open": false
+ },
+ "images_note": "Every ingredient has painted art in ing/ (plate 150x150, card 84x78, thumb 30x30). To use a real photo instead, set \"photo\" to an image path or URL (JPG/PNG, any size): it replaces all three and is fitted and cropped into each frame. Or replace a single entry in \"images\". Locked ingredients show their \"blots\" until \"discovered\" is true.",
+ "axes": [
+  {
+   "id": "warmth",
+   "label": "Warmth",
+   "icon": "icon_flame.png"
+  },
+  {
+   "id": "calm",
+   "label": "Calm",
+   "icon": "icon_moon.png"
+  },
+  {
+   "id": "brightness",
+   "label": "Bright",
+   "icon": "icon_sun.png"
+  },
+  {
+   "id": "earth",
+   "label": "Earth",
+   "icon": "icon_stone.png"
+  },
+  {
+   "id": "sweetness",
+   "label": "Sweet",
+   "icon": "icon_drop.png"
+  }
+ ],
+ "card_window": [
+  7,
+  7,
+  84,
+  78
+ ],
+ "sections": [
+  {
+   "id": "leaves",
+   "tab": "LEAVES",
+   "title": "Leaves",
+   "icon": "leaf",
+   "cloth": "jade",
+   "intro": "Camellia leaf in all its moods: steamed green, rolled, roasted, milled, darkened. Every pot in the house begins on this page."
+  },
+  {
+   "id": "blossoms",
+   "tab": "BLOOMS",
+   "title": "Blossoms & Fruit",
+   "icon": "blossom",
+   "cloth": "rubric",
+   "intro": "What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, and keep them away from the stove."
+  },
+  {
+   "id": "forest",
+   "tab": "FOREST",
+   "title": "Roots & Forest",
+   "icon": "root",
+   "cloth": "purp",
+   "intro": "Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, and never take the last one."
+  },
+  {
+   "id": "brews",
+   "tab": "BREWS",
+   "title": "Brews",
+   "icon": "cup",
+   "cloth": "gold",
+   "intro": "House recipes. A wax seal means the master is satisfied; pencil means keep practising."
+  },
+  {
+   "id": "notes",
+   "tab": "NOTES",
+   "title": "Notes",
+   "icon": "quill",
+   "cloth": "indigo",
+   "intro": ""
+  }
+ ],
+ "ingredients": [
+  {
+   "id": "sencha",
+   "name": "Sencha",
+   "section": "leaves",
+   "profile": [
+    1,
+    3,
+    5,
+    1,
+    2
+   ],
+   "flavour": "First flush, steamed the morning it was picked. Grassy and bright, like rain on a warm stone. Keep the water off the boil or it turns bitter and sulks.",
+   "found": "Terraces below the east ridge, in spring.",
+   "pairs": [
+    "mint",
+    "honey"
+   ],
+   "steep": "70°C · 1 min",
+   "note": "a bud and two leaves, never more",
+   "doodle": "leaf_study",
+   "discovered": true,
+   "wash": [
+    [
+     70,
+     124,
+     56
+    ],
+    [
+     156,
+     190,
+     90
+    ],
+    [
+     28,
+     68,
+     44
+    ]
+   ],
+   "images": {
+    "plate": "ing/sencha_plate.png",
+    "card": "ing/sencha_card.png",
+    "thumb": "ing/sencha_thumb.png"
+   },
+   "blots": {
+    "card": "ing/sencha_card_blot.png",
+    "thumb": "ing/sencha_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "matcha",
+   "name": "Matcha",
+   "section": "leaves",
+   "profile": [
+    2,
+    4,
+    4,
+    3,
+    3
+   ],
+   "flavour": "Shade-grown leaf, stone-milled to a green dust. Whisk it, never stir it, until it froths like moss on a log. Rich and savoury, with a long sweet finish.",
+   "found": "Milled at the river wheel. Ask the miller's wife.",
+   "pairs": [
+    "honey",
+    "osmanthus"
+   ],
+   "steep": "80°C · whisk 15 s",
+   "note": "sift twice or the hedgehog sneezes",
+   "doodle": "steam",
+   "discovered": true,
+   "wash": [
+    [
+     96,
+     152,
+     48
+    ],
+    [
+     178,
+     214,
+     94
+    ],
+    [
+     40,
+     80,
+     34
+    ]
+   ],
+   "images": {
+    "plate": "ing/matcha_plate.png",
+    "card": "ing/matcha_card.png",
+    "thumb": "ing/matcha_thumb.png"
+   },
+   "blots": {
+    "card": "ing/matcha_card_blot.png",
+    "thumb": "ing/matcha_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "hojicha",
+   "name": "Hojicha",
+   "section": "leaves",
+   "profile": [
+    5,
+    4,
+    1,
+    4,
+    3
+   ],
+   "flavour": "Green leaf and stem roasted over charcoal until it smells of toast and autumn. Kind to the stomach, kind at bedtime, kind to a bad day.",
+   "found": "Roasted here, in the iron pan over the stove.",
+   "pairs": [
+    "honey",
+    "ash_syrup"
+   ],
+   "steep": "90°C · 30 s",
+   "note": "the stove spirit roasts it best when it is in a good mood",
+   "doodle": "hedgehog_stove",
+   "discovered": true,
+   "wash": [
+    [
+     154,
+     90,
+     48
+    ],
+    [
+     214,
+     158,
+     98
+    ],
+    [
+     88,
+     44,
+     28
+    ]
+   ],
+   "images": {
+    "plate": "ing/hojicha_plate.png",
+    "card": "ing/hojicha_card.png",
+    "thumb": "ing/hojicha_thumb.png"
+   },
+   "blots": {
+    "card": "ing/hojicha_card_blot.png",
+    "thumb": "ing/hojicha_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "jade_oolong",
+   "name": "Jade Oolong",
+   "section": "leaves",
+   "profile": [
+    3,
+    3,
+    4,
+    2,
+    4
+   ],
+   "flavour": "Rolled by hand into tight pearls that open in the pot like slow fists unclenching. Orchid, butter and a cool green breath.",
+   "found": "Mountain gardens past the old shrine. Traded for salt.",
+   "pairs": [
+    "osmanthus",
+    "mistberry"
+   ],
+   "steep": "90°C · 2 min, five pots",
+   "note": "seven pearls to a cup",
+   "doodle": "kettle",
+   "discovered": true,
+   "wash": [
+    [
+     84,
+     130,
+     70
+    ],
+    [
+     172,
+     196,
+     118
+    ],
+    [
+     34,
+     74,
+     52
+    ]
+   ],
+   "images": {
+    "plate": "ing/jade_oolong_plate.png",
+    "card": "ing/jade_oolong_card.png",
+    "thumb": "ing/jade_oolong_thumb.png"
+   },
+   "blots": {
+    "card": "ing/jade_oolong_card_blot.png",
+    "thumb": "ing/jade_oolong_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "red_tea",
+   "name": "Red Tea",
+   "section": "leaves",
+   "profile": [
+    5,
+    2,
+    2,
+    3,
+    4
+   ],
+   "flavour": "Leaves bruised and left to darken until they smell of malt, plum skins and woodsmoke. The golden tips are for guests who notice.",
+   "found": "Southern estates, carried up on the river barge.",
+   "pairs": [
+    "goji",
+    "honey"
+   ],
+   "steep": "95°C · 3 min",
+   "note": "a drop of syrup for the night shift",
+   "doodle": "moth",
+   "discovered": true,
+   "wash": [
+    [
+     156,
+     44,
+     38
+    ],
+    [
+     226,
+     112,
+     74
+    ],
+    [
+     70,
+     18,
+     24
+    ]
+   ],
+   "images": {
+    "plate": "ing/red_tea_plate.png",
+    "card": "ing/red_tea_card.png",
+    "thumb": "ing/red_tea_thumb.png"
+   },
+   "blots": {
+    "card": "ing/red_tea_card_blot.png",
+    "thumb": "ing/red_tea_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "tea_brick",
+   "name": "Aged Tea Brick",
+   "section": "leaves",
+   "discovered": false,
+   "profile": [
+    4,
+    4,
+    1,
+    5,
+    2
+   ],
+   "flavour": "Pressed leaf, aged in the dark for longer than anyone remembers.",
+   "found": "",
+   "hint": "They say there is one behind the loose stone in the cellar.",
+   "pairs": [],
+   "steep": "",
+   "note": "",
+   "doodle": "",
+   "wash": [
+    [
+     104,
+     62,
+     36
+    ],
+    [
+     160,
+     110,
+     64
+    ],
+    [
+     52,
+     28,
+     20
+    ]
+   ],
+   "images": {
+    "plate": "ing/tea_brick_plate.png",
+    "card": "ing/tea_brick_card.png",
+    "thumb": "ing/tea_brick_thumb.png"
+   },
+   "blots": {
+    "card": "ing/tea_brick_card_blot.png",
+    "thumb": "ing/tea_brick_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "osmanthus",
+   "name": "Osmanthus",
+   "section": "blossoms",
+   "profile": [
+    3,
+    4,
+    4,
+    1,
+    5
+   ],
+   "flavour": "Tiny apricot-gold flowers that scent a whole lane in autumn. A pinch in the pot smells like the last warm evening of the year.",
+   "found": "The old tree by the well. Shake the branch over a cloth.",
+   "pairs": [
+    "jade_oolong",
+    "matcha"
+   ],
+   "steep": "with green or oolong",
+   "note": "late October, before the first frost",
+   "doodle": "steam",
+   "discovered": true,
+   "wash": [
+    [
+     216,
+     112,
+     28
+    ],
+    [
+     252,
+     196,
+     90
+    ],
+    [
+     110,
+     40,
+     12
+    ]
+   ],
+   "images": {
+    "plate": "ing/osmanthus_plate.png",
+    "card": "ing/osmanthus_card.png",
+    "thumb": "ing/osmanthus_thumb.png"
+   },
+   "blots": {
+    "card": "ing/osmanthus_card_blot.png",
+    "thumb": "ing/osmanthus_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "goji",
+   "name": "Goji Berries",
+   "section": "blossoms",
+   "profile": [
+    3,
+    2,
+    3,
+    2,
+    4
+   ],
+   "flavour": "Small and bright, a little bitter at the skin and sweet inside. Dried on the sill they wrinkle up like tiny red purses.",
+   "found": "The hedge along the south wall. The birds take half.",
+   "pairs": [
+    "red_tea",
+    "silence_root"
+   ],
+   "steep": "simmer 5 min",
+   "note": "soak the dried ones first",
+   "doodle": "cat",
+   "discovered": true,
+   "wash": [
+    [
+     168,
+     34,
+     26
+    ],
+    [
+     238,
+     104,
+     52
+    ],
+    [
+     70,
+     10,
+     18
+    ]
+   ],
+   "images": {
+    "plate": "ing/goji_plate.png",
+    "card": "ing/goji_card.png",
+    "thumb": "ing/goji_thumb.png"
+   },
+   "blots": {
+    "card": "ing/goji_card_blot.png",
+    "thumb": "ing/goji_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "mistberry",
+   "name": "Mistberry",
+   "section": "blossoms",
+   "profile": [
+    1,
+    4,
+    3,
+    2,
+    4
+   ],
+   "flavour": "Dusky berries with a bloom like fog on a window. Tart first, then honeyed, then gone before you can name it.",
+   "found": "Ashwood clearings, where the mist sits longest.",
+   "pairs": [
+    "jade_oolong",
+    "ghostgill"
+   ],
+   "steep": "crush, then 85°C",
+   "note": "they stain. wear the old apron",
+   "doodle": "moth",
+   "discovered": true,
+   "wash": [
+    [
+     70,
+     66,
+     144
+    ],
+    [
+     152,
+     160,
+     226
+    ],
+    [
+     26,
+     24,
+     58
+    ]
+   ],
+   "images": {
+    "plate": "ing/mistberry_plate.png",
+    "card": "ing/mistberry_card.png",
+    "thumb": "ing/mistberry_thumb.png"
+   },
+   "blots": {
+    "card": "ing/mistberry_card_blot.png",
+    "thumb": "ing/mistberry_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "honey",
+   "name": "Wild Honey",
+   "section": "blossoms",
+   "profile": [
+    4,
+    3,
+    2,
+    2,
+    5
+   ],
+   "flavour": "From the hive in the hollow ash. Thick and dark, it tastes of chestnut flowers and a little of smoke.",
+   "found": "The hollow ash past the forest hut. Bring smoke and patience.",
+   "pairs": [
+    "hojicha",
+    "matcha"
+   ],
+   "steep": "stir in, never boil",
+   "note": "the hedgehog steals it. count the jars",
+   "doodle": "hedgehog_stove",
+   "discovered": true,
+   "wash": [
+    [
+     214,
+     134,
+     28
+    ],
+    [
+     252,
+     216,
+     104
+    ],
+    [
+     120,
+     56,
+     14
+    ]
+   ],
+   "images": {
+    "plate": "ing/honey_plate.png",
+    "card": "ing/honey_card.png",
+    "thumb": "ing/honey_thumb.png"
+   },
+   "blots": {
+    "card": "ing/honey_card_blot.png",
+    "thumb": "ing/honey_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "mint",
+   "name": "Fresh Mint",
+   "section": "blossoms",
+   "profile": [
+    0,
+    3,
+    5,
+    1,
+    1
+   ],
+   "flavour": "Cool as a draught under the door. Bruise one leaf between your fingers before it goes in. Never chop it.",
+   "found": "Wild in the gutter by the back door. Don't tell it.",
+   "pairs": [
+    "sencha",
+    "silence_root"
+   ],
+   "steep": "80°C · 3 min",
+   "note": "it will take the whole garden if you let it",
+   "doodle": "leaf_study",
+   "discovered": true,
+   "wash": [
+    [
+     40,
+     124,
+     74
+    ],
+    [
+     116,
+     192,
+     104
+    ],
+    [
+     14,
+     60,
+     48
+    ]
+   ],
+   "images": {
+    "plate": "ing/mint_plate.png",
+    "card": "ing/mint_card.png",
+    "thumb": "ing/mint_thumb.png"
+   },
+   "blots": {
+    "card": "ing/mint_card_blot.png",
+    "thumb": "ing/mint_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "moon_jasmine",
+   "name": "Moon Jasmine",
+   "section": "blossoms",
+   "discovered": false,
+   "profile": [
+    1,
+    5,
+    3,
+    1,
+    4
+   ],
+   "flavour": "",
+   "found": "",
+   "hint": "Opens only at night, somewhere along the river.",
+   "pairs": [],
+   "steep": "",
+   "note": "",
+   "doodle": "",
+   "wash": [
+    [
+     204,
+     204,
+     210
+    ],
+    [
+     252,
+     250,
+     244
+    ],
+    [
+     110,
+     112,
+     128
+    ]
+   ],
+   "images": {
+    "plate": "ing/moon_jasmine_plate.png",
+    "card": "ing/moon_jasmine_card.png",
+    "thumb": "ing/moon_jasmine_thumb.png"
+   },
+   "blots": {
+    "card": "ing/moon_jasmine_card_blot.png",
+    "thumb": "ing/moon_jasmine_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "silence_root",
+   "name": "Silence Root",
+   "section": "forest",
+   "profile": [
+    1,
+    5,
+    1,
+    5,
+    1
+   ],
+   "flavour": "Bone-white root that hushes a busy head. Shave one curl into the pot. It tastes of cold earth and clean linen.",
+   "found": "Under the dead ash in the Ashwood. Dried on the beam.",
+   "pairs": [
+    "mint",
+    "goji"
+   ],
+   "steep": "95°C · 6 min",
+   "note": "one curl. two and the guest sleeps at the counter",
+   "doodle": "leaf_study",
+   "discovered": true,
+   "wash": [
+    [
+     136,
+     146,
+     148
+    ],
+    [
+     218,
+     222,
+     214
+    ],
+    [
+     62,
+     68,
+     76
+    ]
+   ],
+   "images": {
+    "plate": "ing/silence_root_plate.png",
+    "card": "ing/silence_root_card.png",
+    "thumb": "ing/silence_root_thumb.png"
+   },
+   "blots": {
+    "card": "ing/silence_root_card_blot.png",
+    "thumb": "ing/silence_root_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "ghostgill",
+   "name": "Ghostgill",
+   "section": "forest",
+   "profile": [
+    1,
+    4,
+    2,
+    4,
+    2
+   ],
+   "flavour": "Pale as mist, with gills you can see through. Mild and cool, like a cellar on a summer afternoon.",
+   "found": "North side of fallen logs, Ashwood.",
+   "pairs": [
+    "mistberry",
+    "hojicha"
+   ],
+   "steep": "dry first, 90°C",
+   "note": "never the ones that glow green",
+   "doodle": "moth",
+   "discovered": true,
+   "wash": [
+    [
+     146,
+     150,
+     170
+    ],
+    [
+     218,
+     220,
+     230
+    ],
+    [
+     70,
+     76,
+     98
+    ]
+   ],
+   "images": {
+    "plate": "ing/ghostgill_plate.png",
+    "card": "ing/ghostgill_card.png",
+    "thumb": "ing/ghostgill_thumb.png"
+   },
+   "blots": {
+    "card": "ing/ghostgill_card_blot.png",
+    "thumb": "ing/ghostgill_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "ashpuff",
+   "name": "Ashpuff",
+   "section": "forest",
+   "profile": [
+    3,
+    3,
+    1,
+    5,
+    3
+   ],
+   "flavour": "Squeeze one and it sighs out grey dust. Earthy and a little sweet. Toast it first or it tastes of the floor.",
+   "found": "Grey clearings, the morning after rain.",
+   "pairs": [
+    "red_tea",
+    "honey"
+   ],
+   "steep": "toast, then 95°C",
+   "note": "do not sneeze near the jar",
+   "doodle": "steam",
+   "discovered": true,
+   "wash": [
+    [
+     90,
+     80,
+     78
+    ],
+    [
+     150,
+     138,
+     126
+    ],
+    [
+     46,
+     40,
+     44
+    ]
+   ],
+   "images": {
+    "plate": "ing/ashpuff_plate.png",
+    "card": "ing/ashpuff_card.png",
+    "thumb": "ing/ashpuff_thumb.png"
+   },
+   "blots": {
+    "card": "ing/ashpuff_card_blot.png",
+    "thumb": "ing/ashpuff_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "ash_syrup",
+   "name": "Ash Syrup",
+   "section": "forest",
+   "profile": [
+    4,
+    3,
+    2,
+    3,
+    5
+   ],
+   "flavour": "Sap of the ashen trees, boiled down slow in a birch-bark pail. Amber, with a violet glow nobody can explain.",
+   "found": "The tribe's tapping trees, early spring.",
+   "pairs": [
+    "hojicha",
+    "red_tea"
+   ],
+   "steep": "one drop, stirred",
+   "note": "trade: two cups for a pail",
+   "doodle": "kettle",
+   "discovered": true,
+   "wash": [
+    [
+     210,
+     120,
+     52
+    ],
+    [
+     255,
+     218,
+     138
+    ],
+    [
+     98,
+     40,
+     30
+    ]
+   ],
+   "images": {
+    "plate": "ing/ash_syrup_plate.png",
+    "card": "ing/ash_syrup_card.png",
+    "thumb": "ing/ash_syrup_thumb.png"
+   },
+   "blots": {
+    "card": "ing/ash_syrup_card_blot.png",
+    "thumb": "ing/ash_syrup_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "lantern_cap",
+   "name": "Lantern Cap",
+   "section": "forest",
+   "profile": [
+    4,
+    2,
+    4,
+    3,
+    3
+   ],
+   "flavour": "Glows amber on a dark night. Brewed, it tastes of roast chestnut, and the cup glows faintly for a minute.",
+   "found": "Old logs by the hut step.",
+   "pairs": [
+    "ash_syrup",
+    "hojicha"
+   ],
+   "steep": "90°C · 4 min",
+   "note": "good for the night shift. bad for sleeping",
+   "doodle": "cat",
+   "discovered": true,
+   "wash": [
+    [
+     210,
+     118,
+     36
+    ],
+    [
+     255,
+     216,
+     120
+    ],
+    [
+     96,
+     38,
+     18
+    ]
+   ],
+   "images": {
+    "plate": "ing/lantern_cap_plate.png",
+    "card": "ing/lantern_cap_card.png",
+    "thumb": "ing/lantern_cap_thumb.png"
+   },
+   "blots": {
+    "card": "ing/lantern_cap_card_blot.png",
+    "thumb": "ing/lantern_cap_thumb_blot.png"
+   },
+   "photo": null
+  },
+  {
+   "id": "heartbark",
+   "name": "Violet Heartbark",
+   "section": "forest",
+   "discovered": false,
+   "profile": [
+    3,
+    4,
+    2,
+    4,
+    2
+   ],
+   "flavour": "",
+   "found": "",
+   "hint": "Only where the forest spirits once lived.",
+   "pairs": [],
+   "steep": "",
+   "note": "",
+   "doodle": "",
+   "wash": [
+    [
+     104,
+     50,
+     148
+    ],
+    [
+     190,
+     134,
+     228
+    ],
+    [
+     40,
+     20,
+     62
+    ]
+   ],
+   "images": {
+    "plate": "ing/heartbark_plate.png",
+    "card": "ing/heartbark_card.png",
+    "thumb": "ing/heartbark_thumb.png"
+   },
+   "blots": {
+    "card": "ing/heartbark_card_blot.png",
+    "thumb": "ing/heartbark_thumb_blot.png"
+   },
+   "photo": null
+  }
+ ],
+ "recipes": [
+  {
+   "id": "hearthside",
+   "name": "Hearthside Hojicha",
+   "mastered": true,
+   "tea": [
+    "roast",
+    1
+   ],
+   "glaze": "jade",
+   "ingredients": [
+    "hojicha",
+    "honey",
+    "ash_syrup"
+   ],
+   "temp": "90°C",
+   "time": "45 s",
+   "steps": [
+    "Warm the pot with a splash from the kettle.",
+    "Toast the hojicha again, ten breaths in the dry pan.",
+    "Steep, then stir in honey and a single drop of syrup."
+   ],
+   "note": "The regulars ask for it by name.",
+   "tea_wash": [
+    [
+     120,
+     64,
+     36
+    ],
+    [
+     88,
+     44,
+     28
+    ],
+    [
+     34,
+     16,
+     14
+    ]
+   ]
+  },
+  {
+   "id": "autumn_lane",
+   "name": "Autumn Lane Oolong",
+   "mastered": true,
+   "tea": [
+    "osman",
+    2
+   ],
+   "glaze": "stone",
+   "ingredients": [
+    "jade_oolong",
+    "osmanthus"
+   ],
+   "temp": "90°C",
+   "time": "2 min",
+   "steps": [
+    "Rinse the pearls once and pour it away.",
+    "Add the blossoms on top, never under.",
+    "Five short steeps. The third is the best."
+   ],
+   "note": "Serve in the thin cups.",
+   "tea_wash": [
+    [
+     252,
+     196,
+     90
+    ],
+    [
+     242,
+     154,
+     46
+    ],
+    [
+     168,
+     72,
+     18
+    ]
+   ]
+  },
+  {
+   "id": "quiet_forest",
+   "name": "Quiet Forest",
+   "mastered": false,
+   "tea": [
+    "ghost",
+    1
+   ],
+   "glaze": "indigo",
+   "ingredients": [
+    "silence_root",
+    "ghostgill",
+    "mistberry"
+   ],
+   "temp": "95°C",
+   "time": "6 min",
+   "steps": [
+    "Shave one curl of root into the pot.",
+    "Add the dried ghostgill and simmer low.",
+    "Crush three mistberries into the cup, pour over."
+   ],
+   "note": "Still too bitter. Less root next time?",
+   "tea_wash": [
+    [
+     186,
+     188,
+     204
+    ],
+    [
+     146,
+     150,
+     170
+    ],
+    [
+     70,
+     76,
+     98
+    ]
+   ]
+  },
+  {
+   "id": "morning_mint",
+   "name": "Morning Mint Sencha",
+   "mastered": false,
+   "tea": [
+    "sencha",
+    4
+   ],
+   "glaze": "hinoki",
+   "ingredients": [
+    "sencha",
+    "mint",
+    "honey"
+   ],
+   "temp": "70°C",
+   "time": "1 min",
+   "steps": [
+    "Bruise two mint leaves in your palm.",
+    "Steep the sencha cool and quick.",
+    "Honey only if the guest looks tired."
+   ],
+   "note": "For the ferryman, first thing.",
+   "tea_wash": [
+    [
+     156,
+     190,
+     90
+    ],
+    [
+     108,
+     156,
+     66
+    ],
+    [
+     44,
+     94,
+     50
+    ]
+   ]
+  }
+ ],
+ "notes": [
+  "The stove spirit sleeps in the embers after closing. Do not poke. Leave a pinch of hojicha on the hearthstone and it wakes up kind.",
+  "East well for green teas. Rain barrel for roasted.",
+  "The goat-dragon at the window likes his matcha thick enough to stand a whisk in.",
+  "The kettle lid rattles four times, then a fifth, softer. Pour on the fifth.",
+  "Mistberries stain everything. Wear the old apron.",
+  "Owed: three cups to the river ferryman.",
+  "Lantern caps only after dusk. Thank them before you cut; they keep their glow longer."
+ ]
+}

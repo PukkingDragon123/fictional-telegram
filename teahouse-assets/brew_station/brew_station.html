@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brewer's view</title>
+<style>
+  :root { --bg: #15100f; --panel: #221a18; --ink: #eadbc8; --dim: #a89280; --accent: #e3a35a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+  main { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 16px 24px; }
+  #stage { position: relative; max-width: 100%; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000;
+           max-width: 100%; height: auto; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center;
+         background: var(--panel); padding: 8px 12px; border-radius: 8px; max-width: 1920px; }
+  .bar button { background: #3a2c27; color: var(--ink); border: 1px solid #5a443b; border-radius: 6px;
+                padding: 4px 10px; cursor: pointer; font: inherit; }
+  .bar button:hover { border-color: var(--accent); }
+  .bar label { display: inline-flex; gap: 4px; align-items: center; color: var(--dim); white-space: nowrap; }
+  #info { color: var(--dim); min-width: 9em; text-align: center; font-variant-numeric: tabular-nums; }
+  #hover { color: var(--accent); min-height: 1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage"><canvas id="cv" width="640" height="360"></canvas></div>
+  <div id="hover"></div>
+  <div class="bar">
+    <button id="play">Pause</button>
+    <button id="prev">&lsaquo; frame</button>
+    <button id="next">frame &rsaquo;</button>
+    <span id="info"></span>
+    <label><input type="checkbox" id="anch"> anchors</label>
+    <label>scale <select id="scale"><option>auto</option><option>1</option><option>2</option><option>3</option></select></label>
+  </div>
+  <div class="bar" id="toggles"></div>
+</main>
+<script>
+const SCENE = {"name": "Brewer's view (brew station)", "version": "brew-1", "native_resolution": [640, 360], "recommended_scale": "integer (3x -> 1920x1080), nearest-neighbour", "camera": {"kind": "one-point perspective, first person behind the counter", "vanishing_point": [320.0, 96.0], "focal_px": 260.0, "eye_height_m": 1.52, "counter_height_m": 0.9, "counter_near_y": 348, "counter_far_y": 207, "note": "world X right, height up, Z away from you; screen = VP + focal * (X, -(h - eye)) / Z"}, "loop": {"frames": 96, "fps": 10, "seconds": 9.6, "note": "every animation divides the 96-frame loop (fire / coals 12, spirit / heat 16), so frame = master_frame % frames"}, "draw_order": ["00_window_view", "10_room", "npc", "lantern_a", "lantern_b", "dust_motes", "20_bench", "61_fire_flicker_add", "62_brazier_flicker_add", "furnace_fire", "stove_heat_mouth", "hedgehog_spirit", "furnace_coals", "furnace_smoke", "brazier_coals", "kettle_steam", "herbs_overhead"], "layers": [{"name": "00_window_view", "file": "layers/00_window_view.png", "sheet": "layers/00_window_view_sheet.png", "x": 236, "y": 58, "w": 168, "h": 76, "frames": 96, "fps": 10, "sheet_cols": 12, "note": "the outside (remake/layers/outside, every layer re-timed onto the 9.6 s loop) through the back window; draw it first, the room layer frames it"}, {"name": "10_room", "file": "layers/10_room.png", "x": 0, "y": 0, "w": 640, "h": 360, "frames": 1, "note": "the seating room across the counter: walls, window frame (panes clear), curtains, scrolls, tables, the doorway, the customer's stool; light baked in"}, {"name": "npc", "slot": true, "note": "customers go here (see anchors.customer_seat); grade them with lighting/grade_brew.png so they sit in the same light"}, {"name": "20_bench", "file": "layers/20_bench.png", "x": 0, "y": 0, "w": 640, "h": 360, "frames": 1, "note": "your counter, the furnace (mouth filled with the firebox dark) and every tool on the bench; light baked in at the low point of the fire / brazier flicker"}, {"name": "61_fire_flicker_add", "file": "lighting/61_fire_flicker_add_sheet.png", "sheet": "lighting/61_fire_flicker_add_sheet.png", "x": 0, "y": 51, "w": 322, "h": 309, "frames": 12, "fps": 10, "sheet_cols": 12, "blend": "add", "note": "the furnace light rising and falling with the fire sheet (frame k = fire frame k)"}, {"name": "62_brazier_flicker_add", "file": "lighting/62_brazier_flicker_add_sheet.png", "sheet": "lighting/62_brazier_flicker_add_sheet.png", "x": 169, "y": 140, "w": 141, "h": 191, "frames": 96, "fps": 10, "sheet_cols": 12, "blend": "add", "note": "the brazier light breathing with brazier_coals"}], "props": [{"name": "furnace_fire", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 12, "fps": 10, "file": "props/furnace/furnace_fire.png", "sheet": "props/furnace/furnace_fire_sheet.png", "sheet_cols": 12, "loop": true, "desc": "inside the furnace: firebrick, charred logs, the coal bed, flames at the sides (reused from remake/props/room1; the middle is left clear for the spirit)"}, {"name": "stove_heat_mouth", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 16, "fps": 10, "file": "props/furnace/stove_heat_mouth.png", "sheet": "props/furnace/stove_heat_mouth_sheet.png", "sheet_cols": 16, "loop": true, "desc": "heat shimmer inside the furnace mouth (remake stove_heat calm, clipped to the opening)"}, {"name": "hedgehog_spirit", "layer": "furnace", "x": 25, "y": 176, "w": 112, "h": 112, "frames": 16, "fps": 10, "file": "props/furnace/hedgehog_spirit.png", "sheet": "props/furnace/hedgehog_spirit_sheet.png", "sheet_cols": 16, "loop": true, "desc": "the hedgehog fire spirit sitting in the coals (ashwood_forest/hedgehog_spirit idle; every other anim of that set fits the same box: x, y = anchor - (56, 108))"}, {"name": "furnace_coals", "layer": "furnace", "x": -9, "y": 167, "w": 180, "h": 125, "frames": 12, "fps": 10, "file": "props/furnace/furnace_coals.png", "sheet": "props/furnace/furnace_coals_sheet.png", "sheet_cols": 12, "loop": true, "desc": "the front of the coal bed, drawn over the spirit's feet so she sits IN the coals"}, {"name": "lantern_a", "layer": "fx", "x": 207, "y": 0, "w": 64, "h": 75, "frames": 96, "fps": 10, "file": "props/lantern_a.png", "sheet": "props/lantern_a_sheet.png", "sheet_cols": 12, "loop": true, "desc": "paper lantern over the seating room (left): a damped pendulum kicked by the draughts, tassel lagging, flame shivering", "pivot": [239.4, -24.9]}, {"name": "lantern_b", "layer": "fx", "x": 369, "y": 0, "w": 64, "h": 78, "frames": 96, "fps": 10, "file": "props/lantern_b.png", "sheet": "props/lantern_b_sheet.png", "sheet_cols": 12, "loop": true, "desc": "paper lantern over the seating room (right, nearer the doorway, swings harder)", "pivot": [401.2, -22.0]}, {"name": "dust_motes", "layer": "fx", "x": 202, "y": 58, "w": 236, "h": 149, "frames": 96, "fps": 10, "file": "props/dust_motes.png", "sheet": "props/dust_motes_sheet.png", "sheet_cols": 12, "loop": true, "desc": "dust settling and wandering in the window light (behind the counter)"}, {"name": "furnace_smoke", "layer": "fx", "x": 6, "y": 132, "w": 152, "h": 76, "frames": 96, "fps": 10, "file": "props/furnace_smoke.png", "sheet": "props/furnace_smoke_sheet.png", "sheet_cols": 12, "loop": true, "desc": "a thin smoke leaking from the crown of the furnace arch, climbing the stone and spreading under the top slab"}, {"name": "brazier_coals", "layer": "fx", "x": 229, "y": 156, "w": 77, "h": 91, "frames": 96, "fps": 10, "file": "props/brazier_coals.png", "sheet": "props/brazier_coals_sheet.png", "sheet_cols": 12, "loop": true, "desc": "the coals behind the brazier's draught door and in the gap under the kettle, breathing with the draughts; sparks on the strong gusts"}, {"name": "kettle_steam", "layer": "fx", "x": 150, "y": 6, "w": 200, "h": 166, "frames": 96, "fps": 10, "file": "props/kettle_steam.png", "sheet": "props/kettle_steam_sheet.png", "sheet_cols": 12, "loop": true, "desc": "steam from the tetsubin spout and round its lid: buoyant puffs with drag and turbulence, chuffing with the boil, drawn left toward the flue"}, {"name": "herbs_overhead", "layer": "fx", "x": 0, "y": 0, "w": 640, "h": 64, "frames": 96, "fps": 10, "file": "props/herbs_overhead.png", "sheet": "props/herbs_overhead_sheet.png", "sheet_cols": 12, "loop": true, "desc": "bundles of drying herbs hung just over your head (foreground): pendulums with their sprigs swinging on after them"}], "anchors": {"brew_spot": {"x": 331, "y": 268, "tray_box": [284, 252, 96, 42], "note": "centre of the rattan coaster on the negoro tray: put the cup / pot here"}, "customer_seat": {"x": 323, "y": 193, "px_per_m": 130.0, "clip_y": 207, "note": "top of the stool cushion (where the customer sits), 2.0 m away; scale NPCs to about px_per_m (a 0.9 m seated customer is ~117 px tall from the cushion); draw them in the npc slot so the counter (its far edge at clip_y) hides their lap"}, "recipe_book_hotspot": {"x": 431, "y": 263, "w": 161, "h": 85, "polygon": [[493, 348], [593, 323], [512, 267], [432, 282]], "note": "the open brewing ledger at your right hand: click to open the recipe book"}, "hedgehog": {"x": 81, "y": 284, "sprite_xy": [25, 176], "sprite_wh": [112, 112], "sprite_anchor": [56, 108], "mouth_box": [26, 200, 112, 92], "note": "the spirit's feet in the coal bed; sprite top-left = sprite_xy (any hedgehog_spirit_* sheet); draw furnace_fire, stove_heat_mouth, the spirit, then furnace_coals"}, "kettle_spout": [300.5, 164.1], "ingredient_row": [357, 185, 92, 32], "window": {"box": [236, 58, 168, 76]}}, "lighting": {"grade_lut": "lighting/grade_brew.png", "note": "light is baked into the layers (warm firelight left, the brazier, the work lamp over your head, the two lanterns, cool window light behind); the *_add sheets are additive (canvas globalCompositeOperation \"lighter\")"}, "hedgehog_anims": "../ashwood_forest/hedgehog_spirit/hedgehog_spirit_<anim>_sheet.png (112x112 frames) - same sprite_xy for all"};
+const W = SCENE.native_resolution[0], H = SCENE.native_resolution[1];
+const LOOP = SCENE.loop.frames, FPS = SCENE.loop.fps;
+const cv = document.getElementById('cv'), cx = cv.getContext('2d');
+cx.imageSmoothingEnabled = false;
+const items = {};
+for (const L of SCENE.layers) items[L.name] = L;
+for (const P of SCENE.props) items[P.name] = P;
+const shown = {};
+const imgs = {};
+function load(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im);
+    im.onerror = () => rej(new Error('could not load ' + src)); im.src = src; });
+}
+async function boot() {
+  const jobs = [];
+  for (const n of SCENE.draw_order) {
+    const it = items[n];
+    shown[n] = true;
+    if (!it || it.slot) continue;
+    const src = it.sheet || it.file;
+    jobs.push(load(src).then(im => { imgs[n] = im; }));
+  }
+  await Promise.all(jobs);
+  const tg = document.getElementById('toggles');
+  for (const n of SCENE.draw_order) {
+    if (!items[n] || items[n].slot) continue;
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = true;
+    cb.onchange = () => { shown[n] = cb.checked; draw(); };
+    lab.append(cb, ' ' + n);
+    tg.append(lab);
+  }
+  fit();
+  requestAnimationFrame(tick);
+}
+let frame = 0, playing = true, last = 0;
+function drawItem(n, f) {
+  const it = items[n], im = imgs[n];
+  if (!it || !im || !shown[n]) return;
+  const k = (it.frames || 1) > 1 ? f % it.frames : 0;
+  const cols = it.sheet_cols || 1;
+  const sx = it.sheet && it.frames > 1 ? (k % cols) * it.w : 0;
+  const sy = it.sheet && it.frames > 1 ? Math.floor(k / cols) * it.h : 0;
+  cx.globalCompositeOperation = it.blend === 'add' ? 'lighter' : 'source-over';
+  cx.drawImage(im, sx, sy, it.w, it.h, it.x, it.y, it.w, it.h);
+  cx.globalCompositeOperation = 'source-over';
+}
+function drawAnchors() {
+  const A = SCENE.anchors;
+  cx.save();
+  cx.lineWidth = 1;
+  cx.strokeStyle = '#7fe0ff'; cx.fillStyle = '#7fe0ff';
+  const dot = (x, y, label) => { cx.fillRect(x - 1, y - 1, 3, 3); cx.font = '8px sans-serif';
+    cx.fillText(label, x + 4, y - 3); };
+  const tb = A.brew_spot.tray_box; cx.strokeRect(tb[0] + .5, tb[1] + .5, tb[2], tb[3]);
+  dot(A.brew_spot.x, A.brew_spot.y, 'brew_spot');
+  dot(A.customer_seat.x, A.customer_seat.y, 'customer_seat');
+  cx.beginPath(); A.recipe_book_hotspot.polygon.forEach((p, i) => i ? cx.lineTo(p[0] + .5, p[1] + .5) : cx.moveTo(p[0] + .5, p[1] + .5));
+  cx.closePath(); cx.stroke();
+  dot(A.recipe_book_hotspot.x + 4, A.recipe_book_hotspot.y + 6, 'recipe_book_hotspot');
+  const m = A.hedgehog.mouth_box; cx.strokeStyle = '#ffb86b'; cx.fillStyle = '#ffb86b';
+  cx.strokeRect(m[0] + .5, m[1] + .5, m[2], m[3]);
+  dot(A.hedgehog.x, A.hedgehog.y, 'hedgehog');
+  cx.restore();
+}
+function draw() {
+  cx.clearRect(0, 0, W, H);
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+  for (const n of SCENE.draw_order) drawItem(n, frame);
+  if (document.getElementById('anch').checked) drawAnchors();
+  document.getElementById('info').textContent = 'frame ' + (frame + 1) + ' / ' + LOOP;
+}
+function tick(t) {
+  if (playing && t - last >= 1000 / FPS) { last = t; frame = (frame + 1) % LOOP; draw(); }
+  requestAnimationFrame(tick);
+}
+function fit() {
+  const v = document.getElementById('scale').value;
+  let s = v === 'auto' ? Math.max(1, Math.floor(Math.min((innerWidth - 32) / W, (innerHeight - 150) / H))) : +v;
+  cv.style.width = (W * s) + 'px';
+  draw();
+}
+document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; };
+document.getElementById('prev').onclick = () => { playing = false; document.getElementById('play').textContent = 'Play';
+  frame = (frame + LOOP - 1) % LOOP; draw(); };
+document.getElementById('next').onclick = () => { playing = false; document.getElementById('play').textContent = 'Play';
+  frame = (frame + 1) % LOOP; draw(); };
+document.getElementById('anch').onchange = draw;
+document.getElementById('scale').onchange = fit;
+addEventListener('resize', fit);
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) * W / r.width), y = Math.floor((e.clientY - r.top) * H / r.height);
+  const A = SCENE.anchors, h = A.recipe_book_hotspot;
+  const inPoly = (p, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
+  let msg = '';
+  if (inPoly([x, y], h.polygon)) msg = 'the brewing ledger (recipe_book_hotspot)';
+  const tb = A.brew_spot.tray_box;
+  if (x >= tb[0] && x < tb[0] + tb[2] && y >= tb[1] && y < tb[1] + tb[3]) msg = 'the brew spot (brew_spot)';
+  const m = A.hedgehog.mouth_box;
+  if (x >= m[0] && x < m[0] + m[2] && y >= m[1] && y < m[1] + m[3]) msg = 'the fire spirit (hedgehog)';
+  document.getElementById('hover').textContent = msg ? msg + '  ·  ' + x + ', ' + y : x + ', ' + y;
+  cv.style.cursor = msg ? 'pointer' : 'default';
+});
+boot().catch(e => { document.getElementById('hover').textContent = e.message; console.error(e); });
+</script>
+</body>
+</html>
