@@ -162,18 +162,15 @@ def background():
 
 
 def vignette():
-    """Warm lamplight falling from the upper left; the corners sink into the dark. In a few flat steps
-    of dusk whose borders break into hand-placed clumps (no smooth falloff)."""
+    """Warm lamplight falling from the upper left; the corners sink into the dark. A smooth falloff
+    (a light overlay, not a dither pattern, so the pages stay clean)."""
     W, H = 640, 360
     X, Y = P.grid(W, H)
-    rng = random.Random(171)
     d = np.hypot((X - 250) / 420, (Y - 120) / 300)
-    v = np.clip((d - 0.42) * 1.5, 0, 1) ** 1.15
-    lv = np.array([0, 34, 66, 98, 128, 150])
-    k = np.clip(np.floor(v * 5 + 0.5 + 0.55 * P.vnoise(W, H, 3.0, rng, 1)), 0, 5).astype(int)
+    v = np.clip((d - 0.42) * 1.5, 0, 1)
     a = np.zeros((H, W, 4), np.uint8)
     a[..., 0], a[..., 1], a[..., 2] = 14, 8, 10
-    a[..., 3] = lv[k].astype(np.uint8)
+    a[..., 3] = np.round(v ** 1.15 * 150).astype(np.uint8)
     Image.fromarray(a, 'RGBA').save(os.path.join(OUT, 'vignette.png'), optimize=True)
 
 
@@ -525,8 +522,7 @@ def build_assets():
         save(C.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
     cups = {}
     for r in RECIPES:
-        raw = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])
-        cups[r['id']] = HD.inkwash(raw, 0.5, zlib.crc32(r['id'].encode()) % 99991)
+        cups[r['id']] = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])
         save(cups[r['id']], f"cup_{r['id']}.png")
     # the dividers: a pen flourish, a different one on each page
     for k in range(HD.NFLOURISH):
@@ -545,15 +541,13 @@ def build_assets():
                 plates[ing['id']] = a
             if mode in ('card', 'thumb'):
                 bg = win_bg if mode == 'card' else thumb_bg
-                save(UI.deboss(a, bg, mark=(mode == 'card'), sil=I.paint_silhouette(ing['id'], mode)),
-                     f"ing/{ing['id']}_{mode}_blot.png")
+                save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
     # paper pop-ups: a few big die-cut pieces that stand up out of the gutter on the spreads that keep a
     # clear zone for them (title, section openers, brews), each painted at the size it is shown
     for key, spec in POPUPS.items():
         if 'cup' in spec:
             r = next(r for r in RECIPES if r['id'] == spec['cup'])
-            art = HD.inkwash(cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S']), 0.9,
-                             zlib.crc32(r['id'].encode()) % 99991)
+            art = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S'])
         else:
             art = I.popup_art(spec['ing'], spec['h'], spec['max_w'])
         front, back, x0 = C.popup_piece(art, spec['cx'], reach=spec.get('reach', 9))

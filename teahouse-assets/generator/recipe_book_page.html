@@ -200,7 +200,8 @@ class Ink {
         }
         const thin = col.map((v, k) => Math.round(v * 0.42 + PAPER_INK[k] * 0.58));
         const mid = col.map((v, k) => Math.round(v * 0.72 + PAPER_INK[k] * 0.28));
-        const lift = hand && g.mids.length && g.px.length >= 9 && hash(seed * 3 + li * 101 + i * 7) < 0.045 ? g.mids[Math.floor(hash(i * 5 + li) * g.mids.length)] : -1;
+        // a pen-lift only where a gap can't change the letter: the crossbar of a t or an f
+        const lift = hand && (line[i] === 't' || line[i] === 'f') && g.mids.length && hash(seed * 3 + li * 101 + i * 7) < 0.12 ? g.mids[Math.floor(hash(i * 5 + li) * g.mids.length)] : -1;
         if (g.px.length) {
           const gi = go.length; go.push([x, y]);
           g.px.forEach(([gx, gy, d, lv], pi) => {
@@ -450,15 +451,35 @@ function rotPixels(cv, ang) {
   }
   cx.putImageData(out, 0, 0);
 }
+function rotMove(w, h, ang) {
+  // where rotPixels(…, ang) takes the pixel at (x, y): the same three shears run backwards (exact)
+  const a = -Math.tan(ang / 2), b = Math.sin(ang), x0 = w / 2, y0 = h / 2;
+  return (x, y) => {
+    let u = x - x0 + 0.5, v = y - y0 + 0.5;
+    u += Math.round(a * v); v += Math.round(b * u); u += Math.round(a * v);
+    return [Math.floor(u + x0) - x, Math.floor(v + y0) - y];
+  };
+}
+function pasteMoved(cx, layer, mv) {
+  // lay a drawing on the turned card without shearing through it: each run of inked columns (a letter,
+  // a specimen) moves whole, by where the card's turn takes its centre (a baseline steps between letters)
+  const w = layer.width, h = layer.height, d = layer.getContext('2d').getImageData(0, 0, w, h).data;
+  const colOn = new Uint8Array(w); let y0 = h, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { colOn[x] = 1; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (y1 < 0) return;
+  for (let x = 0; x < w;) {
+    if (!colOn[x]) { x++; continue; }
+    let e = x; while (e < w && colOn[e]) e++;
+    const [dx, dy] = mv((x + e) >> 1, (y0 + y1) >> 1);
+    cx.drawImage(layer, x, y0, e - x, y1 - y0 + 1, x + dx, y0 + dy, e - x, y1 - y0 + 1);
+    x = e;
+  }
+}
 function cardFace(cd) {
   if (cd.face) return cd.face;
   const ing = cd.ing, locked = !ing.discovered;
   const [cv, cx] = mk(CFW, CFH, true);
   cx.drawImage(IMG[locked ? 'card_locked' : 'card'], 0, 0);
-  const [wx, wy, ww, wh] = BOOK.card_window;
-  const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
-  if (art) drawFitted(cx, art, wx, wy, ww, wh);
-  new Ink({ text: locked ? 'Undiscovered' : ing.name, x: CM + 4, y: CM + 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
   // the curl: the corner beyond the fold line is lifted away; its back lies folded over the face
   const k = CURL, fx = CM + 98 - k, fy = CM + 106 - k;
   for (let y = fy; y < CM + 106 + 2; y++) for (let x = fx; x < CM + 98 + 2; x++) {
@@ -467,9 +488,21 @@ function cardFace(cd) {
     else if (s === k - 1) { cx.fillStyle = 'rgb(176,146,110)'; cx.fillRect(x, y, 1, 1); }          // the fold, in shadow
     else if (s >= 2) { cx.fillStyle = s >= k - 2 ? 'rgb(222,204,164)' : 'rgb(242,232,204)'; cx.fillRect(x, y, 1, 1); }
   }
-  // pasted in by hand: a degree or two off the square, its own way
+  // pasted in by hand: a degree or two off the square, its own way. The card turns pixel by pixel; the
+  // specimen and the name are laid on after and move whole, so no shear runs through a letter or the art
   const h1 = hash(ing.id.length * 13.7 + ing.id.charCodeAt(0) * 3.1 + ing.id.charCodeAt(ing.id.length - 1));
-  rotPixels(cv, (h1 < 0.5 ? -1 : 1) * (1 + 1.1 * hash(h1 * 97.1)) * Math.PI / 180);
+  const ang = (h1 < 0.5 ? -1 : 1) * (1 + 1.1 * hash(h1 * 97.1)) * Math.PI / 180;
+  rotPixels(cv, ang);
+  const mv = rotMove(CFW, CFH, ang);
+  const [wx, wy, ww, wh] = BOOK.card_window;
+  const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
+  if (art) {
+    const [dx, dy] = mv(wx + (ww >> 1), wy + (wh >> 1));
+    drawFitted(cx, art, wx + dx, wy + dy, ww, wh);
+  }
+  const [lv, lx] = mk(CFW, CFH, true);
+  new Ink({ text: locked ? 'Undiscovered' : ing.name, x: CM + 4, y: CM + 91, w: 90, align: 'center', color: locked ? META : INK }).draw(lx);
+  pasteMoved(cx, lv, mv);
   return (cd.face = cv);
 }
 function silhouetteOf(cv, rgbA, clumpEdge) {
@@ -679,7 +712,7 @@ function recipePage(r) {
   });
   const ax = x0 + n * pitch - 16;
   ops.push(img('icon_arrow', ax + 1, ty + 10));
-  ops.push(img('cup_' + r.id, ax + 16, ty - 7));
+  ops.push(img('cup_' + r.id, ax + 16, ty - 7, { shadow: 2 }));
   // time and temperature on one centred meta line
   const tw = 13 + 4 + textWidth('body', r.time), hw = 13 + 4 + textWidth('body', r.temp), mx = Math.round(COL_C - (tw + 18 + hw) / 2);
   ops.push(img('icon_clock', mx, 124), body(r.time, 126, { x: mx + 17, t0: 0.8 }));

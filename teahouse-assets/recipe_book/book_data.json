@@ -23,19 +23,19 @@
    "blossoms": {
     "image": "popup_blossoms.png",
     "back": "popup_blossoms_back.png",
-    "x": -33,
+    "x": -32,
     "v": 290
    },
    "forest": {
     "image": "popup_forest.png",
     "back": "popup_forest_back.png",
-    "x": -47,
+    "x": -48,
     "v": 290
    },
    "brews": {
     "image": "popup_brews.png",
     "back": "popup_brews_back.png",
-    "x": -99,
+    "x": -98,
     "v": 287
    }
   },

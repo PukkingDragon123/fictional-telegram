@@ -496,10 +496,7 @@ def popup_piece(art, cx, rim=2, reach=9):
     # paint: the subject 1:1 (its washed edge pixels sit on the card), white card round it
     a = out
     P.put(a, card, POP_CARD)
-    # the drawing on the card: opaque ink, translucent washes over the white card
-    src = art[m0].astype(float)
-    sa = src[:, 3:4] / 255
-    a[m, :3] = np.clip(src[:, :3] * sa + np.array(POP_CARD, float)[:3] * (1 - sa), 0, 255).astype(np.uint8)
+    a[m, :3] = art[m0][:, :3]
     a[m, 3] = 255
     # the foot turns away from the lamp into the fold
     P.put(a, foot & ~m & (Y >= H - 2), POP_FOLD)
@@ -601,10 +598,8 @@ def desk(W=640, H=360, seed=61):
                 c = a[yy, xx, :3].astype(int)
                 j = int(np.argmin(((cols - c) ** 2).sum(1)))
                 a[yy, xx, :3] = cols[min(n - 1, j + 2)]
-    # warm the lit pool a touch (lamp colour), cool the dusk: in three steps whose borders break into
-    # clumps (no smooth tint)
-    zone = np.clip(np.floor(L * 3 + 0.45 * P.vnoise(W, H, 2.0, rng, 1)), 0, 2) / 2
-    lit = zone[..., None]
+    # warm the lit pool a touch (lamp colour), cool the dusk
+    lit = L[..., None]
     out = a[..., :3].astype(float)
     out = out * (1 + 0.08 * lit * np.array([1.0, 0.4, -0.6])) * (1 - 0.06 * (1 - lit) * np.array([0.3, 0.1, -0.4]))
     a[..., :3] = np.clip(out, 0, 255).astype(np.uint8)
