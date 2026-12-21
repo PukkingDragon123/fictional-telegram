@@ -284,78 +284,108 @@ def emboss(a, hmask_h, gilt_mask=None, rng=None, gilt_wear=0.15):
         P.shift_ramp(a, P.shift(g, 1, 1) & ~g & gilt_mask, -1)
 
 
-def kettle_crest(W, H, cx, cy, rr, rng):
-    """Height field + gilt mask of the teahouse crest: a roundel holding an iron kettle with a tea leaf
-    rising from its spout like steam."""
+def hand_line(W, H, p0, p1, rng, over=(0, 3), wob=0.55, skip=0.0):
+    """A line run by hand (a fillet wheel on leather, a pen along a rule): from a little before p0 to a
+    little past p1 (it overshoots a corner by a px or three, or stops a px short), wandering slowly off
+    the straight by under a pixel, with now and then a one-px step where the hand corrected itself, and
+    (skip > 0) short gaps where the tool rode up. Returns a bool mask."""
+    (x0, y0), (x1, y1) = p0, p1
+    dx, dy = x1 - x0, y1 - y0
+    L = math.hypot(dx, dy)
+    ux, uy = dx / max(L, 1e-6), dy / max(L, 1e-6)
+    a0, a1 = rng.uniform(*over), rng.uniform(*over)
+    if rng.random() < 0.25:
+        a0 = -rng.uniform(0, 1.5)
+    ph1, ph2 = rng.uniform(0, 6.3), rng.uniform(0, 6.3)
+    per1, per2 = rng.uniform(70, 140), rng.uniform(22, 40)
+    step = 0.0
+    m = np.zeros((H, W), bool)
+    gap = 0
+    for s_ in np.arange(-a0, L + a1, 0.5):
+        if rng.random() < 0.006:
+            step += rng.choice((-1, 1)) * 0.5
+            step = max(-0.9, min(0.9, step))
+        off = wob * (0.7 * math.sin(s_ / per1 * 6.283 + ph1) + 0.3 * math.sin(s_ / per2 * 6.283 + ph2)) + step
+        if skip and gap <= 0 and rng.random() < skip * 0.05:
+            gap = rng.randint(2, 5)
+        if gap > 0:
+            gap -= 0.5
+            continue
+        x = x0 + ux * s_ - uy * off
+        y = y0 + uy * s_ + ux * off
+        xi, yi = int(round(x)), int(round(y))
+        if 0 <= xi < W and 0 <= yi < H:
+            m[yi, xi] = True
+    return m
+
+
+def hand_frame(W, H, x0, y0, x1, y1, rng, over=(0, 3), wob=0.55, skip=0.0):
+    """A frame of four hand-run lines: each side its own stroke, crossing the next at the corner."""
+    m = np.zeros((H, W), bool)
+    for p, q in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        if rng.random() < 0.5:
+            p, q = q, p
+        m |= hand_line(W, H, p, q, rng, over, wob, skip)
+    return m
+
+
+def gilt_wear(W, H, rng, m=None):
+    """How worn the gilt is everywhere on a board: hands rub it off at the edges and the corners first,
+    and in patches where the book is held. Returns a value map (> 0.75 gone, > 0.48 dull)."""
     X, Y = P.grid(W, H)
-    d = np.hypot(X - cx, Y - cy)
-    hgt = np.zeros((H, W))
-    gilt = np.zeros((H, W), bool)
-    # roundel: a raised rope-twist ring and a thin inner ring
-    ring = (d > rr - 4) & (d < rr)
-    th = np.arctan2(Y - cy, X - cx)
-    twist = np.sin(th * 34 + (d - rr) * 1.4)
-    hgt += np.where(ring, 1.6 + 0.7 * twist, 0)
-    gilt |= ring & (twist > -0.1)
-    inner = (d > rr - 7) & (d < rr - 5.8)
-    hgt += np.where(inner, 1.0, 0)
-    gilt |= inner
-    # kettle body: a squat sphere (tetsubin), hobnail bumps, lid and knob, spout, bail handle
-    kx, ky = cx - 3, cy + 7
-    body = ((X - kx) / 17.0) ** 2 + ((Y - ky) / 13.0) ** 2 <= 1
-    bh = np.sqrt(np.clip(1 - ((X - kx) / 17.0) ** 2 - ((Y - ky) / 13.0) ** 2, 0, 1)) * 5.0
-    hob = np.zeros((H, W), bool)
-    for row in range(3):
-        for k in range(-3, 4):
-            bx, by = kx + k * 4.6 + (row % 2) * 2.3, ky - 2 + row * 4.4
-            if ((bx - kx) / 15.0) ** 2 + ((by - ky) / 11.0) ** 2 < 1:
-                hob |= np.hypot(X - bx, Y - by) < 1.1
-    hgt += np.where(body, bh + hob * 0.8, 0)
-    lid = (np.abs(Y - (ky - 12.5)) < 1.6) & (np.abs(X - kx) < 9)
-    knob = np.hypot(X - kx, Y - (ky - 15.5)) < 2.2
-    hgt += np.where(lid, 3.2, 0) + np.where(knob, 3.6, 0)
-    gilt |= knob
-    # spout off the right shoulder
-    sp_m, sp_a, _ = P.tube(W, H, [(kx + 13, ky - 2), (kx + 19, ky - 5), (kx + 23, ky - 10)], 2.4, 1.3)
-    hgt += np.where(sp_m, 2.2 * np.sqrt(1 - sp_a ** 2), 0)
-    # bail handle arching over the lid
-    hb = P.bez((kx - 13, ky - 8), (kx - 12, ky - 30), (kx + 12, ky - 30), (kx + 13, ky - 8), n=80)
-    hm, ha, _ = P.tube(W, H, hb, 1.3)
-    hgt += np.where(hm & ~body, 1.8 * np.sqrt(1 - ha ** 2), 0)
-    gilt |= hm & ~body
-    # the leaf rising from the spout, curling like steam
-    lb = P.bez((kx + 23, ky - 11), (kx + 30, ky - 22), (kx + 18, ky - 30), (kx + 22, ky - 40), n=90)
-    leaf = np.zeros((H, W), bool)
-    lh = np.zeros((H, W))
-    for i, (px, py) in enumerate(lb):
-        t = i / (len(lb) - 1)
-        wdt = 5.2 * math.sin(math.pi * min(1, t * 1.05)) ** 0.8
-        m = np.hypot(X - px, Y - py) < max(0.4, wdt)
-        leaf |= m
-        lh = np.maximum(lh, np.where(m, 2.4 * np.clip(1 - np.hypot(X - px, Y - py) / max(0.5, wdt), 0, None) ** 0.5, 0))
-    rib = P.stroke(W, H, lb[5:-4], 1)
-    hgt += lh - np.where(rib & leaf, 1.4, 0)
-    gilt |= leaf
-    # steam curls left of the leaf
-    for k, (ox, oy) in enumerate(((-6, -28), (2, -33))):
-        st = P.bez((kx + ox, ky + oy + 6), (kx + ox - 5, ky + oy), (kx + ox + 4, ky + oy - 4), (kx + ox, ky + oy - 9), n=40)
-        sm, sa, _ = P.tube(W, H, st, 0.9)
-        hgt += np.where(sm & ~leaf, 1.0, 0)
-    # little stars in the field (the teahouse runs at night)
-    for (sx, sy) in ((cx - 22, cy - 18), (cx + 26, cy + 4), (cx - 25, cy + 12)):
-        star = (np.abs(X - sx) + np.abs(Y - sy) < 2.2) & ((np.abs(X - sx) < 0.6) | (np.abs(Y - sy) < 0.6))
-        hgt += np.where(star, 1.2, 0)
-        gilt |= star
-    # the base line the kettle stands on
-    base = (np.abs(Y - (ky + 15)) < 0.8) & (np.abs(X - kx) < 20)
-    hgt += np.where(base, 1.0, 0)
-    gilt |= base
-    # the kettle's silhouette is gilt-tooled so it reads across the room
-    sil = body | lid | knob | sp_m
-    out = P.edge_of(sil) & ~P.edge_dir(sil, 1, 0) & ~P.edge_dir(sil, 0, 1)
-    gilt |= out
-    gilt |= body & (np.abs(Y - (ky - 5.5)) < 0.6)
-    return hgt, gilt, body | lid | knob | sp_m | (hm & ~body)
+    ed = np.minimum(np.minimum(X, W - X), np.minimum(Y, H - Y))
+    cd = np.minimum.reduce([np.hypot(X - cx, Y - cy) for cx in (0, W) for cy in (0, H)])
+    w = 0.42 * P.vnoise(W, H, 6, rng, 2) + 0.2 * P.vnoise(W, H, 1.8, rng, 1)
+    w += 0.62 * np.exp(-ed / 16.0) + 0.5 * np.exp(-cd / 34.0)
+    # where the palm rests near the fore-edge
+    w += 0.22 * np.exp(-(((X - W * 0.86) / 26) ** 2 + ((Y - H * 0.6) / 44) ** 2))
+    return w
+
+
+def tool_gilt(a, line, wear, rng, impression=True):
+    """Gilt laid into tooled lines: the leaf sits in the impression (its lower-right wall in shadow),
+    bright where it was burnished, dull where it is rubbed, gone to the bare impression where it is worn
+    through (which still reads as a dark line: the tool pressed it in)."""
+    H, W = line.shape
+    gone = line & (wear > 0.78)
+    dull = line & (wear > 0.5) & ~gone
+    full = line & ~gone & ~dull
+    if impression:
+        P.shift_ramp(a, P.shift(line, 1, 1) & ~line, -2)
+        P.shift_ramp(a, P.shift(line, -1, -1) & ~line & ~P.shift(line, 1, 1), 1)
+    P.shift_ramp(a, gone, -2)
+    P.put(a, dull, P.C('brass', 2))
+    P.put(a, dull & (P.vnoise(W, H, 1.4, rng, 1) > 0.3), P.C('brass', 3))
+    burn = P.vnoise(W, H, 2.5, rng, 1)
+    P.put(a, full, P.C('brass', 4))
+    P.put(a, full & (burn > -0.2), P.C('brass', 5))
+    P.put(a, full & (burn > 0.45) & ~P.shift(line, 0, 1), P.C('brass', 6))
+
+
+def stamp_letters(W, H, s, x, y, rng, glyphs, sp=1, jitter=1):
+    """Letters struck one at a time with hand letter-tools (a finisher's brass type): each its own
+    small error in height and spacing, so the word never sits quite on one line. glyphs: callable
+    (ch, i) -> rows ('#' full, '+' a light strike). Returns (full mask, light mask, end x)."""
+    full = np.zeros((H, W), bool)
+    light = np.zeros((H, W), bool)
+    cx = x
+    for i, ch in enumerate(s):
+        rows = glyphs(ch, i)
+        if ch == ' ':
+            cx += len(rows[0]) + sp
+            continue
+        dy = rng.choice((0, 0, 0, 1, -1)) if jitter else 0
+        dxs = rng.choice((0, 0, 0, 1)) if jitter else 0
+        for gy, r in enumerate(rows):
+            for gx, v in enumerate(r):
+                px, py = cx + dxs + gx, y + dy + gy
+                if 0 <= px < W and 0 <= py < H:
+                    if v == '#':
+                        full[py, px] = True
+                    elif v in '+-':
+                        light[py, px] = True
+        cx += len(rows[0]) + sp + dxs
+    return full, light, cx
 
 
 def brass_corner(W, H, corner, rng, size=36):
@@ -447,7 +477,9 @@ def cover_front(seed=7):
     # a dark sweat patch where the palm rests near the fore-edge, and a faded sun patch
     v -= 0.10 * np.exp(-(((X - W * 0.82) / 40) ** 2 + ((Y - H * 0.6) / 50) ** 2))
     v -= 0.10 * np.exp(-np.minimum(np.minimum(X, W - X), np.minimum(Y, H - Y)) / 22.0)
-    rgb, idx = P.quant(np.clip(v, 0, 0.999), 'leath', 2, 6, dither=0.35)
+    # no smooth tone: each step of the leather breaks into clumps where it meets the next
+    v += 0.05 * P.vnoise(W, H, 2.2, rng, 1)
+    rgb, idx = P.quant(np.clip(v, 0, 0.999), 'leath', 2, 6)
     P.put(a, m, rgb)
     dark, light = pebble(W, H, rng)
     P.shift_ramp(a, m & dark, -1)
@@ -456,46 +488,55 @@ def cover_front(seed=7):
     sv = np.clip(0.3 + 0.7 * rub + 0.15 * P.vnoise(W, H, 4, rng, 1), 0, 0.999)
     srgb, _ = P.quant(sv, 'suede', 1, 4)
     P.put(a, worn, srgb)
-    # tooling: two blind fillets and a gilt frame with corner sprigs
-    groove_rect(a, 9, 9, W - 10, H - 10)
-    groove_rect(a, 12, 12, W - 13, H - 13)
-    groove_rect(a, 20, 20, W - 21, H - 21, rng=rng, gilt=0.25)
+    # tooling, all by hand: two blind fillets and a gilt one, each side its own run of the wheel
+    wear = gilt_wear(W, H, rng)
+    for (o, sk) in ((9, 0.0), (12, 0.15)):
+        bl = hand_frame(W, H, o, o, W - 1 - o, H - 1 - o, rng, over=(0, 2), wob=0.5, skip=sk)
+        P.shift_ramp(a, bl & m, -2)
+        P.shift_ramp(a, P.shift(bl, 1, 1) & ~bl & m, 1)
+    gf = hand_frame(W, H, 20, 20, W - 21, H - 21, rng, over=(1, 4), wob=0.6)
+    tool_gilt(a, gf & m, wear, rng)
     for (cx_, cy_, sx, sy) in ((20, 20, 1, 1), (W - 21, 20, -1, 1), (20, H - 21, 1, -1), (W - 21, H - 21, -1, -1)):
-        corner_sprig(a, cx_, cy_, sx, sy, rng)
-    # mid-edge lozenges on the gilt frame
-    for (lx, ly) in ((W // 2, 20), (W // 2, H - 21), (20, H // 2), (W - 21, H // 2)):
-        lz = (np.abs(X - lx - 0.5) + np.abs(Y - ly - 0.5) < 3.4)
-        P.put(a, lz, P.C('brass', 5))
-        P.put(a, lz & (X < lx) & (Y < ly), P.C('brass', 6))
-        P.shift_ramp(a, P.shift(lz, 1, 1) & ~lz, -2)
-    # the crest
-    ccx, ccy, crr = W * 0.5, H * 0.43, 46
-    hgt, gilt, iron = kettle_crest(W, H, ccx, ccy, crr, rng)
-    # pressed panel inside the roundel: a shade darker, smooth (no grain)
-    d = np.hypot(X - ccx, Y - ccy)
-    panel = d < crr - 4
-    pv = 0.45 + 0.05 * P.vnoise(W, H, 20, rng, 1)
-    prgb, _ = P.quant(np.clip(pv, 0, 0.999), 'leath', 2, 4, dither=0.5)
-    P.put(a, panel, prgb)
-    P.shift_ramp(a, panel & (hgt > 0.6) & ~gilt, 1)
-    P.shift_ramp(a, panel & (hgt > 3.2) & ~gilt, 1)
-    emboss(a, hgt, gilt, rng, gilt_wear=0.16)
-    # iron parts get a deeper, smoother leather tone where not gilt
-    P.shift_ramp(a, iron & ~gilt & (hgt > 2.6), 1)
-    # title block, gilt-tooled
-    title_y = int(ccy + crr + 14)
-    gilt_text(a, 'LEDGER', W // 2, title_y, rng, F.DISPLAY)
-    gilt_text(a, 'OF LEAVES & BREWS', W // 2, title_y + 17, rng, F.BODY, upper=True)
-    # flourish rule between
+        corner_sprig(a, cx_, cy_, sx, sy, rng, wear)
+    # the crest: a spray of the tea plant, its outline run in gilt with small tools, no roundel
+    import recipe_book_hand as HD
+    CW = 132
+    cl = HD.camellia_lines(CW, CW, seed=7)
+    ccx, ccy = int(W * 0.5 - CW / 2) + 2, int(H * 0.40 - CW / 2)
+    crest = np.zeros((H, W), bool)
+    crest[ccy:ccy + CW, ccx:ccx + CW] = cl
+    # the finisher's tools do not quite meet: a pixel dropped here and there along the long runs
+    crest &= ~((P.vnoise(W, H, 1.2, rng, 1) > 0.78) & ~P.dilate(P.erode(crest, 0), 0))
+    tool_gilt(a, crest & m, wear * 0.85, rng)
+    # title block: each letter struck with its own tool, by hand
+    import recipe_book_brush as BR
+    nib = [BR.nib_glyphs(v) for v in (0, 1, 2)]
+    t1 = 'LEDGER'
+    pick = lambda ch, i: nib[(i * 7 + 3) % 3].get(ch, nib[0][' '])
+    w1 = sum(len(pick(ch, i)[0]) + 3 for i, ch in enumerate(t1)) - 3
+    title_y = int(ccy + CW + 2)
+    f1, l1, _ = stamp_letters(W, H, t1, W // 2 - w1 // 2, title_y, rng, pick, sp=3)
+    tool_gilt(a, (f1 | l1) & m, wear * 0.9 + np.where(l1 & ~f1, 0.5, 0), rng)
+    t2 = 'OF LEAVES & BREWS'
+    hand = lambda ch, i: (F.HAND.get(ch) or F.BODY.get(ch) or F.BODY[' '])[0]
+    w2 = sum(len(hand(ch, i)[0]) + 2 for i, ch in enumerate(t2)) - 2
+    sub_y = title_y + 24
+    f2, l2, _ = stamp_letters(W, H, t2, W // 2 - w2 // 2, sub_y, rng, hand, sp=2)
+    tool_gilt(a, (f2 | l2) & m, wear * 0.9, rng)
+    # between them one free stroke of the pen-like tool: a swelling line ending in a small curl
     fl = np.zeros((H, W), bool)
-    fy = title_y + 13
-    for x in range(W // 2 - 34, W // 2 + 35):
-        fl[fy + int(round(math.sin((x - W / 2) * 0.35) * 0.6 * (abs(x - W / 2) > 6))), x] = True
-    fl &= (np.abs(X - W / 2) > 3)
-    P.put(a, fl, P.C('brass', 5))
-    dot = np.abs(X - W / 2) + np.abs(Y - fy - 0.5) < 2
-    P.put(a, dot, P.C('brass', 6))
-    P.shift_ramp(a, P.shift(fl | dot, 1, 1) & ~(fl | dot), -2)
+    fy = title_y + 16
+    x_a, x_b = W // 2 - 30 + rng.randint(-2, 2), W // 2 + 26 + rng.randint(-2, 2)
+    for xx in range(x_a, x_b):
+        u = (xx - x_a) / (x_b - x_a)
+        yy = fy + 0.9 * math.sin(u * 5.2 + 0.4) * (0.3 + u)
+        fl[int(round(yy)), xx] = True
+        if 0.3 < u < 0.62:
+            fl[int(round(yy)) + 1, xx] = True
+    for k in range(9):
+        th = k / 9 * 5.2
+        fl[int(round(fy - 1.5 + 2.2 * math.sin(th))), int(round(x_b + 1.5 + 2.2 * math.cos(th)))] = True
+    tool_gilt(a, fl & m, wear * 0.9, rng)
     # brass corners on the fore-edge
     for corner in ('tr', 'br'):
         bm, bh, bn, u, vv = brass_corner(W, H, corner, rng)
@@ -545,11 +586,12 @@ def spine_strip(H, rng):
     return a
 
 
-def corner_sprig(a, x, y, sx, sy, rng):
-    """A tiny gilt tea sprig tooled into each corner of the frame."""
+def corner_sprig(a, x, y, sx, sy, rng, wear=None):
+    """A tiny gilt tea sprig tooled into each corner of the frame (each struck by hand: no two alike)."""
     H, W = a.shape[:2]
     m = np.zeros((H, W), bool)
-    pts = [(x + sx * (3 + i), y + sy * (3 + i)) for i in range(9)]
+    n = rng.randint(7, 10)
+    pts = [(x + sx * (3 + i), y + sy * (3 + i + (1 if i > n // 2 and rng.random() < 0.3 else 0))) for i in range(n)]
     for px, py in pts:
         m[int(py), int(px)] = True
     for k, t in enumerate((3, 6)):
@@ -559,10 +601,13 @@ def corner_sprig(a, x, y, sx, sy, rng):
                 xx, yy = int(bx + dx), int(by + dy - sy * (j // 2))
                 if 0 <= xx < W and 0 <= yy < H:
                     m[yy, xx] = True
-    bud = (x + sx * 12, y + sy * 12)
+    bud = (x + sx * (n + 3), y + sy * (n + 3))
     for dx in (0, sx):
         for dy in (0, sy):
             m[int(bud[1] + dy), int(bud[0] + dx)] = True
+    if wear is not None:
+        tool_gilt(a, m, wear, rng)
+        return
     worn = P.vnoise(W, H, 3, rng, 1) > 0.6
     P.put(a, m & ~worn, P.C('brass', 5))
     # rubbed gilt goes dull, it does not vanish: the letter keeps its whole shape
@@ -1106,11 +1151,6 @@ def icon(name, rng, ramp='sepia', size=11):
         m = P.edge_of(fill)
         for k in range(3):
             m[3 + k * 2, int(c) + 2] = True
-    elif name == 'kettle':
-        fill |= P.ellipse(S + 2, S + 2, c - 1, c + 1.5, 4.5, 3.6)
-        m = P.edge_of(fill)
-        m |= P.stroke(S + 2, S + 2, P.bez((c - 5, c - 1), (c - 4, 0), (c + 2, 0), (c + 3, c - 1), n=20), 1)
-        m |= P.stroke(S + 2, S + 2, [(c + 3, c + 1), (c + 6, c - 2)], 1)
     elif name == 'flame':
         fb = P.bez((c, S), (c - 6, 6), (c + 1, 4), (c, 1), n=30)
         for i, (px, py) in enumerate(fb):
@@ -1266,18 +1306,6 @@ def doodle(name, rng):
         a[6, 5, :3] = ink
         a[29, 3, :3] = ink
         a[29, 5, :3] = ink
-    elif name == 'kettle':
-        path(P.bez((12, 34), (6, 18), (44, 14), (40, 34), n=30), g1)
-        path([(12, 34), (40, 34)], g1)
-        path(P.bez((14, 22), (14, 6), (38, 6), (38, 22), n=30), g2)
-        path(P.bez((40, 26), (48, 22), (50, 18), (52, 14), n=10), g1)
-        for k in range(5):
-            x = 16 + k * 5
-            a[27, x, :3] = g2
-            a[27, x, 3] = 255
-            a[30, x + 2, :3] = g2
-            a[30, x + 2, 3] = 255
-        path([(10, 38), (44, 38)], ink, 0.05)
     elif name == 'cat':
         path(P.bez((10, 40), (6, 22), (20, 16), (30, 18), n=30), g1)
         path(P.bez((30, 18), (44, 20), (48, 32), (42, 40), n=30), g1)

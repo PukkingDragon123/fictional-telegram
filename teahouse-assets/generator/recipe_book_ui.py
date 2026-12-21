@@ -6,6 +6,7 @@ Everything here is flat-toned and hard-edged on purpose: two or three values per
 light direction (top left), no dither noise, no wobble. Painted at native density by recipe_book.py.
 """
 import math
+import random
 
 import numpy as np
 
@@ -205,11 +206,12 @@ def card(locked=False):
     return a, (wx, wy, ww, wh)
 
 
-def deboss(art, bg=WIN_BG, mark=True, qy=None):
+def deboss(art, bg=WIN_BG, mark=True, qy=None, sil=None):
     """The locked entry: the specimen's silhouette blind-stamped into the window (no ink), a neat
-    question mark stamped in the middle. Same size as art; only the stamped pixels are opaque."""
+    question mark stamped in the middle. Same size as art; only the stamped pixels are opaque. sil: the
+    subject's solid silhouette (a pen-and-wash drawing is mostly translucent, so pass it)."""
     h, w = art.shape[:2]
-    sil = art[..., 3] == 255
+    sil = art[..., 3] == 255 if sil is None else sil
     sil = P.erode(P.dilate(sil, 1), 1)                       # close pinholes; a stamp has no lace
     out = P.canvas(w, h)
     base = P.step_rgb(tuple(bg), -1)
@@ -292,76 +294,53 @@ def damask(W, H, ramp='indigo', lo=1):
 
 
 def bookplate(a, cx, cy, pw=124, ph=84):
-    """Ex libris label: smooth cream paper with a cast shadow, double rule with corner squares, the
-    words centred on a shared axis."""
+    """Ex libris label pasted on the pastedown: a slip of hand-made paper (deckled, its left edge torn
+    from a larger sheet), a frame ruled by hand, EX LIBRIS lettered with the broad nib in red, a pen
+    flourish, the owner's lines in the writing hand; its shadow on the marbled paper in clumps."""
+    import recipe_book_craft as C
+    import recipe_book_hand as HD
+    import recipe_book_brush as BR
+    rng = random.Random(77)
     H, W = a.shape[:2]
     x0, y0 = cx - pw // 2, cy - ph // 2
-    sh = np.zeros((H, W), bool)
-    sh[y0 + 2:y0 + ph + 2, x0 + 2:x0 + pw + 2] = True
-    P.shift_ramp(a, sh, -2)
-    lab = plate_frame(pw, ph)
-    # no caption band on the bookplate
-    X, Y = _g(pw, ph)
-    P.put(lab, (np.abs(Y - (ph - 24.5)) < 0.5) & (X > 12) & (X < pw - 12), P.C('parch', 6))
-    P.paste(a, lab, x0, y0)
-    ink, red = P.C('sepia', 1), P.C('rubric', 2)
+    st = C.stock(pw, ph, rng, base=0.76, lo=4, hi=8)
+    m, fringe = C.deckle(pw, ph, rng, 0, 0, pw, ph, torn=(False, True, False, False))
+    lab = P.canvas(pw, ph)
+    lab[m] = st[m]
+    P.shift_ramp(lab, fringe, 1)
+    C.ruled_frame(lab, 6.5, 6.5, pw - 7.5, ph - 7.5, rng, C.INK, w0=1.6, w1=1.0, over=(0.5, 3), wob=0.5, bow=0.6)
+    C.ruled_frame(lab, 9.5, 9.5, pw - 10.5, ph - 10.5, rng, C.HAIR, w0=1.1, w1=0.9, over=(0.2, 1.5), wob=0.4, bow=0.5)
+    red, red_l = P.C('rubric', 2), P.C('rubric', 3)
+    nib = [BR.nib_glyphs(v) for v in (0, 1, 2)]
     t = 'EX LIBRIS'
-    F.render(a, cx - F.width(F.DISPLAY, t, 2) // 2, y0 + 16, t, red, F.DISPLAY, 2)
-    # ornament rule
-    for x in range(cx - 18, cx + 19):
-        if abs(x - cx) > 3:
-            a[y0 + 36, x, :3] = P.C('sepia', 3)
-    for dx, dy in ((0, -1), (-1, 0), (0, 0), (1, 0), (0, 1)):
-        a[y0 + 36 + dy, cx + dx, :3] = red
-    for i, s in enumerate(['The Tea Master', 'of the Old Teahouse']):
-        F.render(a, cx - F.width(F.BODY, s) // 2, y0 + 46 + i * 11, s, ink)
+    pick = lambda ch, i: nib[(i * 5 + 1) % 3].get(ch, nib[0][' '])
+    tw = sum(len(pick(ch, i)[0]) + 2 for i, ch in enumerate(t)) - 2
+    full, lt, _ = A_stamp(pw, ph, t, pw // 2 - tw // 2, 15, rng, pick, 2)
+    P.put(lab, lt, red_l)
+    P.put(lab, full, red)
+    fl = HD.flourish(rng.randrange(HD.NFLOURISH), 3, W=pw - 30, H=11)
+    P.paste(lab, fl, 15, 31)
+    ink = P.C('sepia', 1)
+    for i, s_ in enumerate(['The Tea Master', 'of the Old Teahouse']):
+        w_ = F.width(F.BODY, s_)
+        F.render(lab, pw // 2 - w_ // 2 + rng.randint(-1, 1), 46 + i * 11 + (1 if rng.random() < 0.3 else 0), s_, ink)
+    al = lab[..., 3] > 0
+    big = np.zeros((H, W), bool)
+    big[y0:y0 + ph, x0:x0 + pw] = al
+    core, fr = C.shadow_of(big, rng, 2)
+    P.shift_ramp(a, core, -2)
+    P.shift_ramp(a, fr, -1)
+    P.paste(a, lab, x0, y0)
+
+
+def A_stamp(W, H, s, x, y, rng, glyphs, sp=1):
+    import recipe_book_art as A
+    return A.stamp_letters(W, H, s, x, y, rng, glyphs, sp=sp, jitter=1)
 
 
 # ===================================================================================== title emblem
 def emblem(W=120):
-    """The teahouse device for the title page, printed in two flat inks: a double roundel (ink ring,
-    red hairline), an iron kettle in solid ink with its lid line and highlight cut out of it, and a tea
-    leaf rising from the spout in red with its midrib cut out. No tints, no dither."""
-    H = W
-    X, Y = _g(W, H)
-    cx = cy = W / 2
-    rr = W * 0.4
-    d = np.hypot(X - cx, Y - cy)
-    a = P.canvas(W, H)
-    ink, red = P.C('sepia', 1), P.C('rubric', 2)
-    P.put(a, (d > rr - 2.2) & (d < rr), ink)
-    P.put(a, (d > rr - 5.2) & (d < rr - 4.2), red)
-    P.put(a, (d > rr - 8.2) & (d < rr - 7.4), ink)
-    kx, ky = cx - 3, cy + 7
-    body = ((X - kx) / 17.0) ** 2 + ((Y - ky) / 13.0) ** 2 <= 1
-    lid = (np.abs(Y - (ky - 12.5)) < 1.6) & (np.abs(X - kx) < 9)
-    knob = np.hypot(X - kx, Y - (ky - 15.5)) < 2.2
-    sp_m, _, _ = P.tube(W, H, [(kx + 13, ky - 2), (kx + 19, ky - 5), (kx + 23, ky - 10)], 2.4, 1.3)
-    hb = P.bez((kx - 13, ky - 8), (kx - 12, ky - 30), (kx + 12, ky - 30), (kx + 13, ky - 8), n=80)
-    hm, _, _ = P.tube(W, H, hb, 1.1)
-    kettle = body | lid | knob | sp_m | hm
-    P.put(a, kettle, ink)
-    # negative space: the lid seam, a highlight arc on the shoulder, a row of hobnails
-    seam = body & (np.abs(Y - (ky - 6.5)) < 0.55) & (np.abs(X - kx) < 13)
-    hl = body & (np.abs(np.hypot((X - kx + 4) / 12.0, (Y - ky + 2) / 9.0) - 1) < 0.07) & (X < kx - 2) & (Y < ky)
-    hob = np.zeros((H, W), bool)
-    for k in range(-2, 3):
-        hob |= np.hypot(X - (kx + k * 5.2), Y - (ky + 0.5)) < 0.9
-    P.put(a, seam | hl | hob, P.C('parch', 6))
-    a[seam | hl | hob, 3] = 0
-    # the leaf rising from the spout
-    lb = P.bez((kx + 23, ky - 11), (kx + 30, ky - 22), (kx + 18, ky - 30), (kx + 22, ky - 40), n=90)
-    leaf = np.zeros((H, W), bool)
-    for i, (px, py) in enumerate(lb):
-        t = i / (len(lb) - 1)
-        wdt = 5.2 * math.sin(math.pi * min(1, t * 1.05)) ** 0.8
-        leaf |= np.hypot(X - px, Y - py) < max(0.4, wdt)
-    P.put(a, leaf, red)
-    rib = P.stroke(W, H, lb[8:-8], 1) & leaf
-    a[rib, 3] = 0
-    # the ground line
-    P.put(a, (np.abs(Y - (ky + 16)) < 0.55) & (np.abs(X - kx) < 21), ink)
-    for sx in (kx - 25, kx + 25):
-        lz = (np.abs(X - sx) + np.abs(Y - (ky + 16)) < 2.1)
-        P.put(a, lz, red)
-    return a
+    """The title-page device: a spray of the tea plant (two leaves, a bud, one open blossom) drawn in
+    pen and washed in watercolour, the same hand as the plates. No roundel, no frame."""
+    import recipe_book_hand as HD
+    return HD.camellia_ink(W, W, k=0.9, seed=7)

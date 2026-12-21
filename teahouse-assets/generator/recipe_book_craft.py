@@ -7,6 +7,7 @@ ink lines that wobble and cross at the corners, clusters instead of gradients.
 """
 import math
 import random
+import zlib
 
 import numpy as np
 
@@ -45,62 +46,189 @@ INK = P.C('sepia', 2)
 HAIR = P.C('sepia', 4)
 
 
-def plate_frame(w=176, h=192):
-    """The specimen plate's mount: painted card, a hand-ruled double rule (pen line outside, hairline
-    inside) whose strokes cross at the corners, a ruled caption band."""
-    rng = random.Random(5)
-    a = stock(w, h, rng, base=0.7, lo=4, hi=8)
-    BR.ink_frame(a, 5.5, 5.5, w - 6.5, h - 6.5, rng, INK, over=3.0, w0=2.0, w1=1.2, wob=0.3)
-    BR.ink_frame(a, 8.5, 8.5, w - 9.5, h - 9.5, rng, HAIR, over=1.6, w0=1.2, w1=0.9, wob=0.25)
-    BR.ink_path(a, [(15, h - 24.5), (w - 15, h - 24.5)], rng, HAIR, 1.1, 0.85, 0.35)
-    # the mount's edge: a slightly ragged cut, lighter where the lamp catches it
+def ruled(a, p0, p1, rng, col=INK, w0=1.6, w1=1.0, over=(0.5, 3.5), wob=0.6, bow=0.7):
+    """One line ruled by hand with a dip pen, pixel by pixel: it starts a little before p0 (or a pixel
+    short of it) with a small blot where the nib landed, runs a little past p1, bows gently off the
+    straight-edge and steps where it does (one pixel wide, no doubled runs), swells for a stretch where
+    the hand pressed (w0 > 1.3), pales as the ink runs out, and lifts off broken at the end."""
+    H, W = a.shape[:2]
+    (x0, y0), (x1, y1) = p0, p1
+    horiz = abs(x1 - x0) >= abs(y1 - y0)
+    if not horiz:                              # rule it along y: transpose, draw, transpose back
+        t = np.ascontiguousarray(a.transpose(1, 0, 2))
+        ruled(t, (y0, x0), (y1, x1), rng, col, w0, w1, over, wob, bow)
+        a[:] = t.transpose(1, 0, 2)
+        return
+    sgn = 1 if x1 >= x0 else -1
+    a0 = rng.uniform(*over) if rng.random() > 0.2 else -rng.uniform(0, 1.2)
+    a1 = rng.uniform(*over)
+    xs = np.arange(x0 - sgn * a0, x1 + sgn * a1, sgn * 1.0)
+    n = len(xs)
+    if n < 2:
+        return
+    u = np.linspace(0, 1, n)
+    b = rng.uniform(-bow, bow)
+    ph = rng.uniform(0, 6.3)
+    yv = y0 + (y1 - y0) * u + b * np.sin(math.pi * u) + wob * 0.6 * np.sin(u * n / 40.0 + ph)
+    col = np.array(col, float)
+    paper = np.array((226, 210, 172), float)
+    swell_at, swell_len = rng.uniform(0.15, 0.7), rng.uniform(0.08, 0.2)
+    for k in range(n):
+        x, y = int(math.floor(xs[k])), int(round(yv[k] - 0.5))
+        if not (0 <= x < W and 0 <= y < H):
+            continue
+        uk = u[k]
+        if uk > 0.94 and rng.random() < (uk - 0.94) * 10:
+            continue                           # the pen lifting off
+        dry = min(1.0, max(0.0, (uk - 0.55) / 0.45))
+        c = col * (1 - 0.32 * dry) + paper * 0.32 * dry
+        a[y, x, :3] = c.astype(np.uint8)
+        a[y, x, 3] = 255
+        heavy = k < 2 + (w0 > 1.5) or (w0 > 1.3 and abs(uk - swell_at) < swell_len / 2)
+        if heavy:
+            yy = y + (1 if (yv[k] - 0.5 - y) >= 0 else -1)
+            if 0 <= yy < H:
+                cc = c if k < 2 else c * 0.55 + paper * 0.45
+                a[yy, x, :3] = cc.astype(np.uint8)
+                a[yy, x, 3] = 255
+
+
+def ruled_frame(a, x0, y0, x1, y1, rng, col=INK, w0=1.6, w1=1.0, over=(0.5, 3.5), wob=0.6, bow=0.7):
+    """A box ruled side by side, each stroke in its own direction, crossing at the corners."""
+    sides = [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))]
+    rng.shuffle(sides)
+    for p, q in sides:
+        if rng.random() < 0.5:
+            p, q = q, p
+        ruled(a, p, q, rng, col, w0, w1, over, wob, bow)
+
+
+def deckle(w, h, rng, x0, y0, x1, y1, torn=(False, False, True, True)):
+    """The silhouette of a sheet with deckled edges (the soft, fibrous edge of hand-made paper) on the
+    sides flagged False and torn ones (a ragged tear, bitten deeper) on the sides flagged True;
+    order: top, left, bottom, right. Returns (mask, fibre fringe mask)."""
     X, Y = _g(w, h)
-    cut = (X < 1) | (Y < 1) | (X > w - 1) | (Y > h - 1)
-    P.shift_ramp(a, cut, -1)
-    a[0, 0, 3] = a[0, w - 1, 3] = a[h - 1, 0, 3] = a[h - 1, w - 1, 3] = 0
+    m = (X > x0) & (X < x1) & (Y > y0) & (Y < y1)
+    n1 = P.vnoise(w, h, 1.3, rng, 1)
+    n2 = P.vnoise(w, h, 3.2, rng, 1)
+    d = np.stack([Y - y0, X - x0, y1 - Y, x1 - X])        # distance in from each side
+    bite = np.zeros((h, w), bool)
+    for k in range(4):
+        depth = (1.2 + 1.4 * (n2 + 1) / 2) if torn[k] else (0.6 + 0.9 * (n1 + 1) / 2)
+        bite |= d[k] < depth * ((n1 > -0.2) if not torn[k] else 1)
+    m &= ~bite
+    # rounded, softened corners
+    for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+        m &= np.hypot(X - cx, Y - cy) > 1.6 + 0.8 * rng.random()
+    fringe = m & ~P.erode(m, 1)
+    return m, fringe
+
+
+def photo_corner(a, x, y, sx, sy, rng, leg=10, col=None):
+    """A paper photo-corner glued over a corner of a card: a small triangle of darker stock, its
+    diagonal edge ruled in ink by hand, a hint of its fold. (x, y) = the corner; sx, sy point inward."""
+    H, W = a.shape[:2]
+    X, Y = _g(W, H)
+    u, v = (X - x) * sx, (Y - y) * sy
+    L = leg + rng.uniform(-1, 1)
+    m = (u > -1.6) & (v > -1.6) & (u + v < L)
+    col = col or P.C('parch', 4)
+    P.put(a, m, col)
+    P.put(a, m & ((u < -0.4) | (v < -0.4)), P.C('parch', 3))          # where it wraps behind the card
+    P.put(a, m & (u + v > L - 3) & (P.vnoise(W, H, 1.4, rng, 1) > 0.3), P.C('parch', 5))
+    e = m & ~P.erode(m, 1)
+    P.put(a, e & (u + v > L - 2.2), P.C('sepia', 3))
+    P.put(a, e & ((u < -0.9) | (v < -0.9)), P.C('sepia', 3))
+    # its shadow on the card along the diagonal
+    sh = (u + v >= L) & (u + v < L + 1.2) & (u > -1) & (v > -1) & (a[..., 3] > 0)
+    P.shift_ramp(a, sh, -1)
+
+
+def shadow_of(m, rng, d=2):
+    """A cast shadow as hand-placed clusters: the silhouette moved away from the lamp, its outer edge
+    broken into clumps (no soft falloff). Returns (core mask, fringe mask)."""
+    h, w = m.shape
+    core = P.shift(m, d, d) & ~m
+    fr = (P.shift(m, d + 1, d + 1) | P.shift(m, d, d + 1) | P.shift(m, d + 1, d)) & ~m & ~core
+    fr &= P.vnoise(w, h, 1.6, rng, 1) > -0.15
+    return core, fr
+
+
+def plate_frame(w=176, h=192):
+    """The specimen plate's mount: a card cut by hand (deckled top and left, torn along the bottom),
+    a pen-ruled double rule whose strokes bow and cross at the corners, a ruled caption line, photo
+    corners holding it to the page, and its shadow on the page as clusters (the PNG is 3 px larger
+    to the right and below for it)."""
+    rng = random.Random(5)
+    W, H = w + 3, h + 3
+    card = stock(W, H, rng, base=0.7, lo=4, hi=8)
+    m, fringe = deckle(W, H, rng, 0, 0, w, h, torn=(False, False, True, False))
+    a = P.canvas(W, H)
+    a[m] = card[m]
+    P.shift_ramp(a, fringe, 1)
+    ruled_frame(a, 5.5, 5.5, w - 6.5, h - 6.5, rng, INK, w0=2.0, w1=1.2, over=(1, 4), wob=0.55, bow=0.8)
+    ruled_frame(a, 8.5, 8.5, w - 9.5, h - 9.5, rng, HAIR, w0=1.2, w1=0.9, over=(0.3, 2), wob=0.45, bow=0.6)
+    ruled(a, (15, h - 24.5), (w - 15, h - 24.5), rng, HAIR, 1.1, 0.85, (0, 2), 0.5, 0.6)
+    for (x, y, sx, sy) in ((0, 0, 1, 1), (w, 0, -1, 1), (0, h, 1, -1), (w, h, -1, -1)):
+        photo_corner(a, x, y, sx, sy, rng, leg=rng.uniform(11, 14))
+    al = a[..., 3] > 0
+    core, fr = shadow_of(al, rng, 2)
+    a[core, :3] = (92, 62, 50)
+    a[core, 3] = 72
+    a[fr, :3] = (92, 62, 50)
+    a[fr, 3] = 40
     return a
 
 
 CARD_W, CARD_H = 98, 106
+CARD_M = 4                                   # the face is drawn with this margin round the card
 WIN = (7, 7, 84, 78)
 
 
 def card(locked=False):
-    """The specimen card: painted card stock, the window ruled in ink (strokes run past the corners),
-    a ruled caption line. The card's thickness, lifted corner and shadow are drawn by the 3D page.
-    Returns (rgba, window (x, y, w, h))."""
+    """The specimen card: hand-made card stock with deckled top and left edges and a torn bottom and
+    right, the window ruled in ink by hand (strokes bow and run past the corners), a ruled caption
+    line, paper photo-corners holding three of its corners (the fourth has come unstuck; the page
+    curls it). The PNG has a CARD_M margin round the card. Returns (rgba, window in PNG coords)."""
     rng = random.Random(23 if not locked else 29)
-    w, h = CARD_W, CARD_H
-    a = stock(w, h, rng, base=0.74, lo=4, hi=8, edge=0.08)
+    w, h, M = CARD_W, CARD_H, CARD_M
+    W, H = w + 2 * M, h + 2 * M
+    st = stock(W, H, rng, base=0.74, lo=4, hi=8, edge=0.08)
+    m, fringe = deckle(W, H, rng, M, M, M + w, M + h, torn=(False, False, True, True))
+    a = P.canvas(W, H)
+    a[m] = st[m]
+    P.shift_ramp(a, fringe, 1)
     wx, wy, ww, wh = WIN
-    X, Y = _g(w, h)
+    wx, wy = wx + M, wy + M
+    X, Y = _g(W, H)
     win = (X > wx) & (X < wx + ww) & (Y > wy) & (Y < wy + wh)
-    # the window is washed a shade warmer than the card
-    P.shift_ramp(a, win, -1)
-    BR.ink_frame(a, wx - 1.5, wy - 1.5, wx + ww + 0.5, wy + wh + 0.5, rng, HAIR if locked else INK,
-                 over=2.4, w0=1.5, w1=1.05, wob=0.4)
-    BR.ink_path(a, [(12, h - 19.5), (w - 12, h - 19.5)], rng, HAIR, 1.0, 0.8, 0.3)
-    a[0, 0, 3] = a[0, w - 1, 3] = a[h - 1, 0, 3] = a[h - 1, w - 1, 3] = 0
-    return a, WIN
+    P.shift_ramp(a, win, -1)                 # the window is washed a shade warmer than the card
+    ruled_frame(a, wx - 1.5, wy - 1.5, wx + ww + 0.5, wy + wh + 0.5, rng, HAIR if locked else INK,
+                w0=1.6, w1=1.05, over=(0.5, 3), wob=0.55, bow=0.7)
+    ruled(a, (M + 12, M + h - 19.5), (M + w - 12, M + h - 19.5), rng, HAIR, 1.0, 0.8, (0, 2), 0.45, 0.5)
+    for (x, y, sx, sy) in ((M, M, 1, 1), (M + w, M, -1, 1), (M, M + h, 1, -1)):
+        photo_corner(a, x, y, sx, sy, rng, leg=rng.uniform(8, 10))
+    return a, (wx, wy, ww, wh)
 
 
-def window_bg(card_rgba):
+def window_bg(card_rgba, win=None):
     """The colour the window was washed with (for the locked stamps)."""
-    wx, wy, ww, wh = WIN
+    wx, wy, ww, wh = win or (WIN[0] + CARD_M, WIN[1] + CARD_M, WIN[2], WIN[3])
     sub = card_rgba[wy + 4:wy + wh - 4, wx + 4:wx + ww - 4, :3].reshape(-1, 3)
     vals, cnt = np.unique(sub, axis=0, return_counts=True)
     return tuple(int(v) for v in vals[cnt.argmax()])
 
 
 def thumb_frame(rng=None):
-    """34 x 34: a small ruled box round a 30 x 30 window (window at 2, 2)."""
+    """34 x 34: a small box ruled by hand round a 30 x 30 window (window at 2, 2): the strokes bow,
+    taper and cross at the corners."""
     rng = rng or random.Random(31)
     a = stock(34, 34, rng, base=0.66, lo=4, hi=7, edge=0.0)
     a[..., 3] = 0
     X, Y = _g(34, 34)
     win = (X > 2) & (X < 32) & (Y > 2) & (Y < 32)
     a[win, 3] = 255
-    BR.ink_frame(a, 1.5, 1.5, 32.5, 32.5, rng, P.C('sepia', 2), over=1.2, w0=1.4, w1=1.0, wob=0.3)
+    ruled_frame(a, 1.5, 1.5, 32.5, 32.5, rng, P.C('sepia', 2), w0=1.5, w1=1.0, over=(0.3, 1.5), wob=0.4, bow=0.5)
     return a
 
 
@@ -112,7 +240,7 @@ def tab(ramp, icon_mask=None):
     glue line; the section's emblem embroidered in cream."""
     TW = 18
     W, H = TW + 6, 46
-    rng = random.Random(hash(ramp) % 997)
+    rng = random.Random(zlib.crc32(ramp.encode()) % 997)
     X, Y = _g(W, H)
     a = P.canvas(W, H)
     cols = P.R(ramp)
@@ -144,9 +272,9 @@ def tab(ramp, icon_mask=None):
         sub[oy:oy + S, ox:ox + S] = icon_mask
         P.put(a, P.shift(sub, 1, 1) & ~sub & m, tuple(cols[0]))
         thread = sub & m
+        # drawn on the cloth in cream ink with a pen: the ink sits thicker in a few places
         P.put(a, thread, P.C('parch', 7))
-        # embroidered: every other stitch row a shade darker
-        P.put(a, thread & (np.floor(Y) % 2 == 0) & (np.floor(X + Y) % 3 == 0), P.C('parch', 5))
+        P.put(a, thread & (P.vnoise(W, H, 1.6, rng, 1) > 0.35), P.C('parch', 6))
     e = m & ~P.erode(m, 1)
     P.put(a, e & (X > 1), tuple(cols[0]))
     return a
@@ -368,7 +496,10 @@ def popup_piece(art, cx, rim=2, reach=9):
     # paint: the subject 1:1 (its washed edge pixels sit on the card), white card round it
     a = out
     P.put(a, card, POP_CARD)
-    a[m, :3] = art[m0][:, :3]
+    # the drawing on the card: opaque ink, translucent washes over the white card
+    src = art[m0].astype(float)
+    sa = src[:, 3:4] / 255
+    a[m, :3] = np.clip(src[:, :3] * sa + np.array(POP_CARD, float)[:3] * (1 - sa), 0, 255).astype(np.uint8)
     a[m, 3] = 255
     # the foot turns away from the lamp into the fold
     P.put(a, foot & ~m & (Y >= H - 2), POP_FOLD)
@@ -470,8 +601,10 @@ def desk(W=640, H=360, seed=61):
                 c = a[yy, xx, :3].astype(int)
                 j = int(np.argmin(((cols - c) ** 2).sum(1)))
                 a[yy, xx, :3] = cols[min(n - 1, j + 2)]
-    # warm the lit pool a touch (lamp colour), cool the dusk
-    lit = L[..., None]
+    # warm the lit pool a touch (lamp colour), cool the dusk: in three steps whose borders break into
+    # clumps (no smooth tint)
+    zone = np.clip(np.floor(L * 3 + 0.45 * P.vnoise(W, H, 2.0, rng, 1)), 0, 2) / 2
+    lit = zone[..., None]
     out = a[..., :3].astype(float)
     out = out * (1 + 0.08 * lit * np.array([1.0, 0.4, -0.6])) * (1 - 0.06 * (1 - lit) * np.array([0.3, 0.1, -0.4]))
     a[..., :3] = np.clip(out, 0, 255).astype(np.uint8)

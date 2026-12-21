@@ -81,49 +81,66 @@ async function loadJSON(url, fallback) {
 }
 
 // ------------------------------------------------------------------------------------------ fonts & ink
-/* Two fonts: a crisp pixel body face, and display capitals lettered with a broad nib (two cuts of every
-   letter, so a word never repeats the same stroke twice running; '+' pixels are the thin, dry edge of
-   the stroke, drawn half-strength). */
+/* Two hands: the body is written with a quill (2-3 ways of making each common letter, the page picks one
+   per letter; '-' pixels are the thinner sideways strokes, '+' the dry hairlines), and the titles are
+   lettered with a broad nib (three cuts of every capital, so a word never repeats a stroke twice running). */
 const GLYPHS = {};
-function prepFont(name, f) {
-  const g = {};
-  for (const ch in f.glyphs) {
-    const { rows, top } = f.glyphs[ch];
-    const px = [];
-    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
-      const k = rows[y][x];
-      if (k === '#' || k === '+') px.push([x, y + top, k === '+']);
-    }
-    // stroke order: walk the glyph's pixels outward from where the pen lands (top-left), component by component
-    const key = (x, y) => x + ',' + y, set = new Map(px.map(p => [key(p[0], p[1]), p]));
-    const dist = new Map(); let base = 0;
-    const left = px.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const s of left) {
-      if (dist.has(key(s[0], s[1]))) continue;
-      const q = [s]; dist.set(key(s[0], s[1]), base); let mx = base;
-      while (q.length) {
-        const [x, y] = q.shift(); const d = dist.get(key(x, y));
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const k2 = key(x + dx, y + dy);
-          if (set.has(k2) && !dist.has(k2)) { dist.set(k2, d + 1); mx = Math.max(mx, d + 1); q.push([x + dx, y + dy]); }
-        }
-      }
-      base = mx + 2;
-    }
-    g[ch] = { w: rows[0].length, px: px.map(p => [p[0], p[1], dist.get(key(p[0], p[1])), p[2]]), len: base };
+function prepGlyph(rows, top) {
+  const px = [];
+  for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+    const k = rows[y][x];
+    if (k === '#' || k === '+' || k === '-') px.push([x, y + top, k === '+' ? 1 : k === '-' ? 2 : 0]);
   }
-  GLYPHS[name] = { h: f.height, line: f.line, g };
+  // stroke order: walk the glyph's pixels outward from where the pen lands (top-left), component by component
+  const key = (x, y) => x + ',' + y, set = new Map(px.map(p => [key(p[0], p[1]), p]));
+  const dist = new Map(); let base = 0;
+  const left = px.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const s of left) {
+    if (dist.has(key(s[0], s[1]))) continue;
+    const q = [s]; dist.set(key(s[0], s[1]), base); let mx = base;
+    while (q.length) {
+      const [x, y] = q.shift(); const d = dist.get(key(x, y));
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const k2 = key(x + dx, y + dy);
+        if (set.has(k2) && !dist.has(k2)) { dist.set(k2, d + 1); mx = Math.max(mx, d + 1); q.push([x + dx, y + dy]); }
+      }
+    }
+    base = mx + 2;
+  }
+  // where the pen may lift for a moment: a pixel in the run of a stroke (two neighbours, not an end)
+  const mids = [];
+  px.forEach((p, i) => {
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && set.has(key(p[0] + dx, p[1] + dy))) n++;
+    if (n === 2 && !p[2]) mids.push(i);
+  });
+  return { w: rows[0].length, px: px.map(p => [p[0], p[1], dist.get(key(p[0], p[1])), p[2]]), len: base, mids };
+}
+function prepFont(name, f) {
+  const g = {}, alts = {};
+  for (const ch in f.glyphs) g[ch] = prepGlyph(f.glyphs[ch].rows, f.glyphs[ch].top);
+  for (const ch in (f.alts || {})) alts[ch] = f.alts[ch].map(a => prepGlyph(a.rows, a.top));
+  GLYPHS[name] = { h: f.height, line: f.line, g, alts };
 }
 function glyph(font, ch) {
   const F = GLYPHS[font].g;
   return F[ch] || (font.startsWith('display') ? F[ch.toUpperCase()] : null) || F[' '];
 }
-// which cut of a lettered capital: decided by the letter and the one before it, so it is the same
-// wherever the word is measured or set
+// which form of a letter: decided by the letter, its place and the one before it, so it is the same
+// wherever the line is measured or set (and every form of a letter is the same width)
 function glyphAt(font, s, i) {
+  const prev = i > 0 ? s.charCodeAt(i - 1) : 32;
   if (font === 'display' && GLYPHS.display_alt) {
-    const prev = i > 0 ? s.charCodeAt(i - 1) : 32;
-    if (hash(prev * 31 + s.charCodeAt(i) * 7 + 3) > 0.5) return glyph('display_alt', s[i]);
+    const h = hash(prev * 31 + s.charCodeAt(i) * 7 + 3);
+    if (GLYPHS.display_alt2) return glyph(h < 0.34 ? 'display' : h < 0.67 ? 'display_alt' : 'display_alt2', s[i]);
+    if (h > 0.5) return glyph('display_alt', s[i]);
+  }
+  if (font === 'body') {
+    const A = GLYPHS.body.alts[s[i]];
+    if (A) {
+      const k = Math.floor(hash(i * 13 + s.charCodeAt(i) * 7 + prev * 31 + 11) * (A.length + 1) * 0.999);
+      if (k > 0) return A[k - 1];
+    }
   }
   return glyph(font, s[i]);
 }
@@ -154,17 +171,42 @@ class Ink {
     const pxT = this.font === 'display' ? 0.011 : 0.0045;
     const out = [], go = []; let t = 0, maxx = 0;
     const firstRed = o.initial;
+    // the writing hand: the line drifts a pixel off its baseline now and then, the quill is dipped every
+    // few words (dark and full just after, paler as it runs dry), and once in a while the pen lifts
+    const hand = this.font === 'body' && !this.pencil;
+    const seed = (o.x * 7 + o.y * 13 + (o.text ? o.text.length : 0) * 3) % 997;
+    let word = 0, dipAt = 0, dipLen = 4;
     lines.forEach((line, li) => {
       const lw = textWidth(this.font, line, this.sp);
       let x = o.x + (o.align === 'center' ? Math.round((o.w - lw) / 2) : o.align === 'right' ? (o.w - lw) : 0);
-      const y = o.y + li * lh;
+      const y0 = o.y + li * lh;
+      let dy = 0, tone = 0;
+      const wordStart = () => {
+        if (!hand) return;
+        const n = noise1(seed * 0.37 + word * 0.42 + li * 3.1);
+        dy = Math.abs(n) > 0.55 ? Math.sign(n) : 0;
+        if (word - dipAt >= dipLen) { dipAt = word; dipLen = 3 + Math.floor(hash(seed + word * 17) * 5); }
+        tone = (word - dipAt) / Math.max(1, dipLen - 1);
+      };
+      wordStart();
       for (let i = 0; i < line.length; i++) {
+        if (line[i] === ' ') { word++; wordStart(); }
         const g = glyphAt(this.font, line, i);
-        const col = (firstRed && li === 0 && i === 0) ? RED : this.color;
+        const y = y0 + dy;
+        let col = (firstRed && li === 0 && i === 0) ? RED : this.color;
+        if (hand) {
+          const f = 0.86 + 0.26 * tone;                       // fresh ink a shade darker, dry ink paler
+          col = f <= 1 ? col.map(v => Math.round(v * f)) : col.map((v, k) => Math.round(v * (2 - f) + PAPER_INK[k] * (f - 1)));
+        }
         const thin = col.map((v, k) => Math.round(v * 0.42 + PAPER_INK[k] * 0.58));
+        const mid = col.map((v, k) => Math.round(v * 0.72 + PAPER_INK[k] * 0.28));
+        const lift = hand && g.mids.length && g.px.length >= 9 && hash(seed * 3 + li * 101 + i * 7) < 0.045 ? g.mids[Math.floor(hash(i * 5 + li) * g.mids.length)] : -1;
         if (g.px.length) {
           const gi = go.length; go.push([x, y]);
-          for (const [gx, gy, d, light] of g.px) out.push([x + gx, y + gy, t + d * pxT, light ? thin : col, gi, light]);
+          g.px.forEach(([gx, gy, d, lv], pi) => {
+            if (pi === lift) return;
+            out.push([x + gx, y + gy, t + d * pxT, lv === 1 ? thin : lv === 2 ? mid : col, gi, lv]);
+          });
         }
         maxx = Math.max(maxx, x + g.w);
         x += g.w + this.sp;
@@ -212,74 +254,53 @@ class Ink {
 }
 
 // ------------------------------------------------------------------------------------------ the chart
-/* Five-petal tea-blossom chart: each petal's length is one quality. Drawn on the page over light guides;
-   when the page lands the petals are traced in ink and a watercolour wash blooms out from the heart. */
+/* The flavour blossom: five petals, one per quality, each as long as its value and washed deeper the
+   stronger it is, drawn in pen and wash by the generator (ing/<id>_chart_ink / _wash). When the page
+   lands the pen goes round the petals (in angle order from the top, clockwise), then the wash runs out
+   from the heart to the petal tips, pooling at its wet front a moment before it dries. */
 const AX_ANG = [0, 1, 2, 3, 4].map(k => -Math.PI / 2 + k * 2 * Math.PI / 5);
-function petalR(th, L) {
-  let r = 0;
-  for (let k = 0; k < 5; k++) {
-    let d = th - AX_ANG[k]; d = Math.atan2(Math.sin(d), Math.cos(d));
-    if (Math.abs(d) < Math.PI / 5) r = Math.max(r, L[k] * Math.pow(Math.cos(d * 2.5), 0.9));
+function pixelsOf(im) {
+  const [cv, cx] = mk(im.width, im.height, true); cx.drawImage(im, 0, 0);
+  const d = cx.getImageData(0, 0, im.width, im.height).data, out = [];
+  for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) {
+    const i = (y * im.width + x) * 4; if (d[i + 3] === 0) continue;
+    out.push([x, y, d[i], d[i + 1], d[i + 2], d[i + 3] / 255]);
   }
-  return r;
+  return out;
 }
 class Chart {
   constructor(ing, cx, cy, R, t0) {
-    this.cx = cx; this.cy = cy; this.R = R; this.t0 = t0; this.dyn = true;
-    this.wash = ing.wash; this.L = ing.profile.map(v => 5 + (R - 5) * v / 5);
-    const outline = [], fill = [];
-    for (let y = -R - 2; y <= R + 2; y++) for (let x = -R - 2; x <= R + 2; x++) {
-      const th = Math.atan2(y + 0.5, x + 0.5), d = Math.hypot(x + 0.5, y + 0.5), r = petalR(th, this.L);
-      if (d >= r) continue;
-      const out = (xx, yy) => Math.hypot(xx + 0.5, yy + 0.5) >= petalR(Math.atan2(yy + 0.5, xx + 0.5), this.L);
-      const edge = out(x + 1, y) || out(x - 1, y) || out(x, y + 1) || out(x, y - 1);
-      let a = th + Math.PI / 2; if (a < 0) a += 2 * Math.PI;
-      if (edge) outline.push([x, y, a]);
-      else fill.push([x, y, d / Math.max(1, r), (hash(x * 31 + y * 7) > 0.86)]);
-    }
-    outline.sort((p, q) => p[2] - q[2]);
-    this.outline = outline.map((p, i) => [p[0], p[1], 0.15 + 0.9 * i / outline.length]);
-    this.fill = fill;
-    this.end = t0 + 2.2;
+    this.cx = cx; this.cy = cy; this.R = R; this.t0 = t0; this.dyn = true; this.ing = ing;
+    this.end = t0 + 2.2; this.px = null;
   }
-  guides(c) {
-    // light sepia guides: three five-lobed rings and the five axes, dotted
-    const { cx, cy, R } = this;
-    c.fillStyle = rgb(HAIR);
-    for (const f of [0.4, 0.7, 1.0]) {
-      const L = [R * f, R * f, R * f, R * f, R * f];
-      for (let i = 0; i < 360; i += (f === 1 ? 1.2 : 2.4)) {
-        const th = i * Math.PI / 180, r = petalR(th, L);
-        c.fillRect(Math.round(cx + Math.cos(th) * r), Math.round(cy + Math.sin(th) * r), 1, 1);
-      }
-    }
-    for (let k = 0; k < 5; k++) for (let r = 3; r < R + 4; r += 2) c.fillRect(Math.round(cx + Math.cos(AX_ANG[k]) * r), Math.round(cy + Math.sin(AX_ANG[k]) * r), 1, 1);
+  prep() {
+    if (this.px !== null) return this.px;
+    const ink = IMG[this.ing.chart.ink], wash = IMG[this.ing.chart.wash];
+    if (!ink || !wash) return (this.px = false);
+    let P1, P2;
+    try { P1 = pixelsOf(ink); P2 = pixelsOf(wash); } catch (e) { this.flat = [ink, wash]; return (this.px = false); }
+    const h = ink.width / 2;
+    // the pen: round the blossom by angle; the wash: out from the heart, its front a little ragged
+    const ang = (x, y) => { let a = Math.atan2(y + 0.5 - h, x + 0.5 - h) + Math.PI / 2; if (a < 0) a += 2 * Math.PI; return a / (2 * Math.PI); };
+    this.ink = P1.map(p => [p[0], p[1], `rgb(${p[2]},${p[3]},${p[4]})`, 0.1 + 0.85 * ang(p[0], p[1]) + 0.04 * hash(p[0] * 7 + p[1] * 13)]);
+    this.wash = P2.map(p => {
+      const r = Math.hypot(p[0] + 0.5 - h, p[1] + 0.5 - h) / (this.R + 4);
+      return [p[0], p[1], `rgba(${p[2]},${p[3]},${p[4]},${p[5].toFixed(3)})`, 0.95 + 0.9 * r + 0.12 * hash(p[0] * 3.1 + p[1] * 5.7), `rgba(${Math.round(p[2] * 0.8)},${Math.round(p[3] * 0.8)},${Math.round(p[4] * 0.8)},${Math.min(1, p[5] + 0.15).toFixed(3)})`];
+    });
+    this.ink.sort((a, b) => a[3] - b[3]);
+    return (this.px = true);
   }
   draw(c, t = 1e9) {
     const tt = t - this.t0; if (tt < 0) return;
-    const { cx, cy } = this;
-    // wash: blooms outward from the heart after the outline has started; pigment pools at the wet edge
-    const wt = (tt - 0.55) / 0.9;
-    if (wt > 0) {
-      for (const [x, y, f, gran] of this.fill) {
-        const front = wt * 1.15 - f;
-        if (front < 0) continue;
-        const col = (front < 0.08 || f > 0.8 || gran) ? this.wash[1] : this.wash[0];
-        c.fillStyle = rgb(col); c.fillRect(cx + x, cy + y, 1, 1);
-      }
-    }
-    for (const [x, y, tp] of this.outline) {
+    const ok = this.prep(), x0 = this.cx - (IMG[this.ing.chart.ink] ? IMG[this.ing.chart.ink].width >> 1 : 0), y0 = this.cy - (IMG[this.ing.chart.ink] ? IMG[this.ing.chart.ink].height >> 1 : 0);
+    if (!ok) { if (this.flat) { c.drawImage(this.flat[1], x0, y0); c.drawImage(this.flat[0], x0, y0); } return; }
+    for (const [x, y, col, tp, wet] of this.wash) {
       const age = tt - tp; if (age < 0) continue;
-      c.fillStyle = rgb(age < 0.08 ? [12, 10, 22] : age < 0.3 ? [24, 18, 30] : this.wash[2]);
-      c.fillRect(cx + x, cy + y, 1, 1);
+      c.fillStyle = age < 0.12 ? wet : col; c.fillRect(x0 + x, y0 + y, 1, 1);
     }
-    // ink dots on the petal tips
-    if (tt > 1.1) {
-      c.fillStyle = rgb(INK);
-      for (let k = 0; k < 5; k++) {
-        const x = Math.round(cx + Math.cos(AX_ANG[k]) * this.L[k]), y = Math.round(cy + Math.sin(AX_ANG[k]) * this.L[k]);
-        c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3);
-      }
+    for (const [x, y, col, tp] of this.ink) {
+      const age = tt - tp; if (age < 0) break;
+      c.fillStyle = age < 0.08 ? 'rgb(12,10,22)' : col; c.fillRect(x0 + x, y0 + y, 1, 1);
     }
   }
 }
@@ -343,13 +364,16 @@ function img(name, x, y, opt = {}) {
 }
 const SHADOW_CACHE = new Map();
 function dropShadow(c, im, x, y, d = 2) {
+  // the thing's shape, flat, its edge broken into clumps (no blur)
   let s = SHADOW_CACHE.get(im);
   if (!s) {
-    const [cv, cx] = mk(im.width, im.height);
-    cx.drawImage(im, 0, 0); cx.globalCompositeOperation = 'source-in'; cx.fillStyle = 'rgba(92,62,50,0.42)'; cx.fillRect(0, 0, im.width, im.height);
-    s = cv; SHADOW_CACHE.set(im, s);
+    const [cv, cx] = mk(im.width, im.height, true);
+    cx.drawImage(im, 0, 0);
+    try { s = silhouetteOf(cv, [92, 62, 50], true); }
+    catch (e) { cx.globalCompositeOperation = 'source-in'; cx.fillStyle = 'rgb(92,62,50)'; cx.fillRect(0, 0, im.width, im.height); s = cv; }
+    SHADOW_CACHE.set(im, s);
   }
-  c.drawImage(s, x + d, y + d);
+  const ga = c.globalAlpha; c.globalAlpha = ga * 0.42; c.drawImage(s, x + d, y + d); c.globalAlpha = ga;
 }
 function ink(o) { const k = new Ink(o); k.draw = k.draw.bind(k); return k; }
 // ---- the type system: one grid for every page, one title style, one body style, one meta style
@@ -376,14 +400,11 @@ function penLine(c, x0, x1, y, col, sd) {
 function rule(x0, x1, y, col = HAIR) {
   return { draw(c) { penLine(c, x0, x1, y, col, x0 * 0.13 + y * 1.37 + x1 * 0.07); } };
 }
+let ORN_N = 0;
 function ornament(y, cx = COL_C) {
-  // the one centred rule used everywhere: two pen hairlines and a small red lozenge
-  return { draw(c) {
-    penLine(c, cx - 44, cx - 6, y, RULE_C, y * 0.91 + cx);
-    penLine(c, cx + 6, cx + 44, y, RULE_C, y * 1.77 + cx * 0.3);
-    c.fillStyle = rgb(RED); c.fillRect(cx - 1, y - 1, 3, 3); c.fillRect(cx - 2, y, 5, 1); c.fillRect(cx, y - 2, 1, 5);
-    c.fillStyle = rgb([196, 84, 62]); c.fillRect(cx - 1, y - 1, 1, 1);
-  } };
+  // a divider written with the pen, a different stroke on every page (never a symmetric rule)
+  const k = (ORN_N++ * 3 + 1) % (BOOK.flourishes || 8);
+  return { draw(c) { const im = IMG['flourish_' + k]; if (im) c.drawImage(im, cx - (im.width >> 1) + ((k * 5) % 7) - 3, y - (im.height >> 1)); } };
 }
 function title(text, o = {}) { return txt({ font: 'display', text: text.toUpperCase(), x: COL_X, y: o.y ?? TITLE_Y, w: COL_W, align: 'center', initial: true, t0: o.t0 }); }
 function subtitle(text, o = {}) { return txt({ text, x: COL_X, y: o.y ?? SUB_Y, w: COL_W, align: 'center', color: META, t0: o.t0 }); }
@@ -410,32 +431,66 @@ function thumbFrame(c, im, x, y) {
 }
 function thumb(ing, x, y) { return { box: [x - 1, y - 1, 34, 34], draw(c) { thumbFrame(c, photoOr(ing, 'thumb'), x, y); } }; }
 
-// ---- specimen cards, tipped in on the index pages: card stock whose lower right corner has come
-// unstuck and curls up (its back shows); on the 3D page they stand off the paper and ride springs
-const CURL = 6;
+// ---- specimen cards, tipped in on the index pages: hand-made card with deckled and torn edges, held
+// by paper photo-corners at three corners; the fourth has come unstuck and curls up (its back shows).
+// Each sits a degree or two off the square, the way it was pasted in. On the 3D page they stand off
+// the paper and ride springs.
+const CURL = 6, CM = 4, CFW = 98 + 2 * CM, CFH = 106 + 2 * CM;
+function rotPixels(cv, ang) {
+  // a small rotation as three shears of whole rows and columns: every pixel moves, none is resampled
+  const w = cv.width, h = cv.height, cx = cv.getContext('2d');
+  const src = cx.getImageData(0, 0, w, h), out = cx.createImageData(w, h);
+  const S32 = new Uint32Array(src.data.buffer), D32 = new Uint32Array(out.data.buffer);
+  const a = -Math.tan(ang / 2), b = Math.sin(ang), x0 = w / 2, y0 = h / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let u = x - x0 + 0.5, v = y - y0 + 0.5;
+    u -= Math.round(a * v); v -= Math.round(b * u); u -= Math.round(a * v);
+    const sx = Math.floor(u + x0), sy = Math.floor(v + y0);
+    if (sx >= 0 && sy >= 0 && sx < w && sy < h) D32[y * w + x] = S32[sy * w + sx];
+  }
+  cx.putImageData(out, 0, 0);
+}
 function cardFace(cd) {
   if (cd.face) return cd.face;
   const ing = cd.ing, locked = !ing.discovered;
-  const [cv, cx] = mk(98, 106);
+  const [cv, cx] = mk(CFW, CFH, true);
   cx.drawImage(IMG[locked ? 'card_locked' : 'card'], 0, 0);
   const [wx, wy, ww, wh] = BOOK.card_window;
   const art = locked ? IMG[ing.blots.card] : photoOr(ing, 'card');
   if (art) drawFitted(cx, art, wx, wy, ww, wh);
-  new Ink({ text: locked ? 'Undiscovered' : ing.name, x: 4, y: 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
+  new Ink({ text: locked ? 'Undiscovered' : ing.name, x: CM + 4, y: CM + 91, w: 90, align: 'center', color: locked ? META : INK }).draw(cx);
   // the curl: the corner beyond the fold line is lifted away; its back lies folded over the face
-  const k = CURL, fx = 98 - k, fy = 106 - k;
-  for (let y = fy; y < 106; y++) for (let x = fx; x < 98; x++) {
+  const k = CURL, fx = CM + 98 - k, fy = CM + 106 - k;
+  for (let y = fy; y < CM + 106 + 2; y++) for (let x = fx; x < CM + 98 + 2; x++) {
     const s = (x - fx) + (y - fy);                // distance past the fold's start, in steps
     if (s >= k) cx.clearRect(x, y, 1, 1);
     else if (s === k - 1) { cx.fillStyle = 'rgb(176,146,110)'; cx.fillRect(x, y, 1, 1); }          // the fold, in shadow
     else if (s >= 2) { cx.fillStyle = s >= k - 2 ? 'rgb(222,204,164)' : 'rgb(242,232,204)'; cx.fillRect(x, y, 1, 1); }
   }
+  // pasted in by hand: a degree or two off the square, its own way
+  const h1 = hash(ing.id.length * 13.7 + ing.id.charCodeAt(0) * 3.1 + ing.id.charCodeAt(ing.id.length - 1));
+  rotPixels(cv, (h1 < 0.5 ? -1 : 1) * (1 + 1.1 * hash(h1 * 97.1)) * Math.PI / 180);
   return (cd.face = cv);
 }
+function silhouetteOf(cv, rgbA, clumpEdge) {
+  // the card's shape in one flat colour (its shadow, its cut edge): the edge broken into clumps if asked
+  const w = cv.width, h = cv.height, src = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  const [o, ox] = mk(w, h), im = ox.createImageData(w, h), d = im.data;
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] > 127;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!on(x, y)) continue;
+    if (clumpEdge && !(on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)) && hash((x >> 1) * 7.13 + (y >> 1) * 3.31) < 0.5) continue;
+    const i = (y * w + x) * 4; d[i] = rgbA[0]; d[i + 1] = rgbA[1]; d[i + 2] = rgbA[2]; d[i + 3] = 255;
+  }
+  ox.putImageData(im, 0, 0);
+  return o;
+}
+function cardShadow(cd) { return cd.shadow || (cd.shadow = silhouetteOf(cardFace(cd), [58, 32, 28], true)); }
+function cardEdge(cd) { return cd.edgeC || (cd.edgeC = silhouetteOf(cardFace(cd), [160, 128, 94], false)); }
 function drawCard(c, cd, ox, oy) {
   // flat, for a leaf in flight
-  const x = ox + cd.x, y = oy + cd.y;
-  c.fillStyle = 'rgba(70,44,36,0.26)'; c.fillRect(x + 2, y + 2, 98, 106);
+  const x = ox + cd.x - CM, y = oy + cd.y - CM;
+  c.globalAlpha = 0.26; c.drawImage(cardShadow(cd), x + 2, y + 2); c.globalAlpha = 1;
   c.drawImage(cardFace(cd), x, y);
 }
 
@@ -551,9 +606,7 @@ function platePage(ing) {
   const ops = [];
   const MX = 46, MY = 16, FW = 176, FH = 192;      // the plate mount, centred on the column
   ops.push({ draw(c) {
-    c.fillStyle = 'rgba(86,56,46,0.14)'; c.fillRect(MX + 3, MY + 3, FW, FH);
-    c.fillStyle = 'rgba(86,56,46,0.20)'; c.fillRect(MX + 2, MY + 2, FW, FH);
-    if (IMG.plate_frame) c.drawImage(IMG.plate_frame, MX, MY);
+    if (IMG.plate_frame) c.drawImage(IMG.plate_frame, MX, MY);     // the mount, its photo-corners and its shadow
     const im = photoOr(ing, 'plate'); if (!im) return;
     if (!ing.photoImg) c.drawImage(im, MX + 13, MY + 10);
     else drawFitted(c, im, MX + 13, MY + 10, 150, 150);
@@ -568,7 +621,7 @@ function infoPage(ing) {
   const ops = head(ing.name, `${sec.title} \u00b7 Plate ${plateNo(ing)}`, { t0: 0.25 });
   const CY = 114, R = 30;
   const chart = new Chart(ing, COL_C, CY, R, 0.55);
-  ops.push({ dyn: true, end: chart.end, box: [COL_C - R - 6, CY - R - 6, 2 * R + 13, 2 * R + 13], draw(c, t) { chart.guides(c); chart.draw(c, t); } });
+  ops.push({ dyn: true, end: chart.end, box: [COL_C - R - 6, CY - R - 6, 2 * R + 13, 2 * R + 13], draw(c, t) { chart.draw(c, t); } });
   BOOK.axes.forEach((ax, k) => {
     const a = AX_ANG[k], r = 42;
     const x = Math.round(COL_C + Math.cos(a) * r), y = Math.round(CY + Math.sin(a) * r);
@@ -626,7 +679,7 @@ function recipePage(r) {
   });
   const ax = x0 + n * pitch - 16;
   ops.push(img('icon_arrow', ax + 1, ty + 10));
-  ops.push(img('cup_' + r.id, ax + 16, ty - 7, { shadow: 2 }));
+  ops.push(img('cup_' + r.id, ax + 16, ty - 7));
   // time and temperature on one centred meta line
   const tw = 13 + 4 + textWidth('body', r.time), hw = 13 + 4 + textWidth('body', r.temp), mx = Math.round(COL_C - (tw + 18 + hw) / 2);
   ops.push(img('icon_clock', mx, 124), body(r.time, 126, { x: mx + 17, t0: 0.8 }));
@@ -1384,21 +1437,22 @@ function drawPageContent(buf, p, P, live) {
 // ---- tipped-in cards: they stand off the page (their own thickness, their shadow, a curled corner)
 function drawCard3D(c, cd, P, live) {
   const lift = live ? cd.lift.x : 0, ang = live ? cd.ang.x : 0, shake = live ? cd.shake.x : 0;
-  const [bx, by] = P(cd.x, cd.y);
+  const [bx0, by0] = P(cd.x, cd.y), bx = bx0 - CM, by = by0 - CM;
   const L = Math.max(0, Math.round(lift)), par = Math.round(S.par.x.x * 1.2);
   const x = Math.round(bx + shake) + par, y = by - 1 - L;
   // its shadow on the page, away from the lamp: tight while glued down, wider and paler as it lifts
-  c.fillStyle = `rgba(58,32,28,${(0.15 - L * 0.01).toFixed(3)})`; c.fillRect(bx + 2 + L, by + 2 + L, 98, 106);
-  c.fillStyle = `rgba(58,32,28,${(0.2 - L * 0.025).toFixed(3)})`; c.fillRect(bx + 1, by + 1, 98, 106);
-  const face = cardFace(cd), tg = Math.tan(ang);
-  c.fillStyle = 'rgb(160,128,94)';      // the card's cut edge along its near side
-  if (Math.abs(tg * 49) < 0.5) { c.fillRect(x + 1, y + 106, 97 - CURL, 1); c.drawImage(face, x, y); }
-  else for (let col = 0; col < 98; col++) {
-    const yy = y + Math.round(tg * (col - 49));
-    c.drawImage(face, col, 0, 1, 106, x + col, yy, 1, 106);
-    if (col > 0 && col < 98 - CURL) c.fillRect(x + col, yy + 106, 1, 1);
+  const sh = cardShadow(cd);
+  c.globalAlpha = Math.max(0.03, 0.15 - L * 0.01); c.drawImage(sh, bx + 2 + L, by + 2 + L);
+  c.globalAlpha = Math.max(0.04, 0.2 - L * 0.025); c.drawImage(sh, bx + 1, by + 1);
+  c.globalAlpha = 1;
+  const face = cardFace(cd), edge = cardEdge(cd), tg = Math.tan(ang);
+  if (Math.abs(tg * 49) < 0.5) { c.drawImage(edge, x, y + 1); c.drawImage(face, x, y); }
+  else for (let col = 0; col < CFW; col++) {
+    const yy = y + Math.round(tg * (col - CFW / 2));
+    c.drawImage(edge, col, 0, 1, CFH, x + col, yy + 1, 1, CFH);
+    c.drawImage(face, col, 0, 1, CFH, x + col, yy, 1, CFH);
   }
-  if (live) S.cardRects.push({ cd, x, y, w: 98, h: 106 });
+  if (live) S.cardRects.push({ cd, x: x + CM, y: y + CM, w: 98, h: 106 });
 }
 function drawCards(c, p, P, live) { if (p) for (const cd of p.cards) drawCard3D(c, cd, P, live); }
 // ---- cloth tabs: tongues glued round the fore-edge of their leaf, at that leaf's height in the block
@@ -2099,12 +2153,13 @@ window.LEDGER = {
   if (q.get('bg')) BOOK.config.background = q.get('bg');
   if (q.get('dim')) BOOK.config.background_dim = BOOK.config.scene_dim = +q.get('dim');
   if (q.get('open')) BOOK.config.start_open = true;
-  for (const f of ['body', 'display', 'display_alt']) if (FONTS[f]) prepFont(f, FONTS[f]);
+  for (const f of ['body', 'display', 'display_alt', 'display_alt2']) if (FONTS[f]) prepFont(f, FONTS[f]);
   const names = ['cover_front', 'cover_inside', 'board_back', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'thumb_frame', 'cup_blank',
     'block_edge', 'block_near', 'board_edge_L', 'board_edge_R', 'spine'];
   for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);
   for (const n of ['leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone', 'drop', 'arrow', 'plus', 'seal', 'ring']) names.push('icon_' + n);
   for (const s of BOOK.sections) names.push('tab_' + s.id, 'tab_' + s.id + '_back');
+  for (let i = 0; i < (BOOK.flourishes || 8); i++) names.push('flourish_' + i);
   for (const r of BOOK.recipes) names.push('cup_' + r.id);
   const jobs = names.map(n => loadImg(n + '.png').then(im => { IMG[n] = im; }));
   // the paper pop-ups (front and back of each piece), keyed by path
@@ -2131,6 +2186,7 @@ window.LEDGER = {
   for (const ing of BOOK.ingredients) {
     for (const m of ['plate', 'card', 'thumb']) jobs.push(loadImg(ing.images[m]).then(im => { IMG[ing.images[m]] = im; }));
     for (const m of ['card', 'thumb']) jobs.push(loadImg(ing.blots[m]).then(im => { IMG[ing.blots[m]] = im; }));
+    if (ing.chart) for (const f of [ing.chart.ink, ing.chart.wash]) jobs.push(loadImg(f).then(im => { IMG[f] = im; }));
     if (ing.photo) jobs.push(loadImg(ing.photo).then(im => { if (im) { im.__photo = true; ing.photoImg = im; } }));
   }
   await Promise.all(jobs);

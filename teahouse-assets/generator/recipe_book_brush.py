@@ -9,7 +9,7 @@ Everything here takes clean, lit pixel art and gives it the hand of a naturalist
                               thin and broken where the lamp hits it
     ink_path(a, pts, ...)     a hand-ruled line: wobbles a little, swells where the pen lands, tapers off
     ink_frame(a, x0, y0, x1, y1, ...)   four ruled strokes that cross at the corners
-    nib_glyphs()              capitals lettered with a broad nib held at 30 degrees, two ink tones
+    nib_glyphs()              capitals lettered with a broad nib held flat (~20 degrees), two ink tones
 """
 import math
 import random
@@ -327,12 +327,13 @@ def _sk():
     return s
 
 
-def nib_glyphs(variant=0, ss=8, nib=2.1, angle=30.0, H=12):
+def nib_glyphs(variant=0, ss=8, nib=2.6, angle=20.0, H=12):
     """Render the title capitals with a broad nib: returns {ch: rows}, '#' full ink, '+' the lighter
-    edge where the nib only grazed the pixel. Two variants differ in pen angle, pressure and wobble,
-    so a word never repeats a letter exactly."""
+    edge where the nib only grazed the pixel. The nib is held flat (about 20 degrees), so downstrokes
+    come out full width and the crossbars and one diagonal of every V hairline thin. Three variants
+    differ in pen angle, pressure and wobble, so a word never repeats a letter exactly."""
     rng = random.Random(97 + variant * 31)
-    ang = math.radians(angle + (4 if variant else -2))
+    ang = math.radians(angle + {0: -2, 1: 3, 2: 1}.get(variant, 0))
     n = np.array([math.cos(ang), -math.sin(ang)])
     out = {}
     for ch, (w, strokes) in _sk().items():
@@ -345,7 +346,7 @@ def nib_glyphs(variant=0, ss=8, nib=2.1, angle=30.0, H=12):
             for i, p in enumerate(pts):
                 t = i / max(1, L - 1)
                 pr = 0.86 + 0.16 * math.sin(math.pi * min(1, t * 1.6)) + (0.12 if t < 0.06 else 0) - 0.08 * max(0, t - 0.9) / 0.1
-                wob = 0.12 * math.sin(i * 0.11 + ph) * (1 if variant else 0.6)
+                wob = 0.12 * math.sin(i * 0.11 + ph) * (0.6, 1.0, 1.3)[variant % 3]
                 q = (p + np.array([1.0 + wob, 0.5])) * ss
                 half = nib * pr * ss / 2
                 for s in np.linspace(-half, half, int(half * 2) + 2):

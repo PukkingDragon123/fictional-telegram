@@ -31,6 +31,10 @@ class Pt:
         self.rng = random.Random(seed)
         self.big = self.k > 0.8
         self.small = self.k < 0.3
+        # which drawn form each pixel belongs to (a leaf, a berry, a stem): filled in by the primitives,
+        # so the pen can outline every form on its own (recipe_book_hand.inkwash)
+        self.rec = np.zeros((H, W), np.int32)
+        self.rec_n = 0
 
     def p(self, x, y):
         return (self.ox + x * self.k, self.oy + y * self.k)
@@ -935,6 +939,7 @@ def contact_shadow(a, d=2):
 
 
 _RAW = {}
+_FORMS = {}
 
 
 def _raw(ing, mode, crop, margin=1):
@@ -944,7 +949,14 @@ def _raw(ing, mode, crop, margin=1):
         pt = Pt(mode, crop, P.rng_of(ing, 'v3').random() * 1e9, margin)
         fn(pt)
         _RAW[key] = P.finish(pt.a, 2, 1, 1 if mode != 'thumb' else 0)
+        _FORMS[key] = pt.rec
     return _RAW[key]
+
+
+def forms(ing, mode, crop, margin=1):
+    """The form map that goes with _raw(...): which primitive drew each pixel (0 = none)."""
+    _raw(ing, mode, crop, margin)
+    return _FORMS[(ing, mode, crop, margin)]
 
 
 PLATE_MAX, PLATE_MEAN = 134, 118      # every subject: longest side <= 134 px, sqrt(w*h) ~ 118 px
@@ -958,46 +970,76 @@ def _subject(ing):
     return ((xs.min() - 1) / k0, (ys.min() - 1) / k0, (xs.max() + 1 - 1) / k0, (ys.max() + 1 - 1) / k0)
 
 
-def _plate(ing):
-    """The plate repainted at the scale that gives every specimen the same visual weight."""
+def _plate_crop(ing):
     x0, y0, x1, y1 = _subject(ing)
     w, h = x1 - x0, y1 - y0
     k = min(PLATE_MAX / max(w, h), PLATE_MEAN / math.sqrt(w * h))
     S = 148 / k
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    return _raw(ing, 'plate', (cx - S / 2, cy - S / 2, cx + S / 2, cy + S / 2))
+    return (cx - S / 2, cy - S / 2, cx + S / 2, cy + S / 2)
 
 
-WC_STRENGTH = {'matcha': 0.55}         # the restored matcha keeps its own grain; a lighter hand on it
+def _plate(ing):
+    """The plate repainted at the scale that gives every specimen the same visual weight."""
+    return _raw(ing, 'plate', _plate_crop(ing))
 
 
-def _wc(ing, a, k):
-    """The pen-and-wash treatment (recipe_book_brush.watercolour) with this ingredient's seed."""
-    import recipe_book_brush as BR
-    return BR.watercolour(a, k, P.rng_of(ing, 'wash').randrange(1 << 20), strength=WC_STRENGTH.get(ing, 1.0))
+def _plate_forms(ing):
+    return forms(ing, 'plate', _plate_crop(ing))
+
+
+def _ink(ing, raw, k, forms_=None):
+    """The pen-and-wash drawing of a painted specimen (recipe_book_hand.inkwash) with its own seed."""
+    import recipe_book_hand as HD
+    return HD.inkwash(raw, k, P.rng_of(ing, 'ink').randrange(1 << 20), parts=forms_)
+
+
+def _centred(a, sil, dy=0):
+    """Centre the drawing on its canvas by its ink (the subject's outline); the silhouette moves with it."""
+    m = a[..., 3] == 255
+    if not m.any():
+        return a, sil
+    H, W = m.shape
+    ys, xs = np.nonzero(m)
+    ox = int(round(W / 2 - (xs.min() + xs.max() + 1) / 2))
+    oy = int(round(H / 2 - (ys.min() + ys.max() + 1) / 2)) + dy
+    return P.shift(a, ox, oy), P.shift(sil, ox, oy)
+
+
+_PAINTED = {}
+
+
+def _painted(ing, mode):
+    if (ing, mode) not in _PAINTED:
+        if mode == 'plate':
+            raw, fm, k = _plate(ing), _plate_forms(ing), 1.0
+        else:
+            x0, y0, x1, y1 = _subject(ing)
+            crop = (x0 - 1, y0 - 1, x1 + 1, y1 + 1)
+            mg = 3 if mode == 'card' else 2
+            raw, fm = _raw(ing, mode, crop, mg), forms(ing, mode, crop, mg)
+            k = 0.56 if mode == 'card' else 0.2
+        a = _ink(ing, raw, k, fm)
+        sil = raw[..., 3] == 255
+        _PAINTED[(ing, mode)] = _centred(a, sil)
+    return _PAINTED[(ing, mode)]
 
 
 def paint(ing, mode):
-    """plate: the specimen centred on its 150 px plate at the shared scale, painted over in pen and wash,
-    with its contact shadow and the colour run past the line. card: the same composition repainted
-    natively at card size and washed the same way. thumb: the washed plate boxed down."""
-    import recipe_book_brush as BR
-    seed = P.rng_of(ing, 'bleed').randrange(1 << 20)
-    plate = _wc(ing, _plate(ing), 1.0)
-    if mode == 'plate':
-        return BR.bleed(contact_shadow(centre(plate), 2), 1.0, seed)
-    if mode == 'card':
-        x0, y0, x1, y1 = _subject(ing)
-        card = _wc(ing, _raw(ing, 'card', (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 3), 0.56)
-        return BR.bleed(contact_shadow(centre(card), 1), 0.56, seed)
-    return contact_shadow(thumb_from(plate, 30, 2), 1)
+    """The specimen drawn in pen and wash (ink contour and hatching, transparent washes, its shadow on
+    the paper): plate = centred on its 150 px plate at the shared scale; card and thumb = repainted
+    natively at their own size and drawn with a finer pen, so nothing is boxed down."""
+    return _painted(ing, mode)[0]
+
+
+def paint_silhouette(ing, mode):
+    """The subject's solid silhouette, aligned with paint(ing, mode) (for the locked blind stamp)."""
+    return _painted(ing, mode)[1]
 
 
 def popup_art(ing, h, max_w=None):
     """The specimen repainted natively for a paper pop-up piece: h px tall (narrower if max_w caps its
-    width), drawn at that size by the same painter and washed like the plate, so it stays crisp at
-    1:1 (no boxing down from the plate)."""
-    import recipe_book_brush as BR
+    width), drawn at that size by the same painter and inked like the plate, so it stays crisp at 1:1."""
     x0, y0, x1, y1 = _subject(ing)
     sw, sh = x1 - x0 + 2, y1 - y0 + 2
     k = h / sh if not max_w else min(h / sh, max_w / sw)
@@ -1013,8 +1055,7 @@ def popup_art(ing, h, max_w=None):
         if f < 1.04:
             break
         k *= f * 0.98
-    seed = P.rng_of(ing, 'bleed').randrange(1 << 20)
-    return BR.bleed(_wc(ing, raw, k), k, seed)
+    return _ink(ing, raw, min(1.0, k), forms(ing, mode, (x0 - 1, y0 - 1, x1 + 1, y1 + 1), 2))
 
 
 def silhouette(a, rng):
@@ -1034,3 +1075,29 @@ def silhouette(a, rng):
     sheen = blot & P.shift(~blot, 2, 2) & ~P.shift(~blot, 1, 1)
     P.put(out, sheen, P.C('sepia', 3))
     return out
+
+
+# ======================================================================================= form recording
+def _recorded(fn):
+    """Wrap a drawing primitive so the pixels it changes are marked as one form on pt.rec (the
+    outermost call wins: a leaf that draws its own midrib is still one leaf)."""
+    def w(pt, *a, **k):
+        rec = getattr(pt, 'rec', None)
+        if rec is None:
+            return fn(pt, *a, **k)
+        before = pt.a.copy()
+        r = fn(pt, *a, **k)
+        ch = (pt.a != before).any(-1)
+        if ch.any():
+            pt.rec_n += 1
+            rec[ch] = pt.rec_n
+        return r
+    w.__wrapped__ = fn
+    w.__name__ = fn.__name__
+    w.__doc__ = fn.__doc__
+    return w
+
+
+for _n in ('leaf', 'tube', 'sphere', 'blob', 'heap', 'blossom4', 'star5'):
+    globals()[_n] = _recorded(globals()[_n])
+SP.ribbon = _recorded(SP.ribbon)

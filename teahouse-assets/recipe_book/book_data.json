@@ -23,19 +23,19 @@
    "blossoms": {
     "image": "popup_blossoms.png",
     "back": "popup_blossoms_back.png",
-    "x": -32,
+    "x": -33,
     "v": 290
    },
    "forest": {
     "image": "popup_forest.png",
     "back": "popup_forest_back.png",
-    "x": -48,
+    "x": -47,
     "v": 290
    },
    "brews": {
     "image": "popup_brews.png",
     "back": "popup_brews_back.png",
-    "x": -98,
+    "x": -99,
     "v": 287
    }
   },
@@ -72,11 +72,12 @@
   }
  ],
  "card_window": [
-  7,
-  7,
+  11,
+  11,
   84,
   78
  ],
+ "flourishes": 8,
  "sections": [
   {
    "id": "leaves",
@@ -165,6 +166,10 @@
     "card": "ing/sencha_card_blot.png",
     "thumb": "ing/sencha_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/sencha_chart_ink.png",
+    "wash": "ing/sencha_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -211,6 +216,10 @@
    "blots": {
     "card": "ing/matcha_card_blot.png",
     "thumb": "ing/matcha_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/matcha_chart_ink.png",
+    "wash": "ing/matcha_chart_wash.png"
    },
    "photo": null
   },
@@ -259,6 +268,10 @@
     "card": "ing/hojicha_card_blot.png",
     "thumb": "ing/hojicha_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/hojicha_chart_ink.png",
+    "wash": "ing/hojicha_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -305,6 +318,10 @@
    "blots": {
     "card": "ing/jade_oolong_card_blot.png",
     "thumb": "ing/jade_oolong_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/jade_oolong_chart_ink.png",
+    "wash": "ing/jade_oolong_chart_wash.png"
    },
    "photo": null
   },
@@ -353,6 +370,10 @@
     "card": "ing/red_tea_card_blot.png",
     "thumb": "ing/red_tea_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/red_tea_chart_ink.png",
+    "wash": "ing/red_tea_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -397,6 +418,10 @@
    "blots": {
     "card": "ing/tea_brick_card_blot.png",
     "thumb": "ing/tea_brick_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/tea_brick_chart_ink.png",
+    "wash": "ing/tea_brick_chart_wash.png"
    },
    "photo": null
   },
@@ -445,6 +470,10 @@
     "card": "ing/osmanthus_card_blot.png",
     "thumb": "ing/osmanthus_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/osmanthus_chart_ink.png",
+    "wash": "ing/osmanthus_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -491,6 +520,10 @@
    "blots": {
     "card": "ing/goji_card_blot.png",
     "thumb": "ing/goji_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/goji_chart_ink.png",
+    "wash": "ing/goji_chart_wash.png"
    },
    "photo": null
   },
@@ -539,6 +572,10 @@
     "card": "ing/mistberry_card_blot.png",
     "thumb": "ing/mistberry_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/mistberry_chart_ink.png",
+    "wash": "ing/mistberry_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -585,6 +622,10 @@
    "blots": {
     "card": "ing/honey_card_blot.png",
     "thumb": "ing/honey_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/honey_chart_ink.png",
+    "wash": "ing/honey_chart_wash.png"
    },
    "photo": null
   },
@@ -633,6 +674,10 @@
     "card": "ing/mint_card_blot.png",
     "thumb": "ing/mint_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/mint_chart_ink.png",
+    "wash": "ing/mint_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -677,6 +722,10 @@
    "blots": {
     "card": "ing/moon_jasmine_card_blot.png",
     "thumb": "ing/moon_jasmine_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/moon_jasmine_chart_ink.png",
+    "wash": "ing/moon_jasmine_chart_wash.png"
    },
    "photo": null
   },
@@ -725,6 +774,10 @@
     "card": "ing/silence_root_card_blot.png",
     "thumb": "ing/silence_root_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/silence_root_chart_ink.png",
+    "wash": "ing/silence_root_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -771,6 +824,10 @@
    "blots": {
     "card": "ing/ghostgill_card_blot.png",
     "thumb": "ing/ghostgill_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/ghostgill_chart_ink.png",
+    "wash": "ing/ghostgill_chart_wash.png"
    },
    "photo": null
   },
@@ -819,6 +876,10 @@
     "card": "ing/ashpuff_card_blot.png",
     "thumb": "ing/ashpuff_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/ashpuff_chart_ink.png",
+    "wash": "ing/ashpuff_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -865,6 +926,10 @@
    "blots": {
     "card": "ing/ash_syrup_card_blot.png",
     "thumb": "ing/ash_syrup_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/ash_syrup_chart_ink.png",
+    "wash": "ing/ash_syrup_chart_wash.png"
    },
    "photo": null
   },
@@ -913,6 +978,10 @@
     "card": "ing/lantern_cap_card_blot.png",
     "thumb": "ing/lantern_cap_thumb_blot.png"
    },
+   "chart": {
+    "ink": "ing/lantern_cap_chart_ink.png",
+    "wash": "ing/lantern_cap_chart_wash.png"
+   },
    "photo": null
   },
   {
@@ -957,6 +1026,10 @@
    "blots": {
     "card": "ing/heartbark_card_blot.png",
     "thumb": "ing/heartbark_thumb_blot.png"
+   },
+   "chart": {
+    "ink": "ing/heartbark_chart_ink.png",
+    "wash": "ing/heartbark_chart_wash.png"
    },
    "photo": null
   }

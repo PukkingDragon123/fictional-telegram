@@ -17,6 +17,7 @@ import math
 import os
 import random
 import sys
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -30,6 +31,7 @@ import recipe_book_fonts as F          # noqa: E402
 import recipe_book_ingredients as I    # noqa: E402
 import recipe_book_ui as UI            # noqa: E402
 import recipe_book_craft as C          # noqa: E402
+import recipe_book_hand as HD          # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'recipe_book')
@@ -160,15 +162,18 @@ def background():
 
 
 def vignette():
-    """Warm lamplight falling from the upper left; the corners sink into the dark. A smooth falloff
-    (a light overlay, not a dither pattern, so the pages stay clean)."""
+    """Warm lamplight falling from the upper left; the corners sink into the dark. In a few flat steps
+    of dusk whose borders break into hand-placed clumps (no smooth falloff)."""
     W, H = 640, 360
     X, Y = P.grid(W, H)
+    rng = random.Random(171)
     d = np.hypot((X - 250) / 420, (Y - 120) / 300)
-    v = np.clip((d - 0.42) * 1.5, 0, 1)
+    v = np.clip((d - 0.42) * 1.5, 0, 1) ** 1.15
+    lv = np.array([0, 34, 66, 98, 128, 150])
+    k = np.clip(np.floor(v * 5 + 0.5 + 0.55 * P.vnoise(W, H, 3.0, rng, 1)), 0, 5).astype(int)
     a = np.zeros((H, W, 4), np.uint8)
     a[..., 0], a[..., 1], a[..., 2] = 14, 8, 10
-    a[..., 3] = np.round(v ** 1.15 * 150).astype(np.uint8)
+    a[..., 3] = lv[k].astype(np.uint8)
     Image.fromarray(a, 'RGBA').save(os.path.join(OUT, 'vignette.png'), optimize=True)
 
 
@@ -505,27 +510,34 @@ def build_assets():
     tf = C.thumb_frame()
     save(tf, 'thumb_frame.png')
     for name in ICONS:
-        col = {'seal': P.C('rubric', 2), 'ring': P.C('sepia', 4)}.get(name)
-        save(UI.icon(name, col), f'icon_{name}.png')
+        save(HD.pictogram(name, ink=P.C('sepia', 3) if name == 'ring' else None)[0], f'icon_{name}.png')
     card, win = C.card()
     save(card, 'card.png')
     cardl, _ = C.card(True)
     save(cardl, 'card_locked.png')
-    win_bg = C.window_bg(card)
+    win_bg = C.window_bg(card, win)
     tw = tf[4:30, 4:30, :3].reshape(-1, 3)
     vals, cnt = np.unique(tw, axis=0, return_counts=True)
     thumb_bg = tuple(int(v) for v in vals[cnt.argmax()])
     for s in SECTIONS:
-        save(C.tab(s['cloth'], UI.icon_mask(s['icon'])), f"tab_{s['id']}.png")
+        save(C.tab(s['cloth'], HD.pictogram(s['icon'])[1]), f"tab_{s['id']}.png")
         # the same strip of cloth seen from behind once its leaf is turned: no stamping, mirrored
         save(C.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
     cups = {}
     for r in RECIPES:
-        cups[r['id']] = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])
+        raw = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])
+        cups[r['id']] = HD.inkwash(raw, 0.5, zlib.crc32(r['id'].encode()) % 99991)
         save(cups[r['id']], f"cup_{r['id']}.png")
+    # the dividers: a pen flourish, a different one on each page
+    for k in range(HD.NFLOURISH):
+        save(HD.flourish(k), f'flourish_{k}.png')
     save(blank_cup(), 'cup_blank.png')
     plates = {}
     for ing in INGREDIENTS:
+        w = ing['wash']
+        ink, wash = HD.flavour_blossom(ing['profile'], w[0], w[1], w[2], 30, zlib.crc32(ing['id'].encode()) % 9973)
+        save(ink, f"ing/{ing['id']}_chart_ink.png")
+        save(wash, f"ing/{ing['id']}_chart_wash.png")
         for mode in ('plate', 'card', 'thumb'):
             a = I.paint(ing['id'], mode)
             save(a, f"ing/{ing['id']}_{mode}.png")
@@ -533,13 +545,15 @@ def build_assets():
                 plates[ing['id']] = a
             if mode in ('card', 'thumb'):
                 bg = win_bg if mode == 'card' else thumb_bg
-                save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
+                save(UI.deboss(a, bg, mark=(mode == 'card'), sil=I.paint_silhouette(ing['id'], mode)),
+                     f"ing/{ing['id']}_{mode}_blot.png")
     # paper pop-ups: a few big die-cut pieces that stand up out of the gutter on the spreads that keep a
     # clear zone for them (title, section openers, brews), each painted at the size it is shown
     for key, spec in POPUPS.items():
         if 'cup' in spec:
             r = next(r for r in RECIPES if r['id'] == spec['cup'])
-            art = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S'])
+            art = HD.inkwash(cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S']), 0.9,
+                             zlib.crc32(r['id'].encode()) % 99991)
         else:
             art = I.popup_art(spec['ing'], spec['h'], spec['max_w'])
         front, back, x0 = C.popup_piece(art, spec['cx'], reach=spec.get('reach', 9))
@@ -601,6 +615,7 @@ def data(card_window):
         d['wash'] = [list(P.C(wash[0], wash[1])), list(P.C(wash[0], wash[2])), list(P.C(wash[0], max(0, wash[1] - 2)))]
         d['images'] = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
         d['blots'] = {m: f"ing/{ing['id']}_{m}_blot.png" for m in ('card', 'thumb')}
+        d['chart'] = {'ink': f"ing/{ing['id']}_chart_ink.png", 'wash': f"ing/{ing['id']}_chart_wash.png"}
         d['photo'] = None
         ings.append(d)
     return {
@@ -643,6 +658,7 @@ def data(card_window):
             {'id': 'sweetness', 'label': 'Sweet', 'icon': 'icon_drop.png'},
         ],
         'card_window': list(card_window),
+        'flourishes': HD.NFLOURISH,
         'sections': SECTIONS,
         'ingredients': ings,
         'recipes': [dict(r, tea_wash=[list(P.C(r['tea'][0], min(len(P.R(r['tea'][0])) - 1, r['tea'][1] + 2))),
