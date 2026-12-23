@@ -277,6 +277,19 @@ def tab(ramp, icon_mask=None):
         P.put(a, thread & (P.vnoise(W, H, 1.6, rng, 1) > 0.35), P.C('parch', 6))
     e = m & ~P.erode(m, 1)
     P.put(a, e & (X > 1), tuple(cols[0]))
+    # the end has frayed: the weave unravels in a ragged fringe, a few loose weft threads out past it
+    fr = random.Random(zlib.crc32(ramp.encode()) % 991 + 7)
+    for y in range(2, H - 3):
+        cut = fr.choice((0, 1, 1, 2, 2, 3))
+        if y < 5 or y > H - 7:
+            cut = max(cut, 2)
+        a[y, W - cut:] = 0
+        if cut and fr.random() < 0.3:
+            a[y, W - cut - 1, :3] = cols[min(n - 1, 3)]
+        elif fr.random() < 0.18 and cut < 3 and a[y, W - cut - 1, 3]:
+            a[y, W - cut - 1, :3] = cols[0]
+    for y in (fr.randint(10, 18), fr.randint(26, 36)):
+        a[y, W - 3:] = (*cols[min(n - 1, 3)], 255)
     return a
 
 
@@ -344,6 +357,11 @@ def spine_tex(H=310, W=24, rng=None):
     for by in (40, 92, 144, 196, 248):
         for dy in (-4, 5):
             P.put(a, (np.abs(Y - (by + dy)) < 0.5) & (P.vnoise(W, H, 3, rng, 1) > -0.4), P.C('brass', 4))
+    # the head of the spine split, threads come loose; the tail rubbed through
+    import recipe_book_wear as WR
+    WR.spine_split(a, random.Random(53), 18, W / 2)
+    tail = (Y > H - 5) & (P.vnoise(W, H, 2.0, rng, 1) > -0.1)
+    P.put(a, tail, P.C('suede', 2))
     return a
 
 

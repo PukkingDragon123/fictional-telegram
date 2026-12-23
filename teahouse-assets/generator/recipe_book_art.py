@@ -463,10 +463,11 @@ def paint_brass(a, m, hgt, nails, u, v, rng):
 def cover_front(seed=7):
     """The closed book's top board (outside), with the spine strip on its left. Returns RGBA
     (SPINE_W + BOARD_W) x BOARD_H, hinge at x = SPINE_W."""
+    import recipe_book_wear as WR
     rng = random.Random(seed)
     W, H = BOARD_W, BOARD_H
     a = P.canvas(W, H)
-    m = board_shape(W, H)
+    m = WR.worn_board_shape(W, H, random.Random(seed + 500))
     X, Y = P.grid(W, H)
     v = leather_field(W, H, rng)
     # a padded board: gently domed, lit from the upper left
@@ -537,14 +538,21 @@ def cover_front(seed=7):
         th = k / 9 * 5.2
         fl[int(round(fy - 1.5 + 2.2 * math.sin(th))), int(round(x_b + 1.5 + 2.2 * math.cos(th)))] = True
     tool_gilt(a, fl & m, wear * 0.9, rng)
-    # brass corners on the fore-edge
+    # brass corners on the fore-edge: the head one long lost (its shape still in the leather), the
+    # tail one dented and tarnished
+    wrng = random.Random(seed + 700)
     for corner in ('tr', 'br'):
         bm, bh, bn, u, vv = brass_corner(W, H, corner, rng)
         bm &= m
-        paint_brass(a, bm, bh, bn, u, vv, rng)
+        if corner == 'tr':
+            WR.lost_brass(a, bm, bn & m, wrng)
+        else:
+            paint_brass(a, bm, bh, bn, u, vv, rng)
+            WR.dent_brass(a, bm, wrng)
     # rubbed with handling: scuffs and fine scratches (no stains)
     scuffs(a, m, rng, 26)
-    bevel(a, m, 2)
+    zone = WR.board_wear(a, m, wrng)
+    bevel(a, m & ~zone, 2)
     # the cloth hinge line (the joint) next to the spine
     j = np.zeros((H, W), bool)
     j[2:H - 2, 2] = True
@@ -553,8 +561,9 @@ def cover_front(seed=7):
     j2[2:H - 2, 3] = True
     P.shift_ramp(a, j2, 1)
     a[~m] = 0
-    # spine strip: rounded spine with raised bands, seen from above
+    # spine strip: rounded spine with raised bands, seen from above; split at its head
     sp = spine_strip(H, rng)
+    WR.spine_split(sp, random.Random(seed + 900), 16, 4.5)
     out = P.canvas(SPINE_W + W, H)
     P.paste(out, sp, 0, 0)
     P.paste(out, a, SPINE_W, 0)

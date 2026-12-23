@@ -48,27 +48,27 @@
   {
    "id": "warmth",
    "label": "Warmth",
-   "icon": "icon_flame.png"
+   "icon": "flame"
   },
   {
    "id": "calm",
    "label": "Calm",
-   "icon": "icon_moon.png"
+   "icon": "moon"
   },
   {
    "id": "brightness",
    "label": "Bright",
-   "icon": "icon_sun.png"
+   "icon": "sun"
   },
   {
    "id": "earth",
    "label": "Earth",
-   "icon": "icon_stone.png"
+   "icon": "stone"
   },
   {
    "id": "sweetness",
    "label": "Sweet",
-   "icon": "icon_drop.png"
+   "icon": "drop"
   }
  ],
  "card_window": [
@@ -76,6 +76,561 @@
   11,
   84,
   78
+ ],
+ "icons": {
+  "flame": {
+   "w": 22,
+   "h": 24,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "drop": {
+   "w": 20,
+   "h": 24,
+   "rest": 3,
+   "frames": 13,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "moon": {
+   "w": 22,
+   "h": 22,
+   "rest": 3,
+   "frames": 12,
+   "fps": 11,
+   "rest_fps": 5
+  },
+  "sun": {
+   "w": 22,
+   "h": 22,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "stone": {
+   "w": 22,
+   "h": 20,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "clock": {
+   "w": 22,
+   "h": 22,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "thermo": {
+   "w": 16,
+   "h": 22,
+   "rest": 3,
+   "frames": 12,
+   "fps": 11,
+   "rest_fps": 5
+  },
+  "leaf": {
+   "w": 20,
+   "h": 21,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "blossom": {
+   "w": 20,
+   "h": 20,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "root": {
+   "w": 20,
+   "h": 21,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "cup": {
+   "w": 20,
+   "h": 20,
+   "rest": 3,
+   "frames": 12,
+   "fps": 11,
+   "rest_fps": 5
+  },
+  "quill": {
+   "w": 21,
+   "h": 22,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "seal": {
+   "w": 20,
+   "h": 21,
+   "rest": 3,
+   "frames": 10,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "ring": {
+   "w": 18,
+   "h": 18,
+   "rest": 3,
+   "frames": 10,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "plus": {
+   "w": 14,
+   "h": 14,
+   "rest": 3,
+   "frames": 8,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "arrow": {
+   "w": 16,
+   "h": 14,
+   "rest": 3,
+   "frames": 9,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "tab_leaves": {
+   "w": 16,
+   "h": 16,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "tab_blossoms": {
+   "w": 16,
+   "h": 16,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "tab_forest": {
+   "w": 16,
+   "h": 16,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "tab_brews": {
+   "w": 16,
+   "h": 16,
+   "rest": 3,
+   "frames": 12,
+   "fps": 11,
+   "rest_fps": 5
+  },
+  "tab_notes": {
+   "w": 16,
+   "h": 16,
+   "rest": 3,
+   "frames": 12,
+   "fps": 12,
+   "rest_fps": 5
+  },
+  "cursor": {
+   "w": 16,
+   "h": 22,
+   "rest": 3,
+   "frames": 6,
+   "fps": 14,
+   "rest_fps": 4,
+   "hot": [
+    0,
+    0
+   ]
+  }
+ },
+ "icons_note": "icons/<name>.png: each a strip of frames, frame w x h: rest frames first (cycled at rest_fps, out of phase per icon: the pen line \"boils\"), then the action frames (played at fps when a page lands, on hover and on click). icons.json holds the same table.",
+ "papers": {
+  "paper_L0": {
+   "under": "under_L0",
+   "holes": [
+    [
+     0,
+     0,
+     35,
+     27
+    ],
+    [
+     167,
+     0,
+     180,
+     4
+    ],
+    [
+     0,
+     113,
+     16,
+     119
+    ],
+    [
+     79,
+     287,
+     85,
+     296
+    ]
+   ]
+  },
+  "paper_R0": {
+   "under": "under_R0",
+   "holes": [
+    [
+     88,
+     0,
+     102,
+     4
+    ],
+    [
+     233,
+     0,
+     268,
+     27
+    ],
+    [
+     252,
+     113,
+     268,
+     119
+    ],
+    [
+     183,
+     287,
+     189,
+     296
+    ]
+   ]
+  },
+  "paper_L1": {
+   "under": "under_L1",
+   "holes": [
+    [
+     51,
+     0,
+     55,
+     6
+    ],
+    [
+     109,
+     0,
+     121,
+     4
+    ],
+    [
+     0,
+     58,
+     15,
+     64
+    ],
+    [
+     0,
+     273,
+     23,
+     296
+    ]
+   ]
+  },
+  "paper_R1": {
+   "under": "under_R1",
+   "holes": [
+    [
+     147,
+     0,
+     159,
+     4
+    ],
+    [
+     213,
+     0,
+     217,
+     6
+    ],
+    [
+     253,
+     58,
+     268,
+     64
+    ],
+    [
+     245,
+     273,
+     268,
+     296
+    ]
+   ]
+  },
+  "paper_L2": {
+   "under": "under_L2",
+   "holes": [
+    [
+     0,
+     0,
+     20,
+     21
+    ],
+    [
+     0,
+     218,
+     13,
+     224
+    ],
+    [
+     0,
+     275,
+     26,
+     296
+    ],
+    [
+     196,
+     292,
+     214,
+     296
+    ]
+   ]
+  },
+  "paper_R2": {
+   "under": "under_R2",
+   "holes": [
+    [
+     248,
+     0,
+     268,
+     21
+    ],
+    [
+     255,
+     218,
+     268,
+     224
+    ],
+    [
+     242,
+     275,
+     268,
+     296
+    ],
+    [
+     54,
+     292,
+     72,
+     296
+    ]
+   ]
+  },
+  "paper_L3": {
+   "under": "under_L3",
+   "holes": [
+    [
+     0,
+     0,
+     10,
+     13
+    ],
+    [
+     201,
+     0,
+     212,
+     4
+    ],
+    [
+     0,
+     110,
+     17,
+     116
+    ],
+    [
+     0,
+     162,
+     5,
+     176
+    ],
+    [
+     55,
+     289,
+     62,
+     296
+    ]
+   ]
+  },
+  "paper_R3": {
+   "under": "under_R3",
+   "holes": [
+    [
+     56,
+     0,
+     67,
+     4
+    ],
+    [
+     258,
+     0,
+     268,
+     13
+    ],
+    [
+     251,
+     110,
+     268,
+     116
+    ],
+    [
+     263,
+     162,
+     268,
+     176
+    ],
+    [
+     206,
+     288,
+     213,
+     296
+    ]
+   ]
+  },
+  "paper_L4": {
+   "under": "under_L4",
+   "holes": [
+    [
+     141,
+     0,
+     151,
+     4
+    ],
+    [
+     12,
+     170,
+     17,
+     173
+    ],
+    [
+     0,
+     280,
+     22,
+     296
+    ]
+   ]
+  },
+  "paper_R4": {
+   "under": "under_R4",
+   "holes": [
+    [
+     117,
+     0,
+     128,
+     3
+    ],
+    [
+     251,
+     170,
+     256,
+     173
+    ],
+    [
+     246,
+     280,
+     268,
+     296
+    ]
+   ]
+  },
+  "paper_L5": {
+   "under": "under_L5",
+   "holes": [
+    [
+     0,
+     0,
+     17,
+     18
+    ],
+    [
+     0,
+     56,
+     12,
+     62
+    ],
+    [
+     59,
+     287,
+     64,
+     296
+    ]
+   ]
+  },
+  "paper_R5": {
+   "under": "under_R5",
+   "holes": [
+    [
+     251,
+     0,
+     268,
+     18
+    ],
+    [
+     256,
+     56,
+     268,
+     62
+    ],
+    [
+     205,
+     287,
+     209,
+     296
+    ]
+   ]
+  }
+ },
+ "leaf_shapes": [
+  0,
+  1,
+  4,
+  3,
+  0,
+  1,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3,
+  0,
+  5,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3,
+  0,
+  1,
+  2,
+  3
  ],
  "flourishes": 8,
  "sections": [
@@ -85,7 +640,12 @@
    "title": "Leaves",
    "icon": "leaf",
    "cloth": "jade",
-   "intro": "Camellia leaf in all its moods: steamed green, rolled, roasted, milled, darkened. Every pot in the house begins on this page."
+   "intro": "Camellia leaf in all its moods: steamed green, rolled, roasted, milled, darkened. Every pot in the house begins on this page.",
+   "thread": [
+    68,
+    138,
+    98
+   ]
   },
   {
    "id": "blossoms",
@@ -93,7 +653,12 @@
    "title": "Blossoms & Fruit",
    "icon": "blossom",
    "cloth": "rubric",
-   "intro": "What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, and keep them away from the stove."
+   "intro": "What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, and keep them away from the stove.",
+   "thread": [
+    196,
+    70,
+    48
+   ]
   },
   {
    "id": "forest",
@@ -101,7 +666,12 @@
    "title": "Roots & Forest",
    "icon": "root",
    "cloth": "purp",
-   "intro": "Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, and never take the last one."
+   "intro": "Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, and never take the last one.",
+   "thread": [
+    178,
+    156,
+    214
+   ]
   },
   {
    "id": "brews",
@@ -109,7 +679,12 @@
    "title": "Brews",
    "icon": "cup",
    "cloth": "gold",
-   "intro": "The house recipes. A wax seal marks a brew the master has perfected; the rest are still being refined."
+   "intro": "The house recipes. A wax seal marks a brew the master has perfected; the rest are still being refined.",
+   "thread": [
+    234,
+    198,
+    96
+   ]
   },
   {
    "id": "notes",
@@ -117,7 +692,12 @@
    "title": "Notes",
    "icon": "quill",
    "cloth": "indigo",
-   "intro": ""
+   "intro": "",
+   "thread": [
+    76,
+    100,
+    150
+   ]
   }
  ],
  "ingredients": [
@@ -168,7 +748,10 @@
    },
    "chart": {
     "ink": "ing/sencha_chart_ink.png",
-    "wash": "ing/sencha_chart_wash.png"
+    "wash": "ing/sencha_chart_wash.png",
+    "bloom": "ing/sencha_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -219,7 +802,10 @@
    },
    "chart": {
     "ink": "ing/matcha_chart_ink.png",
-    "wash": "ing/matcha_chart_wash.png"
+    "wash": "ing/matcha_chart_wash.png",
+    "bloom": "ing/matcha_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -270,7 +856,10 @@
    },
    "chart": {
     "ink": "ing/hojicha_chart_ink.png",
-    "wash": "ing/hojicha_chart_wash.png"
+    "wash": "ing/hojicha_chart_wash.png",
+    "bloom": "ing/hojicha_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -321,7 +910,10 @@
    },
    "chart": {
     "ink": "ing/jade_oolong_chart_ink.png",
-    "wash": "ing/jade_oolong_chart_wash.png"
+    "wash": "ing/jade_oolong_chart_wash.png",
+    "bloom": "ing/jade_oolong_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -372,7 +964,10 @@
    },
    "chart": {
     "ink": "ing/red_tea_chart_ink.png",
-    "wash": "ing/red_tea_chart_wash.png"
+    "wash": "ing/red_tea_chart_wash.png",
+    "bloom": "ing/red_tea_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -421,7 +1016,10 @@
    },
    "chart": {
     "ink": "ing/tea_brick_chart_ink.png",
-    "wash": "ing/tea_brick_chart_wash.png"
+    "wash": "ing/tea_brick_chart_wash.png",
+    "bloom": "ing/tea_brick_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -472,7 +1070,10 @@
    },
    "chart": {
     "ink": "ing/osmanthus_chart_ink.png",
-    "wash": "ing/osmanthus_chart_wash.png"
+    "wash": "ing/osmanthus_chart_wash.png",
+    "bloom": "ing/osmanthus_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -523,7 +1124,10 @@
    },
    "chart": {
     "ink": "ing/goji_chart_ink.png",
-    "wash": "ing/goji_chart_wash.png"
+    "wash": "ing/goji_chart_wash.png",
+    "bloom": "ing/goji_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -574,7 +1178,10 @@
    },
    "chart": {
     "ink": "ing/mistberry_chart_ink.png",
-    "wash": "ing/mistberry_chart_wash.png"
+    "wash": "ing/mistberry_chart_wash.png",
+    "bloom": "ing/mistberry_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -625,7 +1232,10 @@
    },
    "chart": {
     "ink": "ing/honey_chart_ink.png",
-    "wash": "ing/honey_chart_wash.png"
+    "wash": "ing/honey_chart_wash.png",
+    "bloom": "ing/honey_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -676,7 +1286,10 @@
    },
    "chart": {
     "ink": "ing/mint_chart_ink.png",
-    "wash": "ing/mint_chart_wash.png"
+    "wash": "ing/mint_chart_wash.png",
+    "bloom": "ing/mint_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -725,7 +1338,10 @@
    },
    "chart": {
     "ink": "ing/moon_jasmine_chart_ink.png",
-    "wash": "ing/moon_jasmine_chart_wash.png"
+    "wash": "ing/moon_jasmine_chart_wash.png",
+    "bloom": "ing/moon_jasmine_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -776,7 +1392,10 @@
    },
    "chart": {
     "ink": "ing/silence_root_chart_ink.png",
-    "wash": "ing/silence_root_chart_wash.png"
+    "wash": "ing/silence_root_chart_wash.png",
+    "bloom": "ing/silence_root_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -827,7 +1446,10 @@
    },
    "chart": {
     "ink": "ing/ghostgill_chart_ink.png",
-    "wash": "ing/ghostgill_chart_wash.png"
+    "wash": "ing/ghostgill_chart_wash.png",
+    "bloom": "ing/ghostgill_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -878,7 +1500,10 @@
    },
    "chart": {
     "ink": "ing/ashpuff_chart_ink.png",
-    "wash": "ing/ashpuff_chart_wash.png"
+    "wash": "ing/ashpuff_chart_wash.png",
+    "bloom": "ing/ashpuff_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -929,7 +1554,10 @@
    },
    "chart": {
     "ink": "ing/ash_syrup_chart_ink.png",
-    "wash": "ing/ash_syrup_chart_wash.png"
+    "wash": "ing/ash_syrup_chart_wash.png",
+    "bloom": "ing/ash_syrup_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -980,7 +1608,10 @@
    },
    "chart": {
     "ink": "ing/lantern_cap_chart_ink.png",
-    "wash": "ing/lantern_cap_chart_wash.png"
+    "wash": "ing/lantern_cap_chart_wash.png",
+    "bloom": "ing/lantern_cap_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   },
@@ -1029,7 +1660,10 @@
    },
    "chart": {
     "ink": "ing/heartbark_chart_ink.png",
-    "wash": "ing/heartbark_chart_wash.png"
+    "wash": "ing/heartbark_chart_wash.png",
+    "bloom": "ing/heartbark_bloom.png",
+    "frames": 13,
+    "fps": 12
    },
    "photo": null
   }

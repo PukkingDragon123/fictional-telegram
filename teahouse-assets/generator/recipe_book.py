@@ -487,9 +487,18 @@ def build_assets():
     save(A.cover_front(7), 'cover_front.png')
     save(A.cover_inside(11, 'L'), 'cover_inside.png')
     save(A.cover_inside(13, 'R'), 'board_back.png')
-    for i in range(4):
-        save(A.paper('L', 100 + i, clean=True), f'paper_L{i}.png')
-        save(A.paper('R', 200 + i, clean=True), f'paper_R{i}.png')
+    # the leaves: six shapes of wear (torn and dog-eared corners, short tears, nibbles, two old mends),
+    # each with the leaf beneath as it shows through the holes
+    import recipe_book_wear as WR
+    PAPERS.clear()
+    for j in range(WR_VARIANTS):
+        for side, s0 in (('L', 100), ('R', 200)):
+            base = A.paper(side, s0 + j % 4, clean=True)
+            ub = A.paper(side, s0 + 40 + j, clean=True)
+            pg, under, holes = WR.worn_page(base, side, j, ub)
+            save(pg, f'paper_{side}{j}.png')
+            save(under, f'under_{side}{j}.png')
+            PAPERS[f'paper_{side}{j}'] = {'under': f'under_{side}{j}', 'holes': holes}
     # the 3D book's own faces: gilt page edges (fore-edge: a column per leaf; near face: a row per
     # leaf), the boards' cut edges with their brass corners, the round of the spine
     save(C.block_edge(40, 310), 'block_edge.png')
@@ -506,8 +515,13 @@ def build_assets():
     save(C.plate_frame(176, 192), 'plate_frame.png')
     tf = C.thumb_frame()
     save(tf, 'thumb_frame.png')
-    for name in ICONS:
-        save(HD.pictogram(name, ink=P.C('sepia', 3) if name == 'ring' else None)[0], f'icon_{name}.png')
+    # the small pen drawings, every frame drawn (strips + icons.json, for the game too)
+    import recipe_book_icons as IC
+    for f in os.listdir(OUT):
+        if f.startswith('icon_') and f.endswith('.png'):
+            os.remove(os.path.join(OUT, f))
+    ICON_META.clear()
+    ICON_META.update(IC.export(os.path.join(OUT, 'icons'), SECTIONS))
     card, win = C.card()
     save(card, 'card.png')
     cardl, _ = C.card(True)
@@ -517,7 +531,7 @@ def build_assets():
     vals, cnt = np.unique(tw, axis=0, return_counts=True)
     thumb_bg = tuple(int(v) for v in vals[cnt.argmax()])
     for s in SECTIONS:
-        save(C.tab(s['cloth'], HD.pictogram(s['icon'])[1]), f"tab_{s['id']}.png")
+        save(C.tab(s['cloth'], None), f"tab_{s['id']}.png")          # its emblem is drawn live (icons/tab_*.png)
         # the same strip of cloth seen from behind once its leaf is turned: no stamping, mirrored
         save(C.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
     cups = {}
@@ -529,11 +543,19 @@ def build_assets():
         save(HD.flourish(k), f'flourish_{k}.png')
     save(blank_cup(), 'cup_blank.png')
     plates = {}
+    # the blossoms' opening frames take a while: drawn side by side
+    try:
+        from multiprocessing import Pool
+        with Pool(min(8, os.cpu_count() or 2)) as pool:
+            blooms = dict(zip([g['id'] for g in INGREDIENTS], pool.map(_bloom_job, range(len(INGREDIENTS)))))
+    except Exception:
+        blooms = {}
     for ing in INGREDIENTS:
         w = ing['wash']
         ink, wash = HD.flavour_blossom(ing['profile'], w[0], w[1], w[2], 30, zlib.crc32(ing['id'].encode()) % 9973)
         save(ink, f"ing/{ing['id']}_chart_ink.png")
         save(wash, f"ing/{ing['id']}_chart_wash.png")
+        save(blooms.get(ing['id']) if ing['id'] in blooms else bloom_strip(ing), f"ing/{ing['id']}_bloom.png")
         for mode in ('plate', 'card', 'thumb'):
             a = I.paint(ing['id'], mode)
             save(a, f"ing/{ing['id']}_{mode}.png")
@@ -598,6 +620,41 @@ def blank_cup():
 
 ICONS = ('leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone',
          'drop', 'arrow', 'plus', 'seal', 'ring')
+ICON_META = {}
+PAPERS = {}
+WR_VARIANTS = 6
+BLOOM_FRAMES, BLOOM_FPS = 13, 12
+
+
+def leaf_shapes(n):
+    """Which wear each leaf has (by spread: the right page of spread k and the left page of spread k+1
+    are the two faces of one leaf). Neighbours always differ; the two mends turn up once each."""
+    out = [k % 4 for k in range(n)]
+    for k, v in ((2, 4), (17, 5)):
+        if k < n:
+            out[k] = v
+    return out
+
+
+def _bloom_job(i):
+    return bloom_strip(INGREDIENTS[i])
+
+
+def bloom_strip(ing):
+    """The flavour blossom opening when its page lands: petal after petal, clockwise from the top, each
+    sprung out past its length and settling back. Frames left to right."""
+    import recipe_book_icons as IC
+    w = ing['wash']
+    seed = zlib.crc32(ing['id'].encode()) % 9973
+    fr = []
+    for i in range(BLOOM_FRAMES):
+        t = (i + 1) / BLOOM_FPS
+        g = [min(1.12, max(0.0, IC.spring(t - (0.04 + k * 0.085), 2.1, 0.36))) for k in range(5)]
+        ink, wash = HD.flavour_blossom(ing['profile'], w[0], w[1], w[2], 30, seed, grow=g)
+        im = Image.fromarray(wash)
+        im.alpha_composite(Image.fromarray(ink))
+        fr.append(np.array(im))
+    return np.concatenate(fr, 1)
 
 
 def data(card_window):
@@ -609,7 +666,8 @@ def data(card_window):
         d['wash'] = [list(P.C(wash[0], wash[1])), list(P.C(wash[0], wash[2])), list(P.C(wash[0], max(0, wash[1] - 2)))]
         d['images'] = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
         d['blots'] = {m: f"ing/{ing['id']}_{m}_blot.png" for m in ('card', 'thumb')}
-        d['chart'] = {'ink': f"ing/{ing['id']}_chart_ink.png", 'wash': f"ing/{ing['id']}_chart_wash.png"}
+        d['chart'] = {'ink': f"ing/{ing['id']}_chart_ink.png", 'wash': f"ing/{ing['id']}_chart_wash.png",
+                      'bloom': f"ing/{ing['id']}_bloom.png", 'frames': BLOOM_FRAMES, 'fps': BLOOM_FPS}
         d['photo'] = None
         ings.append(d)
     return {
@@ -645,15 +703,21 @@ def data(card_window):
                        'replaces all three and is fitted and cropped into each frame. Or replace a single entry '
                        'in "images". Locked ingredients show their "blots" until "discovered" is true.',
         'axes': [
-            {'id': 'warmth', 'label': 'Warmth', 'icon': 'icon_flame.png'},
-            {'id': 'calm', 'label': 'Calm', 'icon': 'icon_moon.png'},
-            {'id': 'brightness', 'label': 'Bright', 'icon': 'icon_sun.png'},
-            {'id': 'earth', 'label': 'Earth', 'icon': 'icon_stone.png'},
-            {'id': 'sweetness', 'label': 'Sweet', 'icon': 'icon_drop.png'},
+            {'id': 'warmth', 'label': 'Warmth', 'icon': 'flame'},
+            {'id': 'calm', 'label': 'Calm', 'icon': 'moon'},
+            {'id': 'brightness', 'label': 'Bright', 'icon': 'sun'},
+            {'id': 'earth', 'label': 'Earth', 'icon': 'stone'},
+            {'id': 'sweetness', 'label': 'Sweet', 'icon': 'drop'},
         ],
         'card_window': list(card_window),
+        'icons': ICON_META,
+        'icons_note': 'icons/<name>.png: each a strip of frames, frame w x h: rest frames first (cycled at '
+                      'rest_fps, out of phase per icon: the pen line "boils"), then the action frames (played at '
+                      'fps when a page lands, on hover and on click). icons.json holds the same table.',
+        'papers': PAPERS,
+        'leaf_shapes': leaf_shapes(32),
         'flourishes': HD.NFLOURISH,
-        'sections': SECTIONS,
+        'sections': [dict(s, thread=[int(v) for v in P.C(s['cloth'], 3)]) for s in SECTIONS],
         'ingredients': ings,
         'recipes': [dict(r, tea_wash=[list(P.C(r['tea'][0], min(len(P.R(r['tea'][0])) - 1, r['tea'][1] + 2))),
                                        list(P.C(r['tea'][0], r['tea'][1] + 1)),
@@ -676,7 +740,7 @@ def build_html(book):
     import base64
     emb = {}
     skip = {'desk.png', 'bg_counter.png', 'scene_counter_patch.png', 'vignette.png', 'cursor.png'}
-    for sub in ('', 'ing/'):
+    for sub in ('', 'ing/', 'icons/'):
         for f in sorted(os.listdir(os.path.join(OUT, sub))):
             if f.endswith('.png') and f not in skip:
                 emb[sub + f] = 'data:image/png;base64,' + base64.b64encode(open(os.path.join(OUT, sub, f), 'rb').read()).decode()

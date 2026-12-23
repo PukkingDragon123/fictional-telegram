@@ -272,7 +272,7 @@ function pixelsOf(im) {
 class Chart {
   constructor(ing, cx, cy, R, t0) {
     this.cx = cx; this.cy = cy; this.R = R; this.t0 = t0; this.dyn = true; this.ing = ing;
-    this.end = t0 + 2.2; this.px = null;
+    this.end = t0 + ((ing.chart && ing.chart.frames) || 13) / ((ing.chart && ing.chart.fps) || 12) + 0.05; this.px = null;
   }
   prep() {
     if (this.px !== null) return this.px;
@@ -293,6 +293,12 @@ class Chart {
   }
   draw(c, t = 1e9) {
     const tt = t - this.t0; if (tt < 0) return;
+    const ch = this.ing.chart, bl = ch.bloom && IMG[ch.bloom], ink = IMG[ch.ink], wash = IMG[ch.wash];
+    if (ink && wash) {
+      const N = ink.width, x0 = this.cx - (N >> 1), y0 = this.cy - (N >> 1), F = ch.frames || 0, fps = ch.fps || 12;
+      if (bl && !RM && tt < F / fps) { const f = Math.min(F - 1, Math.floor(tt * fps)); c.drawImage(bl, f * N, 0, N, N, x0, y0, N, N); return; }
+      c.drawImage(wash, x0, y0); c.drawImage(ink, x0, y0); return;
+    }
     const ok = this.prep(), x0 = this.cx - (IMG[this.ing.chart.ink] ? IMG[this.ing.chart.ink].width >> 1 : 0), y0 = this.cy - (IMG[this.ing.chart.ink] ? IMG[this.ing.chart.ink].height >> 1 : 0);
     if (!ok) { if (this.flat) { c.drawImage(this.flat[1], x0, y0); c.drawImage(this.flat[0], x0, y0); } return; }
     for (const [x, y, col, tp, wet] of this.wash) {
@@ -377,6 +383,41 @@ function dropShadow(c, im, x, y, d = 2) {
   const ga = c.globalAlpha; c.globalAlpha = ga * 0.42; c.drawImage(s, x + d, y + d); c.globalAlpha = ga;
 }
 function ink(o) { const k = new Ink(o); k.draw = k.draw.bind(k); return k; }
+/* A pen drawing that moves: drawn into the page (its first rest frame) for the leaves in flight; on the
+   open book it is set live over the page (see drawIconsLive): its rest frames cycle slowly (the line
+   "boils"), and it plays its action when its page lands, on hover and on click. Centred on (cx, cy). */
+const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function iconOp(name, cx, cy) {
+  return {
+    icon: name, cx, cy, seq: 0, st: { start: -99, hov: false }, ph: hash(cx * 0.37 + cy * 1.13 + name.length),
+    get box() { const m = BOOK.icons && BOOK.icons[name]; return m ? [cx - (m.w >> 1), cy - (m.h >> 1), m.w, m.h] : null; },
+    draw(c) { const m = BOOK.icons && BOOK.icons[name], im = IMG['ic_' + name]; if (m && im) c.drawImage(im, 0, 0, m.w, m.h, cx - (m.w >> 1), cy - (m.h >> 1), m.w, m.h); },
+  };
+}
+function iconFrame(m, st, ph) {
+  const t = S.time - st.start;
+  if (t >= 0 && t < m.frames / m.fps) return m.rest + Math.min(m.frames - 1, Math.floor(t * m.fps));
+  return Math.floor(S.time * m.rest_fps * (RM ? 0.4 : 1) + ph * 3) % m.rest;
+}
+function playIcon(name, st, delay = 0) {
+  const m = BOOK.icons && BOOK.icons[name]; if (!m) return;
+  if (S.time - st.start > m.frames / m.fps || st.start > S.time) st.start = S.time + delay;
+}
+function iconsLand(n) {
+  // a spread has landed: its drawings act one after another (not all at once)
+  if (RM) return;
+  let k = 0;
+  for (const pg of SPREADS[n] || []) if (pg) for (const o of pg.ops) if (o.icon) { o.st.start = S.time + 0.45 + 0.3 * k++; }
+  for (const t of TABS) if (t.spread === n) playIcon('tab_' + t.sec, t.ic, 0.2);
+}
+function drawIconsLive(c, page, P) {
+  for (const o of page.ops) if (o.icon) {
+    const m = BOOK.icons[o.icon], im = IMG['ic_' + o.icon]; if (!m || !im) continue;
+    const f = iconFrame(m, o.st, o.ph), q = P(o.cx - (m.w >> 1), o.cy - (m.h >> 1));
+    c.drawImage(im, f * m.w, 0, m.w, m.h, q[0], q[1], m.w, m.h);
+    S.iconRects.push({ o, x: q[0], y: q[1], w: m.w, h: m.h });
+  }
+}
 // ---- the type system: one grid for every page, one title style, one body style, one meta style
 const META = [100, 74, 58], HAIR = [186, 158, 120], RULE_C = [128, 100, 76], WIN = [226, 206, 162];
 const COL_X = 28, COL_W = 212, COL_C = 134;               // the text column (same on both pages) and its axis
@@ -385,10 +426,10 @@ const CARD_X = [29, 141], CARD_TOP = 10, CARD_ROW = 120;  // specimen-card slots
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII'];
 /* A ruled line drawn with a dip pen: it lands with a small blot, wavers slowly off the straight (never
    more than a pixel), takes ink unevenly and breaks up as the pen lifts at the end. */
-function penLine(c, x0, x1, y, col, sd) {
+function penLine(c, x0, x1, y, col, sd, xe = 1e9) {
   const n = Math.max(1, x1 - x0), ph = hash(sd) * 6.283, ph2 = hash(sd + 7) * 6.283;
   const pale = col.map(v => Math.round(v + (226 - v) * 0.4));
-  for (let x = x0; x <= x1; x++) {
+  for (let x = x0; x <= Math.min(x1, xe); x++) {
     const s = x - x0, u = s / n;
     if (u > 0.93 && hash(sd * 3.1 + s * 1.7) < (u - 0.93) * 8) continue;       // the pen lifting off
     const yy = y + Math.round(0.36 * Math.sin(s / 31 + ph) + 0.2 * Math.sin(s / 12 + ph2));
@@ -398,14 +439,42 @@ function penLine(c, x0, x1, y, col, sd) {
     if (s < 2 || (s < 4 && h < 0.5)) c.fillRect(x, yy + 1, 1, 1);           // where it landed
   }
 }
-function rule(x0, x1, y, col = HAIR) {
-  return { draw(c) { penLine(c, x0, x1, y, col, x0 * 0.13 + y * 1.37 + x1 * 0.07); } };
+const PEN_SPEED = 260, NIB = 'rgb(16,10,18)';
+function rule(x0, x1, y, col = HAIR, t0 = null) {
+  // ruled with the pen as the page is written: it runs out from the left, the wet nib at its head
+  if (t0 === null) t0 = 0.15 + Math.max(0, y - RULE_Y) * 0.006;
+  const end = t0 + (x1 - x0) / PEN_SPEED;
+  return { dyn: true, end, box: [x0, y - 1, x1 - x0 + 2, 4], draw(c, t) {
+    const sd = x0 * 0.13 + y * 1.37 + x1 * 0.07;
+    if (t >= end) { penLine(c, x0, x1, y, col, sd); return; }
+    const xe = Math.floor(x0 + (t - t0) * PEN_SPEED); if (xe < x0) return;
+    penLine(c, x0, x1, y, col, sd, xe);
+    c.fillStyle = NIB; c.fillRect(xe, y, 1, 1);
+  } };
 }
 let ORN_N = 0;
-function ornament(y, cx = COL_C) {
-  // a divider written with the pen, a different stroke on every page (never a symmetric rule)
-  const k = (ORN_N++ * 3 + 1) % (BOOK.flourishes || 8);
-  return { draw(c) { const im = IMG['flourish_' + k]; if (im) c.drawImage(im, cx - (im.width >> 1) + ((k * 5) % 7) - 3, y - (im.height >> 1)); } };
+const FLOUR_COLS = new Map();
+function flourCols(im) {
+  // the stroke's height in each column (for the nib that draws it on)
+  let r = FLOUR_COLS.get(im); if (r) return r;
+  r = new Int16Array(im.width).fill(-1);
+  try { for (const p of pixelsOf(im)) if (r[p[0]] < 0 || Math.abs(p[1] - im.height / 2) < Math.abs(r[p[0]] - im.height / 2)) r[p[0]] = p[1]; } catch (e) { }
+  FLOUR_COLS.set(im, r); return r;
+}
+function ornament(y, cx = COL_C, t0 = 0.2) {
+  // a divider written with the pen, a different stroke on every page (never a symmetric rule): it is
+  // drawn on, left to right, the wet nib at its head
+  const k = (ORN_N++ * 3 + 1) % (BOOK.flourishes || 8), sp = 150;
+  const geo = () => { const im = IMG['flourish_' + k]; return im ? [cx - (im.width >> 1) + ((k * 5) % 7) - 3, y - (im.height >> 1), im.width, im.height] : null; };
+  return { dyn: true, get end() { const g = geo(); return t0 + (g ? g[2] / sp : 0) + 0.02; }, get box() { return geo(); }, draw(c, t) {
+    const im = IMG['flourish_' + k], g = geo(); if (!im) return;
+    const u = Math.floor((t - t0) * sp);
+    if (u >= g[2]) { c.drawImage(im, g[0], g[1]); return; }
+    if (u <= 0) return;
+    c.drawImage(im, 0, 0, u, g[3], g[0], g[1], u, g[3]);
+    const cy = flourCols(im)[Math.min(u, g[2] - 1)];
+    if (cy >= 0) { c.fillStyle = NIB; c.fillRect(g[0] + u, g[1] + cy, 1, 1); }
+  } };
 }
 function title(text, o = {}) { return txt({ font: 'display', text: text.toUpperCase(), x: COL_X, y: o.y ?? TITLE_Y, w: COL_W, align: 'center', initial: true, t0: o.t0 }); }
 function subtitle(text, o = {}) { return txt({ text, x: COL_X, y: o.y ?? SUB_Y, w: COL_W, align: 'center', color: META, t0: o.t0 }); }
@@ -569,10 +638,18 @@ function buildBook() {
     if (s[0]) s[0].ops.push(folio(2 * i));
     if (i > 0) s[1].ops.push(folio(2 * i + 1));
   });
+  // each leaf has its own wear, on both its faces: the right page of spread k and the left of k + 1
+  const LS = BOOK.leaf_shapes || [];
+  if (BOOK.papers) sp.forEach((s, k) => {
+    if (s[1]) s[1].paper = 'paper_R' + (LS[k] ?? k % 4);
+    if (s[0] && k > 0) s[0].paper = 'paper_L' + (LS[k - 1] ?? (k - 1) % 4);
+  });
+  // the pen drawings on each page play in turn when it lands
+  for (const s of sp) for (const pg of s) if (pg) { let k = 0; for (const o of pg.ops) if (o.icon) o.seq = k++; }
   SPREADS = sp;
   SHEETS = sp.length - 1;
   BOOK.sections.forEach((s, k) => {
-    TABS.push({ sec: s.id, spread: secSpread[s.id], k, slide: { x: 0, v: 0 }, hover: false });
+    TABS.push({ sec: s.id, spread: secSpread[s.id], k, slide: { x: 0, v: 0 }, hover: false, ic: { start: -99 }, thr: { a: 0, v: 0 }, threadCol: s.thread ? `rgb(${s.thread.join(',')})` : null });
     const page = sp[secSpread[s.id]][1];
     page.tab = s.id;
     // the tab is glued round the edge of that leaf: its back shows on the next spread's left page
@@ -602,8 +679,8 @@ function fillContents(page, secSpread) {
     const list = BOOK.ingredients.filter(g => g.section === s.id);
     const sub = list.length ? `${list.filter(g => g.discovered).length} of ${list.length} recorded`
       : s.id === 'brews' ? `${BOOK.recipes.length} recipes` : `${BOOK.notes.length} entries`;
-    const tx = COL_X + 20, tw = textWidth('body', s.title), nw = textWidth('body', String(pg));
-    page.ops.push(img('icon_' + s.icon, COL_X, y - 2));
+    const tx = COL_X + 26, tw = textWidth('body', s.title), nw = textWidth('body', String(pg));
+    page.ops.push(iconOp(s.icon, COL_X + 10, y + 6));
     page.ops.push(body(s.title, y, { x: tx }));
     page.ops.push(meta(sub, y + 11, { x: tx }));
     page.ops.push({ draw(c) { c.fillStyle = rgb(HAIR); for (let x = tx + tw + 4; x < COL_X + COL_W - nw - 3; x += 3) c.fillRect(x, y + 7, 1, 1); } });
@@ -652,22 +729,22 @@ function platePage(ing) {
 function infoPage(ing) {
   const sec = BOOK.sections.find(s => s.id === ing.section);
   const ops = head(ing.name, `${sec.title} \u00b7 Plate ${plateNo(ing)}`, { t0: 0.25 });
-  const CY = 114, R = 30;
+  const CY = 115, R = 30;
   const chart = new Chart(ing, COL_C, CY, R, 0.55);
   ops.push({ dyn: true, end: chart.end, box: [COL_C - R - 6, CY - R - 6, 2 * R + 13, 2 * R + 13], draw(c, t) { chart.draw(c, t); } });
   BOOK.axes.forEach((ax, k) => {
-    const a = AX_ANG[k], r = 42;
+    const a = AX_ANG[k], r = 44;
     const x = Math.round(COL_C + Math.cos(a) * r), y = Math.round(CY + Math.sin(a) * r);
-    ops.push(img(ax.icon.replace('.png', ''), x - 6, y - 6));
+    ops.push(iconOp(ax.icon.replace('.png', '').replace('icon_', ''), x, y));
     const lw = textWidth('body', ax.label);
-    const lx = k === 0 ? x + 10 : (Math.cos(a) > 0 ? x + 10 : x - 10 - lw);
+    const lx = k === 0 ? x + 13 : (Math.cos(a) > 0 ? x + 13 : x - 13 - lw);
     ops.push(meta(ax.label, y - 4, { x: Math.round(lx), w: lw + 2 }));
   });
-  const fl = body(ing.flavour, 162, { t0: 1.1, cps: 130 });
+  const fl = body(ing.flavour, 166, { t0: 1.1, cps: 130 });
   ops.push(fl);
-  const fy = 162 + fl.h + 4;
-  ops.push(img('icon_clock', COL_X, fy - 2));
-  ops.push(body(ing.steep, fy, { x: COL_X + 18, t0: 2.3 }));
+  const fy = 166 + fl.h + 5;
+  ops.push(iconOp('clock', COL_X + 10, fy + 4));
+  ops.push(body(ing.steep, fy, { x: COL_X + 24, t0: 2.3 }));
   const py = 228;
   ops.push(meta('Pairs with', py));
   ing.pairs.forEach((pid, i) => {
@@ -688,8 +765,8 @@ function brewsPage() {
   let y = BODY_Y + intro.h + 20;
   ops.push(rule(COL_X, COL_X + COL_W, y - 7));
   BOOK.recipes.forEach((r) => {
-    const tx = COL_X + 20, tw = textWidth('body', r.name);
-    ops.push(img(r.mastered ? 'icon_seal' : 'icon_ring', COL_X, y - 2));
+    const tx = COL_X + 24, tw = textWidth('body', r.name);
+    ops.push(iconOp(r.mastered ? 'seal' : 'ring', COL_X + 9, y + 4));
     ops.push(body(r.name, y, { x: tx }));
     ops.push(meta(r.mastered ? 'Mastered' : 'In development', y, { align: 'right' }));
     ops.links.push({ x: COL_X - 4, y: y - 6, w: COL_W + 8, h: 22, recipe: r.id, ul: [tx, tx + tw - 1, y + 10] });
@@ -708,17 +785,17 @@ function recipePage(r) {
     const p = ING[id], x = x0 + i * pitch;
     ops.push(thumb(p, x, ty));
     ops.push(meta(p.name, ty + 35, { x: x - 8, w: 48, align: 'center', lines: p.name.split(' ').slice(0, 2) }));
-    if (i < n - 1) ops.push(img('icon_plus', x + 33, ty + 10));
+    if (i < n - 1) ops.push(iconOp('plus', x + 40, ty + 16));
   });
   const ax = x0 + n * pitch - 16;
-  ops.push(img('icon_arrow', ax + 1, ty + 10));
+  ops.push(iconOp('arrow', ax + 8, ty + 16));
   ops.push(img('cup_' + r.id, ax + 16, ty - 7, { shadow: 2 }));
   // time and temperature on one centred meta line
-  const tw = 13 + 4 + textWidth('body', r.time), hw = 13 + 4 + textWidth('body', r.temp), mx = Math.round(COL_C - (tw + 18 + hw) / 2);
-  ops.push(img('icon_clock', mx, 124), body(r.time, 126, { x: mx + 17, t0: 0.8 }));
-  ops.push(img('icon_thermo', mx + tw + 18, 124), body(r.temp, 126, { x: mx + tw + 35, t0: 0.95 }));
-  ops.push(rule(COL_X, COL_X + COL_W, 141));
-  let y = 149, t = 0.9;
+  const tw = 20 + 3 + textWidth('body', r.time), hw = 14 + 3 + textWidth('body', r.temp), mx = Math.round(COL_C - (tw + 16 + hw) / 2);
+  ops.push(iconOp('clock', mx + 10, 132), body(r.time, 128, { x: mx + 23, t0: 0.8 }));
+  ops.push(iconOp('thermo', mx + tw + 16 + 7, 132), body(r.temp, 128, { x: mx + tw + 16 + 17, t0: 0.95 }));
+  ops.push(rule(COL_X, COL_X + COL_W, 146, HAIR, 0.7));
+  let y = 153, t = 0.9;
   r.steps.forEach((s, i) => {
     ops.push(body(String(i + 1), y, { color: RED, t0: t }));
     const k = body(s, y, { x: COL_X + 12, t0: t + 0.1, cps: 115 });
@@ -875,7 +952,8 @@ const S = {
   lift: sp(1), drop: null, fade: 1,      // scene mode: 0 = lying on the counter, 1 = held up in front of you
   par: { x: sp(0), y: sp(0) },           // where the eye is (follows the pointer): layers shift by depth
   pop: { key: null, want: null, up: false, delay: 0, b: sp(0) },   // the paper pop-up in the gutter
-  tabRects: [], cardRects: [], claspRect: null, coverRect: null,
+  tabRects: [], cardRects: [], iconRects: [], claspRect: null, coverRect: null,
+  cursorAt: -99, wind: 0, blow: null,
 };
 function ribbonInit() {
   const n = 9, segl = 5;
@@ -897,32 +975,250 @@ function ribbonStep(dt) {
 function motesInit() {
   for (let i = 0; i < 46; i++) S.motes.push({ x: rnd() * W, y: rnd() * H, vx: 0, vy: 0, b: rnd() });
 }
-function puff(x0, y0, x1, y1, n, power, dirx = 0) {
+/* Dust is drawn as small clusters of opaque pixels in four dust tones (no glow, no blur). Each speck has
+   weight (gravity), air drag (small ones float, big ones fall) and is carried by the air's swirl; paper
+   crumbs fall hard, bounce and come to rest, then crumble away. */
+const DUST_C = ['rgb(226,212,184)', 'rgb(194,178,152)', 'rgb(160,146,128)', 'rgb(124,112,100)'];
+const CRUMB_C = ['rgb(244,233,197)', 'rgb(223,201,157)', 'rgb(198,168,128)', 'rgb(150,116,92)'];
+const DUST_CAP = 1400;
+function speck(o) {
+  if (S.dust.length >= DUST_CAP) S.dust.shift();
+  o.life = 0; o.max = o.max || 1; o.s = o.s || 1; o.tone = o.tone ?? (rnd() * 3) | 0; o.k = o.k || 'd'; o.id = rnd() * 1000;
+  S.dust.push(o);
+}
+function puff(x0, y0, x1, y1, n, power, dirx = 0, o = {}) {
+  n = Math.round(n * (RM ? 0.3 : 1));
   for (let i = 0; i < n; i++) {
     const t = rnd(); const x = lerp(x0, x1, t), y = lerp(y0, y1, t);
-    const a = -Math.PI / 2 + (rnd() - 0.5) * 2.4 + dirx * 0.9;
+    const a = (o.ang ?? -Math.PI / 2) + (rnd() - 0.5) * (o.spread ?? 2.4) + dirx * 0.9;
     const v = power * (0.3 + rnd() * 0.9);
-    S.dust.push({ x, y, vx: Math.cos(a) * v + dirx * power * 0.6, vy: Math.sin(a) * v * 0.6, life: 0, max: 0.9 + rnd() * 1.4, s: rnd() < 0.35 ? 2 : 1, b: rnd() });
+    speck({ x, y, vx: Math.cos(a) * v + dirx * power * 0.6, vy: Math.sin(a) * v * 0.6, max: (o.life ?? 0.9) + rnd() * (o.lifeR ?? 1.2), s: rnd() < 0.3 ? 2 : rnd() < 0.15 ? 3 : 1, g: o.g ?? 16, drag: o.drag ?? 3.2, swirl: o.swirl ?? 1 });
   }
+}
+function crumbs(x0, y0, x1, y1, n, dirx) {
+  // torn-off flakes of old paper: thrown out, they fall, bounce on the desk or the board and lie still
+  n = Math.round(n * (RM ? 0.5 : 1));
+  for (let i = 0; i < n; i++) {
+    const t = rnd(), x = lerp(x0, x1, t), y = lerp(y0, y1, t);
+    speck({ k: 'c', x, y, vx: dirx * (25 + rnd() * 55) + (rnd() - 0.5) * 20, vy: -(30 + rnd() * 70), g: 420, drag: 0.6, floor: y + 6 + rnd() * 14, max: 2.2 + rnd() * 1.0, s: rnd() < 0.55 ? 2 : rnd() < 0.5 ? 3 : 1, tone: (rnd() * 3) | 0, bounce: 0 });
+  }
+}
+function curl(x, y, t) {
+  // a slow swirl in the air: a divergence-free field from two rolling sines
+  const a = Math.sin(y * 0.043 + t * 1.3) + 0.6 * Math.sin((x + y) * 0.027 - t * 0.9);
+  const b = Math.cos(x * 0.039 - t * 1.1) + 0.6 * Math.cos((x - y) * 0.031 + t * 0.7);
+  return [a, b];
+}
+function dustStep(dt) {
+  const t = S.time;
+  for (const d of S.dust) {
+    d.life += dt;
+    if (d.k === 'c') {
+      if (d.rest) { d.life += dt * 0.6; continue; }
+      d.vy += d.g * dt; d.vx *= Math.exp(-d.drag * dt);
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.y >= d.floor) {
+        d.y = d.floor;
+        if (d.vy > 28 && d.bounce < 3) { d.vy = -d.vy * 0.38; d.vx *= 0.55; d.bounce++; }
+        else { d.vy = 0; d.vx = 0; d.rest = true; d.life = Math.max(d.life, d.max - 0.9); }
+      }
+      continue;
+    }
+    const k = Math.exp(-(d.drag ?? 3.2) * (d.s === 1 ? 1.25 : d.s === 2 ? 1 : 0.8) * dt);
+    d.vx *= k; d.vy *= k;
+    d.vy += (d.g ?? 16) * (d.s === 3 ? 1.6 : d.s === 2 ? 1.2 : 1) * dt;
+    if (!RM && (d.swirl ?? 1) > 0) { const [a, b] = curl(d.x, d.y, t); d.vx += a * 22 * d.swirl * dt; d.vy += b * 16 * d.swirl * dt; }
+    if (d.roll) { d.roll.p += d.roll.w * dt; d.vx += Math.cos(d.roll.p) * d.roll.r * dt; d.vy += Math.sin(d.roll.p) * d.roll.r * dt; }
+    d.vx += S.wind * 40 * dt;
+    d.x += d.vx * dt; d.y += d.vy * dt;
+  }
+  S.dust = S.dust.filter(d => d.life < d.max && d.y < H + 8 && d.x > -8 && d.x < W + 8);
+}
+function drawDust(c) {
+  for (const d of S.dust) {
+    const f = d.life / d.max, x = Math.round(d.x), y = Math.round(d.y);
+    // a speck shrinks as it settles out of the air (it never fades through alpha)
+    const s = f > 0.82 ? 1 : f > 0.6 ? Math.min(d.s, 2) : d.s;
+    if (f > 0.9 && hash(d.id + Math.floor(d.life * 12)) < (f - 0.9) * 10) continue;
+    const pal = d.k === 'c' ? CRUMB_C : DUST_C;
+    let tone = d.tone;
+    if (d.k !== 'c') { const beam = 1 - Math.hypot((d.x - 220) / 330, (d.y - 110) / 230); if (beam > 0.55 && tone > 1) tone--; }
+    c.fillStyle = pal[tone];
+    if (s === 1) c.fillRect(x, y, 1, 1);
+    else if (s === 2) { c.fillRect(x, y, 2, 1); c.fillStyle = pal[Math.min(3, tone + 1)]; c.fillRect(x + (d.id & 1), y + 1, 1, 1); }
+    else { c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3); c.fillStyle = pal[Math.min(3, tone + 1)]; c.fillRect(x + 1, y + 1, 1, 1); }
+  }
+}
+
+/* ---- the dust settled on the shut cover: a film, thickest toward the edges and in the tooling. The
+   pointer wipes it off along its path (it piles at the edge of the stroke and falls off); a click blows
+   the rest away in a rolling cloud before the cover opens; what is left slides off the tilting board. */
+let DUST = null;
+function vn2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const h = (i, j) => hash(i * 57.13 + j * 131.7);
+  return lerp(lerp(h(ix, iy), h(ix + 1, iy), u), lerp(h(ix, iy + 1), h(ix + 1, iy + 1), u), v);
+}
+function dustInit() {
+  if (SCENE || !IMG.cover_front) return;
+  const base = texOf(boardFace(IMG.cover_front, SPINE_W, false)); if (!base || !base.d.length) return;
+  const w = base.w, h = base.h, n = w * h, d = new Float32Array(n), g = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, c = base.d[i]; if ((c >>> 24) < 128) continue;
+    const r = c & 255, gg = (c >>> 8) & 255, b = (c >>> 16) & 255, lum = r * 0.3 + gg * 0.59 + b * 0.11;
+    const e = Math.min(x, y, w - 1 - x, h - 1 - y);
+    const gilt = r > 150 && gg > 105 && b < 120, groove = lum < 34;
+    // an even film, heavier toward the edges (nobody's hand went there) and caught in the tooling
+    d[i] = Math.max(0, 0.3 + 0.5 * Math.exp(-e / 20) + 0.25 * Math.exp(-e / 5) + (gilt ? 0.22 : 0) + (groove ? 0.16 : 0) + 0.08 * (vn2(x / 23, y / 23) - 0.5));
+    g[i] = 0.6 * hash(i * 0.731) + 0.4 * vn2(x / 1.7, y / 1.7);
+  }
+  DUST = { w, h, d, g, base: base.d, tex: { w, h, d: new Uint32Array(base.d) }, last: null, slid: 0,
+    total() { let t = 0; for (let i = 0; i < n; i += 7) t += this.d[i]; return t * 7; } };
+  dustPaint(0, 0, w, h);
+}
+function dustPaint(x0, y0, x1, y1) {
+  const D = DUST; if (!D) return;
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(D.w, Math.ceil(x1)); y1 = Math.min(D.h, Math.ceil(y1));
+  const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * D.w + x, c = D.base[i];
+    if ((c >>> 24) < 128) { D.tex.d[i] = c; continue; }
+    const v = D.d[i], gr = D.g[i];
+    if (v < 0.1) { D.tex.d[i] = c; continue; }
+    // the veil in four steps, the steps met with an ordered pattern (no hard-edged blotches)
+    // (pushed-up ridges at the edge of a wipe read as a fifth, thicker step)
+    const lv = Math.min(4, v < 1 ? v * 3.2 : 3.2 + (v - 1) * 3), L = Math.floor(lv + (BAY[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5 + 0.5), k = [0, 0.2, 0.34, 0.47, 0.6][clamp(L, 0, 4)];
+    let r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
+    r += (196 - r) * k; g += (184 - g) * k; b += (164 - b) * k;
+    if (v > 0.32 && gr < (v - 0.25) * 0.2) { r = 226; g = 214; b = 192; }   // a fleck catching the lamp
+    else if (gr > 1 - v * 0.07) { r *= 0.8; g *= 0.8; b *= 0.8; }         // a clump's shadow side
+    D.tex.d[i] = pack(r | 0, g | 0, b | 0);
+  }
+}
+const coverZ = () => BT * 2 + BLK0 + SHEETS * LEAF;
+function wipeAt(mx, my) {
+  const D = DUST; if (!D || S.blow) return;
+  const x = Math.floor(mx), y = Math.floor(my);
+  if (x < 0 || y < 0 || x >= W || y >= H || HS[y * W + x] !== 3) { D.last = null; return; }
+  const tx = HX[y * W + x], ty = HY[y * W + x], L = D.last;
+  D.last = [tx, ty, mx, my];
+  if (!L) return;
+  const dx = tx - L[0], dy = ty - L[1], dist = Math.hypot(dx, dy);
+  if (dist < 0.5 || dist > 90) return;
+  const ux = dx / dist, uy = dy / dist, R = 5.5, R2 = R * R, Ri = (R - 1.6) * (R - 1.6);
+  let removed = 0, spill = [];
+  for (let st = 0; st <= dist; st += 1) {
+    const cx = L[0] + ux * st, cy = L[1] + uy * st;
+    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
+      const q = i * i + j * j; if (q > R2) continue;
+      const X = Math.round(cx + i), Y = Math.round(cy + j); if (X < 0 || Y < 0 || X >= D.w || Y >= D.h) continue;
+      const k = Y * D.w + X, take = D.d[k] * (q < Ri ? 0.9 : 0.5);
+      if (take <= 0.001) continue;
+      D.d[k] -= take; removed += take;
+      if (q >= Ri) {
+        // the rim of the stroke: what the pad pushed aside piles up just outside it
+        const PX = Math.round(cx + i * 1.4 + ux * 1.2), PY = Math.round(cy + j * 1.4 + uy * 1.2);
+        if (PX >= 0 && PY >= 0 && PX < D.w && PY < D.h) {
+          const pk = PY * D.w + PX; D.d[pk] += take * 0.75;
+          if (D.d[pk] > 1.6) { spill.push([PX, PY, D.d[pk] - 1.2]); D.d[pk] = 1.2; }
+        }
+      }
+    }
+  }
+  dustPaint(Math.min(L[0], tx) - 10, Math.min(L[1], ty) - 10, Math.max(L[0], tx) + 11, Math.max(L[1], ty) + 11);
+  // the rest falls off the front of the stroke, carried a little by the hand
+  const vx = (mx - L[2]) * 30, vy = (my - L[3]) * 30, sp = Math.hypot(vx, vy) || 1;
+  const n = Math.min(16, Math.round(removed * 0.07 * (RM ? 0.3 : 1)));
+  for (let i = 0; i < n; i++) {
+    const side = (rnd() - 0.5) * 2;
+    speck({ x: mx + vx / sp * 5 - vy / sp * side * 5, y: my + vy / sp * 5 + vx / sp * side * 5, vx: vx * (0.15 + rnd() * 0.3) + (rnd() - 0.5) * 20, vy: vy * (0.15 + rnd() * 0.3) - rnd() * 18, g: 60, drag: 2.4, max: 0.6 + rnd() * 0.9, s: rnd() < 0.35 ? 2 : 1, tone: 1 + ((rnd() * 3) | 0) % 3 });
+  }
+  const zt = coverZ();
+  for (const [PX, PY, ex] of spill.slice(0, 6)) {
+    const q = scr(PX, BV0 + PY + 0.5, zt);
+    speck({ x: q[0], y: q[1], vx: (rnd() - 0.5) * 16 + vx * 0.05, vy: -rnd() * 10, g: 140, drag: 1.4, max: 0.7 + rnd() * 0.6, s: ex > 0.5 ? 2 : 1, tone: 2 });
+  }
+}
+function blowStep(dt) {
+  // a breath across the cover from the near edge: the front of it runs up the board, lifting the dust
+  // into a cloud that rolls away and up
+  const B = S.blow, D = DUST; B.t += dt;
+  const dur = RM ? 0.15 : 0.55, f = clamp(B.t / dur, 0, 1), F = (1 - f * f * (3 - 2 * f)) * (D.h + 60) - 30;
+  const zt = coverZ();
+  if (!B.prev) B.prev = new Float32Array(D.w).fill(D.h);
+  let y0 = D.h, y1 = 0;
+  for (let x = 0; x < D.w; x++) {
+    // the breath's front is ragged: it runs ahead in the middle and lags in the corners
+    const fx = Math.floor(F + 26 * Math.pow(Math.abs(x / D.w - 0.5) * 2, 1.6) + 14 * (vn2(x / 17, B.t * 3) - 0.5));
+    const from = Math.min(D.h, B.prev[x]), to = Math.max(0, fx);
+    for (let y = from - 1; y >= to; y--) {
+      const k = y * D.w + x, take = D.d[k] * 0.86; D.d[k] -= take;
+      B.acc += take;
+      if (B.acc > (RM ? 160 : 8)) {
+        B.acc = 0;
+        // the cloud rolls: specks lifted from the same patch turn together in one eddy
+        const q = scr(x, BV0 + y, zt + 1), cell = Math.floor(x / 40) * 7 + Math.floor(y / 40);
+        const ph = hash(cell) * 6.28, dir = hash(cell + 3) < 0.5 ? -1 : 1;
+        speck({ x: q[0] + (rnd() - 0.5) * 2, y: q[1], vx: (x / D.w - 0.45) * 60 + (rnd() - 0.5) * 24, vy: -(45 + rnd() * 70), g: 6, drag: 1.3, swirl: 1.4, max: 0.9 + rnd() * 1.2,
+          s: rnd() < 0.45 ? 2 : rnd() < 0.45 ? 3 : 1, tone: 1 + ((rnd() * 3) | 0),
+          roll: { p: ph + rnd() * 0.8, w: dir * (6 + rnd() * 2), r: 70 + rnd() * 30 } });
+      }
+    }
+    if (to < from) { y0 = Math.min(y0, to); y1 = Math.max(y1, from); B.prev[x] = to; }
+  }
+  if (y1 > y0) dustPaint(0, y0, D.w, y1);
+  if (f >= 1 && B.t > dur + 0.06) { S.blow = null; openBook(true); }
+}
+function dustSlide(b) {
+  // the board tilts up: what dust is left slides down it toward the hinge in a sheet and pours off
+  const D = DUST; if (!D || b.th < 0.1 || D.slid >= 1) return;
+  const ca = Math.cos(b.th), sa = Math.sin(b.th), Tflat = BLK0 + SHEETS * LEAF;
+  const hz = lerp(BT / 2, BT + Tflat + BT / 2, (1 + ca) / 2) + BT / 2;
+  const part = clamp((b.th - 0.1) / 1.1, 0, 1), edge = Math.floor(D.w * (1 - part));
+  const n = RM ? 3 : 16;
+  for (let i = 0; i < n; i++) {
+    const tx = clamp(edge + Math.floor((rnd() - 0.3) * 10), 0, D.w - 1), ty = Math.floor(rnd() * D.h), k = ty * D.w + tx;
+    if (D.d[k] < 0.03) continue;
+    const p0 = scr(tx * ca, BV0 + ty, hz + tx * sa), p1 = scr((tx - 6) * ca, BV0 + ty, hz + (tx - 6) * sa);
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, v = 60 + 160 * part;
+    speck({ x: p0[0], y: p0[1], vx: dx / l * v, vy: dy / l * v, g: 120, drag: 1.2, max: 0.6 + rnd() * 0.7, s: rnd() < 0.4 ? 2 : 1, tone: 1 + ((rnd() * 2) | 0) });
+  }
+  // the film itself thins from the fore-edge toward the hinge as it slides
+  const cut = Math.floor(D.w * (1 - part));
+  if (cut < (D.cut ?? D.w)) { for (let y = 0; y < D.h; y++) for (let x = cut; x < (D.cut ?? D.w); x++) D.d[y * D.w + x] *= 0.15; dustPaint(cut, 0, D.cut ?? D.w, D.h); D.cut = cut; }
+  if (part >= 1) D.slid = 1;
+}
+function dustReset() {
+  // shut again on the desk: a little dust settles back (not the full layer)
+  const D = DUST; if (!D) return;
+  for (let i = 0; i < D.d.length; i++) D.d[i] = Math.min(D.d[i], 0.05);
+  D.slid = 0; D.cut = D.w; D.last = null; dustPaint(0, 0, D.w, D.h);
 }
 
 // ------------------------------------------------------------------------------------------ actions
 // screen position of a point of the book (book space) at the book's current slide
 function scr(x, v, z) { const o = proj(x, v, z, Math.round(S.bx.x)); return [o[0], o[1]]; }
 function puffAlong(a, b, n, power, dirx) { puff(a[0], a[1], b[0], b[1], n, power, dirx); }
-function openBook() {
-  if (S.mode !== 'closed') return;
+function openBook(blown) {
+  if (S.mode !== 'closed' || S.blow) return;
+  // first blow the dust off (if there is much left on it)
+  if (!blown && DUST && DUST.total() > DUST.w * DUST.h * 0.05) { S.blow = { t: 0, acc: 0 }; return; }
   S.mode = 'opening'; S.spread = 0;
   const b = new Board('cover'); b.w = 6.2;
   let fanned = false;
   b.hit = (v) => {
-    // the cover slaps the desk: dust jumps out along its fore-edge and from under its near edge
+    // the cover slaps the desk: dust jumps out along its fore-edge and from under its near edge, and a
+    // puff of the block's own dust bursts out of the gutter
     if (b.impacts === 1) {
-      puffAlong(scr(-BOARD_W, BV0, 0), scr(-BOARD_W, BV1, 0), 110, 95 * v / 6, -1);
-      puffAlong(scr(-BOARD_W + 10, BV1, 0), scr(BOARD_W - 20, BV1, 0), 50, 55, 0); ribbonKick(-60);
+      puffAlong(scr(-BOARD_W, BV0, 0), scr(-BOARD_W, BV1, 0), 60, 95 * v / 6, -1, { ang: Math.PI, spread: 1.6, life: 0.5, lifeR: 0.8 });
+      puffAlong(scr(-BOARD_W + 10, BV1, 0), scr(-20, BV1, 0), 24, 55, 0, { ang: Math.PI / 2, spread: 1.6, life: 0.5, lifeR: 0.6 }); ribbonKick(-60);
+      const zg = BT + BLK0 + SHEETS * LEAF;
+      puff(...scr(0, BV0 + 10, zg), ...scr(0, BV1 - 10, zg), 30, 70, 0, { ang: -Math.PI / 2, spread: 1.4, life: 0.25, lifeR: 0.25, g: 40 });
+      crumbs(...scr(-BOARD_W, BV0 + 40, 0), ...scr(-BOARD_W, BV1 - 30, 0), 5, -1);
     } else if (b.impacts === 2) puffAlong(scr(-BOARD_W, BV0 + 30, 0), scr(-BOARD_W, BV1 - 30, 0), 25, 40, -1);
   };
   b.onStep = () => {
+    dustSlide(b);
     if (!fanned && b.th > 1.25) {
       fanned = true;
       // the cover's swing pulls air across the block: the top leaves lift and settle back
@@ -945,9 +1241,14 @@ function closeBook() {
   b.edgeTex = halfEdgeTexture(S.spread);
   b.hit = (v) => {
     if (b.impacts === 1) {
-      const zt = BT * 2 + BLK0 + SHEETS * LEAF;
-      puffAlong(scr(BOARD_W, BV0, zt), scr(BOARD_W, BV1, zt), 110, 95 * v / 6, 1);
-      puffAlong(scr(10, BV1, 0), scr(BOARD_W - 6, BV1, 0), 50, 55, 0); ribbonKick(50);
+      const zt = BT * 2 + BLK0 + SHEETS * LEAF, zm = BT + (BLK0 + SHEETS * LEAF) / 2, pw = clamp(v / 6, 0.5, 1.3);
+      // a thump: the air between the leaves is squeezed out along all three open edges
+      puffAlong(scr(BOARD_W, BV0, zm), scr(BOARD_W, BV1, zm), 90, 110 * pw, 1, { ang: 0, spread: 1.2, life: 0.5, g: 30 });
+      puffAlong(scr(8, BV0, zm), scr(BOARD_W - 6, BV0, zm), 60, 80 * pw, 0, { ang: -Math.PI / 2, spread: 1.0, life: 0.5, g: 20 });
+      puffAlong(scr(8, BV1, zm), scr(BOARD_W - 6, BV1, zm), 60, 80 * pw, 0, { ang: Math.PI / 2, spread: 1.0, life: 0.45, g: 60 });
+      puffAlong(scr(BOARD_W, BV0, zt), scr(BOARD_W, BV1, zt), 30, 50 * pw, 1);
+      crumbs(...scr(BOARD_W, BV0 + 30, zm), ...scr(BOARD_W, BV1 - 30, zm), 6, 1);
+      ribbonKick(50);
     }
   };
   S.board = b;
@@ -998,6 +1299,7 @@ function landed() {
   S.spread = r.target; S.riffle = null; S.lastLand = S.time;
   ribbonKick(r.dir * 40);
   for (const p of SPREADS[S.spread]) if (p && !p.seen && p.t0 === null) p.t0 = S.time;
+  iconsLand(S.spread);
   popRaise(S.spread, 0.12);
   if (S.queue.length) { const t = S.queue.shift(); setTimeout(() => goTo(t), 0); }
 }
@@ -1059,12 +1361,14 @@ function hitTest(mx, my) {
   return null;
 }
 function click(mx, my) {
+  S.cursorAt = S.time;
+  for (const r of S.iconRects) if (inRect(mx, my, r, 1)) { r.o.st.start = -99; playIcon(r.o.icon, r.o.st); }
   const h = hitTest(mx, my);
   if (!h) return;
   if (h.k === 'cover') openBook();
   else if (h.k === 'ledger') liftBook();
   else if (h.k === 'clasp' || h.k === 'away') SCENE ? lowerBook() : closeBook();
-  else if (h.k === 'tab') goTo(h.t.spread);
+  else if (h.k === 'tab') { h.t.ic.start = -99; playIcon('tab_' + h.t.sec, h.t.ic); goTo(h.t.spread); }
   else if (h.k === 'link') goTo(h.l.recipe ? recipeSpread[h.l.recipe] : TABS[h.l.tab].spread);
   else if (h.k === 'corner') goTo(S.spread + h.dir);
   else if (h.k === 'card') {
@@ -1083,7 +1387,9 @@ function hover(mx, my) {
   const h = hitTest(mx, my);
   const prev = S.hover;
   S.hover = h;
-  for (const t of TABS) t.hover = h && h.k === 'tab' && h.t === t;
+  for (const t of TABS) { const on = !!(h && h.k === 'tab' && h.t === t); if (on && !t.hover) playIcon('tab_' + t.sec, t.ic); t.hover = on; }
+  for (const r of S.iconRects) { const on = inRect(mx, my, r, 1); if (on && !r.o.st.hov) playIcon(r.o.icon, r.o.st); r.o.st.hov = on; }
+  if (S.mode === 'closed') wipeAt(mx, my);
   for (const s of SPREADS[S.spread] || []) if (s) for (const cd of s.cards) {
     const on = !!(h && h.k === 'card' && h.cd === cd);
     if (on && !cd.hover) { cd.ang.v += (rnd() < 0.5 ? -1 : 1) * 0.9; }      // a nudge: it wobbles as it lifts
@@ -1150,8 +1456,8 @@ function simStep(dt) {
   if (S.board) {
     S.board.step(dt); S.board.onStep && S.board.onStep();
     if (S.board.done) {
-      if (S.mode === 'opening') { S.mode = 'open'; S.board = null; for (const p of SPREADS[0]) if (p && p.t0 === null) p.t0 = S.time; popRaise(0, 0.05); }
-      else if (S.mode === 'closing' && Math.abs(S.bx.x - CLOSED_BX) < 0.6 && Math.abs(S.bx.v) < 2) { S.mode = 'closed'; S.board = null; S.spread = 0; }
+      if (S.mode === 'opening') { S.mode = 'open'; S.board = null; for (const p of SPREADS[0]) if (p && p.t0 === null) p.t0 = S.time; popRaise(0, 0.05); iconsLand(0); }
+      else if (S.mode === 'closing' && Math.abs(S.bx.x - CLOSED_BX) < 0.6 && Math.abs(S.bx.v) < 2) { S.mode = 'closed'; S.board = null; S.spread = 0; dustReset(); }
     }
   }
   for (const s of S.sheets) s.step(dt);
@@ -1159,25 +1465,41 @@ function simStep(dt) {
   // leaves that slap down kick up a breath of dust at the fore-edge
   for (const s of S.sheets) if (s.kind === 'turn' && s.landed && !s.puffed) {
     s.puffed = true;
-    const x = -s.dir * PAGE_W, z = BT + 4 + 0.3 * SHEETS * LEAF;
-    puffAlong(scr(x, 40, z), scr(x, PAGE_H - 20, z), 6, 22, -s.dir);
+    const x = -s.dir * PAGE_W, z = BT + 4 + 0.3 * SHEETS * LEAF, many = S.riffle && S.riffle.idx.length > 1;
+    // the air under the leaf is pushed out where it lands: a puff off its outer edge and its foot
+    puffAlong(scr(x, 20, z), scr(x, PAGE_H - 10, z), many ? 22 : 40, 62, -s.dir, { ang: Math.PI / 2 + s.dir * 1.3, spread: 1.3, life: 0.4, lifeR: 0.5, g: 30 });
+    puffAlong(scr(x * 0.45, PAGE_H, z), scr(x, PAGE_H, z), many ? 8 : 16, 46, -s.dir * 0.5, { ang: Math.PI / 2, spread: 1.1, life: 0.35, lifeR: 0.35, g: 50 });
+    crumbs(...scr(x, 40 + rnd() * 100, z), ...scr(x, 160 + rnd() * 120, z), many ? 1 + (rnd() < 0.5) : 4, -s.dir);
   }
   S.sheets = S.sheets.filter(s => !s.done);
   if (wasTurning && !S.sheets.some(s => s.kind === 'turn')) landed();
   popStep(dt);
   // springs on tabs and cards
-  for (const t of TABS) spring(t.slide, t.hover ? 1 : 0, 520, 18, dt);
+  for (const t of TABS) {
+    spring(t.slide, t.hover ? 1 : 0, 520, 18, dt);
+    // the loose thread: gravity holds it, the tab's slide and the book's motion and the air fling it
+    const th = t.thr, drive = -t.slide.v * 0.9 - S.bx.v * 0.06 + S.wind * 2.2;
+    th.v += (-60 * th.a - 2.6 * th.v + drive) * dt; th.a += th.v * dt;
+    th.a = clamp(th.a, -1.2, 1.2);
+  }
   for (const p of SPREADS[S.spread] || []) if (p) for (const cd of p.cards) {
     spring(cd.lift, cd.hover ? 4 : 0, 380, 15, dt);
     spring(cd.ang, 0, 300, 7, dt);
     spring(cd.shake, 0, 900, 12, dt);
   }
   ribbonStep(dt);
-  // dust: drag, a little gravity, it drifts
-  for (const d of S.dust) { d.life += dt; d.vx *= Math.exp(-3.2 * dt); d.vy *= Math.exp(-3.2 * dt); d.vy += 14 * dt; d.x += d.vx * dt; d.y += d.vy * dt; }
-  S.dust = S.dust.filter(d => d.life < d.max);
+  if (S.blow) blowStep(dt);
+  // the air a turning leaf pushes: its angular speed, toward the way it turns
+  let wind = 0;
+  for (const s of S.sheets) wind += s.dir * Math.abs(s.w) * (s.kind === 'turn' ? 1 : 0.4);
+  if (S.board) wind += -Math.sign(S.board.w) * Math.abs(S.board.w) * 0.6 * (S.mode === 'closing' ? -1 : 1);
+  S.wind += (clamp(wind * 0.12, -3, 3) - S.wind) * Math.min(1, dt * 8);
+  dustStep(dt);
   for (const m of S.motes) {
-    // Brownian drift with a slow settle; motes thrown about by the cover and the pages
+    // Brownian drift with a slow settle; motes thrown about by the cover and the pages (the wind of a
+    // turning leaf pushes the ones near the book)
+    const near = clamp(1 - Math.hypot(m.x - SPINE, m.y - SCY) / 300, 0, 1);
+    m.vx += S.wind * 70 * near * dt; m.vy -= Math.abs(S.wind) * 18 * near * dt;
     m.vx += (rnd() - 0.5) * 18 * dt - m.vx * 0.8 * dt; m.vy += (rnd() - 0.5) * 18 * dt - m.vy * 0.8 * dt + 0.6 * dt;
     m.x += m.vx * dt; m.y += m.vy * dt;
     if (m.y > H + 4) { m.y = -4; m.x = rnd() * W; } if (m.x < -4) m.x = W + 4; if (m.x > W + 4) m.x = -4; if (m.y < -6) m.y = H;
@@ -1418,6 +1740,7 @@ function blockFaces(buf, side, p, ox) {
   for (let k = 0; k <= K; k++) { const f = k / K; ax[k] = mir * (xe - 0.6 + (p.edge + 0.6) * Math.pow(f, 0.7)); az[k] = ze + 0.6 + (BT - ze - 0.6) * f; }
   for (let k = 0; k < K; k++) tf[k] = Math.min(edge.w - 1, Math.round(k * p.n / K));
   strip(buf, { n: K, ax, av: F32(K + 1, 0), az, bx: ax, bv: F32(K + 1, PAGE_H), bz: az, ox, front: edge, back: edge, tf, t0: 0, t1: edge.h, gain: 1.2, lo: 0.62 });
+  proudLeaves(buf, side, p, ox, xe, ze);
   const n = PAGE_W, x = F32(n + 1), za = F32(n + 1);
   for (let u = 0; u <= n; u++) { x[u] = mir * p.X[u]; za[u] = p.Z[u] + 0.7; }
   const rows = Math.max(2, Math.round((ze - BT) * COSP * 1.05));
@@ -1425,8 +1748,42 @@ function blockFaces(buf, side, p, ox) {
   for (let u = 0; u < n; u++) { tf2[u] = side === 'L' ? n - 1 - u : u; sh[u] = 0.84 - 0.32 * Math.exp(-u / 5); }
   strip(buf, { n, ax: x, av: F32(n + 1, PAGE_H - 0.6), az: za, bx: x, bv: F32(n + 1, PAGE_H), bz: F32(n + 1, BT), ox, front: near, back: near, tf: tf2, t0: 0, t1: Math.min(near.h, rows), sh });
 }
-function pageSurface(buf, side, p, canvas, ox, extra, hit) {
+function underLeaf(buf, side, p, ox, paper) {
+  // where the top leaf is torn, bitten or folded back, the next leaf down shows (in its shade)
+  const info = BOOK.papers && BOOK.papers[paper]; if (!info || !IMG[info.under]) return;
+  const tex = texOf(IMG[info.under]), mir = side === 'L' ? -1 : 1, sh = side === 'L' ? p.shL : p.shR;
+  for (const [x0, y0, x1, y1] of info.holes) {
+    const u0 = side === 'R' ? x0 : PAGE_W - x1, u1 = side === 'R' ? x1 : PAGE_W - x0, n = u1 - u0;
+    if (n <= 0) continue;
+    const ax = F32(n + 1), az = F32(n + 1), tf = new Int16Array(n), s2 = F32(n);
+    for (let i = 0; i <= n; i++) { ax[i] = mir * p.X[u0 + i]; az[i] = p.Z[u0 + i] - 0.3; }
+    for (let i = 0; i < n; i++) { const u = u0 + i; tf[i] = side === 'R' ? u : PAGE_W - 1 - u; s2[i] = sh[u] * 0.97; }
+    strip(buf, { n, ax, av: F32(n + 1, y0), az, bx: ax, bv: F32(n + 1, y1), bz: az, ox, front: tex, back: tex, tf, t0: y0, t1: y1, sh: s2 });
+  }
+}
+// a few leaves deep in the block were bound crooked or have worked loose: they stand out of the
+// fore-edge at a slant, a sliver of paper with its shadow under it
+const PROUD = [[3, 70, 150, 2.6], [8, 196, 262, 1.8], [14, 24, 96, 2.2], [21, 120, 200, 3.0], [29, 210, 280, 1.6]];
+const PROUD_C = [pack(244, 233, 197), pack(226, 206, 166), pack(150, 120, 96)];
+function proudLeaves(buf, side, p, ox, xe, ze) {
+  const mir = side === 'L' ? -1 : 1, d = buf.d, o = [0, 0, 0];
+  for (const [k, v0, v1, out] of PROUD) {
+    if (k >= p.n) continue;
+    const f = Math.pow(k / Math.max(1, p.n), 0.7), x0 = xe + (p.edge + 0.6) * f, z = ze + 0.6 + (BT - ze - 0.6) * (k / Math.max(1, p.n)) * 0.98;
+    for (let v = v0; v <= v1; v += 0.5) {
+      const u = (v - v0) / (v1 - v0), dx = 0.4 + out * u * (1 - 0.25 * u);
+      proj(mir * (x0 + dx), v, z, ox, o);
+      const x = Math.floor(o[0]), y = Math.floor(o[1]);
+      if (x < 1 || y < 0 || x >= W - 1 || y >= H - 1) continue;
+      d[y * W + x] = PROUD_C[u < 0.15 ? 1 : 0];
+      d[(y + 1) * W + x] = PROUD_C[2];
+      touch(buf, x - 1, y, x + 2, y + 2);
+    }
+  }
+}
+function pageSurface(buf, side, p, canvas, ox, extra, hit, paper) {
   // the top leaf of a block: its paper on the bowed surface
+  if (paper) underLeaf(buf, side, p, ox, paper);
   const tex = texOf(canvas), n = PAGE_W, mir = side === 'L' ? -1 : 1;
   const ax = F32(n + 1), az = F32(n + 1);
   for (let u = 0; u <= n; u++) { ax[u] = mir * p.X[u]; az[u] = p.Z[u] + 0.25; }
@@ -1458,11 +1815,12 @@ function drawBoxOp(buf, o, t, P) {
   const q = P(b[0], b[1]);
   blit(buf, e.tex, q[0], q[1]);
 }
-function drawPageContent(buf, p, P, live) {
+function drawPageContent(buf, p, P, live, liveIcons) {
   const t = pageTime(p);
   if (live && !p.seen && t >= 0 && t > p.dynEnd) p.seen = true;
   const tt = p.seen ? 1e9 : live ? t : -1;
   for (const o of p.ops) {
+    if (liveIcons && o.icon) continue;          // set over the page each frame instead (they move)
     if (o instanceof Ink) o.drawBB(buf, o.dyn ? tt : 1e9, P);
     else if (o.box) drawBoxOp(buf, o, o.dyn ? tt : 1e9, P);
   }
@@ -1501,7 +1859,22 @@ function tabAt(c, t, side, xe, z, ox, onPage) {
   if (onPage) c.drawImage(im, x, y);
   else if (side === 'R') c.drawImage(im, 6, 0, pw, im.height, x + 6, y, pw, im.height);
   else c.drawImage(im, 0, 0, pw, im.height, x, y, pw, im.height);
+  const m = BOOK.icons && BOOK.icons['tab_' + t.sec], ic = IMG['ic_tab_' + t.sec];
+  if (side === 'R' && m && ic) c.drawImage(ic, iconFrame(m, t.ic, t.k * 0.29) * m.w, 0, m.w, m.h, x + 7, y + 14, m.w, m.h);
+  tabThread(c, t, side === 'R' ? x + im.width - 2 : x + 1, y + 31, mir);
   S.tabRects.push({ t, x: px, y, w: pw, h: im.height });
+}
+function tabThread(c, t, x, y, mir) {
+  // a weft thread come loose from the fray: a short pendulum (it swings when the tab or the book moves)
+  const th = t.thr; if (!th) return;
+  const col = t.threadCol || 'rgb(200,186,150)';
+  c.fillStyle = col;
+  let px = x, py = y;
+  for (let i = 1; i <= 6; i++) {
+    const a = 0.95 + th.a * (0.4 + i * 0.14);           // it hangs out and down, bending more toward its end
+    px += mir * Math.cos(a) * 0.95; py += Math.sin(a) * 0.95;
+    c.fillRect(Math.round(px), Math.round(py), 1, 1);
+  }
 }
 function drawTab3D(c, t, side, p, depth, ox, onPage) {
   const f = clamp(depth / Math.max(1, p.n), 0, 1);
@@ -1581,7 +1954,7 @@ function slab(buf, o) {
   }
   const v0 = F32(n + 1, BV0), v1 = F32(n + 1, BV1), tf = new Int16Array(n);
   for (let u = 0; u < n; u++) tf[u] = u;
-  strip(buf, { n, ax: ox_, av: v0, az: oz, bx: ox_, bv: v1, bz: oz, ox: o.ox, front: o.front, back: null, tf, t0: 0, t1: BOARD_H, wind: mir, gain: 1.2 });
+  strip(buf, { n, ax: ox_, av: v0, az: oz, bx: ox_, bv: v1, bz: oz, ox: o.ox, front: o.front, back: null, tf, t0: 0, t1: BOARD_H, wind: mir, gain: 1.2, hit: o.hit || 0 });
   strip(buf, { n, ax: ix, av: v0, az: iz, bx: ix, bv: v1, bz: iz, ox: o.ox, front: null, back: o.back, tf, tb: tf, t0: 0, t1: BOARD_H, wind: mir, gain: 1.2 });
   if (o.edge) strip(buf, { n, ax: ox_, av: v1, az: oz, bx: ix, bv: v1, bz: iz, ox: o.ox, front: o.edge, back: o.edge, tf, t0: 0, t1: o.edge.h, sh: F32(n, 0.8) });
 }
@@ -1771,7 +2144,7 @@ function rectOf(pts) {
 }
 
 function drawBook(c, ox) {
-  S.tabRects = []; S.cardRects = []; S.claspRect = null; S.coverRect = null;
+  S.tabRects = []; S.cardRects = []; S.iconRects = []; S.claspRect = null; S.coverRect = null;
   if (S.mode === 'closed' || S.mode === 'opening') { BUF_A.key = null; HS.fill(0); drawShut(c, ox); } else drawOpen(c, ox);
   drawRibbon(c, ox);
 }
@@ -1797,7 +2170,7 @@ function drawShut(c, ox) {
         ext[u] = 1 - a * (x > tip ? (tip + 6 - x) / 6 : 1);
       }
     }
-    pageSurface(BUF_A, 'R', pR, pg.paperLayer(), ox, ext, 0);
+    pageSurface(BUF_A, 'R', pR, pg.paperLayer(), ox, ext, 0, pg.paper);
     drawPageContent(BUF_A, pg, pageProj('R', pR, ox), false);
   }
   bufFlush(BUF_A, c);
@@ -1807,7 +2180,7 @@ function drawShut(c, ox) {
   for (const s of S.sheets.slice().reverse()) drawSheet3D(BUF_B, s, sheetGeom(s, null, pR), ox);
   const hz = lerp(BT / 2, BT + Tflat + BT / 2, (1 + Math.cos(th)) / 2);
   if (th < 1.7) spine3D(BUF_B, ox, hz + BT / 2);
-  slab(BUF_B, { th, mir: 1, hz, thick: BT, len: BOARD_W, ox, front: texOf(boardFace(IMG.cover_front, SPINE_W, false)), back: texOf(boardFace(IMG.cover_inside, 0, true)), edge: texOf(IMG.board_edge_R) });
+  slab(BUF_B, { th, mir: 1, hz, thick: BT, len: BOARD_W, ox, front: DUST ? DUST.tex : texOf(boardFace(IMG.cover_front, SPINE_W, false)), back: texOf(boardFace(IMG.cover_inside, 0, true)), edge: texOf(IMG.board_edge_R), hit: S.mode === 'closed' ? 3 : 0 });
   bufFlush(BUF_B, c);
   const zt = BT * 2 + Tflat;
   S.coverRect = rectOf([[-SPINE_W - 2, BV0, zt], [BOARD_W, BV0, zt], [BOARD_W, BV1, 0], [-SPINE_W - 2, BV1, 0]].map(([x, v, z]) => proj(x, v, z, ox)));
@@ -1842,10 +2215,10 @@ function drawOpen(c, ox) {
   boardTop(BUF_A, 'R', IMG.board_back, ox); boardNear(BUF_A, 'R', ox);
   if (!closing) {
     blockFaces(BUF_A, 'L', pL, ox);
-    if (pageL) { pageSurface(BUF_A, 'L', pL, pageL.paperLayer(), ox, shad && shad.L, 1); PL = pageProj('L', pL, ox); drawPageContent(BUF_A, pageL, PL, liveL); }
+    if (pageL) { pageSurface(BUF_A, 'L', pL, pageL.paperLayer(), ox, shad && shad.L, 1, pageL.paper); PL = pageProj('L', pL, ox); drawPageContent(BUF_A, pageL, PL, liveL, true); }
   }
   blockFaces(BUF_A, 'R', pR, ox);
-  if (pageR) { pageSurface(BUF_A, 'R', pR, pageR.paperLayer(), ox, shad && shad.R, 2); PR = pageProj('R', pR, ox); drawPageContent(BUF_A, pageR, PR, liveR); }
+  if (pageR) { pageSurface(BUF_A, 'R', pR, pageR.paperLayer(), ox, shad && shad.R, 2, pageR.paper); PR = pageProj('R', pR, ox); drawPageContent(BUF_A, pageR, PR, liveR, true); }
   if (S.note && S.mode === 'open' && !movers.length) {
     const nt = S.note, age = S.time - nt.t;
     const pg = SPREADS[S.spread].findIndex(p => p && p.cards.includes(nt.cd));
@@ -1854,6 +2227,8 @@ function drawOpen(c, ox) {
   }
   }
   bufFlush(BUF_A, c);
+  if (pageL && PL) drawIconsLive(c, pageL, PL);
+  if (pageR && PR) drawIconsLive(c, pageR, PR);
   // the spine's tail between the boards at the near edge
   const o = proj(0, BV1, 1, ox);
   c.fillStyle = 'rgb(30,12,16)'; c.fillRect(Math.round(o[0]) - 5, Math.round(o[1]) - 3, 10, 4);
@@ -1922,9 +2297,15 @@ function drawRibbon(c, ox) {
       acc += 1;
     }
   }
-  // the fishtail end
-  const e = r.pts[r.pts.length - 1];
-  c.fillStyle = tone(2, 0); c.fillRect(Math.round(ax + e.x) - 2, Math.round(ay + e.y), 1, 2); c.fillRect(Math.round(ax + e.x) + 1, Math.round(ay + e.y), 1, 2);
+  // the fishtail end, frayed: loose silk threads trail from it and swing behind as it moves
+  const e = r.pts[r.pts.length - 1], e0 = r.pts[r.pts.length - 2];
+  const ex = Math.round(ax + e.x), ey = Math.round(ay + e.y), sw = clamp(((e.x - e.px) - (e0.x - e0.px)) * 6 + (e.x - e0.x) * 0.25, -1.6, 1.6);
+  c.fillStyle = tone(2, 0); c.fillRect(ex - 2, ey, 1, 2); c.fillRect(ex + 1, ey, 1, 2);
+  const TH = [[-2, 4, 2], [-1, 3, 0], [1, 5, 1], [2, 3, 3]];
+  for (const [x0, len, tn] of TH) {
+    c.fillStyle = tone(tn, 0);
+    for (let k = 1; k <= len; k++) c.fillRect(ex + x0 - Math.round(sw * k * k / (len * len) * 2), ey + 1 + k, 1, 1);
+  }
 }
 /* ---- the brew station behind the book: drawn from its own scene.json (layers, sprite sheets, additive
    light), on the book's clock so recordings stay deterministic */
@@ -2104,29 +2485,24 @@ function render() {
   if (lifting || (SCENE && S.mode === 'open' && S.lift.x < 1)) drawLiftedBook(c, S.lift.x);
   else if (S.mode !== 'scene') drawBook(c, Math.round(S.bx.x));
   // dust from the landings, then the motes in the lamp light (nearest your eye), then the lamp's falloff
-  for (const d of S.dust) {
-    // motes of old paper and leather dust: bright where the lamp catches them, fading as they drift
-    const f = 1 - d.life / d.max;
-    const a = Math.min(1, f * 1.6) * (0.55 + 0.45 * d.b);
-    c.fillStyle = d.b > 0.6 ? `rgba(255,236,196,${(Math.round(a * 5) / 5).toFixed(2)})` : `rgba(214,190,152,${(Math.round(a * 5) / 5).toFixed(2)})`;
-    const x = Math.round(d.x), y = Math.round(d.y);
-    c.fillRect(x, y, d.s, d.s);
-    if (d.s === 2 && f > 0.5) { c.fillStyle = `rgba(214,190,152,${(a * 0.4).toFixed(2)})`; c.fillRect(x - 1, y, 1, 1); c.fillRect(x + 2, y + 1, 1, 1); c.fillRect(x, y - 1, 1, 1); }
-  }
+  drawDust(c);
   if (up > 0.05) {
     const mx = S.par.x.x * 5, my = S.par.y.x * 3;
     for (const m of S.motes) {
       const beam = clamp(1 - Math.hypot((m.x - 220) / 330, (m.y - 110) / 230), 0, 1);
       const tw = 0.5 + 0.5 * noise1(S.time * 0.7 + m.b * 50);
-      const a = Math.round(beam * tw * 4 * up) / 6; if (a <= 0) continue;
-      c.fillStyle = `rgba(255,232,186,${a})`; c.fillRect(Math.round(m.x + mx), Math.round(m.y + my), 1, 1);
+      const a = beam * tw * up; if (a < 0.3) continue;
+      // only those in the lamp's beam are seen: a lit pixel (a brighter one in the beam's heart)
+      c.fillStyle = a > 0.62 ? 'rgb(255,240,206)' : 'rgb(222,200,160)'; c.fillRect(Math.round(m.x + mx), Math.round(m.y + my), 1, 1);
     }
     if (IMG.vignette) { c.globalAlpha = up; c.drawImage(IMG.vignette, 0, 0); c.globalAlpha = 1; }
     const fl = (0.035 + 0.02 * noise1(S.time * 2.1) + 0.012 * noise1(S.time * 7.3)) * up;
     c.fillStyle = `rgba(255,170,90,${fl.toFixed(3)})`; c.fillRect(0, 0, W, H);
   }
-  // the pointer: an ink nib
-  if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
+  // the pointer: a quill (its point is the hot spot); a click presses the nib and it springs back
+  const cm = BOOK.icons && BOOK.icons.cursor, cim = IMG.ic_cursor;
+  if (S.mouse.in && cm && cim) c.drawImage(cim, iconFrame(cm, { start: S.cursorAt }, 0.5) * cm.w, 0, cm.w, cm.h, Math.round(S.mouse.x), Math.round(S.mouse.y), cm.w, cm.h);
+  else if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
 }
 
 // ------------------------------------------------------------------------------------------ loop + input
@@ -2161,9 +2537,12 @@ window.LEDGER = {
   manual(on) { manual = on; if (!on) { last = null; requestAnimationFrame(frame); } },
   advance(dt) { const n = Math.round(dt / DT); for (let i = 0; i < n; i++) simStep(DT); render(); },
   pointer(x, y, type) { S.mouse.x = x; S.mouse.y = y; S.mouse.in = true; hover(x, y); if (type === 'down') click(x, y); },
+  iconPoints() { return S.iconRects.map(r => [r.o.icon, r.x + (r.w >> 1), r.y + (r.h >> 1)]); },
+  dustLeft() { return DUST ? DUST.total() : 0; },
   jump(n) {
     S.mode = 'open'; S.lift.x = 1; S.lift.v = 0; S.fade = 1; S.board = null; S.sheets = []; S.bx.x = 0; S.bx.v = 0; S.spread = n;
     for (const pg of SPREADS[n]) if (pg) { pg.seen = true; pg.t0 = S.time; }
+    iconsLand(n);
     const P = S.pop; P.want = P.key = popKeyFor(n); if (P.key && !IMG[P.key]) P.want = P.key = null; P.up = !!P.key; P.delay = 0; P.b.x = P.key ? POP_REST : 0; P.b.v = 0;
     render();
   },
@@ -2175,6 +2554,7 @@ window.LEDGER = {
   cardPoint(id) { const r = S.cardRects.find(q => q.cd.ing.id === id); return r ? [r.x + 49, r.y + 50] : null; },
   pagePoint(side, px, py) { const p = spreadProfiles(); return pageProj(side, p[side], Math.round(S.bx.x))(px, py); },
   coverPoint() { const r = S.coverRect; return r ? [r.x + (r.w >> 1), r.y + (r.h >> 1)] : null; },
+  coverRect() { const r = S.coverRect; return r ? [r.x, r.y, r.w, r.h] : null; },
   claspPoint() { const r = S.claspRect; return r ? [r.x + 23, r.y + 12] : null; },
 };
 
@@ -2189,12 +2569,14 @@ window.LEDGER = {
   for (const f of ['body', 'display', 'display_alt', 'display_alt2']) if (FONTS[f]) prepFont(f, FONTS[f]);
   const names = ['cover_front', 'cover_inside', 'board_back', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'thumb_frame', 'cup_blank',
     'block_edge', 'block_near', 'board_edge_L', 'board_edge_R', 'spine'];
-  for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);
-  for (const n of ['leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone', 'drop', 'arrow', 'plus', 'seal', 'ring']) names.push('icon_' + n);
+  for (const k of Object.keys(BOOK.papers || {})) names.push(k, BOOK.papers[k].under);
+  if (!BOOK.papers) for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);
   for (const s of BOOK.sections) names.push('tab_' + s.id, 'tab_' + s.id + '_back');
   for (let i = 0; i < (BOOK.flourishes || 8); i++) names.push('flourish_' + i);
   for (const r of BOOK.recipes) names.push('cup_' + r.id);
   const jobs = names.map(n => loadImg(n + '.png').then(im => { IMG[n] = im; }));
+  // the pen drawings: a strip of frames each (rest frames, then the action)
+  for (const n of Object.keys(BOOK.icons || {})) jobs.push(loadImg('icons/' + n + '.png').then(im => { IMG['ic_' + n] = im; }));
   // the paper pop-ups (front and back of each piece), keyed by path
   for (const sp of Object.values(BOOK.config.popups || {})) {
     if (!sp || !sp.image) continue;
@@ -2219,12 +2601,12 @@ window.LEDGER = {
   for (const ing of BOOK.ingredients) {
     for (const m of ['plate', 'card', 'thumb']) jobs.push(loadImg(ing.images[m]).then(im => { IMG[ing.images[m]] = im; }));
     for (const m of ['card', 'thumb']) jobs.push(loadImg(ing.blots[m]).then(im => { IMG[ing.blots[m]] = im; }));
-    if (ing.chart) for (const f of [ing.chart.ink, ing.chart.wash]) jobs.push(loadImg(f).then(im => { IMG[f] = im; }));
+    if (ing.chart) for (const f of [ing.chart.ink, ing.chart.wash, ing.chart.bloom]) if (f) jobs.push(loadImg(f).then(im => { IMG[f] = im; }));
     if (ing.photo) jobs.push(loadImg(ing.photo).then(im => { if (im) { im.__photo = true; ing.photoImg = im; } }));
   }
   await Promise.all(jobs);
   buildBook();
-  ribbonInit(); motesInit();
+  ribbonInit(); motesInit(); dustInit();
   if (SCENE) { makeGlow(); S.mode = 'scene'; S.lift.x = 0; S.fade = 0; }
   if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; S.lift.x = 1; S.fade = 1; for (const p of SPREADS[0]) if (p) p.t0 = S.time; popRaise(0, 0.3); }
   window.LEDGER.ready = true;

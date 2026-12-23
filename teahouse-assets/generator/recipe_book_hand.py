@@ -945,7 +945,7 @@ def zlib_crc(s):
 
 
 # ===================================================================================== the flavour blossom
-def flavour_blossom(profile, ramp, lo, hi, R=30, seed=1):
+def flavour_blossom(profile, ramp, lo, hi, R=30, seed=1, grow=None):
     """The ingredient's character as a blossom drawn in pen and wash: five petals on the five axes
     (warmth, calm, brightness, earth, sweetness, clockwise from the top), each petal as long as its
     value and washed deeper the stronger it is, round a stippled heart. No guides, no grid. Returns
@@ -963,6 +963,11 @@ def flavour_blossom(profile, ramp, lo, hi, R=30, seed=1):
         v = profile[k]
         ang = math.radians(-90 + k * 72 + rng.uniform(-4, 4))
         ln = 6 + (R - 6) * v / 5 + rng.uniform(-0.8, 0.8)
+        if grow is not None:
+            # opening: the petal as far out as its spring has carried it (it may overshoot)
+            ln *= grow[k]
+            if ln < 2.5:
+                continue
         wd = min(8.2, 2.8 + ln * 0.24)
         nr = len(P.R(ramp))
         sh = 2 - int(round(v / 5 * 3))                       # a weak quality: a paler wash
