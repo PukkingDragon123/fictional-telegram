@@ -499,13 +499,13 @@ def cover_front(seed=7):
     tool_gilt(a, gf & m, wear, rng)
     for (cx_, cy_, sx, sy) in ((20, 20, 1, 1), (W - 21, 20, -1, 1), (20, H - 21, 1, -1), (W - 21, H - 21, -1, -1)):
         corner_sprig(a, cx_, cy_, sx, sy, rng, wear)
-    # the crest: a spray of the tea plant, its outline run in gilt with small tools, no roundel
-    import recipe_book_hand as HD
+    # the crest: the hooded traveller on the road, his outline run in gilt with small tools, no roundel
+    import recipe_book_traveler as TR
     CW = 132
-    cl = HD.camellia_lines(CW, CW, seed=7)
+    cl = TR.tooling(CW, TR.H)
     ccx, ccy = int(W * 0.5 - CW / 2) + 2, int(H * 0.40 - CW / 2)
     crest = np.zeros((H, W), bool)
-    crest[ccy:ccy + CW, ccx:ccx + CW] = cl
+    crest[ccy:ccy + TR.H, ccx:ccx + CW] = cl
     # the finisher's tools do not quite meet: a pixel dropped here and there along the long runs
     crest &= ~((P.vnoise(W, H, 1.2, rng, 1) > 0.78) & ~P.dilate(P.erode(crest, 0), 0))
     tool_gilt(a, crest & m, wear * 0.85, rng)

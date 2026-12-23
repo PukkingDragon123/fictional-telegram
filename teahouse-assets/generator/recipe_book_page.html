@@ -660,7 +660,7 @@ function newCard(ing, x, y) { return { ing, x, y, lift: sp(), ang: sp(), shake: 
 
 function titlePage() {
   return [
-    img('crest_ink', 74, 30),
+    iconOp('traveler', COL_C, 92),
     txt({ font: 'display', text: "THE TEA MASTER'S", x: COL_X, y: 164, w: COL_W, align: 'center', initial: true }),
     txt({ font: 'display', text: 'LEDGER', x: COL_X, y: 180, w: COL_W, align: 'center' }),
     ornament(200),
@@ -2732,7 +2732,7 @@ window.LEDGER = {
   if (q.get('dim')) BOOK.config.background_dim = BOOK.config.scene_dim = +q.get('dim');
   if (q.get('open')) BOOK.config.start_open = true;
   for (const f of ['body', 'display', 'display_alt', 'display_alt2']) if (FONTS[f]) prepFont(f, FONTS[f]);
-  const names = ['cover_front', 'cover_inside', 'board_back', 'ribbon', 'seal', 'cursor', 'clasp', 'crest_ink', 'vignette', 'card', 'card_locked', 'plate_frame', 'thumb_frame', 'cup_blank',
+  const names = ['cover_front', 'cover_inside', 'board_back', 'ribbon', 'seal', 'cursor', 'clasp', 'vignette', 'card', 'card_locked', 'plate_frame', 'thumb_frame', 'cup_blank',
     'block_edge', 'block_near', 'board_edge_L', 'board_edge_R', 'spine'];
   for (const k of Object.keys(BOOK.papers || {})) names.push(k, BOOK.papers[k].under);
   if (!BOOK.papers) for (let i = 0; i < 4; i++) names.push('paper_L' + i, 'paper_R' + i);

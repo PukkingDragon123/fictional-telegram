@@ -336,11 +336,3 @@ def bookplate(a, cx, cy, pw=124, ph=84):
 def A_stamp(W, H, s, x, y, rng, glyphs, sp=1):
     import recipe_book_art as A
     return A.stamp_letters(W, H, s, x, y, rng, glyphs, sp=sp, jitter=1)
-
-
-# ===================================================================================== title emblem
-def emblem(W=120):
-    """The title-page device: a spray of the tea plant (two leaves, a bud, one open blossom) drawn in
-    pen and washed in watercolour, the same hand as the plates. No roundel, no frame."""
-    import recipe_book_hand as HD
-    return HD.camellia_ink(W, W, k=0.9, seed=7)

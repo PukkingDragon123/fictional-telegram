@@ -32,6 +32,8 @@ import recipe_book_ingredients as I    # noqa: E402
 import recipe_book_ui as UI            # noqa: E402
 import recipe_book_craft as C          # noqa: E402
 import recipe_book_hand as HD          # noqa: E402
+import recipe_book_traveler as TR      # noqa: E402
+import recipe_book_photos as PH        # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'recipe_book')
@@ -518,8 +520,6 @@ def build_assets():
     save(A.wax_seal(rng), 'seal.png')
     save(A.cursor(rng), 'cursor.png')
     save(C.clasp(), 'clasp.png')
-    crest = UI.emblem(120)
-    save(crest, 'crest_ink.png')
     save(C.plate_frame(176, 192), 'plate_frame.png')
     tf = C.thumb_frame()
     save(tf, 'thumb_frame.png')
@@ -530,6 +530,11 @@ def build_assets():
             os.remove(os.path.join(OUT, f))
     ICON_META.clear()
     ICON_META.update(IC.export(os.path.join(OUT, 'icons'), SECTIONS))
+    # the title page's traveller: the same kind of strip, bigger, washed in colour
+    save(TR.strip(), 'icons/traveler.png')
+    ICON_META['traveler'] = {'w': TR.W, 'h': TR.H, 'rest': TR.REST, 'frames': TR.ACT, 'fps': TR.FPS, 'rest_fps': IC.REST_FPS}
+    with open(os.path.join(OUT, 'icons', 'icons.json'), 'w') as f:
+        json.dump(ICON_META, f, indent=1)
     card, win = C.card()
     save(card, 'card.png')
     cardl, _ = C.card(True)
@@ -567,6 +572,8 @@ def build_assets():
         for mode in ('plate', 'card', 'thumb'):
             a = I.paint(ing['id'], mode)
             save(a, f"ing/{ing['id']}_{mode}.png")
+            if PH.has(ing['id']):
+                save(PH.photo(ing['id'], mode), f"ing/{ing['id']}_photo_{mode}.png")
             if mode == 'plate':
                 plates[ing['id']] = a
             if mode in ('card', 'thumb'):
@@ -579,7 +586,8 @@ def build_assets():
             r = next(r for r in RECIPES if r['id'] == spec['cup'])
             art = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S'])
         else:
-            art = I.popup_art(spec['ing'], spec['h'], spec['max_w'])
+            cut = PH.cutout if spec.get('photo') and PH.has(spec['ing']) else I.popup_art
+            art = cut(spec['ing'], spec['h'], spec['max_w'])
         front, back, x0 = C.popup_piece(art, spec['cx'], reach=spec.get('reach', 9))
         save(front, f'popup_{key}.png')
         save(back, f'popup_{key}_back.png')
@@ -602,9 +610,9 @@ DESK_PAD = 6
 # the gutter, negative = left) and its base line (v: page row). Each spread lays out round its zone.
 POPUPS = {
     'title': {'ing': 'sencha', 'h': 104, 'max_w': 104, 'cx': -38, 'v': 282, 'reach': 5},
-    'leaves': {'ing': 'matcha', 'h': 52, 'max_w': 124, 'cx': 0, 'v': 290},
-    'blossoms': {'ing': 'osmanthus', 'h': 56, 'max_w': 124, 'cx': 0, 'v': 290},
-    'forest': {'ing': 'lantern_cap', 'h': 54, 'max_w': 124, 'cx': 0, 'v': 290},
+    'leaves': {'ing': 'sencha_whole', 'photo': True, 'h': 52, 'max_w': 124, 'cx': 0, 'v': 290},
+    'blossoms': {'ing': 'osmanthus', 'photo': True, 'h': 56, 'max_w': 124, 'cx': 0, 'v': 290},
+    'forest': {'ing': 'lantern_cap', 'photo': True, 'h': 54, 'max_w': 124, 'cx': 0, 'v': 290},
     'brews': {'cup': 'hearthside', 'S': 2.0, 'cx': -52, 'v': 287, 'reach': 5},
 }
 POPUP_X0 = {}
@@ -695,7 +703,9 @@ def data(card_window):
         d.setdefault('discovered', True)
         wash = d.pop('wash')
         d['wash'] = [list(P.C(wash[0], wash[1])), list(P.C(wash[0], wash[2])), list(P.C(wash[0], max(0, wash[1] - 2)))]
-        d['images'] = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
+        painted = {m: f"ing/{ing['id']}_{m}.png" for m in ('plate', 'card', 'thumb')}
+        d['images'] = {m: f"ing/{ing['id']}_photo_{m}.png" for m in painted} if PH.has(ing['id']) else painted
+        d['painted'] = painted
         d['blots'] = {m: f"ing/{ing['id']}_{m}_blot.png" for m in ('card', 'thumb')}
         d['chart'] = {'ink': f"ing/{ing['id']}_chart_ink.png", 'wash': f"ing/{ing['id']}_chart_wash.png",
                       'bloom': f"ing/{ing['id']}_bloom.png", 'frames': BLOOM_FRAMES, 'fps': BLOOM_FPS}
@@ -729,10 +739,13 @@ def data(card_window):
             'scale': 'auto',
             'start_open': False,
         },
-        'images_note': 'Every ingredient has painted art in ing/ (plate 150x150, card 84x78, thumb 30x30). '
-                       'To use a real photo instead, set "photo" to an image path or URL (JPG/PNG, any size): it '
+        'images_note': 'Every ingredient shows a real photograph, printed at frame size (ing/<id>_photo_*: plate '
+                       '150x150, card 84x78, thumb 30x30; all CC0, sources in photo_credits). The painted '
+                       'specimens are kept: copy "painted" into "images" to show those instead. '
+                       'To use another photo, set "photo" to an image path or URL (JPG/PNG, any size): it '
                        'replaces all three and is fitted and cropped into each frame. Or replace a single entry '
                        'in "images". Locked ingredients show their "blots" until "discovered" is true.',
+        'photo_credits': json.load(open(os.path.join(PH.DIR, 'credits.json'))),
         'axes': [
             {'id': 'warmth', 'label': 'Warmth', 'icon': 'flame'},
             {'id': 'calm', 'label': 'Calm', 'icon': 'moon'},

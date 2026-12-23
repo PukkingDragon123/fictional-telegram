@@ -17,19 +17,19 @@
    "leaves": {
     "image": "popup_leaves.png",
     "back": "popup_leaves_back.png",
-    "x": -51,
+    "x": -39,
     "v": 290
    },
    "blossoms": {
     "image": "popup_blossoms.png",
     "back": "popup_blossoms_back.png",
-    "x": -32,
+    "x": -31,
     "v": 290
    },
    "forest": {
     "image": "popup_forest.png",
     "back": "popup_forest_back.png",
-    "x": -48,
+    "x": -37,
     "v": 290
    },
    "brews": {
@@ -43,7 +43,87 @@
   "scale": "auto",
   "start_open": false
  },
- "images_note": "Every ingredient has painted art in ing/ (plate 150x150, card 84x78, thumb 30x30). To use a real photo instead, set \"photo\" to an image path or URL (JPG/PNG, any size): it replaces all three and is fitted and cropped into each frame. Or replace a single entry in \"images\". Locked ingredients show their \"blots\" until \"discovered\" is true.",
+ "images_note": "Every ingredient shows a real photograph, printed at frame size (ing/<id>_photo_*: plate 150x150, card 84x78, thumb 30x30; all CC0, sources in photo_credits). The painted specimens are kept: copy \"painted\" into \"images\" to show those instead. To use another photo, set \"photo\" to an image path or URL (JPG/PNG, any size): it replaces all three and is fitted and cropped into each frame. Or replace a single entry in \"images\". Locked ingredients show their \"blots\" until \"discovered\" is true.",
+ "photo_credits": {
+  "sencha": {
+   "page": "https://pxhere.com/en/photo/1356633",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "matcha": {
+   "page": "https://pxhere.com/en/photo/828543",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "hojicha": {
+   "page": "https://pxhere.com/en/photo/1122539",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "jade_oolong": {
+   "page": "https://pxhere.com/en/photo/1048667",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "red_tea": {
+   "page": "https://pxhere.com/en/photo/1035335",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "tea_brick": {
+   "page": "https://pxhere.com/en/photo/679028",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "osmanthus": {
+   "page": "https://www.inaturalist.org/observations/323150524",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "goji": {
+   "page": "https://pxhere.com/en/photo/1615802",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "mistberry": {
+   "page": "https://pxhere.com/en/photo/1003240",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "honey": {
+   "page": "https://pxhere.com/en/photo/967338",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "mint": {
+   "page": "https://www.inaturalist.org/observations/55946665",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "moon_jasmine": {
+   "page": "https://www.inaturalist.org/observations/195833534",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "silence_root": {
+   "page": "https://pxhere.com/en/photo/754488",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "ghostgill": {
+   "page": "https://www.inaturalist.org/observations/162437373",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "ashpuff": {
+   "page": "https://www.inaturalist.org/observations/97659679",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "ash_syrup": {
+   "page": "https://pxhere.com/en/photo/210",
+   "licence": "CC0 1.0 (public domain)"
+  },
+  "lantern_cap": {
+   "page": "https://www.inaturalist.org/observations/143892312",
+   "licence": "CC0 1.0 (public domain)",
+   "by": "no rights reserved"
+  },
+  "heartbark": {
+   "page": "https://pxhere.com/en/photo/1353279",
+   "licence": "CC0 1.0 (public domain)"
+  }
+ },
  "axes": [
   {
    "id": "warmth",
@@ -257,6 +337,14 @@
     0,
     0
    ]
+  },
+  "traveler": {
+   "w": 128,
+   "h": 134,
+   "rest": 3,
+   "frames": 14,
+   "fps": 11,
+   "rest_fps": 5
   }
  },
  "icons_note": "icons/<name>.png: each a strip of frames, frame w x h: rest frames first (cycled at rest_fps, out of phase per icon: the pen line \"boils\"), then the action frames (played at fps when a page lands, on hover and on click). icons.json holds the same table.",
@@ -1938,6 +2026,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/sencha_photo_plate.png",
+    "card": "ing/sencha_photo_card.png",
+    "thumb": "ing/sencha_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/sencha_plate.png",
     "card": "ing/sencha_card.png",
     "thumb": "ing/sencha_thumb.png"
@@ -1992,6 +2085,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/matcha_photo_plate.png",
+    "card": "ing/matcha_photo_card.png",
+    "thumb": "ing/matcha_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/matcha_plate.png",
     "card": "ing/matcha_card.png",
     "thumb": "ing/matcha_thumb.png"
@@ -2046,6 +2144,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/hojicha_photo_plate.png",
+    "card": "ing/hojicha_photo_card.png",
+    "thumb": "ing/hojicha_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/hojicha_plate.png",
     "card": "ing/hojicha_card.png",
     "thumb": "ing/hojicha_thumb.png"
@@ -2100,6 +2203,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/jade_oolong_photo_plate.png",
+    "card": "ing/jade_oolong_photo_card.png",
+    "thumb": "ing/jade_oolong_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/jade_oolong_plate.png",
     "card": "ing/jade_oolong_card.png",
     "thumb": "ing/jade_oolong_thumb.png"
@@ -2154,6 +2262,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/red_tea_photo_plate.png",
+    "card": "ing/red_tea_photo_card.png",
+    "thumb": "ing/red_tea_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/red_tea_plate.png",
     "card": "ing/red_tea_card.png",
     "thumb": "ing/red_tea_thumb.png"
@@ -2206,6 +2319,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/tea_brick_photo_plate.png",
+    "card": "ing/tea_brick_photo_card.png",
+    "thumb": "ing/tea_brick_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/tea_brick_plate.png",
     "card": "ing/tea_brick_card.png",
     "thumb": "ing/tea_brick_thumb.png"
@@ -2260,6 +2378,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/osmanthus_photo_plate.png",
+    "card": "ing/osmanthus_photo_card.png",
+    "thumb": "ing/osmanthus_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/osmanthus_plate.png",
     "card": "ing/osmanthus_card.png",
     "thumb": "ing/osmanthus_thumb.png"
@@ -2314,6 +2437,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/goji_photo_plate.png",
+    "card": "ing/goji_photo_card.png",
+    "thumb": "ing/goji_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/goji_plate.png",
     "card": "ing/goji_card.png",
     "thumb": "ing/goji_thumb.png"
@@ -2368,6 +2496,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/mistberry_photo_plate.png",
+    "card": "ing/mistberry_photo_card.png",
+    "thumb": "ing/mistberry_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/mistberry_plate.png",
     "card": "ing/mistberry_card.png",
     "thumb": "ing/mistberry_thumb.png"
@@ -2422,6 +2555,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/honey_photo_plate.png",
+    "card": "ing/honey_photo_card.png",
+    "thumb": "ing/honey_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/honey_plate.png",
     "card": "ing/honey_card.png",
     "thumb": "ing/honey_thumb.png"
@@ -2476,6 +2614,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/mint_photo_plate.png",
+    "card": "ing/mint_photo_card.png",
+    "thumb": "ing/mint_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/mint_plate.png",
     "card": "ing/mint_card.png",
     "thumb": "ing/mint_thumb.png"
@@ -2528,6 +2671,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/moon_jasmine_photo_plate.png",
+    "card": "ing/moon_jasmine_photo_card.png",
+    "thumb": "ing/moon_jasmine_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/moon_jasmine_plate.png",
     "card": "ing/moon_jasmine_card.png",
     "thumb": "ing/moon_jasmine_thumb.png"
@@ -2582,6 +2730,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/silence_root_photo_plate.png",
+    "card": "ing/silence_root_photo_card.png",
+    "thumb": "ing/silence_root_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/silence_root_plate.png",
     "card": "ing/silence_root_card.png",
     "thumb": "ing/silence_root_thumb.png"
@@ -2636,6 +2789,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/ghostgill_photo_plate.png",
+    "card": "ing/ghostgill_photo_card.png",
+    "thumb": "ing/ghostgill_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/ghostgill_plate.png",
     "card": "ing/ghostgill_card.png",
     "thumb": "ing/ghostgill_thumb.png"
@@ -2690,6 +2848,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/ashpuff_photo_plate.png",
+    "card": "ing/ashpuff_photo_card.png",
+    "thumb": "ing/ashpuff_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/ashpuff_plate.png",
     "card": "ing/ashpuff_card.png",
     "thumb": "ing/ashpuff_thumb.png"
@@ -2744,6 +2907,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/ash_syrup_photo_plate.png",
+    "card": "ing/ash_syrup_photo_card.png",
+    "thumb": "ing/ash_syrup_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/ash_syrup_plate.png",
     "card": "ing/ash_syrup_card.png",
     "thumb": "ing/ash_syrup_thumb.png"
@@ -2798,6 +2966,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/lantern_cap_photo_plate.png",
+    "card": "ing/lantern_cap_photo_card.png",
+    "thumb": "ing/lantern_cap_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/lantern_cap_plate.png",
     "card": "ing/lantern_cap_card.png",
     "thumb": "ing/lantern_cap_thumb.png"
@@ -2850,6 +3023,11 @@
     ]
    ],
    "images": {
+    "plate": "ing/heartbark_photo_plate.png",
+    "card": "ing/heartbark_photo_card.png",
+    "thumb": "ing/heartbark_photo_thumb.png"
+   },
+   "painted": {
     "plate": "ing/heartbark_plate.png",
     "card": "ing/heartbark_card.png",
     "thumb": "ing/heartbark_thumb.png"

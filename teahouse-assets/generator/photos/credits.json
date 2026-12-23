@@ -1,0 +1,80 @@
+{
+ "sencha": {
+  "page": "https://pxhere.com/en/photo/1356633",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "matcha": {
+  "page": "https://pxhere.com/en/photo/828543",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "hojicha": {
+  "page": "https://pxhere.com/en/photo/1122539",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "jade_oolong": {
+  "page": "https://pxhere.com/en/photo/1048667",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "red_tea": {
+  "page": "https://pxhere.com/en/photo/1035335",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "tea_brick": {
+  "page": "https://pxhere.com/en/photo/679028",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "osmanthus": {
+  "page": "https://www.inaturalist.org/observations/323150524",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "goji": {
+  "page": "https://pxhere.com/en/photo/1615802",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "mistberry": {
+  "page": "https://pxhere.com/en/photo/1003240",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "honey": {
+  "page": "https://pxhere.com/en/photo/967338",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "mint": {
+  "page": "https://www.inaturalist.org/observations/55946665",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "moon_jasmine": {
+  "page": "https://www.inaturalist.org/observations/195833534",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "silence_root": {
+  "page": "https://pxhere.com/en/photo/754488",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "ghostgill": {
+  "page": "https://www.inaturalist.org/observations/162437373",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "ashpuff": {
+  "page": "https://www.inaturalist.org/observations/97659679",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "ash_syrup": {
+  "page": "https://pxhere.com/en/photo/210",
+  "licence": "CC0 1.0 (public domain)"
+ },
+ "lantern_cap": {
+  "page": "https://www.inaturalist.org/observations/143892312",
+  "licence": "CC0 1.0 (public domain)",
+  "by": "no rights reserved"
+ },
+ "heartbark": {
+  "page": "https://pxhere.com/en/photo/1353279",
+  "licence": "CC0 1.0 (public domain)"
+ }
+}
