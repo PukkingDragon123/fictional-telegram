@@ -320,7 +320,7 @@ SECTIONS = [
     {'id': 'blossoms', 'tab': 'BLOOMS', 'title': 'Blossoms & Fruit', 'icon': 'blossom', 'cloth': 'rubric',
      'intro': 'What goes in for sweetness and scent. Pick in the morning after the dew, dry in the shade, '
               'and keep them away from the stove.'},
-    {'id': 'forest', 'tab': 'FOREST', 'title': 'Roots & Forest', 'icon': 'root', 'cloth': 'purp',
+    {'id': 'forest', 'tab': 'FOREST', 'title': 'Roots & Forest', 'icon': 'mushroom', 'cloth': 'purp',
      'intro': 'Gathered past the hut in the Ashwood, where the old trees went grey. Ask before you take, '
               'and never take the last one.'},
     {'id': 'brews', 'tab': 'BREWS', 'title': 'Brews', 'icon': 'cup', 'cloth': 'gold',
@@ -487,15 +487,23 @@ def build_assets():
     save(A.cover_front(7), 'cover_front.png')
     save(A.cover_inside(11, 'L'), 'cover_inside.png')
     save(A.cover_inside(13, 'R'), 'board_back.png')
-    # the leaves: six shapes of wear (torn and dog-eared corners, short tears, nibbles, two old mends),
-    # each with the leaf beneath as it shows through the holes
+    # the leaves: each its own wear (LEAF_WEAR: one big piece on every other leaf, a medium one or two on
+    # the rest, the worn silhouette and a crease or two on all), with the leaf beneath as it shows
+    # through the holes and past the worn edge
     import recipe_book_wear as WR
     PAPERS.clear()
-    for j in range(WR_VARIANTS):
+    for f in os.listdir(OUT):
+        if f.startswith(('paper_', 'under_')) and f.endswith('.png'):
+            os.remove(os.path.join(OUT, f))
+    bases = {}
+
+    def _base(side, seed):
+        if (side, seed) not in bases:
+            bases[(side, seed)] = A.paper(side, seed, clean=True)
+        return bases[(side, seed)]
+    for j, spec in enumerate(LEAF_WEAR):
         for side, s0 in (('L', 100), ('R', 200)):
-            base = A.paper(side, s0 + j % 4, clean=True)
-            ub = A.paper(side, s0 + 40 + j, clean=True)
-            pg, under, holes = WR.worn_page(base, side, j, ub)
+            pg, under, holes, _m = WR.worn_leaf(_base(side, s0 + j % 4), side, spec, _base(side, s0 + 40 + j % 6))
             save(pg, f'paper_{side}{j}.png')
             save(under, f'under_{side}{j}.png')
             PAPERS[f'paper_{side}{j}'] = {'under': f'under_{side}{j}', 'holes': holes}
@@ -618,22 +626,45 @@ def blank_cup():
     return UI.deboss(art, P.C('parch', 6), mark=True, qy=14)
 
 
-ICONS = ('leaf', 'blossom', 'root', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone',
+ICONS = ('leaf', 'blossom', 'mushroom', 'cup', 'quill', 'clock', 'thermo', 'flame', 'moon', 'sun', 'stone',
          'drop', 'arrow', 'plus', 'seal', 'ring')
 ICON_META = {}
 PAPERS = {}
-WR_VARIANTS = 6
+WR_VARIANTS = 24
+# the wear of each leaf, by leaf (spread k's right page and spread k+1's left page are its two faces):
+# planned against what is printed on both faces, so no tear, fold or crease touches text, cards or links
+LEAF_WEAR = [
+    {'seed': 0, 'tab': None, 'big': ('corner', 74, 62), 'med': [], 'creases': [[(204, 293), (228, 266), (264, 244)], [(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 1, 'tab': None, 'big': None, 'med': [('trc', 32, 25), ('foot', 84, 19)], 'creases': [[(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 2, 'tab': (9, 61), 'big': ('tear', 200, 48, 0.12), 'med': [], 'creases': [[(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 3, 'tab': None, 'big': None, 'med': [('foot', 90, 19), ('tape', 190)], 'creases': [[(60, 292), (40, 282), (8, 274)], [(256, 150), (259, 200), (255, 250)]]},
+    {'seed': 4, 'tab': None, 'big': ('dogear', 42), 'med': [], 'creases': [[(256, 150), (259, 200), (255, 250)]]},
+    {'seed': 5, 'tab': None, 'big': None, 'med': [('stitch', 84), ('top', 150, 11)], 'creases': [[(204, 293), (228, 266), (264, 244)]]},
+    {'seed': 6, 'tab': None, 'big': ('chunk', 30, 86, 21), 'med': [], 'creases': [[(228, 3), (246, 22), (264, 34)], [(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 7, 'tab': None, 'big': None, 'med': [('fore', 150, 21), ('trc', 32, 25)], 'creases': [[(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 8, 'tab': (63, 115), 'big': ('corner', 74, 62), 'med': [], 'creases': [[(60, 292), (40, 282), (8, 274)]]},
+    {'seed': 9, 'tab': None, 'big': None, 'med': [('topdog', 25), ('foot', 78, 19)], 'creases': [[(256, 150), (259, 200), (255, 250)], [(204, 293), (228, 266), (264, 244)]]},
+    {'seed': 10, 'tab': None, 'big': ('tear', 214, 48, 0.12), 'med': [], 'creases': [[(204, 293), (228, 266), (264, 244)]]},
+    {'seed': 11, 'tab': None, 'big': None, 'med': [('top', 166, 11), ('fore', 90, 21)], 'creases': [[(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 12, 'tab': None, 'big': ('dogear', 50), 'med': [], 'creases': [[(250, 60), (254, 110), (252, 160)], [(60, 292), (40, 282), (8, 274)]]},
+    {'seed': 13, 'tab': None, 'big': None, 'med': [('top', 190, 11), ('fore', 150, 21)], 'creases': [[(60, 292), (40, 282), (8, 274)]]},
+    {'seed': 14, 'tab': (117, 169), 'big': ('chunk', 30, 86, 21), 'med': [], 'creases': [[(204, 293), (228, 266), (264, 244)]]},
+    {'seed': 15, 'tab': None, 'big': None, 'med': [('trc', 32, 25), ('foot', 78, 19)], 'creases': [[(204, 293), (228, 266), (264, 244)], [(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 16, 'tab': None, 'big': ('corner', 74, 62), 'med': [], 'creases': [[(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 17, 'tab': None, 'big': None, 'med': [('foot', 96, 19), ('top', 222, 11)], 'creases': [[(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 18, 'tab': None, 'big': ('tear', 200, 48, 0.12), 'med': [], 'creases': [[(60, 292), (40, 282), (8, 274)], [(256, 150), (259, 200), (255, 250)]]},
+    {'seed': 19, 'tab': None, 'big': None, 'med': [('top', 150, 11), ('fore', 190, 21)], 'creases': [[(256, 150), (259, 200), (255, 250)]]},
+    {'seed': 20, 'tab': (171, 223), 'big': ('chunk', 30, 86, 21), 'med': [], 'creases': [[(228, 3), (246, 22), (264, 34)]]},
+    {'seed': 21, 'tab': None, 'big': None, 'med': [('fore', 110, 21), ('trc', 32, 25)], 'creases': [[(228, 3), (246, 22), (264, 34)], [(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 22, 'tab': None, 'big': ('tear', 200, 48, 0.12), 'med': [], 'creases': [[(250, 60), (254, 110), (252, 160)]]},
+    {'seed': 23, 'tab': (225, 277), 'big': None, 'med': [('topdog', 25), ('foot', 96, 19)], 'creases': [[(60, 292), (40, 282), (8, 274)]]},
+]
 BLOOM_FRAMES, BLOOM_FPS = 13, 12
 
 
 def leaf_shapes(n):
-    """Which wear each leaf has (by spread: the right page of spread k and the left page of spread k+1
-    are the two faces of one leaf). Neighbours always differ; the two mends turn up once each."""
-    out = [k % 4 for k in range(n)]
-    for k, v in ((2, 4), (17, 5)):
-        if k < n:
-            out[k] = v
-    return out
+    """Which paper each leaf has: its own (see LEAF_WEAR)."""
+    return [k % len(LEAF_WEAR) for k in range(n)]
 
 
 def _bloom_job(i):

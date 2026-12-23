@@ -982,7 +982,7 @@ const DUST_C = ['rgb(226,212,184)', 'rgb(194,178,152)', 'rgb(160,146,128)', 'rgb
 const CRUMB_C = ['rgb(244,233,197)', 'rgb(223,201,157)', 'rgb(198,168,128)', 'rgb(150,116,92)'];
 const DUST_CAP = 1400;
 function speck(o) {
-  if (S.dust.length >= DUST_CAP) S.dust.shift();
+  if (S.dust.length >= DUST_CAP) S.dust.splice(S.dust.findIndex(d => d.k !== 'b') >>> 0, 1);
   o.life = 0; o.max = o.max || 1; o.s = o.s || 1; o.tone = o.tone ?? (rnd() * 3) | 0; o.k = o.k || 'd'; o.id = rnd() * 1000;
   S.dust.push(o);
 }
@@ -994,6 +994,35 @@ function puff(x0, y0, x1, y1, n, power, dirx = 0, o = {}) {
     const v = power * (0.3 + rnd() * 0.9);
     speck({ x, y, vx: Math.cos(a) * v + dirx * power * 0.6, vy: Math.sin(a) * v * 0.6, max: (o.life ?? 0.9) + rnd() * (o.lifeR ?? 1.2), s: rnd() < 0.3 ? 2 : rnd() < 0.15 ? 3 : 1, g: o.g ?? 16, drag: o.drag ?? 3.2, swirl: o.swirl ?? 1 });
   }
+}
+/* the dust haze: each 'b' particle is a parcel of dusty air (push, drag, swirl, a slow fall). It spreads
+   and thins as it goes. The parcels are summed into one density field, so neighbours melt into a single
+   cloud, and the field is painted in a few flat steps of dust colour (drawHaze). */
+const HAZE_R = [6, 9, 13, 18];
+function billow(x, y, vx, vy, si, o = {}) {
+  const i = clamp(si | 0, 0, 3);
+  speck({ k: 'b', x, y, vx, vy, r0: HAZE_R[i] * (0.8 + rnd() * 0.5), sh: (rnd() * 6) | 0, rot: rnd() * 6.283, rw: (rnd() - 0.5) * 1.6, s: 3,
+    amp: (o.amp ?? 1) * (0.6 + rnd() * 0.7), max: (o.life ?? (0.5 + 0.09 * i)) * 2.2 * (0.8 + rnd() * 0.45), g: o.g ?? 7, drag: o.drag ?? (2.6 - 0.3 * i), swirl: (o.swirl ?? 0.5) * 2, roll: o.roll });
+}
+function streak(x, y, vx, vy) { speck({ k: 's', x, y, vx, vy, g: 4, drag: 2.0, swirl: 0.2, max: 0.25 + rnd() * 0.25, tone: 1 + ((rnd() * 2) | 0), s: 1 }); }
+// a burst of billows off an edge (a..b, screen points), thrown along `ang` (radians) and spread about it,
+// with loose grains round them
+function billowsAlong(a, b, n, power, ang, o = {}) {
+  n = Math.max(1, Math.round(n * (RM ? 0.35 : 1)));
+  const s0 = o.s0 ?? 0, s1 = o.s1 ?? 3, sp = o.spread ?? 0.9;
+  const bv = 0;
+  for (let i = 0; i < n; i++) {
+    // not a neat row: each pushed out a different way, some a moment late, bigger ones in clumps
+    const t = clamp((i + rnd() * 1.6 - 0.3) / n, 0, 1), an = ang + (rnd() - 0.5) * sp, j = rnd() * (o.jit ?? 8);
+    const x = lerp(a[0], b[0], t) + Math.cos(an) * j, y = lerp(a[1], b[1], t) + Math.sin(an) * j;
+    const v = power * (0.45 + rnd() * 0.8), si = s0 + Math.floor(Math.pow(rnd(), 0.7) * (s1 - s0 + 1));
+    billow(x, y, Math.cos(an) * v + bv, Math.sin(an) * v, si, o);
+    const nb = S.dust[S.dust.length - 1];
+    nb.life = -rnd() * 0.1;
+    // the air round the book is carried along with it as it slides
+    if (o.inherit) nb.ride = 0.85;
+  }
+  puff(a[0], a[1], b[0], b[1], n * (o.grains ?? 3), power * 1.1, 0, { ang, spread: sp * 1.6, life: 0.4, lifeR: 0.5, g: o.g ?? 20 });
 }
 function crumbs(x0, y0, x1, y1, n, dirx) {
   // torn-off flakes of old paper: thrown out, they fall, bounce on the desk or the board and lie still
@@ -1013,6 +1042,7 @@ function dustStep(dt) {
   const t = S.time;
   for (const d of S.dust) {
     d.life += dt;
+    if (d.life < 0) continue;
     if (d.k === 'c') {
       if (d.rest) { d.life += dt * 0.6; continue; }
       d.vy += d.g * dt; d.vx *= Math.exp(-d.drag * dt);
@@ -1030,19 +1060,96 @@ function dustStep(dt) {
     if (!RM && (d.swirl ?? 1) > 0) { const [a, b] = curl(d.x, d.y, t); d.vx += a * 22 * d.swirl * dt; d.vy += b * 16 * d.swirl * dt; }
     if (d.roll) { d.roll.p += d.roll.w * dt; d.vx += Math.cos(d.roll.p) * d.roll.r * dt; d.vy += Math.sin(d.roll.p) * d.roll.r * dt; }
     d.vx += S.wind * 40 * dt;
-    d.x += d.vx * dt; d.y += d.vy * dt;
+    d.x += d.vx * dt + (d.ride ? S.bx.v * d.ride * dt : 0); d.y += d.vy * dt;
   }
   S.dust = S.dust.filter(d => d.life < d.max && d.y < H + 8 && d.x > -8 && d.x < W + 8);
 }
-function drawDust(c) {
+// six torn wisps of dust: noise folded through noise, so they are stringy and open, never round
+const WS = 48;
+const WISPS = (() => {
+  const h = (x, y, k) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 1274126177); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
+  const vn = (x, y, k) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(h(i, j, k), h(i + 1, j, k), a), lerp(h(i, j + 1, k), h(i + 1, j + 1, k), a), b); };
+  const fb = (x, y, k) => vn(x, y, k) * 0.5 + vn(x * 2.1, y * 2.1, k + 1) * 0.3 + vn(x * 4.3, y * 4.3, k + 2) * 0.2;
+  const out = [];
+  for (let n = 0; n < 6; n++) {
+    const t = new Float32Array(WS * WS), k = 11 + n * 17;
+    for (let y = 0; y < WS; y++) for (let x = 0; x < WS; x++) {
+      const u = (x + 0.5) / WS * 2 - 1, v = (y + 0.5) / WS * 2 - 1;
+      const wx = u + (fb(u * 1.7 + 9, v * 1.7, k) - 0.5) * 1.5, wy = v + (fb(u * 1.7, v * 1.7 + 5, k + 5) - 0.5) * 1.5;
+      const edge = Math.max(0, 1 - Math.hypot(u, v)), fall = Math.max(0, 1 - (wx * wx + wy * wy) * 1.1);
+      const f = fb(wx * 2.6 + 20, wy * 2.6 + 20, k + 9);
+      t[y * WS + x] = Math.min(1, edge * 2.4) * Math.pow(fall, 1.2) * Math.max(0, f * 2.5 - 0.62);
+    }
+    out.push(t);
+  }
+  return out;
+})();
+const HW = W >> 1, HH = H >> 1, HZ = new Float32Array(HW * HH);
+let HZB = null;
+const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
+const HAZE_A = [0, 26, 56, 88, 120, 150, 176], HAZE_C = [[132, 114, 96], [178, 158, 131], [214, 197, 167]];
+function drawHaze(c) {
+  let bx0 = HW, by0 = HH, bx1 = 0, by1 = 0, any = false;
   for (const d of S.dust) {
+    if (d.k !== 'b' || d.life < 0) continue;
+    const f = d.life / d.max, gr = 1 + 2.1 * (1 - Math.exp(-3 * f)), r = d.r0 * gr / 2;
+    const amp = d.amp * 3.1 * Math.min(1, d.life / 0.07) * Math.pow(1 - f, 1.4) / Math.pow(gr, 0.9);
+    if (amp < 0.02) continue;
+    if (!any) { HZ.fill(0); any = true; }
+    // drawn out along its flight while it is fast; turning slowly as it hangs
+    const sp = Math.hypot(d.vx, d.vy), st = 1 + Math.min(1.1, sp / 170), rx = r * st, ry = r / Math.sqrt(st);
+    const va = sp > 6 ? Math.atan2(d.vy, d.vx) : 0, ca = Math.cos(va), sa = Math.sin(va), ro = d.rot + d.rw * d.life, cr = Math.cos(ro), sr = Math.sin(ro);
+    const cx = d.x / 2, cy = d.y / 2, R = Math.max(rx, ry);
+    const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(HW - 1, Math.ceil(cx + R)), y0 = Math.max(0, Math.floor(cy - R)), y1 = Math.min(HH - 1, Math.ceil(cy + R));
+    if (x1 < x0 || y1 < y0) continue;
+    if (x0 < bx0) bx0 = x0; if (x1 > bx1) bx1 = x1; if (y0 < by0) by0 = y0; if (y1 > by1) by1 = y1;
+    const T = WISPS[d.sh];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const X = x + 0.5 - cx, Y = y + 0.5 - cy, p = (X * ca + Y * sa) / rx, q = (-X * sa + Y * ca) / ry;
+      if (p * p + q * q >= 1) continue;
+      const u = ((p * cr - q * sr) * 0.5 + 0.5) * WS | 0, v = ((p * sr + q * cr) * 0.5 + 0.5) * WS | 0;
+      HZ[y * HW + x] += amp * T[v * WS + u];
+    }
+  }
+  if (!any || bx1 < bx0) return;
+  if (!HZB) { const [cv, cx] = mk(W, H); HZB = { cv, cx }; }
+  const X0 = bx0 * 2, Y0 = by0 * 2, w = (bx1 - bx0 + 1) * 2, h = (by1 - by0 + 1) * 2, im = HZB.cx.createImageData(w, h), D = im.data;
+  const at = (x, y) => HZ[(y < 0 ? 0 : y >= HH ? HH - 1 : y) * HW + (x < 0 ? 0 : x >= HW ? HW - 1 : x)];
+  for (let y = 0; y < h; y++) {
+    const gy = (Y0 + y + 0.5) / 2 - 0.5, j = Math.floor(gy), fv = gy - j;
+    for (let x = 0; x < w; x++) {
+      const gx = (X0 + x + 0.5) / 2 - 0.5, i = Math.floor(gx), fu = gx - i;
+      const p = at(i, j), q = at(i + 1, j), m = at(i, j + 1), n = at(i + 1, j + 1);
+      const rho = (p * (1 - fu) + q * fu) * (1 - fv) + (m * (1 - fu) + n * fu) * fv;
+      if (rho < 0.03) continue;
+      const by = BAY[((Y0 + y) & 3) * 4 + ((X0 + x) & 3)];
+      const l = Math.round((1 - Math.exp(-rho * 0.95)) * 6 + by * 0.8);
+      if (l <= 0) continue;
+      // the lamp is up and to the left: the side of the cloud that faces it is lit
+      const lit = (rho - at(i - 2, j - 2)) * 1.5 + 0.9 + by * 0.5, C = HAZE_C[lit < 0.55 ? 0 : lit < 1.25 ? 1 : 2], o = (y * w + x) * 4;
+      D[o] = C[0]; D[o + 1] = C[1]; D[o + 2] = C[2]; D[o + 3] = HAZE_A[Math.min(6, l)];
+    }
+  }
+  HZB.cx.clearRect(0, 0, W, H); HZB.cx.putImageData(im, X0, Y0); c.drawImage(HZB.cv, 0, 0);
+}
+function drawDust(c) {
+  drawHaze(c);
+  for (const d of S.dust) {
+    if (d.k === 'b') continue;
+    if (d.k === 's') {
+      // a streak: the trail a fast grain leaves, two or three pixels along its flight
+      const sp = Math.hypot(d.vx, d.vy) || 1, L = clamp(sp / 40, 1, 4);
+      c.fillStyle = DUST_C[d.tone];
+      for (let i = 0; i < L; i++) c.fillRect(Math.round(d.x - d.vx / sp * i), Math.round(d.y - d.vy / sp * i), 1, 1);
+      continue;
+    }
     const f = d.life / d.max, x = Math.round(d.x), y = Math.round(d.y);
     // a speck shrinks as it settles out of the air (it never fades through alpha)
     const s = f > 0.82 ? 1 : f > 0.6 ? Math.min(d.s, 2) : d.s;
     if (f > 0.9 && hash(d.id + Math.floor(d.life * 12)) < (f - 0.9) * 10) continue;
-    const pal = d.k === 'c' ? CRUMB_C : DUST_C;
+    const pal = d.k === 'c' && !d.dust ? CRUMB_C : DUST_C;
     let tone = d.tone;
-    if (d.k !== 'c') { const beam = 1 - Math.hypot((d.x - 220) / 330, (d.y - 110) / 230); if (beam > 0.55 && tone > 1) tone--; }
+    if (d.k !== 'c' || d.dust) { const beam = 1 - Math.hypot((d.x - 220) / 330, (d.y - 110) / 230); if (beam > 0.55 && tone > 1) tone--; }
     c.fillStyle = pal[tone];
     if (s === 1) c.fillRect(x, y, 1, 1);
     else if (s === 2) { c.fillRect(x, y, 2, 1); c.fillStyle = pal[Math.min(3, tone + 1)]; c.fillRect(x + (d.id & 1), y + 1, 1, 1); }
@@ -1099,45 +1206,66 @@ const coverZ = () => BT * 2 + BLK0 + SHEETS * LEAF;
 function wipeAt(mx, my) {
   const D = DUST; if (!D || S.blow) return;
   const x = Math.floor(mx), y = Math.floor(my);
-  if (x < 0 || y < 0 || x >= W || y >= H || HS[y * W + x] !== 3) { D.last = null; return; }
+  const on = !(x < 0 || y < 0 || x >= W || y >= H || HS[y * W + x] !== 3);
+  if (!on) {
+    // the hand runs off the cover: what it was pushing goes over the edge in clumps
+    if (D.last && D.load > 4) dropClumps(mx, my, D.last, D.load);
+    D.last = null; D.load = 0; return;
+  }
   const tx = HX[y * W + x], ty = HY[y * W + x], L = D.last;
   D.last = [tx, ty, mx, my];
-  if (!L) return;
+  if (!L) { D.load = D.load || 0; return; }
   const dx = tx - L[0], dy = ty - L[1], dist = Math.hypot(dx, dy);
-  if (dist < 0.5 || dist > 90) return;
-  const ux = dx / dist, uy = dy / dist, R = 5.5, R2 = R * R, Ri = (R - 1.6) * (R - 1.6);
-  let removed = 0, spill = [];
-  for (let st = 0; st <= dist; st += 1) {
+  if (dist < 0.5 || dist > 120) return;
+  const ux = dx / dist, uy = dy / dist, nx = -uy, ny = ux, R = 21;
+  if (!D.streaks) { D.streaks = new Float32Array(64); for (let i = 0; i < 64; i++) D.streaks[i] = 0.45 + 0.55 * vn2(i / 2.3, 7.7); }
+  let removed = 0;
+  for (let st = 0; st <= dist; st += 1.5) {
     const cx = L[0] + ux * st, cy = L[1] + uy * st;
-    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
-      const q = i * i + j * j; if (q > R2) continue;
+    for (let j = -21; j <= 21; j++) for (let i = -21; i <= 21; i++) {
+      const q = i * i + j * j;
+      if (q > R * R) continue;
       const X = Math.round(cx + i), Y = Math.round(cy + j); if (X < 0 || Y < 0 || X >= D.w || Y >= D.h) continue;
-      const k = Y * D.w + X, take = D.d[k] * (q < Ri ? 0.9 : 0.5);
+      // the dust gives way unevenly: the stroke's edge is ragged where it clings, thinner toward the rim
+      const lat = i * nx + j * ny, cling = 15 * vn2(X / 9 + 3.1, Y / 7) * vn2(X / 2.7, Y / 2.7 + 9) + 5 * vn2(X / 21, Y / 21), rim = (R - cling - Math.sqrt(q)) / 5;
+      if (rim <= 0) continue;
+      const k = Y * D.w + X;
+      // streaks along the stroke where the pad pressed lighter
+      const sk = D.streaks[(Math.round(lat) + 32) & 63], take = D.d[k] * 0.5 * sk * Math.min(1, rim);
       if (take <= 0.001) continue;
       D.d[k] -= take; removed += take;
-      if (q >= Ri) {
-        // the rim of the stroke: what the pad pushed aside piles up just outside it
-        const PX = Math.round(cx + i * 1.4 + ux * 1.2), PY = Math.round(cy + j * 1.4 + uy * 1.2);
-        if (PX >= 0 && PY >= 0 && PX < D.w && PY < D.h) {
-          const pk = PY * D.w + PX; D.d[pk] += take * 0.75;
-          if (D.d[pk] > 1.6) { spill.push([PX, PY, D.d[pk] - 1.2]); D.d[pk] = 1.2; }
-        }
-      }
     }
   }
-  dustPaint(Math.min(L[0], tx) - 10, Math.min(L[1], ty) - 10, Math.max(L[0], tx) + 11, Math.max(L[1], ty) + 11);
-  // the rest falls off the front of the stroke, carried a little by the hand
+  D.load = (D.load || 0) + removed;
+  // the pad rolls what it gathered into a soft ridge along its two sides and in front of it
+  const deposit = D.load * 0.4; D.load -= deposit; D.load *= 0.8;   // (the rest goes up as haze)
+  const ex = Math.round(tx), ey = Math.round(ty), per = deposit / 90;
+  for (let a = -1.25; a <= 1.25; a += 0.028) {
+    const ca = Math.cos(a), sa = Math.sin(a), dirx = ux * ca - uy * sa, diry = ux * sa + uy * ca;
+    for (let w = 0; w < 3; w++) {
+      const rr = R - 7 + w * 2 + 7 * vn2(a * 6 + ex / 7, ey / 7), X = Math.round(ex + dirx * rr), Y = Math.round(ey + diry * rr);
+      if (X < 0 || Y < 0 || X >= D.w || Y >= D.h) continue;
+      if (vn2(X / 3.5, Y / 3.5) < 0.52) continue;   // it gathers in clumps, not a line
+      const k = Y * D.w + X; D.d[k] += per * 1.3;
+      if (D.d[k] > 1.9) { D.load += D.d[k] - 1.6; D.d[k] = 1.6; }
+    }
+  }
+  dustPaint(Math.min(L[0], tx) - 22, Math.min(L[1], ty) - 22, Math.max(L[0], tx) + 23, Math.max(L[1], ty) + 23);
+  // a few grains kicked up off the pad's front
   const vx = (mx - L[2]) * 30, vy = (my - L[3]) * 30, sp = Math.hypot(vx, vy) || 1;
-  const n = Math.min(16, Math.round(removed * 0.07 * (RM ? 0.3 : 1)));
+  const n = Math.min(10, Math.round(removed * 0.02 * (RM ? 0.3 : 1)));
   for (let i = 0; i < n; i++) {
     const side = (rnd() - 0.5) * 2;
-    speck({ x: mx + vx / sp * 5 - vy / sp * side * 5, y: my + vy / sp * 5 + vx / sp * side * 5, vx: vx * (0.15 + rnd() * 0.3) + (rnd() - 0.5) * 20, vy: vy * (0.15 + rnd() * 0.3) - rnd() * 18, g: 60, drag: 2.4, max: 0.6 + rnd() * 0.9, s: rnd() < 0.35 ? 2 : 1, tone: 1 + ((rnd() * 3) | 0) % 3 });
+    speck({ x: mx + vx / sp * 14 - vy / sp * side * 14, y: my + vy / sp * 14 + vx / sp * side * 14, vx: vx * (0.15 + rnd() * 0.3) + (rnd() - 0.5) * 20, vy: vy * (0.15 + rnd() * 0.3) - rnd() * 18, g: 60, drag: 2.4, max: 0.5 + rnd() * 0.6, s: rnd() < 0.35 ? 2 : 1, tone: 1 + ((rnd() * 3) | 0) % 3 });
   }
-  const zt = coverZ();
-  for (const [PX, PY, ex] of spill.slice(0, 6)) {
-    const q = scr(PX, BV0 + PY + 0.5, zt);
-    speck({ x: q[0], y: q[1], vx: (rnd() - 0.5) * 16 + vx * 0.05, vy: -rnd() * 10, g: 140, drag: 1.4, max: 0.7 + rnd() * 0.6, s: ex > 0.5 ? 2 : 1, tone: 2 });
-  }
+  if (removed > 20 && !RM) for (let i = 0; i < 2; i++) billow(mx + vx / sp * 12 + (rnd() - 0.5) * 24, my + vy / sp * 12 + (rnd() - 0.5) * 24, vx * 0.22, vy * 0.2 - 14, 1 + (rnd() * 2 | 0), { life: 0.6, amp: 0.7 });
+}
+function dropClumps(mx, my, L, load) {
+  // the gathered dust tumbles off the edge: clumps that fall to the desk and bounce, and a small cloud
+  const vx = (mx - L[2]) * 30, vy = (my - L[3]) * 30;
+  const n = Math.min(14, Math.round(load / 18) + 3);
+  for (let i = 0; i < n; i++) speck({ k: 'c', dust: true, x: mx + (rnd() - 0.5) * 14, y: my + (rnd() - 0.5) * 6, vx: vx * 0.25 + (rnd() - 0.5) * 40, vy: vy * 0.15 - 20 - rnd() * 30, g: 380, drag: 0.8, floor: my + 10 + rnd() * 22, max: 1.8 + rnd() * 0.8, s: rnd() < 0.5 ? 3 : 2, tone: 1 + ((rnd() * 3) | 0), bounce: 0 });
+  billowsAlong([mx - 6, my], [mx + 6, my], RM ? 1 : 3, 30, Math.atan2(vy, vx) + 0.4, { s0: 0, s1: 1, life: 0.55, g: 30 });
 }
 function blowStep(dt) {
   // a breath across the cover from the near edge: the front of it runs up the board, lifting the dust
@@ -1154,19 +1282,32 @@ function blowStep(dt) {
     for (let y = from - 1; y >= to; y--) {
       const k = y * D.w + x, take = D.d[k] * 0.86; D.d[k] -= take;
       B.acc += take;
-      if (B.acc > (RM ? 160 : 8)) {
+      if (B.acc > (RM ? 200 : 26)) {
         B.acc = 0;
-        // the cloud rolls: specks lifted from the same patch turn together in one eddy
-        const q = scr(x, BV0 + y, zt + 1), cell = Math.floor(x / 40) * 7 + Math.floor(y / 40);
-        const ph = hash(cell) * 6.28, dir = hash(cell + 3) < 0.5 ? -1 : 1;
-        speck({ x: q[0] + (rnd() - 0.5) * 2, y: q[1], vx: (x / D.w - 0.45) * 60 + (rnd() - 0.5) * 24, vy: -(45 + rnd() * 70), g: 6, drag: 1.3, swirl: 1.4, max: 0.9 + rnd() * 1.2,
-          s: rnd() < 0.45 ? 2 : rnd() < 0.45 ? 3 : 1, tone: 1 + ((rnd() * 3) | 0),
-          roll: { p: ph + rnd() * 0.8, w: dir * (6 + rnd() * 2), r: 70 + rnd() * 30 } });
+        // the lifted dust goes up in grains and streaks; the billows themselves ride the front (below)
+        const q = scr(x, BV0 + y, zt + 1);
+        if (rnd() < 0.22) streak(q[0], q[1], (x / D.w - 0.45) * 50 + (rnd() - 0.5) * 20, -(260 + rnd() * 160));
+        else speck({ x: q[0] + (rnd() - 0.5) * 2, y: q[1], vx: (x / D.w - 0.45) * 60 + (rnd() - 0.5) * 24, vy: -(70 + rnd() * 80), g: 6, drag: 1.3, swirl: 1.4, max: 0.6 + rnd() * 0.7,
+          s: rnd() < 0.45 ? 2 : 1, tone: 1 + ((rnd() * 3) | 0) });
       }
     }
     if (to < from) { y0 = Math.min(y0, to); y1 = Math.max(y1, from); B.prev[x] = to; }
   }
   if (y1 > y0) dustPaint(0, y0, D.w, y1);
+  // the front: a rolling line of overlapping billows, new ones rising where it has just passed, all of
+  // them running on ahead of it, up and off the far edge
+  B.emit = (B.emit || 0) + dt * (RM ? 12 : 240);
+  while (B.emit >= 1 && f < 1) {
+    B.emit -= 1;
+    const tx = rnd() * D.w;
+    const fr = F + 26 * Math.pow(Math.abs(tx / D.w - 0.5) * 2, 1.6) - 4 + rnd() * 10;
+    if (fr < -10 || fr > D.h + 4) continue;
+    const q = scr(tx, BV0 + clamp(fr, 0, D.h - 1), zt + 2);
+    const big = rnd() < 0.5 ? 3 : rnd() < 0.6 ? 2 : 1;
+    // born on the front and riding it (as fast as it runs), then left behind as it slows and goes
+    billow(q[0], q[1], (tx / D.w - 0.5) * 60 + (rnd() - 0.5) * 30, -(380 + rnd() * 220), big,
+      { life: 0.55 + 0.1 * big, g: -6, drag: 3.0, swirl: 0.8, roll: { p: rnd() * 6.28, w: (tx < D.w / 2 ? -1 : 1) * (7 + rnd() * 3), r: 70 } });
+  }
   if (f >= 1 && B.t > dur + 0.06) { S.blow = null; openBook(true); }
 }
 function dustSlide(b) {
@@ -1198,7 +1339,8 @@ function dustReset() {
 // ------------------------------------------------------------------------------------------ actions
 // screen position of a point of the book (book space) at the book's current slide
 function scr(x, v, z) { const o = proj(x, v, z, Math.round(S.bx.x)); return [o[0], o[1]]; }
-function puffAlong(a, b, n, power, dirx) { puff(a[0], a[1], b[0], b[1], n, power, dirx); }
+function shake(px) { if (!RM) S.shake = { x: 0, v: px * 32 }; }
+function puffAlong(a, b, n, power, dirx, o) { puff(a[0], a[1], b[0], b[1], n, power, dirx, o); }
 function openBook(blown) {
   if (S.mode !== 'closed' || S.blow) return;
   // first blow the dust off (if there is much left on it)
@@ -1210,10 +1352,14 @@ function openBook(blown) {
     // the cover slaps the desk: dust jumps out along its fore-edge and from under its near edge, and a
     // puff of the block's own dust bursts out of the gutter
     if (b.impacts === 1) {
-      puffAlong(scr(-BOARD_W, BV0, 0), scr(-BOARD_W, BV1, 0), 60, 95 * v / 6, -1, { ang: Math.PI, spread: 1.6, life: 0.5, lifeR: 0.8 });
-      puffAlong(scr(-BOARD_W + 10, BV1, 0), scr(-20, BV1, 0), 24, 55, 0, { ang: Math.PI / 2, spread: 1.6, life: 0.5, lifeR: 0.6 }); ribbonKick(-60);
-      const zg = BT + BLK0 + SHEETS * LEAF;
-      puff(...scr(0, BV0 + 10, zg), ...scr(0, BV1 - 10, zg), 30, 70, 0, { ang: -Math.PI / 2, spread: 1.4, life: 0.25, lifeR: 0.25, g: 40 });
+      const pw = clamp(v / 6, 0.6, 1.3), zg = BT + BLK0 + SHEETS * LEAF;
+      // the air under the board is squeezed out: in over the endpaper from the board's outer edge, up
+      // from its foot, and a gush out of both ends of the gutter
+      billowsAlong(scr(-BOARD_W + 8, BV0 + 30, 0), scr(-BOARD_W + 8, BV1 - 10, 0), 12, 130 * pw, -0.25, { s0: 1, s1: 3, spread: 1.0, life: 0.65, g: -4, jit: 10 });
+      billowsAlong(scr(-BOARD_W + 20, BV1 - 4, 0), scr(-30, BV1 - 4, 0), 10, 110 * pw, -Math.PI / 2 + 0.25, { s0: 1, s1: 3, spread: 1.0, life: 0.6, jit: 8 });
+      billowsAlong(scr(0, BV1 - 6, zg), scr(0, BV1 - 2, zg), 3, 80 * pw, -Math.PI / 2, { s0: 2, s1: 3, spread: 1.2, life: 0.5 });
+      billowsAlong(scr(0, BV0 + 2, zg), scr(0, BV0 + 6, zg), 3, 70 * pw, -Math.PI / 2, { s0: 1, s1: 2, spread: 1.0, life: 0.45 });
+      ribbonKick(-60); shake(0.7);
       crumbs(...scr(-BOARD_W, BV0 + 40, 0), ...scr(-BOARD_W, BV1 - 30, 0), 5, -1);
     } else if (b.impacts === 2) puffAlong(scr(-BOARD_W, BV0 + 30, 0), scr(-BOARD_W, BV1 - 30, 0), 25, 40, -1);
   };
@@ -1243,10 +1389,17 @@ function closeBook() {
     if (b.impacts === 1) {
       const zt = BT * 2 + BLK0 + SHEETS * LEAF, zm = BT + (BLK0 + SHEETS * LEAF) / 2, pw = clamp(v / 6, 0.5, 1.3);
       // a thump: the air between the leaves is squeezed out along all three open edges
-      puffAlong(scr(BOARD_W, BV0, zm), scr(BOARD_W, BV1, zm), 90, 110 * pw, 1, { ang: 0, spread: 1.2, life: 0.5, g: 30 });
-      puffAlong(scr(8, BV0, zm), scr(BOARD_W - 6, BV0, zm), 60, 80 * pw, 0, { ang: -Math.PI / 2, spread: 1.0, life: 0.5, g: 20 });
-      puffAlong(scr(8, BV1, zm), scr(BOARD_W - 6, BV1, zm), 60, 80 * pw, 0, { ang: Math.PI / 2, spread: 1.0, life: 0.45, g: 60 });
-      puffAlong(scr(BOARD_W, BV0, zt), scr(BOARD_W, BV1, zt), 30, 50 * pw, 1);
+      // in view: the fore-edge, the foot and the spine side; the head is just off the top, so its
+      // billows are sent down and in over the cover
+      const ib = { inherit: true };
+      billowsAlong(scr(BOARD_W + 2, BV0 + 20, zm), scr(BOARD_W + 2, BV1 - 10, zm), 17, 150 * pw, 0, { ...ib, s0: 1, s1: 3, spread: 1.0, life: 0.75, g: -6, jit: 12 });
+      billowsAlong(scr(12, BV1 + 2, zm), scr(BOARD_W - 6, BV1 + 2, zm), 14, 120 * pw, -Math.PI / 2 - 0.15, { ...ib, s0: 1, s1: 3, spread: 1.3, life: 0.65, jit: 10 });
+      // (the book slides back to the middle after the thump: the spine side's billows are thrown hard,
+      // so the book does not run in under them)
+      billowsAlong(scr(-6, BV0 + 30, zm), scr(-6, BV1 - 20, zm), 10, 280 * pw, Math.PI, { ...ib, s0: 1, s1: 3, spread: 0.7, life: 0.7, g: -6, jit: 12, drag: 1.6 });
+      billowsAlong(scr(20, BV0 + 4, zt), scr(BOARD_W - 20, BV0 + 4, zt), 8, 80 * pw, Math.PI / 2 - 0.2, { ...ib, s0: 1, s1: 2, spread: 1.4, life: 0.5 });
+      billowsAlong(scr(BOARD_W, BV1, zm), scr(BOARD_W, BV1 - 4, zm), 4, 140 * pw, -0.6, { ...ib, s0: 3, s1: 3, spread: 0.6, life: 0.8, g: -8 });
+      shake(1.8);
       crumbs(...scr(BOARD_W, BV0 + 30, zm), ...scr(BOARD_W, BV1 - 30, zm), 6, 1);
       ribbonKick(50);
     }
@@ -1353,7 +1506,13 @@ function hitTest(mx, my) {
   }
   for (let i = S.cardRects.length - 1; i >= 0; i--) if (inRect(mx, my, S.cardRects[i])) return { k: 'card', cd: S.cardRects[i].cd };
   const pa = pageAt(mx, my);
-  if (!pa) return null;
+  if (!pa) {
+    // a corner torn away (or past the worn edge): where the corner was still turns the page
+    const pr = spreadProfiles(), bx = Math.round(S.bx.x);
+    if (S.spread < SPREADS.length - 1) { const q = pageProj('R', pr.R, bx)(PAGE_W - 20, PAGE_H - 18); if (Math.hypot(mx - q[0], my - q[1]) < 30) return { k: 'corner', dir: 1 }; }
+    if (S.spread > 0) { const q = pageProj('L', pr.L, bx)(20, PAGE_H - 18); if (Math.hypot(mx - q[0], my - q[1]) < 30) return { k: 'corner', dir: -1 }; }
+    return null;
+  }
   if (pa.page) for (const l of pa.page.ops.links || []) if (pa.px >= l.x && pa.px < l.x + l.w && pa.py >= l.y && pa.py < l.y + l.h) return { k: 'link', l, side: pa.side };
   // corners turn the page
   if (pa.side === 'R' && pa.px > PAGE_W - 46 && pa.py > PAGE_H - 46 && S.spread < SPREADS.length - 1) return { k: 'corner', dir: 1 };
@@ -1467,8 +1626,11 @@ function simStep(dt) {
     s.puffed = true;
     const x = -s.dir * PAGE_W, z = BT + 4 + 0.3 * SHEETS * LEAF, many = S.riffle && S.riffle.idx.length > 1;
     // the air under the leaf is pushed out where it lands: a puff off its outer edge and its foot
-    puffAlong(scr(x, 20, z), scr(x, PAGE_H - 10, z), many ? 22 : 40, 62, -s.dir, { ang: Math.PI / 2 + s.dir * 1.3, spread: 1.3, life: 0.4, lifeR: 0.5, g: 30 });
-    puffAlong(scr(x * 0.45, PAGE_H, z), scr(x, PAGE_H, z), many ? 8 : 16, 46, -s.dir * 0.5, { ang: Math.PI / 2, spread: 1.1, life: 0.35, lifeR: 0.35, g: 50 });
+    // the air under the leaf is pushed out where it lands: billows off its outer edge (sent inward, up
+    // over the margin) and off its foot (up over the empty bottom of the page), short-lived over print
+    const inward = s.dir > 0 ? -0.35 : Math.PI + 0.35;
+    billowsAlong(scr(x, 30, z), scr(x, PAGE_H - 10, z), many ? 3 : 9, 150, inward, { s0: 1, s1: many ? 2 : 3, spread: 0.8, life: 0.45, g: -10, jit: 6 });
+    billowsAlong(scr(x * 0.15, PAGE_H + 2, z), scr(x * 0.98, PAGE_H + 2, z), many ? 3 : 8, 120, -Math.PI / 2 + (s.dir > 0 ? 0.3 : -0.3), { s0: 1, s1: many ? 2 : 3, spread: 0.7, life: 0.42, g: -6, jit: 6 });
     crumbs(...scr(x, 40 + rnd() * 100, z), ...scr(x, 160 + rnd() * 120, z), many ? 1 + (rnd() < 0.5) : 4, -s.dir);
   }
   S.sheets = S.sheets.filter(s => !s.done);
@@ -1489,6 +1651,7 @@ function simStep(dt) {
   }
   ribbonStep(dt);
   if (S.blow) blowStep(dt);
+  if (S.shake) { S.shake.v += (-900 * S.shake.x - 16 * S.shake.v) * dt; S.shake.x += S.shake.v * dt; if (Math.abs(S.shake.x) < 0.05 && Math.abs(S.shake.v) < 1) S.shake = null; }
   // the air a turning leaf pushes: its angular speed, toward the way it turns
   let wind = 0;
   for (const s of S.sheets) wind += s.dir * Math.abs(s.w) * (s.kind === 'turn' ? 1 : 0.4);
@@ -1615,7 +1778,7 @@ function strip(buf, g) {
   }
   let order = null;
   if (g.sort) { order = []; for (let i = 0; i < n; i++) order.push(i); order.sort((a, b) => (SPD[b] + SQD[b]) - (SPD[a] + SQD[a])); }
-  const d = buf.d, hit = g.hit || 0, lo = g.lo ?? 0.4;
+  const d = buf.d, hit = g.hit || 0, hoff = g.hoff || 0, lo = g.lo ?? 0.4;
   for (let k = 0; k < n; k++) {
     const i = order ? order[k] : k;
     const x0 = SPX[i], y0 = SPY[i], x1 = SPX[i + 1], y1 = SPY[i + 1], x2 = SQX[i + 1], y2 = SQY[i + 1], x3 = SQX[i], y3 = SQY[i];
@@ -1676,7 +1839,7 @@ function strip(buf, g) {
           lastC = c; lastS = o;
         }
         d[row + x] = o;
-        if (hit) { HS[row + x] = hit; HX[row + x] = col; HY[row + x] = r; }
+        if (hit) { HS[row + x] = hit; HX[row + x] = col + hoff; HY[row + x] = r; }
       }
     }
   }
@@ -1748,7 +1911,7 @@ function blockFaces(buf, side, p, ox) {
   for (let u = 0; u < n; u++) { tf2[u] = side === 'L' ? n - 1 - u : u; sh[u] = 0.84 - 0.32 * Math.exp(-u / 5); }
   strip(buf, { n, ax: x, av: F32(n + 1, PAGE_H - 0.6), az: za, bx: x, bv: F32(n + 1, PAGE_H), bz: F32(n + 1, BT), ox, front: near, back: near, tf: tf2, t0: 0, t1: Math.min(near.h, rows), sh });
 }
-function underLeaf(buf, side, p, ox, paper) {
+function underLeaf(buf, side, p, ox, paper, hit) {
   // where the top leaf is torn, bitten or folded back, the next leaf down shows (in its shade)
   const info = BOOK.papers && BOOK.papers[paper]; if (!info || !IMG[info.under]) return;
   const tex = texOf(IMG[info.under]), mir = side === 'L' ? -1 : 1, sh = side === 'L' ? p.shL : p.shR;
@@ -1758,7 +1921,8 @@ function underLeaf(buf, side, p, ox, paper) {
     const ax = F32(n + 1), az = F32(n + 1), tf = new Int16Array(n), s2 = F32(n);
     for (let i = 0; i <= n; i++) { ax[i] = mir * p.X[u0 + i]; az[i] = p.Z[u0 + i] - 0.3; }
     for (let i = 0; i < n; i++) { const u = u0 + i; tf[i] = side === 'R' ? u : PAGE_W - 1 - u; s2[i] = sh[u] * 0.97; }
-    strip(buf, { n, ax, av: F32(n + 1, y0), az, bx: ax, bv: F32(n + 1, y1), bz: az, ox, front: tex, back: tex, tf, t0: y0, t1: y1, sh: s2 });
+    // (the leaf beneath answers the pointer as the page does: a corner torn away can still be turned)
+    strip(buf, { n, ax, av: F32(n + 1, y0), az, bx: ax, bv: F32(n + 1, y1), bz: az, ox, front: tex, back: tex, tf, t0: y0, t1: y1, sh: s2, hit, hoff: side === 'L' ? TAB_W : 0 });
   }
 }
 // a few leaves deep in the block were bound crooked or have worked loose: they stand out of the
@@ -1783,7 +1947,7 @@ function proudLeaves(buf, side, p, ox, xe, ze) {
 }
 function pageSurface(buf, side, p, canvas, ox, extra, hit, paper) {
   // the top leaf of a block: its paper on the bowed surface
-  if (paper) underLeaf(buf, side, p, ox, paper);
+  if (paper) underLeaf(buf, side, p, ox, paper, hit);
   const tex = texOf(canvas), n = PAGE_W, mir = side === 'L' ? -1 : 1;
   const ax = F32(n + 1), az = F32(n + 1);
   for (let u = 0; u <= n; u++) { ax[u] = mir * p.X[u]; az[u] = p.Z[u] + 0.25; }
@@ -2499,6 +2663,7 @@ function render() {
     const fl = (0.035 + 0.02 * noise1(S.time * 2.1) + 0.012 * noise1(S.time * 7.3)) * up;
     c.fillStyle = `rgba(255,170,90,${fl.toFixed(3)})`; c.fillRect(0, 0, W, H);
   }
+  if (S.shake) { const sy = Math.round(S.shake.x); if (sy) c.drawImage(c.canvas, 0, sy); }
   // the pointer: a quill (its point is the hot spot); a click presses the nib and it springs back
   const cm = BOOK.icons && BOOK.icons.cursor, cim = IMG.ic_cursor;
   if (S.mouse.in && cm && cim) c.drawImage(cim, iconFrame(cm, { start: S.cursorAt }, 0.5) * cm.w, 0, cm.w, cm.h, Math.round(S.mouse.x), Math.round(S.mouse.y), cm.w, cm.h);

@@ -174,6 +174,18 @@ class Pen:
         self.line([(x / self.k - self.o[0] / self.k - 0.01, y / self.k - self.o[1] / self.k), (x / self.k - self.o[0] / self.k + 0.01, y / self.k - self.o[1] / self.k)],
                   w=2 * r / max(1e-6, self.ws), col=col, blot=0, lift=0)
 
+    def _polymask(self, poly):
+        im = Image.new('L', (self.W * SS, self.H * SS), 0)
+        ImageDraw.Draw(im).polygon([tuple(np.array(self.T(p)) * SS) for p in poly], fill=255)
+        return np.array(im, np.float32) / 255
+
+    def fill(self, poly):
+        """Solid ink inside poly (a filled shape in the one-ink drawings)."""
+        self.cov = np.maximum(self.cov, self._polymask(poly))
+
+    def erase(self, poly):
+        self.cov = np.minimum(self.cov, 1 - self._polymask(poly))
+
     def wash(self, poly=None, col=(200, 160, 100), mask=None, pool=True, miss=0.35, reg=None):
         """Watercolour dropped in: one flat tone a pixel off the line, darker where it pooled at its far
         edge, a spot or two missed near the lit edge."""
@@ -727,6 +739,99 @@ def a_root():
     return out
 
 
+def d_mushroom(p, s):
+    """A fat-capped toadstool on a stubby stem, a tuft of moss at its foot. s: sq (the whole squashed
+    down), cy (the cap lifted), tilt (the cap's wobble, degrees), spores [(x, y, r)]."""
+    cx, gy = 10.0, 18.2
+    sq, lift, tl = s.get('sq', 1.0), s.get('cy', 0.0), s.get('tilt', 0.0)
+    sx = 1 + (1 - sq) * 0.5
+    st = gy - 6.6 * sq - lift                       # top of the stem (under the cap)
+    sw = 2.5 * sx
+    stem_l = bz((cx - sw * 0.92, gy + 0.2), (cx - sw * 1.18, gy - 3.4 * sq), (cx - sw * 0.8, st + 0.6), n=8)
+    stem_r = bz((cx + sw * 0.8, st + 0.6), (cx + sw * 1.2, gy - 3.0 * sq), (cx + sw * 0.95, gy + 0.2), n=8)
+    rim = st + 0.4
+    cw, ch = 8.2 * sx, 6.8 * (sq ** 0.5) + max(0, lift) * 0.15
+    dome = []
+    for kk in range(19):
+        a = math.pi * (1 - kk / 18)
+        # a full, slightly flat-topped dome whose edge rolls under at the rim
+        r = 1 - 0.1 * math.sin(a) ** 6
+        dome.append((cx + math.cos(a) * cw * r, rim - (math.sin(a) ** 0.82) * ch))
+    dome = [(cx - cw * 0.94, rim + 0.9)] + dome + [(cx + cw * 0.94, rim + 0.9)]
+    under = bz((cx + cw * 0.94, rim + 0.9), (cx + 2, rim + 2.6), (cx - 2, rim + 2.6), (cx - cw * 0.94, rim + 0.9), n=12)
+    dome = [rot(q, (cx, rim), tl) for q in dome]
+    under = [rot(q, (cx, rim), tl) for q in under]
+    spots = [(-4.2, -2.8, 1.3), (1.0, -4.8, 1.2), (4.6, -2.0, 1.0), (-0.9, -1.6, 0.7)]
+    spots = [(rot((cx + u * sx, rim + v * (ch / 6.8)), (cx, rim), tl), r) for (u, v, r) in spots]
+    mono = getattr(p, 'mono', False)
+    # moss at the foot: a low cushion and a few blades
+    moss = [((cx - 7.0, gy + 0.6), (cx - 5.4, gy - 1.8), (cx - 3.6, gy - 0.2)), ((cx - 4.6, gy + 0.7), (cx - 3.4, gy - 2.6), (cx - 2.0, gy - 0.4)),
+            ((cx + 2.4, gy + 0.6), (cx + 4.2, gy - 2.2), (cx + 5.4, gy - 0.2)), ((cx + 4.6, gy + 0.7), (cx + 6.2, gy - 1.6), (cx + 7.4, gy + 0.2))]
+    if not mono:
+        p.wash(stem_l + stem_r, (232, 220, 192), miss=0.2)
+        p.wash(dome + under[1:], (182, 74, 52), miss=0.08)
+        for (q, r) in spots:
+            p.wash(arc(q[0], q[1], r + 0.35, r * 0.9 + 0.3, 0, 360, 10), (246, 236, 212), pool=False, miss=0, reg=(0, 0))
+        p.wash([(cx - 7.4, gy + 1.0), (cx - 5.2, gy - 1.6), (cx - 2.6, gy - 0.8), (cx + 2.6, gy - 0.8), (cx + 5.6, gy - 1.6), (cx + 7.6, gy + 1.0)], WASH['leaf'], pool=False, miss=0.2)
+    else:
+        # in one ink: a round solid cap, a gap of cloth under it, a straight solid stem, one bare spot
+        # (one only: two holes in the cap read as a face), and two tufts of moss standing apart
+        mdome = []
+        for kk in range(19):
+            a_ = math.pi * (1 - kk / 18)
+            mdome.append((cx + math.cos(a_) * cw * 0.98, rim + 0.4 - (math.sin(a_) ** 0.7) * ch * 1.12))
+        mdome = [rot(q, (cx, rim), tl) for q in mdome]
+        p.fill(mdome)
+        for (u, v, r) in ((-4.6, -2.0, 1.25), (0.8, -5.0, 1.15), (4.8, -2.6, 1.1)):
+            q0 = rot((cx + u * sx, rim + v * (ch / 6.8)), (cx, rim), tl)
+            p.erase(arc(q0[0], q0[1], r, r * 0.9, 0, 360, 10))
+        p.erase([rot(q, (cx, rim), tl) for q in [(cx - cw - 1, rim + 0.4), (cx + cw + 1, rim + 0.4), (cx + cw + 1, rim + 1.8), (cx - cw - 1, rim + 1.8)]])
+        p.fill([(cx - sw * 0.85, rim + 1.8), (cx + sw * 0.85, rim + 1.8), (cx + sw * 0.95, gy + 0.6), (cx - sw * 0.95, gy + 0.6)])
+        for sg in (-1, 1):
+            bx = cx + sg * 6.2
+            p.line([(bx - 1.6, gy + 0.6), (bx - 0.6, gy - 1.8), (bx + 0.2, gy + 0.4), (bx + 1.0, gy - 1.4), (bx + 1.8, gy + 0.6)], 0.95, blot=0, lift=0.2)
+    if not mono:
+        p.line(dome, 1.45)
+    else:
+        for (x, y, r) in s.get('spores', []):
+            p.dot((x, y), r * 1.3)
+        return
+    p.line(under, 1.0, blot=0.1, lift=0.2)
+    # the gills, fanning from the stem into the cap's underside
+    for u in (-0.62, -0.3, 0.3, 0.62):
+        a0 = rot((cx + u * 2.2, rim + 1.6), (cx, rim), tl)
+        a1 = rot((cx + u * cw * 0.86, rim + 0.9 + 0.6 * (1 - abs(u))), (cx, rim), tl)
+        p.line([a0, a1], 0.7, blot=0, lift=0.3, col=None if mono else (120, 70, 56))
+    p.line(stem_l, 1.2, blot=0.1)
+    p.line(stem_r, 1.05, blot=0.05)
+    for kk, (a0, b0, c0) in enumerate(moss):
+        p.line(bz(a0, b0, c0, n=8), 0.95, blot=0, lift=0.4, col=None if mono else (60, 84, 40))
+    p.line([(cx - 7.6, gy + 1.0), (cx + 7.8, gy + 1.0)], 0.9, blot=0, lift=0.3, col=None if mono else (96, 74, 54))
+    for (x, y, r) in s.get('spores', []):
+        p.dot((x, y), r + 0.1, col=(176, 140, 84))
+
+
+def a_mushroom():
+    """The cap squashes down, pops up past its height, breathes out a few spores, wobbles and settles."""
+    out = []
+    keys = [dict(sq=0.9), dict(sq=0.76), dict(sq=0.7), dict(sq=1.12, cy=1.6), dict(sq=1.1, cy=1.2, tilt=-7),
+            dict(sq=0.98, tilt=6), dict(sq=1.02, tilt=-4), dict(sq=0.99, tilt=2.5), dict(sq=1.0, tilt=-1.2),
+            dict(sq=1.0, tilt=0.5), dict(), dict()]
+    # spores: puffed from under the cap's rim at the top of the pop, drifting up and out and thinning
+    seeds = [(-3.2, -1.1, -1.5, 0.55), (2.8, -1.3, 1.3, 0.5), (0.2, -1.6, -0.2, 0.5), (-5.6, -0.7, -1.8, 0.45), (5.2, -0.9, 1.6, 0.45)]
+    for i, k in enumerate(keys):
+        sp = []
+        if i >= 3:
+            f = i - 3
+            for j, (x0, vy, vx, r) in enumerate(seeds):
+                if f < (6 if j < 3 else 4):
+                    sp.append((10 + x0 + vx * f * 0.8, 9.6 + vy * f * 1.5 + 0.12 * f * f, r if f < 3 else r * 0.8))
+        k = dict(k)
+        k['spores'] = sp
+        out.append(k)
+    return out
+
+
 def d_cup(p, s):
     cx, top = 10, 8.2 + s.get('y', 0)
     rw = 7.4 * s.get('sx', 1)
@@ -933,7 +1038,7 @@ ICONS = {
     'thermo': (d_thermo, a_thermo, 16, 22, (0, 0), 11),
     'leaf': (d_leaf, a_leaf, 20, 21, (0, 0), 12),
     'blossom': (d_blossom, a_blossom, 20, 20, (0, 0), 12),
-    'root': (d_root, a_root, 20, 21, (0, 0), 12),
+    'mushroom': (d_mushroom, a_mushroom, 20, 21, (0, 0), 12),
     'cup': (d_cup, a_cup, 20, 20, (0, 0), 11),
     'quill': (d_quill, a_quill, 21, 22, (0, 0), 12),
     'seal': (d_seal, a_seal, 20, 21, (0, 0), 12),
@@ -956,6 +1061,7 @@ def frames(name, k=1.0, W=None, H=None, ink=INK, light=None, seed=0, washes=True
         p = Pen(W, H, base + i * 7919, k=k, o=o, ink=ink, light=light, jit=0.26, reg=reg, wscale=0.82 * max(0.95, k))
         if not washes:
             p.wash = lambda *a, **kw: None
+            p.mono = True
         rest = dict(s)
         d(p, rest)
         out.append(p.render())
@@ -1030,6 +1136,9 @@ def cursor_strip():
 
 def export(out_dir, sections=()):
     os.makedirs(out_dir, exist_ok=True)
+    for f in os.listdir(out_dir):
+        if f.endswith('.png'):
+            os.remove(os.path.join(out_dir, f))
     meta = {}
     for name in ICONS:
         a, m = strip(name)

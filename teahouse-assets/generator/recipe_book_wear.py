@@ -175,11 +175,199 @@ def leaf_damage(variant):
     return dict(hole=hole, flap=flap, crease=crease, tape=tape, stitches=stitches, mend=mend_tear)
 
 
+# --------------------------------------------------------------------- the leaves' shapes, by leaf
+def _smooth1d(n, rng, scales=((90, 1.0), (40, 0.55), (17, 0.25))):
+    """A smooth wandering line in [-1, 1]: a few octaves of value noise along an edge."""
+    out = np.zeros(n)
+    for sc, amp in scales:
+        k = int(n / sc) + 3
+        pts = np.array([rng.uniform(-1, 1) for _ in range(k)])
+        x = np.arange(n) / sc
+        i = np.floor(x).astype(int)
+        f = x - i
+        f = f * f * (3 - 2 * f)
+        out += amp * (pts[i] * (1 - f) + pts[i + 1] * f)
+    return out / sum(a for _, a in scales)
+
+
+def _edge_profile(n, rng, lo, hi, runs=3, keep=None):
+    """How far a worn edge has been eaten back, along its length: a long, uneven wave (lo..hi px) with a
+    few runs where it was rubbed deeper, and the odd fibre jag. keep: (a, b) ranges left whole."""
+    w = (_smooth1d(n, rng) + 1) / 2
+    d = lo + (hi - lo) * 0.6 * w
+    for _ in range(runs):
+        c, L, dp = rng.uniform(0, n), rng.uniform(18, 60), rng.uniform(1.2, 2.6)
+        x = np.arange(n)
+        env = np.clip(1 - np.abs(x - c) / (L / 2), 0, 1)
+        d += dp * env ** 0.6
+    j = np.array([rng.random() for _ in range(n)])
+    d += (j > 0.86) * 0.9 - (j < 0.06) * 0.6
+    d = np.clip(d, 0, hi + 0.8)
+    for a, b in (keep or []):
+        a, b = max(0, int(a)), min(n, int(b))
+        d[a:b] = 0
+    return d
+
+
+def _wave(rng, keep_fore=()):
+    """The whole outer silhouette worn: fore-edge and foot unevenly eaten back (2..5 px in long runs),
+    the head a little, the two outer corners rubbed round. The gutter is bound, so untouched."""
+    X, Y = P.grid(W, H)
+    fore = _edge_profile(H, rng, 1.0, 4.6, 3, keep_fore)
+    foot = _edge_profile(W, rng, 1.0, 4.4, 3)
+    head = _edge_profile(W, rng, 0.2, 2.0, 2)
+    foot[:6] = np.minimum(foot[:6], 1.0)
+    head[:6] = np.minimum(head[:6], 0.6)
+    fy, fx, hx = fore[Y.astype(int)], foot[X.astype(int)], head[X.astype(int)]
+    m = ((fy > 0.3) & (X > W - 1 - fy)) | ((fx > 0.3) & (Y > H - 1 - fx)) | ((hx > 0.5) & (Y < hx - 0.4))
+    for (cx, cy, r) in ((W - 1 - 7, 7, 7.5), (W - 1 - 6, H - 1 - 6, 6.5)):
+        m |= ((X - cx) * np.sign(cx - W / 2) > 0) & ((Y - cy) * np.sign(cy - H / 2) > 0) & (np.hypot(X - cx, Y - cy) > r)
+    return m
+
+
+def _rip_corner(rng, a, b):
+    """The bottom outer corner ripped away: a long ragged diagonal bowing a little, torn in jags."""
+    p0, p1 = (W - 1 - a, H + 1), (W + 1, H - 1 - b)
+    mid = ((p0[0] + p1[0]) / 2 - 0.12 * min(a, b), (p0[1] + p1[1]) / 2 - 0.1 * min(a, b))
+    line = _ragged(p0, mid, rng, 1.6, 1.0) + _ragged(mid, p1, rng, 1.6, 1.0)[1:]
+    return _poly(line + [(W + 3, H + 3)])
+
+
+def _long_tear(rng, at, length, lean):
+    """A long tear up from the foot: a ragged wedge (its two sides a little out of step), and the outer
+    lip by the foot curled up off the page. Returns (hole, curl, bend)."""
+    pts_l, pts_r = [], []
+    n = int(length / 1.1)
+    for i in range(n + 1):
+        u = i / n
+        wv = 10.0 * (1 - u) ** 1.1 / 2 + 0.25
+        c = length * u
+        j = rng.gauss(0, 0.45)
+        pts_l.append((at - wv + j + lean * c, H - c))
+        pts_r.append((at + wv + j * 0.5 + lean * c, H - c))
+    hole = _poly([(pts_l[0][0], H + 3)] + pts_l + pts_r[::-1] + [(pts_r[0][0], H + 3)])
+    # the inner side stands a little higher: its foot was torn back a step
+    X, Y = P.grid(W, H)
+    hole |= (X > at - 15) & (X < at) & (Y > H - 3.2 - 0.8 * np.sin((X - at) / 15 * math.pi))
+    # the outer lip: the paper beside the tear for the bottom 14 px, curled toward us. What it uncovered
+    # shows the leaf beneath; the curl itself is drawn as the leaf's back, narrower, lifted off the foot
+    lip_h = 21
+    lip = _poly([(at + 3.0, H - lip_h), (at + 15.0, H + 2), (at + 2.0, H + 2)])
+    curl = _poly([(at + 3.4, H - lip_h + 2.0), (at + 11.4, H - 5.5), (at + 4.4, H - 3.4)])
+    bend = np.zeros((H, W), bool)
+    for t in np.linspace(0, 1, 30):
+        x, y = at + 3.4 + (11.4 - 3.4) * t, H - lip_h + 2.0 + (lip_h - 7.5) * t
+        bend[int(round(y)), int(round(x))] = True
+    return hole | lip, curl & ~bend, bend
+
+
+def _chunk(rng, y0, y1, depth):
+    """A piece torn out of the fore-edge: a ragged bay, deepest off-centre."""
+    pts = [(W + 2, y0 - 1)]
+    n = int((y1 - y0) / 1.2)
+    walk = 0.0
+    for i in range(n + 1):
+        u = i / n
+        walk = walk * 0.55 + rng.gauss(0, 0.9)
+        dd = depth * math.sin(math.pi * u) ** 0.7 * (0.75 + 0.35 * math.sin(math.pi * u * 1.7 + 0.4))
+        pts.append((W - 1 - dd + walk, y0 + (y1 - y0) * u))
+    pts.append((W + 2, y1 + 1))
+    return _poly(pts)
+
+
+def _crease_lines(pts, rng):
+    """A soft fold across the sheet: a dark line, the lit lip beside it (toward the lamp), both broken
+    here and there where the fold lies flat."""
+    q = P.resample(np.array(pts, float), 0.5)
+    dark = np.zeros((H, W), bool)
+    lite = np.zeros((H, W), bool)
+    gap = 0
+    for i, (x, y) in enumerate(q):
+        if gap > 0:
+            gap -= 1
+            continue
+        if rng.random() < 0.025:
+            gap = rng.randint(2, 5)
+        xi, yi = int(round(x)), int(round(y))
+        if 1 <= xi < W - 1 and 1 <= yi < H - 1:
+            dark[yi, xi] = True
+            lite[yi - 1, xi - 1] = True
+    lite &= ~dark
+    return dark, lite
+
+
+def leaf_wear(spec):
+    """One leaf's damage, from its spec (right-page orientation): one big piece, a medium one or two, the
+    worn silhouette, a crease or two."""
+    rng = random.Random(9500 + spec['seed'] * 41)
+    hole = np.zeros((H, W), bool)
+    flap = np.zeros((H, W), bool)
+    crease = np.zeros((H, W), bool)
+    curl = np.zeros((H, W), bool)
+    bend = np.zeros((H, W), bool)
+    tape, stitches, mend_tear = None, [], None
+    keep = [spec['tab']] if spec.get('tab') else []
+    big = spec.get('big')
+    if big:
+        kind = big[0]
+        if kind == 'corner':
+            hole |= _rip_corner(rng, big[1], big[2])
+        elif kind == 'tear':
+            h, c, b = _long_tear(rng, big[1], big[2], big[3])
+            hole |= h
+            curl |= c
+            bend |= b
+        elif kind == 'dogear':
+            h, f, c = _dog_ear('br', big[1])
+            hole |= h
+            flap |= f
+            crease |= c
+        elif kind == 'chunk':
+            hole |= _chunk(rng, big[1], big[2], big[3])
+    for med in spec.get('med', []):
+        kind = med[0]
+        if kind == 'fore':
+            hole |= _edge_tear(rng, 'fore', med[1], med[2], 3.2, lean=med[3] if len(med) > 3 else 0.05)
+        elif kind == 'foot':
+            hole |= _edge_tear(rng, 'bottom', med[1], med[2], 3.0, lean=med[3] if len(med) > 3 else -0.2)
+        elif kind == 'top':
+            hole |= _edge_tear(rng, 'top', med[1], med[2], 2.6, lean=0.2)
+        elif kind == 'trc':
+            hole |= _corner_tear(rng, 'tr', med[1], med[2])
+        elif kind == 'brc':
+            hole |= _corner_tear(rng, 'br', med[1], med[2])
+        elif kind == 'topdog':
+            h, f, c = _dog_ear('tr', med[1])
+            hole |= h
+            flap |= f
+            crease |= c
+        elif kind == 'nib':
+            hole |= _nibble(rng, med[1], med[2], med[3] if len(med) > 3 else 3)
+        elif kind == 'tape':
+            mend_tear = _edge_tear(rng, 'fore', med[1], 17, 2.6, lean=0.25)
+            hole |= mend_tear
+            tape = (W - 13, med[1] - 9, 15, 19, -8)
+        elif kind == 'stitch':
+            mend_tear = _edge_tear(rng, 'bottom', med[1], 9, 1.6, lean=0.25)
+            hole |= mend_tear
+            stitches = [(med[1] + 0.25 * d, H - d) for d in (2.6, 6.4)]
+    wave = _wave(rng, keep)
+    if spec.get('tab'):
+        a, b = spec['tab']
+        hole[int(a):int(b), W - 8:] = False
+        flap[int(a):int(b), W - 8:] = False
+    folds = [_crease_lines(c, rng) for c in spec.get('creases', [])]
+    return dict(hole=hole, flap=flap, crease=crease, tape=tape, stitches=stitches, mend=mend_tear, curl=curl, bend=bend,
+                wave=wave & ~flap, folds=folds)
+
+
 def _mirror(d):
     o = dict(d)
-    for k in ('hole', 'flap', 'crease', 'mend'):
+    for k in ('hole', 'flap', 'crease', 'mend', 'curl', 'bend', 'wave'):
         if o.get(k) is not None:
             o[k] = o[k][:, ::-1].copy()
+    if o.get('folds'):
+        o['folds'] = [(dk[:, ::-1].copy(), lt[:, ::-1].copy()) for dk, lt in o['folds']]
     if o.get('tape'):
         x, y, w, h, ang = o['tape']
         o['tape'] = (W - x - w, y, w, h, -ang)
@@ -371,6 +559,187 @@ def worn_page(base, side, variant, under_base=None):
     # rects of the holes (paper coords), for the renderer to lay the leaf beneath under them
     rects = [r for r in _components(P.dilate(holes_now, 1) & alpha0) if (r[2] - r[0]) * (r[3] - r[1]) >= 3]
     return a, u, rects
+
+
+def _tone_bands(a, side, rng, alpha, wave):
+    """Age, in clean bands that follow the sheet's own (worn) edge: brown deepest at the fore-edge and
+    the foot, paler at the head, a tan line down the gutter. Kept out of the text block: the fore-edge
+    bands stop 18 px in, the foot's 9 px in."""
+    X, Y = P.grid(W, H)
+    xo = X if side == 'R' else (W - 1 - X)                 # 0 at the gutter, W-1 at the fore-edge
+    sheet = alpha | wave
+    d = _depth(alpha, 20)
+    dist_fore = (W - 1 - xo)
+    n_y = _smooth1d(H, rng, ((70, 1.0), (28, 0.4)))
+    n_x = _smooth1d(W, rng, ((70, 1.0), (28, 0.4)))
+    fore_zone = dist_fore < 18
+    foot_zone = Y > H - 10
+    head_zone = Y < 7
+    nb = n_y[Y.astype(int)]
+    nf = n_x[X.astype(int)]
+    zone = fore_zone | foot_zone | head_zone
+    t1 = np.where(fore_zone, 14.5 + 2.5 * nb, np.where(foot_zone, 8.2 + 0.8 * nf, 4.0 + 1.2 * nf))
+    t2 = np.where(fore_zone, 7.5 + 2.2 * nb, np.where(foot_zone, 4.8 + 1.0 * nf, 2.0 + 0.8 * nf))
+    t3 = np.where(fore_zone, 2.6 + 1.2 * nb, np.where(foot_zone, 2.0 + 0.6 * nf, 0.8))
+    b1 = (d < t1) & zone & alpha
+    b2 = (d < t2) & zone & alpha
+    b3 = (d < t3) & (fore_zone | foot_zone) & alpha
+    gut = (xo < 4.5 + 1.5 * nb) & alpha
+    P.shift_ramp(a, b1 | gut, -1)
+    P.shift_ramp(a, b2, -1)
+    P.shift_ramp(a, b3, -1)
+    for m, k in ((b1 & ~b2, (5, -7)), (b2, (8, -12))):
+        a[m, 0] = np.clip(a[m, 0].astype(int) + k[0], 0, 255)
+        a[m, 2] = np.clip(a[m, 2].astype(int) + k[1], 0, 255)
+    # a few foxing spots, in the outer margin and by the gutter only
+    for _ in range(rng.randint(5, 8)):
+        for _try in range(30):
+            if rng.random() < 0.7:
+                x = rng.uniform(W - 17, W - 6)
+            else:
+                x = rng.uniform(3, 12)
+            y = rng.uniform(14, H - 14)
+            if side == 'L':
+                x = W - 1 - x
+            if alpha[int(y), int(x)] and d[int(y), int(x)] > 2.5:
+                break
+        r = rng.choice((0.6, 0.8, 1.0, 1.3))
+        core = (np.hypot(X - x, Y - y) < r)
+        halo = (np.hypot(X - x, Y - y) < r + 1.5) & ~core & ((X.astype(int) + Y.astype(int)) % 2 == 0)
+        P.shift_ramp(a, halo & alpha, -1)
+        P.put(a, core & alpha, P.C('fox', rng.choice((1, 2, 2, 3))))
+    return b1 | gut
+
+
+def worn_leaf(base, side, spec, under_base=None):
+    """base: a clean page sheet (RGBA) for `side`; spec: the leaf's damage (see leaf_wear). Returns
+    (page, under, holes, masks): masks is everything the wear touched (for the overlap check)."""
+    rng = random.Random(7700 + spec['seed'] * 13 + (0 if side == 'R' else 1))
+    d = leaf_wear(spec)
+    if side == 'L':
+        d = _mirror(d)
+    a = base.copy()
+    alpha0 = a[..., 3] > 0
+    hole = (d['hole'] | d['wave']) & alpha0
+    tape_m = None
+    if d['tape']:
+        x, y, w, h, ang = d['tape']
+        cx, cy = x + w / 2, y + h / 2
+        c, s_ = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        pts = [(cx + u * c - v * s_, cy + u * s_ + v * c) for u, v in [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]]
+        tape_m = _poly(pts) & alpha0
+    alpha = alpha0 & ~hole
+    if tape_m is not None:
+        alpha |= tape_m
+    a[~alpha] = 0
+    tone = _tone_bands(a, side, rng, alpha, d['wave'])
+    # torn edges (not the worn ones): a broad rim of pale split fibre, hairs reaching into the gap, and a
+    # toned band behind
+    torn = d['hole'] & ~d['flap'] & alpha0
+    if d['crease'].any():
+        torn &= ~P.dilate(d['crease'], 1)
+    nz = P.vnoise(W, H, 1.3, rng, 1)
+    rim = P.dilate(torn, 1, diag=False) & alpha & (nz > -0.5)
+    rim2 = P.dilate(torn, 2) & alpha & ~rim & (nz > 0.15)
+    P.put(a, rim2, P.C('paper', 6))
+    P.put(a, rim, P.C('paper', 7))
+    hairs = P.dilate(rim, 1, diag=False) & torn & (P.vnoise(W, H, 0.8, rng, 1) > 0.5)
+    if d['mend'] is not None:
+        hairs &= ~P.dilate(d['mend'], 2)
+    P.put(a, hairs, P.C('paper', 7))
+    a[hairs, 3] = 255
+    alpha |= hairs
+    band = P.dilate(torn, 4) & ~P.dilate(torn, 2) & alpha
+    P.shift_ramp(a, band & (P.vnoise(W, H, 2.6, rng, 1) > -0.4), -1)
+    # the worn edge: a hairline of lighter rubbed fibre here and there
+    worn = P.dilate(d['wave'] & alpha0, 1, diag=False) & alpha & ~P.dilate(torn, 2)
+    P.put(a, worn & (P.vnoise(W, H, 3.0, rng, 1) > 0.25), P.C('paper', 6))
+    # the folded or curled-up bits show the back of the leaf, shaded; the fold catches the lamp
+    for f, cr in ((d['flap'] & alpha0, d['crease']), (d['curl'], d['bend'])):
+        if not f.any():
+            continue
+        v = 0.45 + 0.12 * P.vnoise(W, H, 5, rng, 1) - 0.25 * (P.erode(f, 2) == 0)
+        rgb, _ = P.quant(np.clip(v, 0, 0.999), 'paper', 2, 5)
+        P.put(a, f, rgb)
+        fe = f & ~P.erode(f, 1)
+        P.shift_ramp(a, fe & ~P.dilate(cr, 1), -2)
+        P.put(a, cr, P.C('paper', 8))
+        a[cr, 3] = 255
+        sh = P.shift(f | cr, 1, 1) & ~f & ~cr & alpha
+        P.shift_ramp(a, sh, -2)
+        P.shift_ramp(a, P.shift(f | cr, 2, 2) & ~f & ~cr & ~sh & alpha, -1)
+        a[f, 3] = 255
+        alpha |= f | cr
+    # creases: a dark line with its lit lip beside it, toward the lamp
+    fold_m = np.zeros((H, W), bool)
+    for dk, _lt in d['folds']:
+        dk = dk & alpha
+        lt = P.shift(dk, -1, -1) & ~dk & alpha
+        P.shift_ramp(a, dk, -2)
+        P.put(a, lt, P.C('paper', 7))
+        fold_m |= dk | lt
+    if tape_m is not None:
+        base_t = np.array((218, 194, 140))
+        nz2 = P.vnoise(W, H, 2.0, rng, 1)
+        tcol = np.where((nz2 > 0.35)[..., None], base_t - 12, base_t).astype(np.uint8)
+        a[tape_m, :3] = tcol[tape_m]
+        a[tape_m, 3] = 255
+        seam = tape_m & d['mend']
+        a[seam, :3] = (150, 116, 78)
+        e = tape_m & ~P.erode(tape_m, 1)
+        a[e, :3] = (176, 138, 84)
+        P.shift_ramp(a, P.shift(tape_m, 1, 1) & ~tape_m & alpha, -1)
+    for (x, y) in d['stitches']:
+        x0, y0, x1, y1 = int(round(x - 3)), int(round(y + 1.4)), int(round(x + 3)), int(round(y - 1.4))
+        for t in np.linspace(0, 1, 9):
+            xx, yy = int(round(x0 + (x1 - x0) * t)), int(round(y0 + (y1 - y0) * t))
+            if 0 <= xx < W and 0 <= yy < H:
+                a[yy, xx] = (132, 112, 96, 255) if t < 0.5 else (112, 92, 80, 255)
+                alpha[yy, xx] = True
+        for (hx, hy) in ((x0 - 1, y0), (x1 + 1, y1)):
+            if 0 <= hx < W and 0 <= hy < H:
+                a[hy, hx] = (70, 50, 44, 255)
+    a[~alpha] = 0
+    # the leaf beneath, seen through the holes and past the worn edge: darker, its own edge worn a
+    # little differently (so the silhouette stays broken), the top leaf's shadow on it
+    ub = under_base if under_base is not None else base
+    u = ub.copy()
+    uw = _wave(random.Random(rng.random()), [spec['tab']] if spec.get('tab') else [])
+    uw = P.erode(uw, 1) if uw.any() else uw
+    if side == 'L':
+        uw = uw[:, ::-1]
+    u[uw] = 0
+    big = spec.get('big')
+    r2 = random.Random(spec['seed'] * 7 + 3)
+    um = None
+    if big and big[0] == 'corner':
+        um = _rip_corner(r2, big[1] * 0.5, big[2] * 0.45)
+    elif big and big[0] == 'chunk':
+        c0, c1 = big[1], big[2]
+        um = _chunk(r2, c0 + (c1 - c0) * 0.3, c1 - (c1 - c0) * 0.15, big[3] * 0.45)
+    if um is not None:
+        u[(um[:, ::-1] if side == 'L' else um)] = 0
+    P.shift_ramp(u, u[..., 3] > 0, -4)
+    holes_now = alpha0 & ~alpha
+    sh1 = holes_now & (P.shift(alpha, 1, 1) | P.shift(alpha, 0, 1) | P.shift(alpha, 1, 0))
+    sh2 = holes_now & (P.shift(alpha, 2, 2) | P.shift(alpha, 2, 1) | P.shift(alpha, 1, 2)) & ~sh1
+    sh3 = holes_now & (P.shift(alpha, 3, 3) | P.shift(alpha, 3, 2)) & ~sh1 & ~sh2
+    # deep in a torn hole the leaf beneath lies in the top leaf's shadow: a step darker
+    P.shift_ramp(u, holes_now & d['hole'] & (u[..., 3] > 0), -1)
+    P.shift_ramp(u, sh1 & (u[..., 3] > 0), -3)
+    P.shift_ramp(u, sh2 & (u[..., 3] > 0), -2)
+    P.shift_ramp(u, sh3 & (u[..., 3] > 0) & (P.vnoise(W, H, 1.2, rng, 1) > -0.2), -1)
+    P.put(u, holes_now & P.shift(alpha, 1, 1) & P.shift(alpha, 0, 1) & (u[..., 3] > 0), P.C('fox', 0))
+    # the renderer lays the leaf beneath only under these rects: the big holes, and thin bands along the
+    # worn fore-edge, foot and head
+    inner = holes_now & ~(d['wave'] & ~P.dilate(d['hole'], 2))
+    rects = [r for r in _components(P.dilate(inner, 1) & alpha0) if (r[2] - r[0]) * (r[3] - r[1]) >= 3]
+    xf0, xf1 = (W - 7, W) if side == 'R' else (0, 7)
+    rects += [[xf0, 0, xf1, H], [0, H - 6, W, H], [0, 0, W, 3]]
+    masks = hole | d['flap'] | d['curl'] | d['bend'] | fold_m
+    if tape_m is not None:
+        masks |= tape_m
+    return a, u, rects, dict(damage=masks & alpha0, tone=tone)
 
 
 # ===================================================================================== the boards
