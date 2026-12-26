@@ -1,4 +1,4 @@
-"""The title device: a broken teacup, drawn with a pen and washed in watercolour for the title page (a
+"""The title device: a broken teacup, drawn with a pen and shaded in thinned ink for the title page (a
 strip: resting line variants, then the thump of the page landing: the cup rocks on its foot, the shards
 hop and settle, tea jumps out of the puddle), and laid in gold leaf on the cover.
 Every frame is drawn from its own strokes; nothing is a moved or scaled sprite."""
@@ -108,10 +108,11 @@ class Sheet:
         return m
 
 
-GLAZE = [(150, 184, 152), (106, 146, 122), (68, 104, 98)]
-CLAY = [(250, 238, 208), (232, 212, 172), (196, 166, 128)]
-INNER = [(204, 182, 142), (170, 146, 114), (120, 98, 86)]
-TEA = [(214, 142, 66), (178, 100, 44), (128, 64, 36)]
+# no colour: the paper itself, and thinned ink for the shadows
+GLAZE = [(248, 238, 210), (238, 224, 190), (208, 186, 152)]
+CLAY = [(252, 246, 226), (246, 235, 206), (214, 192, 158)]
+INNER = [(206, 184, 150), (180, 156, 126), (146, 122, 102)]
+TEA = [(204, 180, 146), (178, 152, 122), (146, 120, 100)]
 GROUND = 118
 
 
@@ -136,10 +137,10 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
     pud = [(47, 114), (56, 107), (72, 107.4), (84, 113), (104, 113.6), (119, 117), (115, 121.4), (100, 122), (92, 125.4), (72, 124.4), (60, 121.6), (47, 120.6)]
     s.wash(spline(pud, closed=True), TEA, k=0.7, seed=3)
     s.pen([(47, 121), (60, 122.4), (72, 125.2), (92, 126), (100, 122.8), (115, 122), (119.6, 117.6)], 0.7, 1.4, gap=0.06)
-    s.pen([(68, 121), (78, 122), (88, 121.4)], 0.6, 1.0, col=(242, 190, 112), tool=False)
-    s.pen([(104, 117), (110, 116.6)], 0.6, 1.0, col=(242, 190, 112), tool=False)
+    s.pen([(68, 121), (78, 122), (88, 121.4)], 0.6, 1.0, col=(232, 214, 178), tool=False)
+    s.pen([(104, 117), (110, 116.6)], 0.6, 1.0, col=(232, 214, 178), tool=False)
     if ripple:
-        s.pen(arc(86, 119.4, 5 + 13 * ripple, 1.2 + 2.4 * ripple, 200, 520, 20), 0.6, 0.9, col=(242, 190, 112), tool=False)
+        s.pen(arc(86, 119.4, 5 + 13 * ripple, 1.2 + 2.4 * ripple, 200, 520, 20), 0.6, 0.9, col=(232, 214, 178), tool=False)
     s.sil[:] = False
     s.lines[:] = False
     s.pat = np.zeros((H, W), bool)
@@ -148,15 +149,15 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
     hi = TT([(33, 84.6), (26, 84.8), (17, 80.6), (12.4, 73), (13.4, 65.6), (19, 63.6), (26, 68)])
     m = s.wash(list(spline(ho)) + list(spline(hi)), GLAZE, seed=5)
     s.pen(ho, 1.0, 1.8); s.pen(hi, 0.9, 1.5)
-    s.pen(TT([(10.4, 66), (9.6, 73), (13.6, 80)]), 0.6, 1.0, col=(196, 218, 184), tool=False)
+    s.pen(TT([(10.4, 66), (9.6, 73), (13.6, 80)]), 0.6, 1.0, col=(252, 246, 226), tool=False)
     # ---- the bite out of the front wall, and what shows through it: the inside of the far wall
     rim = lambda a: (cx + 38 * math.cos(math.radians(a)), 49 + 10 * math.sin(math.radians(a)))
     jag = [rim(92), (cx + 2, 66), (cx - 1.6, 71), (cx + 6, 75.6), (cx + 8, 84), (cx + 15, 79.4), (cx + 20, 82.6), (cx + 23.4, 73), (cx + 30, 70), (cx + 30.6, 62.6), rim(24)]
     inner = TT(arc(cx, 49, 38, 10, 24, -268, 40)) + TT(jag)
     m = s.wash(inner, INNER, light=(0.7, 0.35), k=0.9, seed=6)
     s.hole |= m
-    s.pen(TT([(cx - 27, 53.4), (cx - 10, 50.6), (cx + 12, 51), (cx + 29, 54)]), 0.6, 1.1, col=(132, 78, 48), tool=False)     # the ring old tea left
-    s.pen(TT([(cx + 4, 60), (cx + 14, 61.4), (cx + 26, 59.6)]), 0.6, 1.0, col=(132, 78, 48), tool=False)
+    s.pen(TT([(cx - 27, 53.4), (cx - 10, 50.6), (cx + 12, 51), (cx + 29, 54)]), 0.6, 1.1, col=(110, 84, 74), tool=False)     # the ring old tea left
+    s.pen(TT([(cx + 4, 60), (cx + 14, 61.4), (cx + 26, 59.6)]), 0.6, 1.0, col=(110, 84, 74), tool=False)
     s.pen(TT([(cx + 9, 68), (cx + 11, 74)]), 0.6, 0.9, col=(128, 104, 90), tool=False)
     s.pen(TT([(cx + 20, 66), (cx + 19, 72)]), 0.6, 0.9, col=(128, 104, 90), tool=False)
     # ---- the near wall
@@ -171,11 +172,11 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
     ft = s.mask(TT([(cx - 15.6, 102), (cx, 104.4), (cx + 15.6, 102), (cx + 17, 107), (cx + 9, 110.6), (cx - 9, 110.6), (cx - 17, 107)])) & m
     s.put(ft, CLAY[1]); s.put(ft & (np.mgrid[0:H, 0:W][1] > cx + 6), CLAY[2])
     s.pen(TT([(cx - 15.4, 102), (cx - 7, 104), (cx + 7, 104), (cx + 15.4, 102)]), 0.8, 1.2)
-    # a branch of plum brushed on in white slip, the way the potter's own hand would
-    slip, slip2 = (240, 236, 210), (196, 214, 184)
-    s.pen(TT([(cx - 27, 82), (cx - 21, 76), (cx - 16, 74), (cx - 8, 78), (cx - 1, 87), (cx + 7, 92)]), 0.9, 1.5, col=(48, 74, 74), tool=False)
-    s.pen(TT([(cx - 18, 75), (cx - 19, 68), (cx - 15, 63)]), 0.7, 1.1, col=(48, 74, 74), tool=False)
-    s.pen(TT([(cx - 4, 83), (cx - 5, 92), (cx - 9, 96)]), 0.7, 1.1, col=(48, 74, 74), tool=False)
+    # a branch of plum brushed on in thin ink, the way the potter's own hand would
+    slip, slip2 = (140, 114, 98), (166, 140, 116)
+    s.pen(TT([(cx - 27, 82), (cx - 21, 76), (cx - 16, 74), (cx - 8, 78), (cx - 1, 87), (cx + 7, 92)]), 0.9, 1.5, col=INK2, tool=False)
+    s.pen(TT([(cx - 18, 75), (cx - 19, 68), (cx - 15, 63)]), 0.7, 1.1, col=INK2, tool=False)
+    s.pen(TT([(cx - 4, 83), (cx - 5, 92), (cx - 9, 96)]), 0.7, 1.1, col=INK2, tool=False)
     for fx, fy, r in ((cx - 26, 73, 4.2), (cx - 13, 66, 3.6), (cx - 11, 82, 3.4), (cx + 11, 93, 3.4)):
         for q in range(5):
             a = math.radians(-90 + 72 * q + fx * 3)
@@ -183,11 +184,11 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
             pet = s.mask(arc(c0[0], c0[1], r * 0.52, r * 0.52, 0, 360, 12)) & m
             s.put(pet, slip if q in (0, 1, 4) else slip2)
             s.pat |= pet
-        s.put(s.mask(arc(*T((fx, fy)), 0.9, 0.9, 0, 360, 8)), (186, 88, 62))
+        s.put(s.mask(arc(*T((fx, fy)), 0.9, 0.9, 0, 360, 8)), INK)
     for bx, by in ((cx - 15, 60.4), (cx - 9.6, 97), (cx + 3.6, 94.6)):
         s.put(s.mask(arc(*T((bx, by)), 1.5, 1.5, 0, 360, 10)) & m, slip)
     # the lamp on the glaze: one long broken stroke
-    s.pen(TT([(cx - 32.6, 62), (cx - 31, 70), (cx - 27.6, 78)]), 0.7, 1.4, col=(206, 226, 194), tool=False)
+    s.pen(TT([(cx - 32.6, 62), (cx - 31, 70), (cx - 27.6, 78)]), 0.7, 1.4, col=(252, 246, 226), tool=False)
     # ---- cracks run on from the break
     for cr in ([(cx - 1.6, 71), (cx - 7, 73.4), (cx - 6.4, 79), (cx - 13, 87), (cx - 12, 93), (cx - 16, 97)],
                [(cx + 8, 84), (cx + 6.4, 89.6), (cx + 10.6, 95), (cx + 8.6, 101.6)],
@@ -206,7 +207,7 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
     s.pen(TT(arc(cx, 46.9, 35.4, 8.2, 196, 344, 30)), 0.6, 0.9, col=INK2, curve=False, tool=False)
     s.keep |= s.lines & ~before
     s.pen(TT(arc(cx, 49, 38, 10, 180, 92, 16)), 1.0, 1.7, curve=False)
-    s.pen(TT(arc(cx, 51.4, 37.2, 10, 172, 98, 16)), 0.7, 1.1, col=(206, 226, 194), curve=False, tool=False)
+    s.pen(TT(arc(cx, 51.4, 37.2, 10, 172, 98, 16)), 0.7, 1.1, col=(252, 246, 226), curve=False, tool=False)
     s.pen(TT(left), 1.1, 1.9); s.pen(TT(right), 1.1, 2.0)
     s.pen(TT([(cx - 15.4, 102.4)] + foot + [(cx + 15.4, 102.4)]), 1.1, 1.9)
     # ---- the shards: curved bits of wall, glazed outside, raw clay where they broke
@@ -222,7 +223,7 @@ def draw(rock=0.0, hop=((0, 0), (0, 0), (0, 0)), drops=(), ripple=0.0, seed=1):
                 a = math.radians(-90 + 72 * k + math.degrees(r)); f = S(flower)
                 pet = s.mask(arc(f[0] + 2.2 * math.cos(a), f[1] + 1.7 * math.sin(a), 1.6, 1.4, 0, 360, 10)) & mm
                 s.put(pet, slip); s.pat |= pet
-            s.put(s.mask(arc(*S(flower), 0.9, 0.9, 0, 360, 8)), (186, 88, 62))
+            s.put(s.mask(arc(*S(flower), 0.9, 0.9, 0, 360, 8)), INK)
         s.pen([(x, y - 1.2) for x, y in B], 2.2, 2.6, col=CLAY[0], curve=False, tool=False, taper=False)
         s.pen(O, 1.0, 1.7)
         s.pen([O[-1]] + B + [O[0]], 1.0, 1.7, curve=False)
@@ -280,25 +281,26 @@ def strip():
     return a
 
 
-def painted():
-    """the cup for the cover (RGBA, W x OUT_H), in its own colours, a gilt hairline round it to part it
-    from the leather"""
+def tooling(w, h):
+    """the same cup for the cover, in solid gold leaf: the forms are laid in gilt and parted by the bare
+    leather of the pen lines; the inside of the cup and the break are only leather"""
     s = draw(seed=5)
-    a = s.a[TOP:TOP + OUT_H].copy()
-    m = a[..., 3] > 0
-    ring = np.zeros_like(m)
+    t = s.sil | s.lines
+    core = t.copy()
+    for _ in range(3):
+        e = core.copy()
+        for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            e &= np.roll(core, d, ax)
+        core = e
+    g = (t & ~(s.lines & core) & ~s.hole) | s.keep | s.ground
+    ring = s.pat.copy()
     for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
-        ring |= np.roll(m, d, ax)
-    dark = s.ground[TOP:TOP + OUT_H]                    # the dry strokes under it, in gilt on the dark leather
-    ring &= ~m
-    near = np.zeros_like(m)
-    near[dark] = True
-    for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
-        near |= np.roll(dark, d, ax)
-    ring &= ~near
-    a[ring] = (214, 170, 92, 255)
-    a[dark] = (214, 170, 92, 255)
-    return a
+        ring |= np.roll(s.pat, d, ax)
+    g &= ~(ring & ~s.pat & ~s.hole)                    # each blossom parted from the glaze by a hair of leather
+    m = np.zeros((h, w), bool)
+    x0 = (w - W) // 2
+    m[:OUT_H, x0:x0 + W] = g[TOP:TOP + OUT_H]
+    return m
 
 
 if __name__ == '__main__':
