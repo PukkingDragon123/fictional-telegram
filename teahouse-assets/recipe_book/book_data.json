@@ -338,9 +338,9 @@
     0
    ]
   },
-  "traveler": {
+  "broken_cup": {
    "w": 128,
-   "h": 134,
+   "h": 102,
    "rest": 3,
    "frames": 14,
    "fps": 11,

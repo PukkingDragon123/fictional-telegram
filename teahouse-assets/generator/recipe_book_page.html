@@ -649,7 +649,7 @@ function buildBook() {
   SPREADS = sp;
   SHEETS = sp.length - 1;
   BOOK.sections.forEach((s, k) => {
-    TABS.push({ sec: s.id, spread: secSpread[s.id], k, slide: { x: 0, v: 0 }, hover: false, ic: { start: -99 }, thr: { a: 0, v: 0 }, threadCol: s.thread ? `rgb(${s.thread.join(',')})` : null });
+    TABS.push({ sec: s.id, spread: secSpread[s.id], k, slide: { x: 0, v: 0 }, hover: false, ic: { start: -99 } });
     const page = sp[secSpread[s.id]][1];
     page.tab = s.id;
     // the tab is glued round the edge of that leaf: its back shows on the next spread's left page
@@ -660,7 +660,7 @@ function newCard(ing, x, y) { return { ing, x, y, lift: sp(), ang: sp(), shake: 
 
 function titlePage() {
   return [
-    iconOp('traveler', COL_C, 92),
+    iconOp('broken_cup', COL_C, 102),
     txt({ font: 'display', text: "THE TEA MASTER'S", x: COL_X, y: 164, w: COL_W, align: 'center', initial: true }),
     txt({ font: 'display', text: 'LEDGER', x: COL_X, y: 180, w: COL_W, align: 'center' }),
     ornament(200),
@@ -956,7 +956,7 @@ const S = {
   cursorAt: -99, wind: 0, blow: null,
 };
 function ribbonInit() {
-  const n = 9, segl = 5;
+  const n = 9, segl = 3;
   const pts = []; for (let i = 0; i <= n; i++) pts.push({ x: 0, y: i * segl, px: 0, py: i * segl });
   S.ribbon = { pts, segl, kick: 0 };
 }
@@ -1639,10 +1639,6 @@ function simStep(dt) {
   // springs on tabs and cards
   for (const t of TABS) {
     spring(t.slide, t.hover ? 1 : 0, 520, 18, dt);
-    // the loose thread: gravity holds it, the tab's slide and the book's motion and the air fling it
-    const th = t.thr, drive = -t.slide.v * 0.9 - S.bx.v * 0.06 + S.wind * 2.2;
-    th.v += (-60 * th.a - 2.6 * th.v + drive) * dt; th.a += th.v * dt;
-    th.a = clamp(th.a, -1.2, 1.2);
   }
   for (const p of SPREADS[S.spread] || []) if (p) for (const cd of p.cards) {
     spring(cd.lift, cd.hover ? 4 : 0, 380, 15, dt);
@@ -2010,35 +2006,21 @@ function drawCard3D(c, cd, P, live) {
   if (live) S.cardRects.push({ cd, x: x + CM, y: y + CM, w: 98, h: 106 });
 }
 function drawCards(c, p, P, live) { if (p) for (const cd of p.cards) drawCard3D(c, cd, P, live); }
-// ---- cloth tabs: tongues glued round the fore-edge of their leaf, at that leaf's height in the block
+// ---- the markers: flat slips of old dyed paper sewn to the fore-edge of their leaf, at that leaf's height in the block
 function tabAt(c, t, side, xe, z, ox, onPage) {
   const im = IMG['tab_' + t.sec + (side === 'R' ? '' : '_back')]; if (!im) return;
   const mir = side === 'R' ? 1 : -1, v = TAB_Y[t.k];
   const o = proj(mir * xe, v, z, ox);
   const x = Math.floor(side === 'R' ? o[0] - 6 : o[0] - im.width + 6) + Math.round(t.slide.x * 3) * mir, y = Math.floor(o[1]);
-  // its shadow on the board below, away from the lamp
-  const h = Math.max(0, z - BT), s = proj(mir * xe + 0.62 * h, v + 0.31 * h, BT, ox);
+  // flat on the book: only the hair of dark a slip of paper leaves along its lower edge
   const px = side === 'R' ? x + 6 : x, pw = im.width - 6;
-  c.fillStyle = 'rgba(24,10,10,0.26)'; c.fillRect(px + Math.round(s[0] - o[0]), y + Math.round(s[1] - o[1]) + 1, pw, im.height - 2);
+  c.save(); c.beginPath(); c.rect(px, y, pw + 1, im.height + 1); c.clip(); dropShadow(c, im, x, y, 1); c.restore();
   if (onPage) c.drawImage(im, x, y);
   else if (side === 'R') c.drawImage(im, 6, 0, pw, im.height, x + 6, y, pw, im.height);
   else c.drawImage(im, 0, 0, pw, im.height, x, y, pw, im.height);
   const m = BOOK.icons && BOOK.icons['tab_' + t.sec], ic = IMG['ic_tab_' + t.sec];
-  if (side === 'R' && m && ic) c.drawImage(ic, iconFrame(m, t.ic, t.k * 0.29) * m.w, 0, m.w, m.h, x + 7, y + 14, m.w, m.h);
-  tabThread(c, t, side === 'R' ? x + im.width - 2 : x + 1, y + 31, mir);
+  if (side === 'R' && m && ic) c.drawImage(ic, iconFrame(m, t.ic, t.k * 0.29) * m.w, 0, m.w, m.h, x + 6, y + 14, m.w, m.h);
   S.tabRects.push({ t, x: px, y, w: pw, h: im.height });
-}
-function tabThread(c, t, x, y, mir) {
-  // a weft thread come loose from the fray: a short pendulum (it swings when the tab or the book moves)
-  const th = t.thr; if (!th) return;
-  const col = t.threadCol || 'rgb(200,186,150)';
-  c.fillStyle = col;
-  let px = x, py = y;
-  for (let i = 1; i <= 6; i++) {
-    const a = 0.95 + th.a * (0.4 + i * 0.14);           // it hangs out and down, bending more toward its end
-    px += mir * Math.cos(a) * 0.95; py += Math.sin(a) * 0.95;
-    c.fillRect(Math.round(px), Math.round(py), 1, 1);
-  }
 }
 function drawTab3D(c, t, side, p, depth, ox, onPage) {
   const f = clamp(depth / Math.max(1, p.n), 0, 1);
@@ -2403,7 +2385,7 @@ function drawOpen(c, ox) {
     const P = hv.side === 'L' ? PL : PR, [x0, x1, y] = hv.l.ul;
     if (P) { const a = P(x0, y), b = P(x1, y); c.fillStyle = rgb(RED); c.fillRect(a[0], a[1], b[0] - a[0] + 1, 1); }
   }
-  // cloth tabs: deeper leaves' standing out of the fore-edges, then the top leaves' own
+  // markers: deeper leaves' standing out of the fore-edges, then the top leaves' own
   drawTabsUnder(c, ox, closing ? null : pL, pR, leftIdx, rightIdx, new Set(movers.map(s => s.i)));
   if (tabOf(pageL)) drawTab3D(c, tabOf(pageL), 'L', pL, 0, ox, true);
   if (tabOf(pageR)) drawTab3D(c, tabOf(pageR), 'R', pR, 0, ox, true);
@@ -2439,36 +2421,17 @@ function drawClasp(c, ox) {
   c.fillStyle = 'rgba(255,250,224,0.9)'; c.fillRect(gx, gy, 1, 1);
   S.claspRect = { x, y, w: im.width, h: im.height };
 }
-/* ---- the silk ribbon: a rope swinging from the head of the gutter's near end; the band twists as it
-   hangs (its width is the band seen at that twist: the front catches the lamp, the back is deeper red) */
+/* ---- the place ribbon: a flat strip of worn cotton hanging from the head of the gutter's near end. Its
+   drawing is laid along the rope row by row: it sways, but never twists or catches the light */
 function drawRibbon(c, ox) {
-  const r = S.ribbon, T = texOf(IMG.ribbon); if (!T || !r) return;
-  const o = proj(0, PAGE_H - 2, HINGE_Z + 1, ox), ax = o[0], ay = o[1];
-  const tone = (col, row) => { const v = T.d[Math.min(T.h - 1, row) * T.w + col]; return `rgb(${v & 255},${(v >>> 8) & 255},${(v >>> 16) & 255})`; };
-  let acc = 0;
-  for (let i = 0; i < r.pts.length - 1; i++) {
-    const a = r.pts[i], b = r.pts[i + 1];
-    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
-    const sway = Math.atan2(b.x - a.x, b.y - a.y);
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps, x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), row = Math.floor(acc);
-      const tw = acc * 0.05 + 0.5 * Math.sin(S.time * 0.9 + acc * 0.03) + sway * 2.2;
-      const cs = Math.cos(tw), hw = Math.max(0.5, 3 * Math.abs(cs)), ac = Math.abs(cs);
-      const face = cs > 0 ? (ac > 0.75 && Math.sin(tw) < 0 ? 3 : 0) : (ac > 0.4 ? 1 : 2);
-      const x0 = Math.round(ax + x - hw), x1 = Math.round(ax + x + hw), yy = Math.round(ay + y);
-      c.fillStyle = tone(face, row); c.fillRect(x0, yy, Math.max(1, x1 - x0), 1);
-      if (x1 - x0 > 2) { c.fillStyle = tone(2, row); c.fillRect(x1 - 1, yy, 1, 1); }
-      acc += 1;
-    }
-  }
-  // the fishtail end, frayed: loose silk threads trail from it and swing behind as it moves
-  const e = r.pts[r.pts.length - 1], e0 = r.pts[r.pts.length - 2];
-  const ex = Math.round(ax + e.x), ey = Math.round(ay + e.y), sw = clamp(((e.x - e.px) - (e0.x - e0.px)) * 6 + (e.x - e0.x) * 0.25, -1.6, 1.6);
-  c.fillStyle = tone(2, 0); c.fillRect(ex - 2, ey, 1, 2); c.fillRect(ex + 1, ey, 1, 2);
-  const TH = [[-2, 4, 2], [-1, 3, 0], [1, 5, 1], [2, 3, 3]];
-  for (const [x0, len, tn] of TH) {
-    c.fillStyle = tone(tn, 0);
-    for (let k = 1; k <= len; k++) c.fillRect(ex + x0 - Math.round(sw * k * k / (len * len) * 2), ey + 1 + k, 1, 1);
+  const r = S.ribbon, im = IMG.ribbon; if (!im || !r) return;
+  const o = proj(0, PAGE_H - 2, HINGE_Z + 1, ox), n = r.pts.length - 1, len = n * r.segl;
+  let last = null;
+  for (let row = 0; row < im.height; row++) {
+    const u = row / im.height * len / r.segl, i = Math.min(n - 1, Math.floor(u)), k = u - i, a = r.pts[i], b = r.pts[i + 1];
+    const x = Math.round(o[0] + lerp(a.x, b.x, k)) - (im.width >> 1), y = Math.round(o[1] + lerp(a.y, b.y, k));
+    for (let yy = last === null ? y : Math.min(y, last + 1); yy <= y; yy++) c.drawImage(im, 0, row, im.width, 1, x, yy, im.width, 1);
+    last = y;
   }
 }
 /* ---- the brew station behind the book: drawn from its own scene.json (layers, sprite sheets, additive

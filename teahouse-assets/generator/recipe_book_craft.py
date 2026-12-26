@@ -1,5 +1,5 @@
 """Hand-made parts of the tea master's ledger as a physical object: the painted mount, the specimen
-card stock, the ruled thumbnail frames, the cloth tabs, the edges of boards and page block (for the 3D
+card stock, the ruled thumbnail frames, the edges of boards and page block (for the 3D
 book), the brass clasp, paper pop-ups and the desk the book lies on.
 
 All painted at native density with the brush helpers (recipe_book_brush): uneven washes, hand-ruled
@@ -232,67 +232,6 @@ def thumb_frame(rng=None):
     return a
 
 
-# ===================================================================================== cloth tabs
-def tab(ramp, icon_mask=None):
-    """A cloth tongue glued round the fore-edge (x < 6 lies on the page, the fold at x = 6, the rest
-    stands off the edge): woven cloth with a soft weave, the crease of the fold lit on its upper lip, a
-    darker underside showing its thickness along the bottom, a rounded tip catching the lamp, a stitched
-    glue line; the section's emblem embroidered in cream."""
-    TW = 18
-    W, H = TW + 6, 46
-    rng = random.Random(zlib.crc32(ramp.encode()) % 997)
-    X, Y = _g(W, H)
-    a = P.canvas(W, H)
-    cols = P.R(ramp)
-    n = len(cols)
-    m = (X > 0) & (Y > 0.5) & (Y < H - 1.5)
-    tip = (X > W - 4) & ((Y < 3.5) | (Y > H - 5.5))
-    for cy in (3.5, H - 5.5):
-        m &= ~(tip & (np.hypot(X - (W - 4), Y - cy) > 3.5) & (np.abs(Y - cy) > 0) & ((Y - cy) * (1 if cy > 10 else -1) > 0))
-    # cloth value: lit toward the lamp (upper left), a roll across the tongue, weave texture
-    v = 0.55 - 0.18 * (Y / H) + 0.1 * np.exp(-((X - 9.5) / 2.2) ** 2) - 0.12 * np.clip((X - (W - 5)) / 4, 0, 1)
-    weave = ((np.floor(X) + np.floor(Y)) % 2) * 0.06 + 0.05 * P.vnoise(W, H, 2.2, rng, 1)
-    v = v + weave
-    v -= 0.22 * (X < 6)                      # the flap glued on the page, in the shadow of the fold
-    lo, hi = 0, min(n - 1, 4)
-    rgb, _ = P.quant(np.clip(v, 0, 0.999), ramp, lo, hi, dither=0.0)
-    P.put(a, m, rgb)
-    # thickness: the cloth's underside shows along the bottom edge
-    P.put(a, m & (Y > H - 3.5) & (X >= 6), tuple(cols[0]))
-    # the crease at the fore-edge: a lit lip then a dark fold
-    P.put(a, m & (np.abs(X - 6.5) < 0.5), tuple(cols[0]))
-    P.put(a, m & (np.abs(X - 7.5) < 0.5) & (Y < H - 4), tuple(cols[min(n - 1, 4)]))
-    # stitching along the glue line on the page
-    st = m & (np.abs(X - 3.5) < 0.6) & (np.floor(Y) % 4 == 1) & (Y > 3) & (Y < H - 4)
-    P.put(a, st, P.C('parch', 6))
-    if icon_mask is not None:
-        S = icon_mask.shape[0]
-        ox, oy = 7 + (TW - S) // 2, (H - S) // 2 - 1
-        sub = np.zeros((H, W), bool)
-        sub[oy:oy + S, ox:ox + S] = icon_mask
-        P.put(a, P.shift(sub, 1, 1) & ~sub & m, tuple(cols[0]))
-        thread = sub & m
-        # drawn on the cloth in cream ink with a pen: the ink sits thicker in a few places
-        P.put(a, thread, P.C('parch', 7))
-        P.put(a, thread & (P.vnoise(W, H, 1.6, rng, 1) > 0.35), P.C('parch', 6))
-    e = m & ~P.erode(m, 1)
-    P.put(a, e & (X > 1), tuple(cols[0]))
-    # the end has frayed: the weave unravels in a ragged fringe, a few loose weft threads out past it
-    fr = random.Random(zlib.crc32(ramp.encode()) % 991 + 7)
-    for y in range(2, H - 3):
-        cut = fr.choice((0, 1, 1, 2, 2, 3))
-        if y < 5 or y > H - 7:
-            cut = max(cut, 2)
-        a[y, W - cut:] = 0
-        if cut and fr.random() < 0.3:
-            a[y, W - cut - 1, :3] = cols[min(n - 1, 3)]
-        elif fr.random() < 0.18 and cut < 3 and a[y, W - cut - 1, 3]:
-            a[y, W - cut - 1, :3] = cols[0]
-    for y in (fr.randint(10, 18), fr.randint(26, 36)):
-        a[y, W - 3:] = (*cols[min(n - 1, 3)], 255)
-    return a
-
-
 # ===================================================================================== 3D book parts
 def block_edge(n_leaves=40, length=310, rng=None):
     """The page block's edge seen side on (fore-edge and near face): one column per leaf (top leaf
@@ -399,21 +338,6 @@ def clasp():
     P.put(a, hole, P.C('brass', 0))
     P.put(a, P.shift(hole, 1, 1) & ~hole & dome, P.C('brass', 5))
     return P.finish(a, 2, 1, 0)
-
-
-def ribbon(rng=None, w=6, h=120):
-    """The silk ribbon, front (lit red) and back (deeper) in one strip: column 0 the front's
-    tone along the length (shaded by the JS from the twist), column 1 the back."""
-    rng = rng or random.Random(59)
-    a = P.canvas(4, h)
-    for y in range(h):
-        sheen = (y % 7) in (0, 1)
-        a[y, 0, :3] = P.C('rubric', 4 if sheen else 3)
-        a[y, 1, :3] = P.C('rubric', 2)
-        a[y, 2, :3] = P.C('rubric', 1)
-        a[y, 3, :3] = P.C('rubric', 5)
-        a[y, :, 3] = 255
-    return a
 
 
 # ===================================================================================== pop-ups

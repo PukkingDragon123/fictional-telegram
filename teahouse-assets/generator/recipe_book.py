@@ -32,7 +32,8 @@ import recipe_book_ingredients as I    # noqa: E402
 import recipe_book_ui as UI            # noqa: E402
 import recipe_book_craft as C          # noqa: E402
 import recipe_book_hand as HD          # noqa: E402
-import recipe_book_traveler as TR      # noqa: E402
+import recipe_book_cup as TR           # noqa: E402
+import recipe_book_marks as MK         # noqa: E402
 import recipe_book_photos as PH        # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -516,7 +517,7 @@ def build_assets():
     save(C.board_edge(A.BOARD_W, corners=(True, False)), 'board_edge_L.png')
     save(C.board_edge(A.BOARD_W, random.Random(45), corners=(False, True)), 'board_edge_R.png')
     save(C.spine_tex(A.BOARD_H, 24), 'spine.png')
-    save(C.ribbon(), 'ribbon.png')
+    save(MK.ribbon(), 'ribbon.png')
     save(A.wax_seal(rng), 'seal.png')
     save(A.cursor(rng), 'cursor.png')
     save(C.clasp(), 'clasp.png')
@@ -530,9 +531,9 @@ def build_assets():
             os.remove(os.path.join(OUT, f))
     ICON_META.clear()
     ICON_META.update(IC.export(os.path.join(OUT, 'icons'), SECTIONS))
-    # the title page's traveller: the same kind of strip, bigger, washed in colour
-    save(TR.strip(), 'icons/traveler.png')
-    ICON_META['traveler'] = {'w': TR.W, 'h': TR.H, 'rest': TR.REST, 'frames': TR.ACT, 'fps': TR.FPS, 'rest_fps': IC.REST_FPS}
+    # the title page's broken teacup: the same kind of strip, bigger, washed in colour
+    save(TR.strip(), 'icons/broken_cup.png')
+    ICON_META['broken_cup'] = {'w': TR.W, 'h': TR.OUT_H, 'rest': TR.REST, 'frames': TR.ACT, 'fps': TR.FPS, 'rest_fps': IC.REST_FPS}
     with open(os.path.join(OUT, 'icons', 'icons.json'), 'w') as f:
         json.dump(ICON_META, f, indent=1)
     card, win = C.card()
@@ -544,9 +545,9 @@ def build_assets():
     vals, cnt = np.unique(tw, axis=0, return_counts=True)
     thumb_bg = tuple(int(v) for v in vals[cnt.argmax()])
     for s in SECTIONS:
-        save(C.tab(s['cloth'], None), f"tab_{s['id']}.png")          # its emblem is drawn live (icons/tab_*.png)
-        # the same strip of cloth seen from behind once its leaf is turned: no stamping, mirrored
-        save(C.tab(s['cloth'], None)[:, ::-1].copy(), f"tab_{s['id']}_back.png")
+        save(MK.slip(s['cloth']), f"tab_{s['id']}.png")              # its emblem is drawn live (icons/tab_*.png)
+        # the same slip seen from behind once its leaf is turned
+        save(MK.slip(s['cloth'], back=True), f"tab_{s['id']}_back.png")
     cups = {}
     for r in RECIPES:
         cups[r['id']] = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'])

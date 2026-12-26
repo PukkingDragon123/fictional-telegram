@@ -1076,19 +1076,10 @@ def strip(name, **kw):
 
 
 def tab_strip(name, ramp):
-    """The section's emblem drawn on its cloth tab in cream ink, with a darker shadow of the cloth."""
-    cream, cream_l = P.C('parch', 7), P.C('parch', 5)
-    fr, fps = frames(name, k=0.74, W=16, H=16, ink=cream, light=cream_l, washes=False, o=(0.4, 0.2))
-    shade = tuple(int(v) for v in P.R(ramp)[0])
-    out = []
-    for f in fr:
-        m = f[..., 3] > 0
-        sh = P.shift(m, 1, 1) & ~m
-        g = f.copy()
-        g[sh, :3] = shade
-        g[sh, 3] = 255
-        out.append(g)
-    return np.concatenate(out, 1), {'w': 16, 'h': 16, 'rest': 3, 'frames': len(fr) - 3, 'fps': fps, 'rest_fps': REST_FPS}
+    """The section's emblem drawn on its paper marker in brown-black ink: flat, no shadow."""
+    import recipe_book_marks as MK
+    fr, fps = frames(name, k=0.74, W=16, H=16, ink=MK.INK, light=MK.INK2, washes=False, o=(0.4, 0.2))
+    return np.concatenate(fr, 1), {'w': 16, 'h': 16, 'rest': 3, 'frames': len(fr) - 3, 'fps': fps, 'rest_fps': REST_FPS}
 
 
 # ------------------------------------------------------------------------------------ the cursor
