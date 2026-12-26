@@ -510,17 +510,12 @@ def build_assets():
             save(pg, f'paper_{side}{j}.png')
             save(under, f'under_{side}{j}.png')
             PAPERS[f'paper_{side}{j}'] = {'under': f'under_{side}{j}', 'holes': holes}
-    # the 3D book's own faces: gilt page edges (fore-edge: a column per leaf; near face: a row per
-    # leaf), the boards' cut edges with their brass corners, the round of the spine
+    # the gilt edges of the leaves below, a column per leaf
     save(C.block_edge(40, 310), 'block_edge.png')
-    save(C.block_edge(40, A.PAGE_W, random.Random(44)).transpose(1, 0, 2).copy(), 'block_near.png')
-    save(C.board_edge(A.BOARD_W, corners=(True, False)), 'board_edge_L.png')
-    save(C.board_edge(A.BOARD_W, random.Random(45), corners=(False, True)), 'board_edge_R.png')
-    save(C.spine_tex(A.BOARD_H, 24), 'spine.png')
     save(MK.ribbon(), 'ribbon.png')
     save(A.wax_seal(rng), 'seal.png')
     save(A.cursor(rng), 'cursor.png')
-    save(C.clasp(), 'clasp.png')
+    save(MK.clasp(), 'clasp.png')
     save(C.plate_frame(176, 192), 'plate_frame.png')
     tf = C.thumb_frame()
     save(tf, 'thumb_frame.png')
@@ -580,25 +575,12 @@ def build_assets():
             if mode in ('card', 'thumb'):
                 bg = win_bg if mode == 'card' else thumb_bg
                 save(UI.deboss(a, bg, mark=(mode == 'card')), f"ing/{ing['id']}_{mode}_blot.png")
-    # paper pop-ups: a few big die-cut pieces that stand up out of the gutter on the spreads that keep a
-    # clear zone for them (title, section openers, brews), each painted at the size it is shown
-    for key, spec in POPUPS.items():
-        if 'cup' in spec:
-            r = next(r for r in RECIPES if r['id'] == spec['cup'])
-            art = cup(random.Random(r['id']), r['tea'][0], r['tea'][1], r['glaze'], S=spec['S'])
-        else:
-            cut = PH.cutout if spec.get('photo') and PH.has(spec['ing']) else I.popup_art
-            art = cut(spec['ing'], spec['h'], spec['max_w'])
-        front, back, x0 = C.popup_piece(art, spec['cx'], reach=spec.get('reach', 9))
-        save(front, f'popup_{key}.png')
-        save(back, f'popup_{key}_back.png')
-        POPUP_X0[key] = x0
     # assets of earlier looks that nothing draws any more
     for f in os.listdir(OUT):
         if f.startswith(('doodle_', 'tape_', 'pin_')) or f in ('plate_mount.png', 'icon_kettle.png', 'icon_mortar.png',
                                                              'stack_near.png'):
             os.remove(os.path.join(OUT, f))
-        elif f.startswith('popup_') and f[6:].replace('_back', '').replace('.png', '') not in POPUPS:
+        elif f.startswith('popup_') or f in ('block_near.png', 'board_edge_L.png', 'board_edge_R.png', 'spine.png'):
             os.remove(os.path.join(OUT, f))
     for f in os.listdir(os.path.join(OUT, 'ing')):
         if '_popup' in f:
@@ -607,17 +589,6 @@ def build_assets():
 
 
 DESK_PAD = 6
-# the pop-ups: what each is painted from, how big (px, shown 1:1), where its art stands (cx: page px from
-# the gutter, negative = left) and its base line (v: page row). Each spread lays out round its zone.
-POPUPS = {
-    'title': {'ing': 'sencha', 'h': 104, 'max_w': 104, 'cx': -38, 'v': 282, 'reach': 5},
-    'leaves': {'ing': 'sencha_whole', 'photo': True, 'h': 52, 'max_w': 124, 'cx': 0, 'v': 290},
-    'blossoms': {'ing': 'osmanthus', 'photo': True, 'h': 56, 'max_w': 124, 'cx': 0, 'v': 290},
-    'forest': {'ing': 'lantern_cap', 'photo': True, 'h': 54, 'max_w': 124, 'cx': 0, 'v': 290},
-    'brews': {'cup': 'hearthside', 'S': 2.0, 'cx': -52, 'v': 287, 'reach': 5},
-}
-POPUP_X0 = {}
-
 
 def blank_cup():
     """The empty recipe slot: a clean teacup-and-saucer silhouette blind-stamped into the page with a
@@ -730,13 +701,6 @@ def data(card_window):
             'background_dim': 0.0,
             'scene_dim': 0.42,
             'scene_dim_note': 'how much a scene.json background is dimmed while the ledger is held up',
-            'popups': {k: {'image': f'popup_{k}.png', 'back': f'popup_{k}_back.png', 'x': POPUP_X0.get(k, 0),
-                           'v': v['v']} for k, v in POPUPS.items()},
-            'popups_note': 'the paper pieces that stand up out of the gutter when a spread lands: the title '
-                           'spread, each section opener and the brews. image/back: the die-cut piece (back = '
-                           'seen from behind); x: page px of its left column from the gutter (negative = over '
-                           'the left page); v: the page row its base stands on. Remove an entry to leave that '
-                           'spread flat.',
             'scale': 'auto',
             'start_open': False,
         },

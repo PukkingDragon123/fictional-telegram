@@ -7,39 +7,6 @@
   "background_dim": 0.0,
   "scene_dim": 0.42,
   "scene_dim_note": "how much a scene.json background is dimmed while the ledger is held up",
-  "popups": {
-   "title": {
-    "image": "popup_title.png",
-    "back": "popup_title_back.png",
-    "x": -94,
-    "v": 282
-   },
-   "leaves": {
-    "image": "popup_leaves.png",
-    "back": "popup_leaves_back.png",
-    "x": -39,
-    "v": 290
-   },
-   "blossoms": {
-    "image": "popup_blossoms.png",
-    "back": "popup_blossoms_back.png",
-    "x": -31,
-    "v": 290
-   },
-   "forest": {
-    "image": "popup_forest.png",
-    "back": "popup_forest_back.png",
-    "x": -37,
-    "v": 290
-   },
-   "brews": {
-    "image": "popup_brews.png",
-    "back": "popup_brews_back.png",
-    "x": -98,
-    "v": 287
-   }
-  },
-  "popups_note": "the paper pieces that stand up out of the gutter when a spread lands: the title spread, each section opener and the brews. image/back: the die-cut piece (back = seen from behind); x: page px of its left column from the gutter (negative = over the left page); v: the page row its base stands on. Remove an entry to leave that spread flat.",
   "scale": "auto",
   "start_open": false
  },

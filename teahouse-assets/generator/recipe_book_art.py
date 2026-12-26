@@ -470,8 +470,7 @@ def cover_front(seed=7):
     m = WR.worn_board_shape(W, H, random.Random(seed + 500))
     X, Y = P.grid(W, H)
     v = leather_field(W, H, rng)
-    # a padded board: gently domed, lit from the upper left
-    v += 0.10 * (1 - ((X - W * 0.42) / W) ** 2 - ((Y - H * 0.4) / H) ** 2)
+    v += 0.06
     # rubbed edges and corners: lighter, toward suede
     ed = np.minimum(np.minimum(X, W - X), np.minimum(Y, H - Y))
     rub = np.exp(-ed / 5.0) * (0.5 + 0.5 * P.vnoise(W, H, 9, rng, 2))
@@ -499,16 +498,13 @@ def cover_front(seed=7):
     tool_gilt(a, gf & m, wear, rng)
     for (cx_, cy_, sx, sy) in ((20, 20, 1, 1), (W - 21, 20, -1, 1), (20, H - 21, 1, -1), (W - 21, H - 21, -1, -1)):
         corner_sprig(a, cx_, cy_, sx, sy, rng, wear)
-    # the crest: the broken teacup, laid in gold leaf, no roundel
+    # the crest: the broken teacup, painted on the leather in its own colours, rubbed off in specks
     import recipe_book_cup as TR
     CW = 132
-    cl = TR.tooling(CW, TR.OUT_H)
-    ccx, ccy = int(W * 0.5 - CW / 2) + 2, int(H * 0.40 - CW / 2)
-    crest = np.zeros((H, W), bool)
-    crest[ccy + 26:ccy + 26 + TR.OUT_H, ccx:ccx + CW] = cl
-    # the finisher's tools do not quite meet: a pixel dropped here and there along the long runs
-    crest &= ~((P.vnoise(W, H, 1.2, rng, 1) > 0.78) & ~P.dilate(P.erode(crest, 0), 0))
-    tool_gilt(a, crest & m, wear * 0.85, rng)
+    cup = TR.painted()
+    ccx, ccy = int(W * 0.5 - TR.W / 2) + 2, int(H * 0.40 - CW / 2)
+    on = (cup[..., 3] > 0) & ~(P.vnoise(TR.W, TR.OUT_H, 1.2, rng, 1) > 0.80)
+    a[ccy + 26:ccy + 26 + TR.OUT_H, ccx:ccx + TR.W][on] = cup[on]
     # title block: each letter struck with its own tool, by hand
     import recipe_book_brush as BR
     nib = [BR.nib_glyphs(v) for v in (0, 1, 2)]

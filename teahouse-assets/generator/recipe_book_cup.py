@@ -280,26 +280,25 @@ def strip():
     return a
 
 
-def tooling(w, h):
-    """the same cup for the cover, in solid gold leaf: the forms are laid in gilt and parted by the bare
-    leather of the pen lines; the inside of the cup and the break are only leather"""
+def painted():
+    """the cup for the cover (RGBA, W x OUT_H), in its own colours, a gilt hairline round it to part it
+    from the leather"""
     s = draw(seed=5)
-    t = s.sil | s.lines
-    core = t.copy()
-    for _ in range(3):
-        e = core.copy()
-        for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
-            e &= np.roll(core, d, ax)
-        core = e
-    g = (t & ~(s.lines & core) & ~s.hole) | s.keep | s.ground
-    ring = s.pat.copy()
+    a = s.a[TOP:TOP + OUT_H].copy()
+    m = a[..., 3] > 0
+    ring = np.zeros_like(m)
     for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
-        ring |= np.roll(s.pat, d, ax)
-    g &= ~(ring & ~s.pat & ~s.hole)                    # each blossom parted from the glaze by a hair of leather
-    m = np.zeros((h, w), bool)
-    x0 = (w - W) // 2
-    m[:OUT_H, x0:x0 + W] = g[TOP:TOP + OUT_H]
-    return m
+        ring |= np.roll(m, d, ax)
+    dark = s.ground[TOP:TOP + OUT_H]                    # the dry strokes under it, in gilt on the dark leather
+    ring &= ~m
+    near = np.zeros_like(m)
+    near[dark] = True
+    for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        near |= np.roll(dark, d, ax)
+    ring &= ~near
+    a[ring] = (214, 170, 92, 255)
+    a[dark] = (214, 170, 92, 255)
+    return a
 
 
 if __name__ == '__main__':
@@ -312,6 +311,3 @@ if __name__ == '__main__':
     for i in range(n):
         f = im.crop((i * W, 0, (i + 1) * W, Hh)); o.paste(f, ((i % 6) * W, (i // 6) * Hh), f)
     o.resize((W * 12, Hh * 6), 0).save(sys.argv[1] + 'cup_strip.png')
-    f = Image.new('RGB', (W * 2, Hh), (242, 228, 192)); g = im.crop((0, 0, W, Hh)); f.paste(g, (0, 0), g)
-    t = tooling(W, Hh); b = np.array(f); b[:, W:] = (96, 40, 34); b[:, W:][t] = (226, 180, 84)
-    Image.fromarray(b).resize((W * 10, Hh * 5), 0).save(sys.argv[1] + 'cup_big.png')

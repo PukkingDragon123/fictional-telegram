@@ -152,6 +152,31 @@ def ribbon():
     return a
 
 
+def clasp():
+    """The strap's end that closes the book: a flat bit of worn leather, a flat brass stud, inked."""
+    rows = ["....####################..",
+            "..##LLLLLLLLLLLLLLLLLLLL#.",
+            ".#LLLLLLLLLLLLLLLLLLLLLLL#",
+            ".#LsLsLsLsLsLsLL####LLLLL#",
+            "#LLLLLLLLLLLLLL#BBBB#LLLL#",
+            "#LLLLwLLLLLLLL#BBBBBB#LLL#",
+            "#LLwwLLLLLLLLL#BB##BB#LLL#",
+            "#LLLLLLLLLLLLL#BB##BB#LLL#",
+            "#LLLLLLLLLLwLL#BbbBBB#LLL#",
+            "#LLLLLLLLLLLLLL#bbbB#LLLL#",
+            ".#LsLsLsLsLsLsLL####LLLLL#",
+            ".#LLLLLLLLLLLLLLLLLLLLLLL#",
+            "..##LLLLLLLLLLLLLLLLLLLL#.",
+            "....####################.."]
+    pal = {'#': INK, 'L': (134, 74, 52), 's': (214, 186, 136), 'w': (164, 104, 74), 'B': (206, 164, 88), 'b': (160, 120, 64)}
+    a = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in pal:
+                a[y, x] = (*pal[ch], 255)
+    return a
+
+
 if __name__ == '__main__':
     import sys
     o = Image.new('RGB', (150, 100), (52, 34, 28))
