@@ -116,6 +116,33 @@ const BIG = {
   6: ['.kkk.', 'kk...', 'kk...', 'kkkk.', 'kk.kk', 'kk.kk', '.kkk.'], 7: ['kkkkk', '...kk', '...kk', '..kk.', '..kk.', '.kk..', '.kk..'],
   8: ['.kkk.', 'kk.kk', 'kk.kk', '.kkk.', 'kk.kk', 'kk.kk', '.kkk.'], 9: ['.kkk.', 'kk.kk', 'kk.kk', '.kkkk', '...kk', '...kk', '.kkk.'],
 };
+// [v40 hud] 4x6 caps + digits: the countdown plaque and the calendar card's weekday (clear at 2x)
+const MF = {
+  0: ['.kk.', 'k..k', 'k..k', 'k..k', 'k..k', '.kk.'], 1: ['.k.', 'kk.', '.k.', '.k.', '.k.', 'kkk'], 2: ['.kk.', 'k..k', '..k.', '.k..', 'k...', 'kkkk'],
+  3: ['kkk.', '...k', '.kk.', '...k', '...k', 'kkk.'], 4: ['k..k', 'k..k', 'kkkk', '...k', '...k', '...k'], 5: ['kkkk', 'k...', 'kkk.', '...k', '...k', 'kkk.'],
+  6: ['.kk.', 'k...', 'kkk.', 'k..k', 'k..k', '.kk.'], 7: ['kkkk', '...k', '..k.', '..k.', '.k..', '.k..'], 8: ['.kk.', 'k..k', '.kk.', 'k..k', 'k..k', '.kk.'],
+  9: ['.kk.', 'k..k', 'k..k', '.kkk', '...k', '.kk.'],
+  h: ['k...', 'k...', 'kkk.', 'k..k', 'k..k', 'k..k'], m: ['.....', 'kk.k.', 'k.k.k', 'k.k.k', 'k.k.k', 'k.k.k'],
+  M: ['k...k', 'kk.kk', 'k.k.k', 'k...k', 'k...k', 'k...k'], O: ['.kk.', 'k..k', 'k..k', 'k..k', 'k..k', '.kk.'], N: ['k..k', 'kk.k', 'k.kk', 'k..k', 'k..k', 'k..k'],
+  T: ['kkkkk', '..k..', '..k..', '..k..', '..k..', '..k..'], U: ['k..k', 'k..k', 'k..k', 'k..k', 'k..k', '.kk.'], E: ['kkkk', 'k...', 'kkk.', 'k...', 'k...', 'kkkk'],
+  W: ['k...k', 'k...k', 'k...k', 'k.k.k', 'kk.kk', 'k...k'], D: ['kkk.', 'k..k', 'k..k', 'k..k', 'k..k', 'kkk.'], H: ['k..k', 'k..k', 'kkkk', 'k..k', 'k..k', 'k..k'],
+  F: ['kkkk', 'k...', 'kkk.', 'k...', 'k...', 'k...'], R: ['kkk.', 'k..k', 'kkk.', 'k.k.', 'k..k', 'k..k'], I: ['kkk', '.k.', '.k.', '.k.', '.k.', 'kkk'],
+  S: ['.kkk', 'k...', '.kk.', '...k', '...k', 'kkk.'], A: ['.kk.', 'k..k', 'k..k', 'kkkk', 'k..k', 'k..k'], Z: ['kkkk', '...k', '..k.', '.k..', 'k...', 'kkkk'],
+  '!': ['k', 'k', 'k', 'k', '.', 'k'],
+};
+// [v40 hud] 6x9 date digits with 2 px stems (the calendar card's big date)
+const DT = {
+  0: ['.kkkk.', 'kk..kk', 'kk..kk', 'kk..kk', 'kk..kk', 'kk..kk', 'kk..kk', 'kk..kk', '.kkkk.'],
+  1: ['..kk', '.kkk', 'kkkk', '..kk', '..kk', '..kk', '..kk', '..kk', '..kk'],
+  2: ['.kkkk.', 'kk..kk', '....kk', '....kk', '...kk.', '..kk..', '.kk...', 'kk....', 'kkkkkk'],
+  3: ['kkkkk.', '....kk', '....kk', '....kk', '.kkkk.', '....kk', '....kk', '....kk', 'kkkkk.'],
+  4: ['...kk.', '..kkk.', '.k.kk.', 'k..kk.', 'kkkkkk', '...kk.', '...kk.', '...kk.', '...kk.'],
+  5: ['kkkkkk', 'kk....', 'kk....', 'kkkkk.', '....kk', '....kk', '....kk', 'kk..kk', '.kkkk.'],
+  6: ['.kkkk.', 'kk....', 'kk....', 'kkkkk.', 'kk..kk', 'kk..kk', 'kk..kk', 'kk..kk', '.kkkk.'],
+  7: ['kkkkkk', '....kk', '....kk', '...kk.', '...kk.', '..kk..', '..kk..', '..kk..', '..kk..'],
+  8: ['.kkkk.', 'kk..kk', 'kk..kk', 'kk..kk', '.kkkk.', 'kk..kk', 'kk..kk', 'kk..kk', '.kkkk.'],
+  9: ['.kkkk.', 'kk..kk', 'kk..kk', 'kk..kk', '.kkkkk', '....kk', '....kk', '....kk', '.kkkk.'],
+};
 const glyphW = (font, ch) => (font[ch] ? font[ch][0].length : 2);
 export function textW(s, font = TF) { let w = 0; for (const ch of String(s)) w += (ch === ' ' ? 2 : glyphW(font, ch)) + 1; return Math.max(0, w - 1); }
 export function drawText(b, s, x, y, col, font = TF) {
@@ -130,7 +157,11 @@ export function drawText(b, s, x, y, col, font = TF) {
 }
 // the old dial's engraved Roman numerals
 const RN = { X: ['k.k', 'k.k', '.k.', 'k.k', 'k.k'], V: ['k.k', 'k.k', 'k.k', 'k.k', '.k.'], I: ['k', 'k', 'k', 'k', 'k'] };
-export { TF, BIG, RN };
+export { TF, BIG, RN, MF, DT };
+// [v40 hud] a real 12-hour watch: the hour hand turns twice a day, 12 at the top
+export const ang12 = (h) => ((((h % 12) + 12) % 12) / 12) * TAU;
+// the schedule track shows the working day (6 AM .. 6 PM) once round the dial
+const dayHour = (p) => (p < 6 ? p + 12 : p);
 
 // ---------------------------------------------------------------- little sprites
 export const SPR = {
@@ -186,16 +217,17 @@ export function geometry(size) {
       ap: { w: 11, h: 7, y: -9 }, pl: { y: 2, h: 7 },
       hands: { hour: 8, min: 12, sec: 12 },
       chainTop: 0, bowY: 14, bowRx: 6, bowRy: 5, legY: 18, crown: { w: 9, y0: 13, y1: 17 }, pend: { w: 5, y0: 18, y1: 19 },
-      tag: { w: 13, h: 7 }, card: { w: 16, h: 19 }, bell: SPR.bellS, link: [SPR.linkFS, SPR.linkES], swivelY: 7,
+      tag: { w: 13, h: 7 }, card: { w: 17, h: 19 }, bell: SPR.bellS, link: [SPR.linkFS, SPR.linkES], swivelY: 7,
     };
   }
   return {
-    size: 'L', W: 104, H: 104, cx: 62, cy: 60, R: 32, band: 4, knurl: 2, rd: 24.5,
-    trk: 3, tickR: 20, lidA: 13, rw: 11,
-    ap: { w: 15, h: 9, y: -13 }, pl: { y: 5, h: 7 },
-    hands: { hour: 13, min: 19, sec: 20 },
+    // [v40 hud] bigger case (R 32 -> 36) so the dial has room for clear numerals
+    size: 'L', W: 118, H: 118, cx: 69, cy: 64, R: 36, band: 4, knurl: 2, rd: 28.5,
+    trk: 2, tickR: 24, lidA: 15, rw: 13,
+    ap: { w: 15, h: 9, y: -13 }, pl: { y: 4, h: 9 },
+    hands: { hour: 14, min: 22, sec: 23 },
     chainTop: 0, bowY: 20, bowRx: 8, bowRy: 7, legY: 25, crown: { w: 11, y0: 18, y1: 24 }, pend: { w: 7, y0: 25, y1: 27 },
-    tag: { w: 15, h: 8 }, card: { w: 17, h: 25 }, bell: SPR.bell, link: [SPR.linkF, SPR.linkE], swivelY: 10,
+    tag: { w: 15, h: 8 }, card: { w: 21, h: 31 }, bell: SPR.bell, link: [SPR.linkF, SPR.linkE], swivelY: 10,
   };
 }
 
@@ -277,12 +309,13 @@ export function buildDial(G, sections, dayOff) {
     const lit = (dx * LX + dy * LY) / rd;
     if (r > tr0) {
       // the day's schedule as candy enamel inlays, a dark seam between sections
-      const hr = mod24((ang / TAU) * 24 + 12);
+      const hr = dayHour((ang / TAU) * 12); // [v40 hud] the working day once round the 12-hour dial
       const sec = dayOff ? { kind: 'off' } : secAt(sections, hr);
       const k = KIND[sec?.kind] || [P.e2, P.e3];
       let seam = false;
       for (const hb of bounds) {
-        let da = Math.abs(((hourAngle(hb) - ang + Math.PI) % TAU + TAU) % TAU - Math.PI);
+        if (hb < 6 || hb > 18) continue; // [v40 hud] only the day's seams
+        let da = Math.abs(((ang12(hb) - ang + Math.PI) % TAU + TAU) % TAU - Math.PI);
         if (da * r < 0.55) { seam = true; break; }
       }
       const u = (rd - r) / trk;
@@ -298,35 +331,41 @@ export function buildDial(G, sections, dayOff) {
     else if (lit < -0.55 + (bay(x, y) - 0.5) * 0.14) c = P.e2;
     b.set(x, y, c);
   }
-  // hour ticks round the inside of the track
-  for (let h = 0; h < 24; h++) {
-    const a = hourAngle(h), major = h % 3 === 0, quarter = h % 6 === 0;
-    if (!L && !major) continue;
-    if (!L && (h === 3 || h === 21)) continue; // the countdown plaque's corners live there
-    const len = L ? (quarter ? 3 : major ? 2 : 1) : (quarter ? 2 : 1);
+  // [v40 hud] a proper 12-hour railway dial: a minute track (60 dots, the fives as short bars), bold
+  // tapered batons at the hours and big black-enamel numerals at 12, 3, 6 and 9 (with an engraved
+  // 1 px shadow so they sit in the enamel)
+  const pol = (a, rr) => [cx + Math.sin(a) * rr, cy - Math.cos(a) * rr];
+  const dot = (a, rr, c) => { const [x, y] = pol(a, rr); b.set(x, y, c); };
+  for (let m = 0; m < 60; m++) {
+    const a = (m / 60) * TAU;
+    if (m % 5) { if (L) dot(a, G.tickR + 0.5, P.kl); continue; }
+    const h = m / 5;
+    if (h % 3 === 0) { dot(a, G.tickR + 0.5, P.k); dot(a, G.tickR - 0.5, P.k); continue; }
+    // the batons: 2 px wide at the rim, 3-4 px long
+    const len = L ? 4 : 2;
     for (let k2 = 0; k2 < len; k2++) {
-      const rr = G.tickR - k2;
-      b.set(cx + Math.sin(a) * rr - 0.5 + 0.5, cy - Math.cos(a) * rr - 0.5 + 0.5, major ? P.k : P.kl);
+      const [x, y] = pol(a, G.tickR + 0.5 - k2);
+      b.set(x, y, P.k);
+      if (L && k2 < len - 1) b.set(x + Math.cos(a) * 0.8, y + Math.sin(a) * 0.8, P.k);
     }
-    if (L && quarter) { // a second pixel so the quarters read bold
-      const rr = G.tickR - 0.5, px = Math.cos(a), py = Math.sin(a);
-      b.set(cx + Math.sin(a) * rr + px * 0.9, cy - Math.cos(a) * rr + py * 0.9, P.k);
-    }
+    if (L) { const [x, y] = pol(a, G.tickR + 0.5 - len); b.set(x + 1, y + 1, P.e3); }
   }
-  // numerals: noon at the top, 6 on either side, a little moon for midnight
+  // the inner hairline of the minute track
+  if (L) for (let i = 0; i < 360; i++) { const a = (i / 360) * TAU; const [x, y] = pol(a, G.tickR + 1.6); if (b.get(x, y) === P.e1 || b.get(x, y) === P.e0 || b.get(x, y) === P.e2) b.set(x, y, P.e3); }
   if (L) {
     const num = (s, h, rr) => {
-      const a = hourAngle(h), w = textW(s, RN);
-      drawText(b, s, Math.round(cx + Math.sin(a) * rr - w / 2), Math.round(cy - Math.cos(a) * rr - 2.5), P.k, RN);
+      const a = ang12(h), w = textW(s, BIG);
+      const x = Math.round(cx + Math.sin(a) * rr - w / 2), y = Math.round(cy - Math.cos(a) * rr - 3.5);
+      drawText(b, s, x + 1, y + 1, P.e3, BIG); // engraved shadow
+      drawText(b, s, x, y, P.k, BIG);
     };
-    num('XII', 12, 16); num('VI', 18, 15.5); num('VI', 6, 15.5);
-    b.rows(SPR.moon, cx - 1, cy + 14, { m: P.b1 });
+    num('12', 0, 18.5); num('3', 3, 18.5); num('6', 6, 18.5); num('9', 9, 18.5);
   }
   // pips on the track: a bear head where the feast starts
   if (!dayOff) {
     const rush = sections.find((q) => q.kind === 'rush');
     if (rush) {
-      const a = hourAngle(rush.from), rr = rd - trk / 2;
+      const a = ang12(rush.from), rr = rd - trk / 2;
       const bx = Math.round(cx + Math.sin(a) * rr), by = Math.round(cy - Math.cos(a) * rr);
       if (L) b.rows(SPR.bearPip, bx - 3, by - 3, { o: P.ink, f: hex('#a87848'), F: P.snout, k: P.ink, s: P.snout });
       else b.rows(['o.o', 'ooo', '.o.'], bx - 1, by - 1, { o: P.ink });
@@ -334,7 +373,8 @@ export function buildDial(G, sections, dayOff) {
   }
   // the window frames (the weather aperture and the countdown plaque): a dark cut with a gold bevel
   apertureFrame(b, G);
-  plaqueFrame(b, G, plaqueW(G));
+  // [v40 hud] the countdown window only exists on a feast day (no more "OFF" badge)
+  if (!dayOff && sections.some((q) => q.kind === 'rush')) plaqueFrame(b, G, plaqueW(G));
   return b;
 }
 
@@ -370,7 +410,7 @@ function apertureFrame(b, G) {
     }
   }
 }
-export function plaqueW(G) { return G.size === 'L' ? 25 : 18; }
+export function plaqueW(G) { return G.size === 'L' ? 29 : 18; } // [v40 hud] wider for the 4x6 font
 function plaqueFrame(b, G, w) {
   const { cx, cy } = G, { y: py, h } = G.pl;
   const x0 = cx - (w >> 1);
@@ -441,6 +481,8 @@ export function drawAperture(b, G, scene, slide = 0, prev = null) {
 export function drawPlaque(b, G, p, t = 0) {
   const w = plaqueW(G), { cx, cy } = G, { y: py, h } = G.pl, L = G.size === 'L';
   const x0 = cx - (w >> 1), y0 = cy + py;
+  if (p.kind === 'off') return; // [v40 hud] no feast today: no window, a clean dial
+  const ty = L ? 2 : 1, FONT = L ? MF : TF;
   let bg = P.e0, fg = P.k;
   if (p.kind === 'feast') { const on = Math.floor(t * 4) % 2 === 0; bg = on ? P.r1 : P.r0; fg = P.w; }
   else if (p.kind === 'off') { bg = KIND.off[0]; fg = P.ink; }
@@ -450,20 +492,19 @@ export function drawPlaque(b, G, p, t = 0) {
   let tx = x0 + 2;
   if (L) {
     // the icon: a bear (chomping at the feast), a moon at night, a sun on a day off
-    if (p.kind === 'night') b.rows(SPR.moon, tx + 1, y0 + 1, { m: hex('#f4e6a8') });
-    else if (p.kind === 'off') b.rows(['.y.y.', 'yyyyy', '.yYy.', 'yyyyy', '.y.y.'].map((r) => r), tx, y0 + 1, { y: hex('#f0a020'), Y: hex('#f8e8a0') });
+    if (p.kind === 'night') b.rows(SPR.moon, tx + 1, y0 + ty, { m: hex('#f4e6a8') });
     else {
       const chomp = p.kind === 'feast' && Math.floor(t * 6) % 2 === 0;
       const bear = chomp ? ['oo.oo', 'ofFfo', 'fkfkf', 'fsoof', '.fff.'] : SPR.bear;
       const hop = p.blink && Math.floor(t * 2.4) % 2 === 0 ? -1 : 0;
-      b.rows(bear, tx, y0 + 1 + hop, { o: P.ink, f: P.fur, F: P.furD, k: P.ink, s: P.snout });
+      b.rows(bear, tx, y0 + ty + hop, { o: P.ink, f: P.fur, F: P.furD, k: P.ink, s: P.snout });
     }
     tx += 6;
   }
   if (p.blink && p.kind === 'count' && Math.floor(t * 2.4) % 2 === 1 && p.red) fg = P.r0;
-  const tw = textW(p.text);
+  const tw = textW(p.text, FONT);
   const room = x0 + w - 2 - tx;
-  drawText(b, p.text, tx + Math.max(0, Math.floor((room - tw) / 2)), y0 + 1, fg);
+  drawText(b, p.text, tx + Math.max(0, Math.floor((room - tw) / 2)), y0 + ty, fg, FONT);
 }
 
 // ---------------------------------------------------------------- the lid (outside: closed / inside: open)
@@ -507,9 +548,9 @@ export function buildLidOut(G) {
   // markers on the chapter ring every 3 hours: gold dots, a sun at noon, a moon at midnight
   const rm = rw + (L ? 3 : 2.25);
   for (let h = 0; h < 24; h += 3) {
-    const a = hourAngle(h), mx = Math.round(c0 + Math.sin(a) * rm - 0.5), my = Math.round(c0 - Math.cos(a) * rm - 0.5);
-    if (h === 12 && L) b.rows(['.y.', 'yYy', '.y.'], mx - 1, my - 1, { y: hex('#e8b83a'), Y: P.w });
-    else if (h === 0 && L) b.rows(['mm', 'm.'], mx, my - 1, { m: hex('#f4e6a8') });
+    const a = ang12(h / 2), mx = Math.round(c0 + Math.sin(a) * rm - 0.5), my = Math.round(c0 - Math.cos(a) * rm - 0.5);
+    if (h === 0 && L) b.rows(['.y.', 'yYy', '.y.'], mx - 1, my - 1, { y: hex('#e8b83a'), Y: P.w }); // [v40 hud] 12 o'clock
+    else if (h === 12 && L) b.rows(['mm', 'm.'], mx, my - 1, { m: hex('#f4e6a8') });
     else { b.set(mx, my, h % 6 === 0 ? P.g5 : P.g4); if (L && h % 6 === 0) b.set(mx + 1, my, P.g3); }
   }
   // four engraved sparkles on the sunburst
@@ -548,7 +589,7 @@ export function buildLidIn(G, day, weekday, dayOff, tomorrowWx) {
   // the calendar card
   const cw = G.card.w, ch = G.card.h;
   const kx = Math.round(tcx - cw / 2), ky = Math.round(tcy - ch / 2) - (L ? 1 : 0);
-  const head = L ? 8 : 7;
+  const head = L ? 10 : 8; // [v40 hud] taller header for the 4x6 weekday
   const headC = dayOff ? KIND.off[1] : P.r1, headH = dayOff ? KIND.off[0] : P.r2;
   // its crisp shadow on the gold (down right)
   for (let y = 1; y <= ch; y++) b.set(kx + cw, ky + y, P.g1);
@@ -565,13 +606,17 @@ export function buildLidIn(G, day, weekday, dayOff, tomorrowWx) {
   for (const rx of L ? [4, cw - 5] : [3, cw - 4]) b.rows(['o.o', 'ooo'], kx + rx - 1, ky - 1, { o: P.ink });
   // the weekday on the header, the date big below
   const wd = String(weekday || '').slice(0, 3).toUpperCase();
-  drawText(b, wd, kx + Math.round((cw - textW(wd)) / 2), ky + (L ? 2 : 1), P.w);
+  // [v40 hud] bigger, clearer type: a 4x6 weekday (with a dark shadow on the red) and a 6x9 date
+  const wx = kx + Math.round((cw - textW(wd, MF)) / 2), wy = ky + 2;
+  drawText(b, wd, wx + 1, wy + 1, dayOff ? KIND.off[1] : P.r0, MF);
+  drawText(b, wd, wx, wy, P.w, MF);
   const ds = String(day ?? '');
-  if (ds.length <= 2) drawText(b, ds, kx + Math.round((cw - textW(ds, BIG)) / 2), ky + head + 2, dayOff ? KIND.off[1] : P.ink, BIG);
-  else drawText(b, ds, kx + Math.round((cw - textW(ds)) / 2), ky + head + 3, P.ink);
+  const DF = L ? DT : BIG, dh = L ? 9 : 7;
+  if (ds.length <= 2) drawText(b, ds, kx + Math.round((cw - textW(ds, DF)) / 2), ky + head + 2, dayOff ? KIND.off[1] : P.ink, DF);
+  else drawText(b, ds, kx + Math.round((cw - textW(ds, MF)) / 2), ky + head + 3, P.ink, MF);
   // tomorrow's weather, a small arrow then the icon
   if (L && tomorrowWx && WX[tomorrowWx]) {
-    const fy = ky + head + 11;
+    const fy = ky + head + 15; // [v40 hud] under the bigger date
     b.rows(['k.', 'kk', 'k.'], kx + 3, fy + 1, { k: P.kl });
     const pal = { ...WXPAL, w: hex('#a8b8d8'), s: hex('#a8c8f0'), f: hex('#b8c4d8') };
     b.rows(WX[tomorrowWx], kx + 6, fy - 1, pal);

@@ -39,7 +39,7 @@ import './bigclock.css';
 import { crispPx } from './uiScale.js';
 import {
   P, Buf, SPR, geometry, buildCase, buildDial, buildLidOut, buildLidIn, drawHinge, drawAperture, drawPlaque, drawHand, drawRing,
-  line, drawBow, drawCrown, drawPendant, drawChainUp, drawSwag, drawBell, drawTag, lighten, darken, tint, hourAngle, secAt, hex, hsh,
+  line, drawBow, drawCrown, drawPendant, drawChainUp, drawSwag, drawBell, drawTag, lighten, darken, tint, hourAngle, ang12, secAt, hex, hsh,
 } from './watch/watchArt.js';
 import { buildTagBuf, paintBuf, TAGC } from './watch/watchTag.js';
 
@@ -545,20 +545,32 @@ export class BigClock {
   _hands(b, hour) {
     const G = this.G, hb = this.hb, L = G.size === 'L', H = G.hands, { cx, cy } = G;
     hb.clear();
-    const ah = hourAngle(hour), am = (hour % 1) * TAU, as = (this.secIdx / 60) * TAU;
-    // slim blued hands like the old clock's: a dark minute hand, a steel-blue hour hand with a Breguet moon
-    drawHand(hb, cx, cy, am, L ? -4 : -3, H.min, (t) => (t < H.min * 0.55 ? 1.8 : 1.1), [P.b0, P.b0, P.b1]);
-    drawHand(hb, cx, cy, ah, L ? -3 : -2, H.hour, (t) => (t < 0 ? 1.8 : t < H.hour * 0.8 ? 2.3 : 1.2), [P.b1, P.b1, P.b2]);
-    if (L) { const mt = H.hour * 0.66; drawRing(hb, cx + Math.sin(ah) * mt, cy - Math.cos(ah) * mt, 1.05, 2.3, P.b1); }
-    // the seconds needle: a thin warm-grey steel needle with a red tip and a red ring counterweight
-    drawHand(hb, cx, cy, as, L ? -6 : -4, H.sec, () => 1.05, [P.kl, P.kl, P.kl]);
-    drawHand(hb, cx, cy, as, H.sec - (L ? 5 : 3), H.sec, () => 1.05, [P.r1, P.r1, P.r1]);
+    // [v40 hud] a real 12-hour watch: shaped blued-steel hands with a hard ink outline so they read on
+    // the enamel: a long lance minute hand and a spade hour hand (a lozenge head with a pierced eye)
+    const ah = ang12(hour), am = (hour % 1) * TAU, as = (this.secIdx / 60) * TAU;
+    const hl = H.hour, ml = H.min;
+    drawHand(hb, cx, cy, am, L ? -4 : -3, ml, (t) => (t < 0 ? 2.2 : t < ml * 0.7 ? 2.2 : 2.2 * (1 - (t - ml * 0.7) / (ml * 0.3)) + 0.9), [P.b2, P.b1, P.b0]);
+    const spade = (t) => {
+      if (t < 0) return 2.6;
+      const h0 = hl * 0.5, h1 = hl * 0.76;
+      if (t < h0) return 2.4;
+      if (t < h1) { const u = (t - h0) / (h1 - h0); return 2.4 + Math.sin(u * Math.PI) * (L ? 3.4 : 1.6); }
+      return Math.max(0.9, 2.4 * (1 - (t - h1) / (hl - h1)) + 0.4);
+    };
+    drawHand(hb, cx, cy, ah, L ? -3 : -2, hl, spade, [P.b2, P.b1, P.b0]);
+    if (L) { const mt = hl * 0.63; hb.set(cx + Math.sin(ah) * mt, cy - Math.cos(ah) * mt, P.e1); } // the spade's pierced eye
+    // a hard 1 px ink outline round both hands
+    { const W2 = G.W, d2 = hb.d, ol = new Uint8Array(d2.length);
+      for (let i = W2; i < d2.length - W2; i++) if (!d2[i] && (d2[i - 1] || d2[i + 1] || d2[i - W2] || d2[i + W2])) ol[i] = 1;
+      for (let i = 0; i < d2.length; i++) if (ol[i]) d2[i] = P.ink; }
+    // the seconds needle: a thin red steel needle with a ring counterweight
+    drawHand(hb, cx, cy, as, L ? -6 : -4, H.sec, () => 1.05, [P.r1, P.r1, P.r1]);
     if (L) drawRing(hb, cx - Math.sin(as) * 4.5, cy + Math.cos(as) * 4.5, -1, 1.25, P.r1);
     // the hands' crisp shadow on the enamel (one pixel down right), then the hands, then the hub
     const W = G.W, d = hb.d, bd = b.d;
     for (let i = 0; i < d.length - W - 1; i++) if (d[i] && !d[i + W + 1] && bd[i + W + 1]) bd[i + W + 1] = darken(bd[i + W + 1], 0.2);
     b.blit(hb);
-    if (L) b.rows(['.oo.', 'ohmo', 'ommo', '.oo.'], cx - 2, cy - 2, { o: P.ink, h: P.g5, m: P.g3 });
+    if (L) b.rows(['.oo.', 'ohmo', 'omdo', '.oo.'], cx - 2, cy - 2, { o: P.ink, h: P.g5, m: P.g3, d: P.g1 }); // [v40 hud] a domed brass cannon pinion
     else b.rows(['hm', 'md'], cx - 1, cy - 1, { h: P.g5, m: P.g3, d: P.g1 });
   }
 

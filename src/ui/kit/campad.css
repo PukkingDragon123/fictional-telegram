@@ -12,7 +12,7 @@
   background: linear-gradient(90deg, #3b2414 0 2px, #c98f55 2px 4px);
 }
 #ui .campad.cp35 .cp {
-  position: relative; width: 44px; height: 48px; padding: 0 0 4px; margin: 0; border: 0; box-shadow: none; transform: none; opacity: 1;
+  position: relative; width: 50px; height: 54px; padding: 0 0 4px; /* [v40 hud] was 44x48 */ margin: 0; border: 0; box-shadow: none; transform: none; opacity: 1;
   display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -43,3 +43,10 @@ body:not(.at-title):not(.cine) #ui .campad.cp35 .cp { animation: cp35-pop .42s s
 /* [v36 ui-hudbits] the pad sits on a painted walnut board (src/ui/kit/hudbits.js padArt: mitred rim, wavy
    grain, iron bolts) instead of the flat 9-slice strip; the board's 5 art px rim is padding now */
 #ui .campad.cp35.hbk { padding: 10px; filter: none; }
+
+/* [v40 hud] the bigger painted icons: a brighter key face on hover, the cabin's chimney puffs on hover */
+#ui .campad.cp35 .cp > img.cp-ico { width: 34px; height: 34px; }
+#ui .campad.cp35 .cp.home:hover > img { animation: cp40-home .5s steps(4); }
+@keyframes cp40-home { 0%, 100% { translate: 0 -2px; } 30% { translate: 0 -4px; scale: 1.06 .94; } 60% { translate: 0 -1px; scale: .96 1.05; } }
+#ui .campad.cp35 .cp.zin:hover > img, #ui .campad.cp35 .cp.zout:hover > img { animation: cp40-zoom .4s steps(3); }
+@keyframes cp40-zoom { 0%, 100% { scale: 1; } 50% { scale: 1.12; } }

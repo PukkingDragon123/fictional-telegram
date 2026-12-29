@@ -42,6 +42,7 @@ import { StatusBubbles } from './statusBubbles.js'; // [v33 bubble] round status
 import { Hotbar } from './kit/hotbar.js'; // [v33 kit] hotbar polish: hover / press / unlock ceremony, the tutorial's kitIntroduce
 import { dressCamPad } from './kit/campad.js'; // [v35 ui-hud] the camera pad's look and feel
 import { glyphImg } from './kit/hudArt.js'; // [v35 ui-hud]
+import { camIconImg } from './kit/campadIcons.js'; // [v40 hud]
 import { SHIP as SHIP_TIERS } from '../game/Delivery.js'; // [v33 kit] e-Buy shipping tiers
 const VOICE_WHO = { fox: 'fox', bear: 'bear', cub: 'cub', ceo: 'ceo', moose: 'bear', beaver: 'cub', deer: 'fox', turtle: 'turtle', otter: 'otter', duck: 'duck' };
 const C = (name) => comp[`./${name}.js`] || null;
@@ -394,9 +395,9 @@ export class UI {
     const game = this.game;
     const pad = document.createElement('div');
     pad.className = 'campad';
-    const b = (cls, icon, title) => `<button class="cp ${cls}" title="${title}">${hasSprite(icon) ? ico(icon, 2) : ''}</button>`;
+    const b = (cls, icon, title) => `<button class="cp ${cls}" title="${title}">${camIconImg(cls)}</button>`; // [v40 hud] bigger hand-painted icons (src/ui/kit/campadIcons.js)
     pad.innerHTML = `<div class="cp-zoom">${b('zin', 'zoom_in', 'Zoom in (Z / wheel)')}${b('zout', 'zoom_out', 'Zoom out (X / wheel)')}</div>
-      <div class="cp-rot">${b('rl', 'rotate_left', 'Turn the view left (Q)')}<button class="cp home" title="Back to the pond">${glyphImg('home', 2)}</button>${b('rr', 'rotate_right', 'Turn the view right (E)')}</div>`; // [v35 ui-hud] the game's own ring-arrow sprites + a painted cabin glyph
+      <div class="cp-rot">${b('rl', 'rotate_left', 'Turn the view left (Q)')}${b('home', 'home', 'Back to the pond')}${b('rr', 'rotate_right', 'Turn the view right (E)')}</div>`; // [v35 ui-hud] the game's own ring-arrow sprites + a painted cabin glyph
     this.root.appendChild(pad);
     dressCamPad(pad, this); // [v35 ui-hud] brass keys on a wooden strip, hover names, press squash (src/ui/kit/campad.js)
     this.campadStop = autoPlaceCamPad(pad); // [v26 uiscale] never on the toolbar / food shelf (phones, iPad portrait)

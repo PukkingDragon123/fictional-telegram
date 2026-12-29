@@ -19,7 +19,7 @@ function injectArtCSS() {
   const st = document.createElement('style');
   st.id = 'tbme-campad-art';
   st.textContent = `#ui .campad { ${camStripCSS()} }
-#ui .campad .cp { background: url("${camKeyURL('n')}") no-repeat 0 0 / 44px 48px; }
+#ui .campad .cp { background: url("${camKeyURL('n')}") no-repeat 0 0 / 50px 54px; } /* [v40 hud] bigger keys */ #ui .campad .cp { }
 #ui .campad .cp:hover { background-image: url("${camKeyURL('h')}"); }
 #ui .campad .cp.cp-down, #ui .campad .cp:active { background-image: url("${camKeyURL('d')}"); }`;
   document.head.appendChild(st);

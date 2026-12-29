@@ -73,7 +73,7 @@ const cut = (x, y, W, H, r = 2) => {
 // with a little grain. 'n' sits on a 2 px lip, 'h' is brighter, 'd' is pushed down onto the lip.
 export function camKeyURL(state = 'n') {
   return once('key' + state + devK(), () => {
-    const W = 22, BH = 22, H = 24;
+    const W = 25, BH = 25, H = 27; // [v40 hud] bigger keys (were 22x24) for the bigger icons
     const c = cv(W, H), put = painter(c);
     const top = state === 'd' ? 2 : 0;
     const G = state === 'h' ? { ...GOLD, lt: GOLD.hi, base: GOLD.lt, sh: GOLD.base } : GOLD;
