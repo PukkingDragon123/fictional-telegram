@@ -273,6 +273,8 @@ const secs = (s) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s
 // ===========================================================================
 // FISH
 // ===========================================================================
+// [v38 lake] (r2) where an undiscovered fish lives in Loon Lake (the hint must not give its name away)
+const LAKE_WHERE = { perch: 'Loon Lake, the middle meadows', bluegill: 'Loon Lake, under the lily pads', pumpkinseed: 'Loon Lake, the warm shallows', cisco: 'Loon Lake, open water over the jade', whitefish: 'Loon Lake, cool open water', pike: 'Loon Lake, lurking in the weed beds', sturgeon: 'Loon Lake, down in the Deep Hole', catfish: 'Loon Lake, the Deep Hole by the wreck', bass: 'Loon Lake, along the sunken logs' };
 const FISH_NOTES = ['Bears love these!', 'Breeds like crazy.', 'Mine. All mine.', 'Tag the pretty ones!', 'Worth every coin.', 'Good eating, bears say.', 'Feed it, breed it, sell it.'];
 function fishChapter(game, S) {
   const genetics = S.research.has('r_genetics');
@@ -305,7 +307,7 @@ function fishChapter(game, S) {
         art: lazyArt(`fish:${sp.id}:${m}`, () => fishCanvasFor(sp.id, { morph: m, scale: 1 })),
       })),
       variantsTitle: 'Colour morphs',
-      recipe, how, hint: how,
+      recipe, how, hint: known ? how : (LAKE_WHERE[sp.id] || (how.includes(sp.name) ? 'A research project in the lab' : how)), // [v38 lake] (r2) no name leak while it is ???
       note: sp.tier >= 4 ? 'Do NOT let the bears near this one!' : hybrid ? 'Bred it myself!' : pickBy(sp.id, FISH_NOTES),
       plate: 'water', value: sp.value,
     };

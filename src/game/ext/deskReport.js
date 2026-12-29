@@ -205,7 +205,33 @@ function paintLedgerPage(sp, side, H, po = {}) { // [v37 desk] po.paperOnly: the
       txt(g, 'total', X0 + 4, ty, { color: PENCIL });
       txt(g, e.inTotal ? `+${fmt(e.inTotal)}` : 'nil', X1, ty, { align: 'right', color: e.inTotal ? GREEN : PENCIL }); // [v38 v38desk] never '+0'
       if (e.golden) { star(g, X0, PH - 20, 1); txt(g, 'golden fish!', X0 + 15, PH - 18, { color: GOLD }); }
-      else if (i <= 5) coffeeRing(g, PW - 44, PH - 40, 15, e.d || 1);
+      else if (i <= 5) {
+        const quiet = ins.length <= 2 || e.off; // [v38 v38desk] r3: a quiet page's foot belongs to the desk's doodle, note and tally
+        if (!quiet) coffeeRing(g, PW - 30, PH - 30, 13, e.d || 1);
+        // [v38 v38desk] r2: the empty foot gets a pencil bar of where the money came from (one hatched bar per row, the
+        // biggest first) and the day's best earner circled, so a quiet page is never half blank
+        if (ins.length && e.inTotal > 0) {
+          const by = ty + 20, bw = PW - 70;
+          star(g, X0, by - 1, 1); // the day's best earner gets a gold star and a double underline
+          const bx = X0 + 15;
+          txt(g, ins[0].label, bx, by, { color: GREEN, maxW: X1 - bx, maxLines: 1 });
+          const lw = Math.min(X1, bx + tw(ins[0].label));
+          penLine(g, bx - 2, by + 11, lw + 2, GREEN, 3); // underlined twice, he is pleased
+          penLine(g, bx, by + 13, lw, GREEN, 4);
+          // a pencilled stack of gold coins per earner (the biggest is the tallest), standing on a ruled line
+          const gy = PH - 14; if (!quiet) penLine(g, X0 - 2, gy + 1, X0 + 66, PENCIL, 9);
+          if (!quiet) ins.slice(0, 3).forEach((x, j) => {
+            const n = Math.max(1, Math.round((x.v / ins[0].v) * 9)), sx = X0 + 2 + j * 22;
+            for (let q = 0; q < n; q++) {
+              const y = gy - 3 - q * 3, dx = (hsh(q, j, 61) < 0.3 ? 1 : 0) - (hsh(q, j, 62) < 0.2 ? 1 : 0);
+              px(g, sx + dx + 1, y, '#8a5a10', 10, 1); px(g, sx + dx, y + 1, '#8a5a10', 1, 2); px(g, sx + dx + 11, y + 1, '#8a5a10', 1, 2);
+              px(g, sx + dx + 1, y + 1, q === n - 1 ? '#ffe36a' : '#e8b830', 10, 1); px(g, sx + dx + 1, y + 2, '#c8901a', 10, 1);
+              px(g, sx + dx + 2, y + 1, '#fff3a0', 2, 1);
+            }
+            px(g, sx, gy - 1, '#8a5a10', 12, 1);
+          });
+        }
+      }
     } else {
       txt(g, 'MONEY OUT', X0, lineY(0) + 1, { font: 'bold', color: RED });
       txt(g, `day ${e.d}`, X1, 9, { align: 'right', color: PENCIL }); // [v37 desk] no 'tiny' on presented paper

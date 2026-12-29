@@ -28,7 +28,7 @@ export function stoneGeo(seed) {
   const R = rnd(seed + 11);
   // [v37 lake] (fix2) a coarser sphere (detail 2) shaded with FLAT faces: hard stepped facets and a chipped,
   // polygonal outline (the smooth detail-4 sphere read as a grey potato under the stepped light)
-  let g = new THREE.IcosahedronGeometry(1, 2);
+  let g = new THREE.IcosahedronGeometry(1, 4); // [v38 lake] (r3) detail 4: no facet bigger than a few pixels at the closest zoom // [v38 lake] (r2) finer facets: irregular breaks, not a low-poly pyramid
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g = mergeVertices(g);
   const lobes = [];
@@ -42,7 +42,7 @@ export function stoneGeo(seed) {
   // [v37 lake] (fixer) 2-3 chipped faces: flat planes knocked off the side, so the silhouette breaks and the
   // stepped light changes tone across a hard edge (it read as a smooth glass dome)
   const chips = [];
-  for (let i = 0, n = 3 + floor(R() * 2); i < n; i++) { const a = R() * PI * 2; chips.push({ n: new THREE.Vector3(cos(a), -0.15 + R() * 0.75, sin(a)).normalize(), o: 0.64 + R() * 0.16 }); } // [v37 lake] (fixer) 3-4, deeper: a broken outline
+  for (let i = 0, n = 3 + floor(R() * 2); i < n; i++) { const a = R() * PI * 2; chips.push({ n: new THREE.Vector3(cos(a), -0.15 + R() * 0.75, sin(a)).normalize(), o: 0.7 + R() * 0.14 }); } // [v37 lake] (fixer) 3-4, deeper: a broken outline
   const cOff = 0.5 + R() * 0.15;
   const sx = 0.9 + R() * 0.35, sz = 0.8 + R() * 0.3;
   const p = g.attributes.position, v = new THREE.Vector3();
@@ -52,12 +52,13 @@ export function stoneGeo(seed) {
     const n = v.clone().normalize();
     let r = 1;
     for (const L of lobes) { const k = max(0, n.dot(L.d)); r += L.w * k * k; }
-    r += (vn3(n.x * 2.2 + seed, n.y * 2.2, n.z * 2.2) - 0.5) * 0.3 + (vn3(n.x * 5 + seed, n.y * 5, n.z * 5) - 0.5) * 0.12; // [v37 lake] (fixer) lumpier
+    r += (vn3(n.x * 2.2 + seed, n.y * 2.2, n.z * 2.2) - 0.5) * 0.3 + (vn3(n.x * 5 + seed, n.y * 5, n.z * 5) - 0.5) * 0.16 + (vn3(n.x * 11 + seed, n.y * 11, n.z * 11) - 0.5) * 0.07; // [v37 lake] (fixer) lumpier [v38 lake] (r2) + fine knobs
     v.copy(n).multiplyScalar(r);
     v.x *= sx; v.z *= sz; v.y *= ys;
     if (v.y < -0.28) v.y = -0.28 + (v.y + 0.28) * 0.12; // a flat-ish base
     if (cleave) { const d = v.dot(cleave); if (d > cOff * r * 0.8) v.addScaledVector(cleave, -(d - cOff * r * 0.8)); }
     for (const c of chips) { const d = v.dot(c.n); if (d > c.o) v.addScaledVector(c.n, -(d - c.o)); }
+    v.addScaledVector(n, (vn3(n.x * 13 + seed, n.y * 13, n.z * 13) - 0.5) * 0.06); // [v38 lake] (r2) the chipped faces are pitted, not glass-flat
     p.setXYZ(i, v.x, v.y, v.z);
     minY = min(minY, v.y);
   }
@@ -146,8 +147,9 @@ void main() {
   float cap = N.y - 0.6 + (al - 0.5) * 1.15 - (uSurf - vWp.y > 7.5 ? 0.25 : 0.0);
   float tuft = stN(T * 0.12 + vSeed * 13.0);
   if (cap > 0.1) {
-    float g = lwHash(T + 3.0);
-    if (tuft > 0.58) c = li > 2.5 ? (g > 0.78 ? ${glc('#9cc454')} : ${glc('#5e8c34')}) : (g > 0.5 ? ${glc('#46742c')} : ${glc('#2e5222')});
+    float g = stN(T * 0.3 + vSeed * 19.0) * 0.85 + lwHash(T + 3.0) * 0.15; // [v38 lake] (r3) clumps, not per-texel salt
+    if (cap < 0.14 && li > 1.5) c = ${glc('#b4c870')}; // [v38 lake] (r3) a crisp lit rim where the cap starts
+    else if (tuft > 0.58) c = li > 2.5 ? (g > 0.78 ? ${glc('#9cc454')} : ${glc('#5e8c34')}) : (g > 0.5 ? ${glc('#46742c')} : ${glc('#2e5222')});
     else c = li > 2.5 ? (g > 0.7 ? ${glc('#8a8a48')} : ${glc('#6e6c3a')}) : (g > 0.6 ? ${glc('#5a5630')} : ${glc('#46432a')});
   } else if (cap > 0.04) c = mix(c, ${glc('#3a3a24')}, 0.6);
   // the foot: a dark contact line where the stone meets the bed

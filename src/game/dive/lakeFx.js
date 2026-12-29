@@ -379,6 +379,14 @@ void main() {
     if (vFrame > 1.5 && lwHash(floor(t / 2.0) + 7.0) < 0.5) discard; // [v37 lake] (fixer) breaks into crumbs, not a checker
     c = r > 0.78 ? ${glc('#7a6a4a')} : (q.y > 0.05 ? ${glc('#f4ead0')} : ${glc('#cdbd92')});
   }
+  // [v38 lake] (r2) down in the Deep Hole a puff is warm umber silt (through the deep band's hue it went a flat cyan disc)
+  if (uSurf - vWp.y > 6.2) {
+    float l = dot(c, vec3(0.3333));
+    c = l > 0.8 ? ${glc('#9a8458')} : l > 0.6 ? ${glc('#7e6a46')} : l > 0.25 ? ${glc('#645236')} : ${glc('#3a2e1e')};
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
   c *= lwIrr(vec3(0.0, 1.0, 0.0), 1.0) * 1.15;
   c = lakeWater(c, vWp, vec3(0.0, 0.0, 1.0));
   gl_FragColor = vec4(c, 1.0);
@@ -588,7 +596,7 @@ function striderMat() {
   const cv = document.createElement('canvas');
   cv.width = STRIDER[0].length * 2; cv.height = STRIDER.length * 2;
   const x = cv.getContext('2d');
-  const P = { k: '#2a241c', B: '#4a3a26', H: '#6a5236' };
+  const P = { k: '#3a2a1c', B: '#6a4a2a', H: '#8a6a3e' }; // [v38 lake] (r2) warmer brown
   // [v37 lake] (fixer) drawn at twice the texels (TX 0.025): a 2-px body, 1-px hair legs with a kink at the knee
   const line = (x0, y0, x1, y1, col) => { const n = Math.max(abs(x1 - x0), abs(y1 - y0)); x.fillStyle = col; for (let k = 0; k <= n; k++) x.fillRect(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), 1, 1); };
   const legs = [[11, 8, 6, 4, 2, 1], [11, 11, 5, 10, 0, 11], [11, 14, 6, 17, 2, 21]];
@@ -596,6 +604,10 @@ function striderMat() {
     const m = (v) => (s > 0 ? v : 25 - v);
     line(m(ax), ay, m(kx), ky, P.k); line(m(kx), ky, m(tx), ty, P.k);
   }
+  // [v38 lake] (r2) the dimples its feet press in the surface film: a pale 4-pixel ring at each leg tip (what says
+  // "water strider" and not "spider")
+  x.fillStyle = '#d8f4f0';
+  for (const [, , , , tx, ty] of legs) for (const s of [1, -1]) { const X = s > 0 ? tx : 25 - tx; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) x.fillRect(X + dx, ty + dy, 1, 1); }
   x.fillStyle = P.B; x.fillRect(12, 9, 2, 9);
   x.fillStyle = P.H; x.fillRect(12, 7, 2, 2);
   x.fillStyle = P.k; x.fillRect(12, 18, 2, 1); x.fillRect(11, 9, 1, 2); x.fillRect(14, 9, 1, 2);

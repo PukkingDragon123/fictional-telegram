@@ -65,6 +65,8 @@ export function lathe(v, radii, color, o = {}) {
 
 const BRASS = ['#5a3a10', '#8a6420', '#c8962a', '#e8b84a', '#fff0a0'];
 const WALNUT = ['#2e1a10', '#51301a', '#6e4024', '#8c5632', '#a8703e'];
+const BEECH = ['#6a4020', '#a06a36', '#cc9450', '#ecc282']; // [v38 v38desk] r3 the stamp's turned handle
+const BAIZE = ['#16301f', '#224a30', '#2e5e3a', '#46784c']; // [v38 v38desk] r3 the tray's felt
 const BURLAP = ['#4a2e16', '#6e4a28', '#94683c', '#b88c58', '#d8b07a'];
 
 // ------------------------------------------------------------------ voxel props (VS voxels, origin = bottom centre)
@@ -214,7 +216,7 @@ export function sackModel(k) {
     }
     if (i === 0) return edge ? SACK[0] : SACK[1];
     if (edge && i === 1 && z < 0) return SACK[0];
-    return SACK[tone(x, z, r, i)]; // big flat tone areas: it reads as one sack, not a patchwork
+    return SACK[tone(x, z, r, i) + 1]; // big flat tone areas: it reads as one sack, not a patchwork [v38 v38desk] r3: a step brighter (it sank into the dark tray)
   });
   // a patch sewn on the front left: lighter cloth, dark running stitches round it
   if (neck >= 6 && k < 0.7) for (let y = 2; y <= 4; y++) for (let dx = -6; dx <= -3; dx++) {
@@ -254,40 +256,46 @@ export function sackModel(k) {
 /** [v38 v38desk] r2: the takings sack once it is emptied: the cloth lies folded flat on its side (a hand-cut, slightly
  *  crumpled footprint, two fold creases), its gathered neck still tied with the rope, the drawstring ends trailing, the
  *  sewn patch on top. 3 flat tones. Origin = the bottom centre, like the full sack. */
-const SACK_E = [ // the top view, front at the bottom (z+): # cloth, n neck gather, r rope, t rope tail, p patch, s stitch, f fold, c coin, k coin rim
-  '..##############.......',
-  '.################......',
-  '#########f########nn...',
-  '#########f########nrrt.',
-  '####kkkk##f#######nrrrt',
-  '###kccccck#f######nrr.t',
-  '###kccccck#f######nnr.t',
-  '###kccccck#f######nn..t',
-  '####kkkk###f######n...t',
-  '##pppppp####f####nn..t.',
-  '##pssssp####f#####n....',
-  '##pppppp#########......',
-  '.################......',
-  '..##############.......',
+const SACK_E = [ // [v38 v38desk] r2 redrawn: the top view, front at the bottom (z+): # cloth, n neck gather, r rope,
+  // t rope tail, p patch (its rim is stitched in code), f fold crease (lit on its left). No coin and no two dark dots: the
+  // old coin and stitch pair read as a face.
+  '...#######.####........',
+  '.###############.......',
+  '################f##....',
+  '#ppppppp#######f###nn..',
+  '#ppppppp######f####nrrt',
+  '#ppppppp#####f#####nrrt',
+  '#ppppppp####f######nrr.t',
+  '##ppppp####f#######nnr.t',
+  '##########f########nn..t',
+  '.#########f#######nn..t.',
+  '.##########f######n....',
+  '..##########f####......',
+  '...####.#########......',
+  '.....##...######.......',
 ];
 function emptySackModel() {
   const v = new VoxelModel(), W = SACK_E[0].length, D = SACK_E.length;
   const at = (x, z) => SACK_E[z]?.[x] && SACK_E[z][x] !== '.' ? SACK_E[z][x] : null;
+  const isP = (x, z) => at(x, z) === 'p';
+  let st = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const ch = at(x, z); if (!ch) continue;
     const X = x - 9, Z = z - 7;
     const edgeW = !at(x - 1, z), edgeE = !at(x + 1, z), edgeS = !at(x, z + 1), edgeN = !at(x, z - 1);
-    const tall = ch === 't' ? 1 : ch === 'n' || ch === 'r' ? 3 : (z >= 2 && z <= 11 && x >= 2 && x <= 16) ? 2 : 1; // a little body left in the middle
+    const inner = !edgeW && !edgeE && !edgeS && !edgeN && at(x - 1, z - 1) && at(x + 1, z + 1);
+    const tall = ch === 't' ? 1 : ch === 'n' || ch === 'r' ? 3 : ch === 'f' ? 1 : inner && z >= 2 && z <= 11 ? 2 : 1; // the crease dips
     for (let y = 0; y < tall; y++) {
       let c;
       if (ch === 'r') c = (x + y + z) % 2 ? '#f0c060' : '#a8702a';
       else if (ch === 't') c = (x + z) % 2 ? '#e8b850' : '#b88838';
-      else if (ch === 'c' || ch === 'k') c = y < tall - 1 ? SACK[1] : ch === 'k' ? '#8a5a10' : (x + z) % 3 === 0 ? '#fff0a0' : '#ffd23f';
       else if (ch === 'n') c = y === tall - 1 ? ((x + z) % 2 ? SACK[2] : SACK[1]) : SACK[1];
       else if (y < tall - 1) c = edgeS ? SACK[1] : SACK[0];
       else if (ch === 'f') c = SACK[1];
-      else if (ch === 'p') c = '#d8b07a';
-      else if (ch === 's') c = (x % 2) ? '#3a2410' : '#d8b07a';
+      else if (ch === 'p') { // a lighter patch sewn on with a running stitch round its rim
+        const rim = !isP(x - 1, z) || !isP(x + 1, z) || !isP(x, z - 1) || !isP(x, z + 1);
+        c = rim ? ((st++ & 1) ? '#5a3818' : '#e8c890') : (x + z) % 5 === 0 ? '#c8a070' : '#d8b07a';
+      } else if (at(x + 1, z) === 'f' || at(x + 1, z + 1) === 'f') c = SACK[3]; // the crease's lit lip
       else c = edgeN || edgeW ? SACK[3] : edgeE || edgeS ? SACK[1] : SACK[2];
       v.set(X, y, Z, H(c));
     }
@@ -299,7 +307,8 @@ function emptySackModel() {
 export const SPIKE_H = 18;
 export function spikeModel() {
   const v = new VoxelModel();
-  lathe(v, [5, 5, 4, 3, 2], (x, y, z, r, edge, i) => BRASS[rampAt(5, x, z, r, 23 + i, i === 4)]);
+  // [v38 v38desk] r2: a dark turned-walnut foot with one brass collar (all brass, it read as a gold heap under the slips)
+  lathe(v, [5, 5, 4, 2, 2], (x, y, z, r, edge, i) => i <= 2 ? WALNUT[clamp(rampAt(5, x, z, r, 23 + i, i === 2) - (i === 0 ? 1 : 0), 0, 4)] : BRASS[clamp(rampAt(5, x, z, r, 23 + i, i === 4) + 1, 1, 4)]);
   for (let y = 5; y < SPIKE_H; y++) v.set(0, y, 0, y >= SPIKE_H - 2 ? 0xe4e8f0 : y % 4 === 0 ? 0x80869a : 0x9aa0b0);
   return v;
 }
@@ -313,8 +322,14 @@ export function trayModel() {
     const gr = hsh(x >> 2, plank, 81), fleck = hsh(x, z, 82);
     let c = seam ? WALNUT[0] : gr < 0.3 ? WALNUT[1] : WALNUT[2];
     if (!seam && fleck < 0.06) c = WALNUT[3];
-    v.set(x, 0, z, H(c));
     const rim = x === T.x0 || x === T.x1 || z === T.z0 || z === T.z1;
+    // [v38 v38desk] r3: a felt-lined tray: green baize inside a walnut rim (held up, the plank floor read as a crate wall).
+    // The felt is a shadow band along the back and left rims, a lit nap toward the front, and a hand-placed sparse fleck.
+    if (!rim) {
+      const inX = Math.min(x - T.x0, T.x1 - x), back = z - T.z0;
+      c = back <= 1 || x - T.x0 <= 1 ? BAIZE[0] : back === 2 || inX === 2 ? BAIZE[1] : fleck < 0.05 ? BAIZE[3] : fleck > 0.93 ? BAIZE[1] : BAIZE[2];
+    }
+    v.set(x, 0, z, H(c));
     if (!rim) continue;
     const notch = z === T.z1 && x >= -3 && x <= 2;
     // [v38 v38desk] r2: the front rim is half height (one voxel, a lit lip), so held up you see into the tray
@@ -362,10 +377,12 @@ export function stampModel() {
     return y === 2 ? WALNUT[1] : WALNUT[2];
   });
   lathe(v, [2], (x, y, z, r, edge) => (x === -1 && z === 1 ? BRASS[4] : edge ? BRASS[clamp(rampAt(5, x, z, r, 31, false) + 1, 1, 4)] : BRASS[3]), { y0: 5 });
-  lathe(v, [1, 2, 1, 1], (x, y, z, r, edge, i) => (i === 1 ? WALNUT[x < 0 || z > 0 ? 4 : 2] : WALNUT[x < 0 || z > 0 ? 3 : 1]), { y0: 6 });
+  lathe(v, [1, 2, 1, 1], (x, y, z, r, edge, i) => (i === 1 ? BEECH[x < 0 || z > 0 ? 3 : 1] : BEECH[x < 0 || z > 0 ? 2 : 0]), { y0: 6 }); // [v38 v38desk] r3 beech neck
   lathe(v, [2, 3, 4, 4, 3, 2], (x, y, z, r, edge, i) => {
-    if ((i === 3 && x === -2 && z === 2) || (i === 4 && x === -1 && z === 1) || (i === 2 && x === -3 && z === 2)) return '#e8b880'; // the polish
-    return WALNUT[clamp(rampAt(5, x, z, r, 33 + i, i >= 4) + 1, 1, 4)];
+    if ((i === 3 && x === -2 && z === 2) || (i === 4 && x === -1 && z === 1) || (i === 2 && x === -3 && z === 2)) return '#fff0c8'; // the polish
+    // [v38 v38desk] r3: a pale turned-beech knob (walnut on walnut read as a brown heap), three flat tones lit upper left
+    const t = -x / Math.max(1, r) * 0.6 + z / Math.max(1, r) * 0.3 + (i >= 4 ? 0.5 : 0);
+    return edge && x > 0 && z < 0 ? BEECH[0] : BEECH[t > 0.35 ? 3 : t > -0.3 ? 2 : 1];
   }, { y0: 10 });
   return v;
 }
@@ -734,6 +751,12 @@ export function paintBillStub(seed) {
   for (let x = 0; x < w; x++) { const t = (x + seed) % 6; for (let y = 0; y < (t < 3 ? t : 6 - t) >> 1; y++) g.clearRect(x, y, 1, 1); }
   px(g, (w >> 1) - 1, 4, '#4a4030', 2, 2);
   px(g, 2, 3, RED, 3, 2);
+  // [v38 v38desk] r2: a hard ink rim so every torn slip on the spike reads as its own sheet in the stack, not a heap
+  const id = g.getImageData(0, 0, w, h), d = id.data, a = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 0;
+  const rim = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a(x, y) && (!a(x - 1, y) || !a(x + 1, y) || !a(x, y - 1) || !a(x, y + 1))) rim.push([x, y, !a(x, y + 1)]);
+  for (const [x, y, low] of rim) px(g, x, y, low ? '#6a5a40' : '#a8987a');
+  for (let x = 3; x < w - 3; x += 3) px(g, x, 7, '#b8ac90', 2, 1); // a line of print
   return c;
 }
 /** where PAID lands on a bill (w x len): above the amount, to its left */
@@ -1469,15 +1492,18 @@ export function paintCameo37() {
   return { c, hook: [cx, 0], centre: [cx, cy] };
 }
 /** [v38 v38desk] r2: the brass service bell: a walnut foot, a domed brass bell with a lit crown, the plunger button on top */
-export function bellModel() {
+export function bellModel() { // [v38 v38desk] r3: a low shiny dome on a black base ring, lit from the lamp (right), steel plunger
   const v = new VoxelModel();
-  lathe(v, [7, 7], (x, y, z, r, edge, i) => (i === 1 && edge ? WALNUT[z > 0 || x < 0 ? 4 : 2] : WALNUT[i === 0 ? 1 : 3]));
-  lathe(v, [6, 6, 6, 5, 5, 4, 3], (x, y, z, r, edge, i) => {
-    if (i === 0) return BRASS[1];
-    if ((i === 4 && x === -3 && z === 2) || (i === 5 && x === -2 && z === 1) || (i === 3 && x === -4 && z === 2)) return BRASS[4]; // the shine
-    return BRASS[clamp(rampAt(5, x, z, r, 51 + i, i >= 5) + (i >= 4 ? 1 : 0), 1, 4)];
+  lathe(v, [7, 7], (x, y, z, r, edge, i) => (i === 1 && edge ? (x > 0 || z > 2 ? '#4a4a5a' : '#24242e') : i === 0 ? '#121218' : '#1e1e28')); // the black base ring
+  lathe(v, [6, 6, 5, 4, 2], (x, y, z, r, edge, i) => {
+    // one smooth dome read in four hard tones round a hot spot on the lamp side (right, front, high): no ribbed bands
+    const d = Math.hypot(x - 2, z - 2, (4 - i) * 1.6);
+    if (d < 1.3) return '#fffbe0'; // the specular dot
+    if (i === 0 && edge) return x > 2 && z > 0 ? BRASS[2] : BRASS[1];
+    return d < 3.2 ? BRASS[4] : d < 5.6 ? BRASS[3] : d < 7.6 ? BRASS[2] : BRASS[1];
   }, { y0: 2 });
-  lathe(v, [1, 1, 2], (x, y, z, r, edge, i) => (i === 2 ? (x === 0 && z === 0 ? '#3a3a44' : '#1e1e26') : '#9aa0b0'), { y0: 9 });
+  v.set(0, 7, 0, 0x8a8e9c); v.set(0, 8, 0, 0xdfe2ec); v.set(0, 9, 0, 0xb8bcc8); // the steel plunger, standing proud of the dome
+  v.set(0, 10, 0, 0x2a2a34); v.set(-1, 10, 0, 0x1a1a22); v.set(1, 10, 0, 0x3a3a48); v.set(0, 10, -1, 0x1a1a22); v.set(0, 10, 1, 0x2a2a34); v.set(1, 11, 0, 0x9a9aaa); v.set(0, 11, 0, 0x4a4a5a); // its knob, one glint
   return v;
 }
 // ------------------------------------------------------------------ [v38 v38desk] medium stars and the resting papers
@@ -1533,7 +1559,7 @@ export function paintNoteRest37(w, h, e) {
 }
 /** [v38 v38desk] the reviews clipboard's sheet at rest: REVIEWS in the bold caps, the day's stars, then each letter as a
  *  little airmail strip with its stars, a bear stamp and pencil scribbles in its ink (green good, red bad) */
-export function paintMailRest37(w, h, e, list) {
+export function paintMailRest37(w, h, e, list, filed = true) { // [v38 v38desk] r3 filed: once he has dealt with one
   const [c, g] = cv(w, h);
   paperBG(g, w, h, { base: 0xf6f0e0, dark: 0xe8dfc8, light: 0xfdf9ee, edge: 0xd8ccae, seed: 7 });
   txt(g, 'REVIEWS', 5, 6, { font: 'bold', color: RED });
@@ -1546,7 +1572,7 @@ export function paintMailRest37(w, h, e, list) {
     px(g, ex, ey, '#c8b088', 24, 15); px(g, ex + 1, ey + 1, '#e8d4a4', 22, 13);
     for (let i = 0; i < 12; i++) { px(g, ex + i, ey + Math.round(i * 0.55), '#a88c5c'); px(g, ex + 23 - i, ey + Math.round(i * 0.55), '#a88c5c'); }
     scribble(g, 8, ey + 20, w - 16, PENCIL, 3);
-    return c;
+    y = ey + 26; // [v38 v38desk] r3: and the FILED stamp below
   }
   for (const it of list) {
     const lh = 15;
@@ -1561,6 +1587,23 @@ export function paintMailRest37(w, h, e, list) {
     const col = sN >= 4 ? GREEN : sN <= 2 ? RED : INK;
     scribble(g, 9, y + 9, w - 26, col, it.i * 3 + 1); scribble(g, 9, y + 12, Math.round((w - 26) * 0.6), col, it.i * 3 + 2);
     y += lh + 2;
+  }
+  // [v38 v38desk] r3: the sheet's empty foot (once the letters are read) gets the red FILED stamp, struck at a slant with
+  // a broken rubber edge, and a pencil waste basket with a balled-up letter in it
+  if (filed && h - y >= 24) {
+    const sy = y + Math.max(2, ((h - y - 22) >> 1)), sx = 7, sw = Math.min(w - 30, 46);
+    for (let i = 0; i < sw; i++) {
+      const dy = Math.round((i / sw) * -2);
+      if (hsh(i, 1, 71) > 0.18) px(g, sx + i, sy + dy, '#c83030'); if (hsh(i, 2, 71) > 0.18) px(g, sx + i, sy + 17 + dy, '#c83030');
+    }
+    for (let j = 0; j < 18; j++) { if (hsh(j, 3, 71) > 0.15) px(g, sx, sy + j, '#c83030'); if (hsh(j, 4, 71) > 0.15) px(g, sx + sw - 1, sy + j - 2, '#c83030'); }
+    txt(g, 'FILED', sx + (sw >> 1), sy + 4, { font: 'bold', color: '#c83030', align: 'center' });
+    const bx = w - 20, by = sy + 3; // the basket: a tapered wire bin, a balled letter peeping over the rim
+    for (let j = 0; j < 14; j++) { px(g, bx + (j >> 3), by + j, PENCIL); px(g, bx + 13 - (j >> 3), by + j, PENCIL); }
+    px(g, bx, by, PENCIL, 14, 1); px(g, bx + 1, by + 13, PENCIL, 12, 1);
+    for (let k = 3; k < 12; k += 3) for (let j = 2; j < 13; j += 2) px(g, bx + k, by + j, '#a8a4b0');
+    px(g, bx + 3, by - 4, '#e8dfc8', 7, 5); px(g, bx + 3, by - 4, PENCIL, 7, 1); px(g, bx + 2, by - 3, PENCIL, 1, 3); px(g, bx + 10, by - 3, PENCIL, 1, 3);
+    px(g, bx + 5, by - 2, '#a8a4b0', 2, 1); px(g, bx + 7, by - 3, '#a8a4b0', 1, 2);
   }
   return c;
 }
@@ -1613,4 +1656,57 @@ export function paintMoonShaft(w, h) {
     if (a) { g.fillStyle = `rgba(196,212,255,${a})`; g.fillRect(x, y, 1, 1); }
   }
   return c;
+}
+
+/** [v38 v38desk] r2: Reynard's trophy on top of the 386 (it breaks up the bare hood and he can show it off): a gold fish
+ *  leaping off a turned brass cup on a walnut plinth with a little brass plate. Hand-typed side profile, two voxels thick,
+ *  lit from the upper left; origin = the plinth's bottom centre. */
+const TROPHY_FISH = [ // [v38 v38desk] r3 redrawn side-on: x right, rows top -> bottom. # body, e eye, m mouth, g gill, f fin,
+  // t tail (a clear fork). Facing left, leaping off the cup (it read as a gold teddy).
+  '......##..........',
+  '.....####......##.',
+  '...#########..###.',
+  '..#e###g#####.##..',
+  '.m#####g#######...',
+  '..####g#######.##.',
+  '...#########..###.',
+  '.....#####.....##.',
+  '......f...........',
+];
+const SILVER = ['#2a3048', '#5a6484', '#8a96b8', '#c0cae0', '#f4f8ff'];
+export function trophyModel() { // [v38 v38desk] r3: a silver fish leaping off a two-handled gold cup on a walnut plinth
+  const v = new VoxelModel();
+  const WD = ['#3a2010', '#5a3418', '#7a4a24', '#9a6434'];
+  for (let x = -5; x <= 5; x++) for (let z = -3; z <= 3; z++) for (let y = 0; y < 3; y++) {
+    if ((Math.abs(x) === 5 && Math.abs(z) === 3) || (y === 2 && (Math.abs(x) === 5 || Math.abs(z) === 3))) continue;
+    v.set(x, y, z, H(y === 0 ? WD[0] : y === 2 ? (x < 0 ? WD[3] : WD[2]) : z === 3 ? (x < 0 ? WD[2] : WD[1]) : WD[1]));
+  }
+  for (let x = -2; x <= 2; x++) v.set(x, 1, 4, H(x === -2 ? BRASS[4] : x === 2 ? BRASS[1] : BRASS[3])); // the plate
+  // the cup: a foot, a stem, a knop, then the bowl flaring to its rim (lit from the upper left, a hand-placed shine)
+  lathe(v, [2, 1, 2, 2, 3, 3, 4, 4], (x, y, z, r, edge, i) => {
+    if (i === 6 && x === -3 && z === 2) return BRASS[4];
+    if (i === 5 && x === -2 && z === 2) return BRASS[4];
+    if (i === 7 && edge) return x < 1 ? BRASS[4] : BRASS[2]; // the rim
+    return BRASS[clamp(rampAt(5, x, z, r, 61 + i, false), 1, 3)];
+  }, { y0: 3 });
+  for (const sx of [-1, 1]) for (const [x, y] of [[4, 6], [5, 7], [6, 8], [6, 9], [5, 10]]) v.set(sx * x, y, 0, H(sx < 0 ? BRASS[3] : BRASS[1])); // two ear handles
+  const F = TROPHY_FISH, rows = F.length, isF = (a, b) => F[b]?.[a] && F[b][a] !== '.';
+  F.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch === '.') return;
+    const x = i - 8, y = 11 + (rows - 1 - j);
+    const zs = [0]; // one voxel thick: a crisp side-on silhouette (three deep it read as a lump from above)
+    for (const z of zs) {
+      const up = !isF(i, j - 1), dn = !isF(i, j + 1);
+      let c;
+      if (ch === 'e') c = '#14101c';
+      else if (ch === 'm') c = SILVER[0];
+      else if (ch === 'g') c = SILVER[1];
+      else if (i >= 14 || j <= 1 || j >= 7) c = up ? SILVER[3] : SILVER[2]; // tail and fins: flat, a tone down
+      else c = up ? SILVER[4] : dn ? SILVER[1] : j <= 3 ? SILVER[3] : SILVER[2];
+      if (ch === '#' && j === 4 && i % 3 === 0 && i > 8 && i < 13) c = SILVER[1]; // a row of scale marks
+      v.set(x, y, z, H(c));
+    }
+  }));
+  v.set(-4, 16, 0, H('#ffffff')); // the eye's glint, just behind the dark eye
+  return v;
 }

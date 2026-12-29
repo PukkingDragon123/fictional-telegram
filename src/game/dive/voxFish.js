@@ -26,9 +26,9 @@ const TOP = {
   bluegill: { L: 16, W: 9, H: 8, body: 'round', tail: 'fan', T: 4, dorsal: [0.24, 0.74], pat: 'bars', n: 5, faint: 1, ear: 1 },
   pumpkinseed: { L: 15, W: 9, H: 8, body: 'round', tail: 'fan', T: 4, dorsal: [0.24, 0.74], pat: 'speck', ear: 1 },
   whitefish: { L: 22, W: 6, H: 6, body: 'fusi', tail: 'fork', T: 6, dorsal: [0.42, 0.56], spine: 1 },
-  pike: { L: 40, W: 6, H: 5, body: 'long', tail: 'fork', T: 6, dorsal: [0.1, 0.22], pat: 'beans', snout: 'duck' },
-  sturgeon: { L: 46, W: 8, H: 6, body: 'sturg', tail: 'fork', T: 8, dorsal: [0.12, 0.18], pat: 'scutes', snout: 'spade', barbels: 2 },
-  catfish: { L: 30, W: 9, H: 6, body: 'cat', tail: 'fork', T: 6, dorsal: [0.6, 0.68], pat: 'spots', barbels: 4 },
+  pike: { L: 40, W: 6, H: 5, body: 'long', tail: 'fork', T: 7, dorsal: [0.1, 0.22], pat: 'beans', snout: 'duck', spine: 1, head: 1 }, // [v38 lake] (r2) dark back stripe + a head
+  sturgeon: { L: 46, W: 8, H: 6, body: 'sturg', tail: 'fork', T: 9, dorsal: [0.12, 0.18], pat: 'scutes', snout: 'spade', barbels: 2, spine: 1, head: 1 }, // [v38 lake] (r2)
+  catfish: { L: 30, W: 9, H: 6, body: 'cat', tail: 'fork', T: 6, dorsal: [0.6, 0.68], pat: 'spots', barbels: 4, head: 1 },
   bass: { L: 24, W: 8, H: 7, body: 'fusi', tail: 'fan', T: 5, dorsal: [0.3, 0.74], spiny: 1, pat: 'stripe' },
 };
 // back, spine (dark line), flank, rim (the pale outline), pattern, fin, fin rim, dorsal
@@ -92,8 +92,10 @@ function topFishVoxels(id, S, golden) {
       else if (pat === 'beans' && inner && t < 0.86 && t > 0.06 && hsh(x >> 1, z, 5) < 0.22 && az > 0) col = C.pat;
       else if (pat === 'spots' && inner && t < 0.82 && hsh(x, z, 9) < 0.1) col = C.pat;
       else if (pat === 'stripe' && az === zm - 1 && zm > 2 && t > 0.12 && t < 0.9 && hsh(x >> 1, z, 4) > 0.2) col = C.pat;
-      else if (pat === 'scutes' && t > 0.08 && t < 0.88 && x % 3 === 0 && (z === 0 || az === Math.max(1, zm - 1))) col = C.pat;
+      else if (pat === 'scutes' && t > 0.1 && t < 0.84 && x % 5 === 0 && az === Math.max(1, zm - 2)) col = C.pat; // [v38 lake] (r2) one lit scute per segment (the checker read as a log)
       if (z === 0 && t > 0.06 && t < 0.9 && col === C.back) col = S.spine ? C.spine : mixc(C.back, 0xffffff, 0.3); // the spine: dark line or lit ridge
+      // [v38 lake] (r2) big fish get a head: a darker cap past a pale gill line, so the front end reads at a glance
+      if (S.head && inner) { const xg = Math.round((L - 1) * (S.body === 'cat' ? 0.8 : 0.78)); if (x === xg && az > 0) col = C.rim; else if (x > xg && col !== C.rim) col = mixc(col, C.spine, 0.35); }
       v.set(x, y, z, col);
       // the bars and the pale rim wrap down the flanks too (seen past the back as the fish rolls)
       if (az >= zm - 1) for (let yy = y - 1; yy >= y - 3; yy--) if (v.has(x, yy, z)) v.set(x, yy, z, col === C.pat ? C.pat : C.rim);
@@ -105,6 +107,7 @@ function topFishVoxels(id, S, golden) {
   for (const s of [1, -1]) {
     const y0 = topY(xe, zE * s);
     if (y0 != null) v.set(xe, y0, zE * s, 0x0c1014);
+    if (S.head && y0 != null) { const y1 = topY(xe - 1, zE * s); if (y1 != null) v.set(xe - 1, y1, zE * s, 0x0c1014); } // [v38 lake] (r2) a 2-voxel eye
     const yg = topY(xe + 1, zE * s);
     if (yg != null) v.set(xe + 1, yg, zE * s, golden ? 0xfff6d8 : 0xf8f6ea);
     // sunfish ear tabs: a black flap behind the eye on the rim (a red spot on the pumpkinseed's)

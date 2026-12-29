@@ -37,6 +37,17 @@ vec3 lwBend(vec3 wp, vec3 base, float s, float len, float ph, float stiff, out f
   float wave = sin(uTime * 1.6 - s * 5.5 + ph) * s * 0.18 * stiff;
   wp.xz += cd * lean + cr * wave;
   wp.y -= lean * 0.35;
+  // [v38 lake] (r3) turned so the current runs toward or away from the camera, a blade leaning with it foreshortens into
+  // a stub: then it also leans across the screen, so it still reads as a long flowing blade from any turn
+  {
+    vec3 Vc = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+    vec2 vh = normalize(Vc.xz + vec2(1e-4, 0.0));
+    float fore = clamp((abs(dot(cd, vh)) - 0.4) / 0.6, 0.0, 1.0);
+    vec2 side = vec2(-vh.y, vh.x);
+    float sg = dot(side, cd) + dot(side, cr) * 0.3;
+    if (sg < 0.0) side = -side;
+    wp.xz += side * lean * 0.9 * fore;
+  }
   // [v37 lake] (fixer) the hand parts the meadow: a wider, stronger bow (eased), whatever the blade's height
   // [v38 lake] the whole blade bows by one direction and one strength, taken from its root (per-vertex directions
   // flipped across the cursor and crumpled the blade into kinks); the bow grows smoothly up the blade
@@ -274,7 +285,7 @@ function leafAtlas() {
   c.width = LEAF_W * 2; c.height = LEAF_H;
   const x = c.getContext('2d');
   const G = ['#2a4a22', '#3e6a2a', '#5e8c34', '#8ab44a', '#b4d06a'];
-  const B = ['#3e3a1a', '#6a5e28', '#8a7a3a', '#a8823a', '#c4a45a'];
+  const B = ['#2a3818', '#4e6a2a', '#7a8238', '#94903e', '#b4b462']; // [v38 lake] (r3) olive-bronze with a green midrib (brown read as dead autumn leaves)
   // half-widths down the leaf (from the stem end to the tip): a lanceolate blade
   const HW = [0.6, 1.2, 1.8, 2.3, 2.7, 3.0, 3.1, 3.1, 3.0, 2.8, 2.5, 2.1, 1.7, 1.2, 0.8, 0.4];
   [G, B].forEach((P, li) => {
@@ -481,6 +492,7 @@ vec3 stemAt(vec3 p, float s) {
   p.xz += cd * k * s * s * (0.7 + 0.3 * sin(uTime * 0.8 + aPh));
   p.xz += vec2(-cd.y, cd.x) * sin(uTime * 1.2 + aPh + s * 2.5) * 0.035 * s;
   p.xz += aBend * sin(s * 3.14159);
+  if (aKind > 0.5) p.xz += vec2(-cd.y, cd.x) * 0.16 * sin(s * 5.5 + aPh) * s + cd * 0.1 * sin(s * 4.0 + aPh * 1.7); // [v38 lake] (r3) a lily stalk wanders in an S (straight ones read as strings)
   return p;
 }
 void main() {
@@ -514,7 +526,10 @@ void main() {
     else if (mod(floor(vUv.y / 0.025), 26.0) < 2.0 && u < 0.67) c = ${glc('#c8dc7a')};
     if (uSurf - vWp.y < 0.05) c = ${glc('#e8fff4')}; // the waterline
   } else {
-    c = u < 0.34 ? ${glc('#b0884e')} : u < 0.67 ? ${glc('#7e5a34')} : ${glc('#4a3020')};
+    // [v38 lake] (r3) green-olive with a 1-texel lit side, and it dissolves into the water toward the bed (a hard dark
+    // line hundreds of pixels long read as a pole)
+    c = u < 0.3 ? ${glc('#b4c068')} : u < 0.7 ? ${glc('#74883e')} : ${glc('#4e6030')};
+    if (lwBay(gl_FragCoord.xy) * 0.9 > (vUv.y - 0.15) / 1.1) discard;
   }
   vec3 N = normalize(vN);
   float nl = max(abs(dot(N, LW_SUN)), 0.35);

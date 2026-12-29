@@ -198,6 +198,97 @@ void main() {
     return;
   }
   c = lakeWater(c, vWp, vec3(0.0, 0.0, 1.0));
+  c = min(c, vec3(0.58)); // [v38 lake] (r3) no near-white specks over the lit gold sand
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+// [v38 lake] (r2) weed drifters: hand-placed 8x8 pixel sprites (a pondweed sprig, a sunken oak leaf, a twig with
+// leaflets) tumbling slowly down the current between the bed and the surface. They turn in quarter turns and flips
+// (never a resampled rotation), so they stay crisp pixel art. A cue that this is water, over any open sand.
+const DRIFT_ART = [
+  '......3.',
+  '....132.',
+  '...12.1.',
+  '.3.21...',
+  '.2121...',
+  '..12....',
+  '.12.....',
+  '.1......',
+  // leaf
+  '...4....',
+  '..454...',
+  '.45654..',
+  '.456654.',
+  '..45654.',
+  '...4554.',
+  '....44..',
+  '.....4..',
+  // twig
+  '........',
+  '.2....3.',
+  '..2..32.',
+  '...4421.',
+  '..44....',
+  '.44.2...',
+  '.4...2..',
+  '........',
+];
+const DRIFT_PAL = { 1: '#2c4a1c', 2: '#5a8a30', 3: '#a2c856', 4: '#4a2c12', 5: '#8a5624', 6: '#c48a3c' };
+function driftTex() {
+  const W = 24, H = 8, d = new Uint8Array(W * H * 4);
+  for (let k = 0; k < 3; k++) for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const ch = DRIFT_ART[k * 8 + y][x];
+    if (ch === '.') continue;
+    const c = new THREE.Color(DRIFT_PAL[ch]);
+    const i = ((7 - y) * W + k * 8 + x) * 4;
+    d[i] = c.r * 255; d[i + 1] = c.g * 255; d[i + 2] = c.b * 255; d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+}
+const DRIFT_VERT = /* glsl */ `
+attribute float aSeed;
+attribute float aBed;
+uniform float uTime;
+uniform float uSurf;
+uniform vec2 uCur;
+varying vec3 vWp;
+varying float vSeed;
+varying float vRot;
+void main() {
+  vSeed = aSeed;
+  vec3 p = position;
+  vec2 cd = normalize(uCur);
+  float drift = uTime * (0.09 + aSeed * 0.07);
+  p.xz += cd * (mod(drift + aSeed * 11.0, 10.0) - 5.0) + vec2(-cd.y, cd.x) * sin(uTime * 0.3 + aSeed * 40.0) * 0.35;
+  p.y += sin(uTime * 0.45 + aSeed * 23.0) * 0.18;
+  p.y = clamp(p.y, aBed + 0.25, uSurf - 0.4);
+  vRot = floor(mod(uTime * (0.25 + aSeed * 0.3) + aSeed * 8.0, 8.0)); // 4 quarter turns x 2 flips
+  vWp = p;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = 8.0;
+}`;
+const DRIFT_FRAG = /* glsl */ `
+${LAKE_FRAG_HEAD}
+uniform sampler2D uArt;
+varying vec3 vWp;
+varying float vSeed;
+varying float vRot;
+void main() {
+  if (uSurf - vWp.y > 7.0 && vSeed < 0.7) discard; // only a few sink into the Deep Hole
+  vec2 q = floor(gl_PointCoord * 8.0);
+  q.y = 7.0 - q.y;
+  float r = mod(vRot, 4.0);
+  if (vRot > 3.5) q.x = 7.0 - q.x;
+  if (r > 0.5 && r < 1.5) q = vec2(7.0 - q.y, q.x);
+  else if (r > 1.5 && r < 2.5) q = vec2(7.0 - q.x, 7.0 - q.y);
+  else if (r > 2.5) q = vec2(q.y, 7.0 - q.x);
+  float kind = vSeed < 0.5 ? 0.0 : vSeed < 0.78 ? 2.0 : 1.0; // mostly weed sprigs, a few twigs, the odd leaf
+  vec4 a = texture2D(uArt, (vec2(kind * 8.0, 0.0) + q + 0.5) / vec2(24.0, 8.0));
+  if (a.a < 0.5) discard;
+  vec3 c = lakeWater(a.rgb * 0.95, vWp, vec3(0.0, 1.0, 0.0));
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -252,7 +343,7 @@ export class DiveLife {
       { id: 'pike', x: -10.5, y: 2.0, z: -4.4, scale: 1.25, roam: 2.2, spd: 0.05 },
       { id: 'sturgeon', x: 19, y: -2.4, z: -0.6, scale: 1.4, roam: 5.5, spd: 0.08 },
       { id: 'catfish', x: 15.5, y: -1.6, z: 0.8, scale: 1.1, roam: 3, spd: 0.07 },
-      { id: 'catfish', x: 23.5, y: -1.9, z: -2.2, scale: 1.0, roam: 2.5, spd: 0.06 },
+      { id: 'catfish', x: 23.8, y: -3.7, z: -4.9, scale: 1.0, roam: 2.0, spd: 0.05 }, // [v38 lake] (r2) idles over the far floor (it was dead)
       { id: 'bass', x: -14.5, y: 1.6, z: 1.5, scale: 1.0, roam: 1.5, spd: 0.05 },
     ];
     this.lurk = LUR.map((d) => ({ d, pack: mkPack(d.id, 1, d.scale, false, lake ? (LEN[d.id] || 1) * d.scale / 1.1 : 0), t: R() * 30, x: d.x, y: d.y, z: d.z, h: 0, flee: 0 }));
@@ -318,6 +409,22 @@ export class DiveLife {
       this.motes = new THREE.Points(g, m);
       this.motes.frustumCulled = false;
       this.group.add(this.motes);
+      { // [v38 lake] (r2) weed drifters tumbling down the current
+        const N = 40, pos = new Float32Array(N * 3), seed = new Float32Array(N), bed = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const x = X0 + 2 + R() * (X1 - X0 - 4), z = -7 + R() * 14, b = S.bedH(x, z);
+          pos[i * 3] = x; pos[i * 3 + 1] = b + 0.5 + R() * Math.max(0.2, SURF - b - 1.2); pos[i * 3 + 2] = z; bed[i] = b; seed[i] = R();
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+        g.setAttribute('aBed', new THREE.BufferAttribute(bed, 1));
+        this._driftTex = driftTex();
+        const m = new THREE.ShaderMaterial({ vertexShader: DRIFT_VERT, fragmentShader: DRIFT_FRAG, uniforms: { uTime: UW.uTime, uSurf: UW.uSurf, uCur: LW.uCur, uSun: LW.uSun, uArt: { value: this._driftTex } } });
+        this.drifters = new THREE.Points(g, m);
+        this.drifters.frustumCulled = false;
+        this.group.add(this.drifters);
+      }
     } else {
       const N = 170, pos = new Float32Array(N * 3), seed = new Float32Array(N);
       for (let i = 0; i < N; i++) { const x = X0 + R() * (X1 - X0), z = -6 + R() * 9; pos[i * 3] = x; pos[i * 3 + 1] = S.bedH(x, z) + 0.2 + R() * (SURF - S.bedH(x, z) - 0.3); pos[i * 3 + 2] = z; seed[i] = R(); }
@@ -601,6 +708,7 @@ export class DiveLife {
     try { this.shadows?.dispose(); this.puffs?.dispose(); this.darters?.dispose(); this.rings?.dispose(); this.striders?.dispose(); } catch { /* ignore */ } // [v37 lake]
     for (const s of this.schools) s.pack.dispose();
     this.motes?.geometry.dispose(); this.motes?.material.dispose();
+    this.drifters?.geometry.dispose(); this.drifters?.material.dispose(); this._driftTex?.dispose(); // [v38 lake] (r2)
     for (const L of this.lurk) L.pack.dispose();
     this.whisk?.pack.dispose();
     this.group.removeFromParent();

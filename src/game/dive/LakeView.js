@@ -294,7 +294,11 @@ export class LakeView {
   onKey(e, down) {
     if (!this.active) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (document.querySelector('.enc-ov')) return; // the field guide is open: its keys
+    if (document.querySelector('.enc-ov')) { // the field guide is open: its keys
+      // [v38 lake] (r2) Esc always shuts the guide over the lake (it could fall through to nothing)
+      if (down && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); const enc = this.game.ui?._encyclopedia || this.game._encyclopedia; enc?.close?.(); }
+      return;
+    }
     const k = e.key.toLowerCase();
     const mine = ['w', 'a', 's', 'd', 'q', 'e', 'z', 'x', '+', '=', '-', '_', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'escape', ' ', 'shift', 'pageup', 'pagedown'];
     if (!mine.includes(k)) return;
@@ -399,7 +403,11 @@ export class LakeView {
     if (id === 'whiskers') return 'Old Whiskers';
     const d = this.game?.state?.discovered;
     const known = !d || (typeof d.has === 'function' ? d.has(id) : Array.isArray(d) ? d.includes(id) : true);
-    return known ? (SPECIES_BY_ID[id]?.name || id) : '???';
+    if (known) return SPECIES_BY_ID[id]?.name || id;
+    // [v38 lake] (r3) an undiscovered fish gets a looks-hint, not a bare '???' (the guide still keeps its name hidden)
+    const L = (SPECIES_BY_ID[id]?.look || '').toLowerCase();
+    const hint = /whisker|barbel/.test(L) ? 'Whiskered' : /stripe|bars?\b/.test(L) ? 'Striped' : /spot/.test(L) ? 'Spotted' : /very long|long,? (torpedo|slender)/.test(L) ? 'Long' : /gold|yellow/.test(L) ? 'Golden' : /silver/.test(L) ? 'Silvery' : (SPECIES_BY_ID[id]?.size || 1) > 1.5 ? 'Big' : 'Shy';
+    return hint + ' fish?';
   }
 
   bedHit(sx, sy) {
@@ -703,7 +711,7 @@ export class LakeView {
     if (this.state === 'sink') {
       const k = Math.min(1, T / T_SINK);
       this.dip?.draw({ x: innerWidth / 2, y: innerHeight / 2, rings: -1, flood: 1, cov: 1 - ease(clamp((T - 0.05) / 0.8, 0, 1)), t: T + 1, edge: 'top' }); // [v38 lake] (r1b) the surface sweeps up and away (in step with the cutaway clearing)
-      this.cut.setCov(1 - ease(clamp((T - 0.1) / 0.85, 0, 1)));
+      this.cut.setCov(1 - ease(clamp(T / 0.3, 0, 1))); // [v38 lake] (r3) cleared under the water before the waterline reveals it (its pale pane and hairlines showed below the line)
       rig.goal.y = lerp(SURF + 0.5, AIM_Y, ease(clamp(T / 0.95, 0, 1)));
       rig.wuppGoal = lerp(this.wuppView * 0.45, this.wuppView, ease(clamp(T / 1.0, 0, 1)));
       this._rowWave(lerp(2, ROW_HOLD, ease(clamp(T / T_SINK, 0, 1)))); // [v37 lake]

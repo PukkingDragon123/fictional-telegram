@@ -55,7 +55,7 @@ function paintPull() {
   const label = 'BACK UP';
   const tw = pxMeasure(label, 'alagard', 1);
   const PW = tw + 26, PH = 25; // the plank
-  const W = PW + 6, ROPE = 22, H = ROPE + PH + 16;
+  const W = PW + 6, ROPE = 22, H = ROPE + PH + 18; // [v38 lake] (r3) room for the bigger ESC tag
   const P = new PixelBuffer(W, H);
   const cx = Math.floor(W / 2) - 1;
   // the rope: two strands twisted, from the top edge down to the ring
@@ -126,18 +126,19 @@ function paintPull() {
   for (let y = 0; y < ink.h; y++) for (let x = 0; x < ink.w; x++) if (ink.get(x, y) && !ink.get(x, y + 1)) P.set(tx + x, ty + y + 1, C.carveHi);
   for (let y = 0; y < ink.h; y++) for (let x = 0; x < ink.w; x++) if (ink.get(x, y)) P.set(tx + x, ty + y, C.carve);
   // the ESC tag tied to the bottom right corner with a thread
-  const ex = px0 + PW - 17, ey = py0 + PH + 1;
-  P.set(ex + 7, ey - 1, C.thread); P.set(ex + 7, ey, C.thread); P.set(ex + 8, ey + 1, C.thread);
-  const EW = 15, EH = 10;
+  const ex = px0 + PW - 24, ey = py0 + PH + 1; // [v38 lake] (r3) a bigger tag in the bold font (6 px text was a smudge at 960)
+  P.set(ex + 10, ey - 1, C.thread); P.set(ex + 10, ey, C.thread); P.set(ex + 11, ey + 1, C.thread);
+  const EW = 22, EH = 13;
   for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
     if ((x < 2 && y < 2 - x) || (x > EW - 3 && y < x - (EW - 3))) continue; // the clipped tag corners
     const edge = y === 0 || y === EH - 1 || x === 0 || x === EW - 1 || (x < 3 && y === 2 - x) || (x > EW - 4 && y === x - (EW - 3));
     P.set(ex + x + 1, ey + 2 + y, edge ? C.pInk : y > EH - 3 ? C.p0 : (h2(x, y) < 0.12 ? C.p1 : C.p2));
   }
-  P.set(ex + 8, ey + 3, C.pInk); // the punched hole
-  const eb = new PixelBuffer(16, 10);
-  pxDraw(eb, 'ESC', 0, 1, { font: 'tiny', color: C.pInk });
-  for (let y = 0; y < eb.h; y++) for (let x = 0; x < eb.w; x++) if (eb.get(x, y)) P.set(ex + 3 + x, ey + 3 + y, C.pInk);
+  P.set(ex + 11, ey + 3, C.pInk); // the punched hole
+  const eb = new PixelBuffer(22, 12);
+  pxDraw(eb, 'ESC', 0, 1, { font: 'bold', color: C.pInk });
+  const ebw = pxMeasure('ESC', 'bold', 1);
+  for (let y = 0; y < eb.h; y++) for (let x = 0; x < eb.w; x++) if (eb.get(x, y)) P.set(ex + 1 + Math.floor((EW - ebw) / 2) + x, ey + 4 + y, C.pInk);
   return { canvas: P.toCanvas(1), w: W, h: H };
 }
 
@@ -213,7 +214,7 @@ export class LakeViewUI {
 
 // ------------------------------------------------------------------ the dip: ripple rings + a dithered flood
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const WC = { foam: hex('#e6f6f0'), lite: hex('#7cc8d8'), mid: hex('#2e86a8'), deep: hex('#1f5f86'), dark: hex('#174a6a'), ring0: hex('#ffffff'), ring1: hex('#a8e0ea') };
+const WC = { foam: hex('#e6f6f0'), lite: hex('#7cc8d8'), mid: hex('#2e86a8'), deep: hex('#1f5f86'), dark: hex('#174a6a'), ring0: hex('#ffffff'), ring1: hex('#a8e0ea'), teal: hex('#58a8bc'), body: hex('#4aa0c4'), lip: hex('#1c5878'), sil: hex('#0f3a54'), sil2: hex('#13465e') }; // [v38 lake] (r2) teal dashes, solid bubbles, silhouettes
 export class DipOverlay {
   constructor() {
     addCSS();
@@ -286,8 +287,8 @@ export class DipOverlay {
           let c = g < 0.18 ? WC.lite : g < 0.42 ? WC.mid : g < 0.7 ? WC.deep : WC.dark;
           // bright streaks: thin wavy lines along the swell, broken into dashes that drift with it
           const sp = 9 + (Math.floor(yy / 9) % 3) * 2, fy = ((yy + t * 6) % sp + sp) % sp;
-          if (fy < 1 && hsh(Math.floor((i + t * 14 * (1 - g)) / 6), Math.floor((yy + t * 6) / sp)) > 0.35) c = g < 0.42 ? WC.ring1 : WC.lite;
-          else if (fy < 2 && g < 0.18 && hsh(Math.floor(i / 4), Math.floor(yy / sp) + 7) > 0.7) c = WC.ring0;
+          // [v38 lake] (r2) a few short pale-teal dashes per band (rows of white dashes read as a tiled background)
+          if (fy < 1 && hsh(Math.floor((i + t * 14 * (1 - g)) / 5), Math.floor((yy + t * 6) / sp)) > 0.84) c = g < 0.18 ? WC.ring1 : g < 0.42 ? WC.lite : WC.teal;
           // the edge: a foam lip (broken into dashes on the pool's rim), a lighter band just inside it
           // (the pool's rim swells and thins round the edge, so it is never one even outline)
           const rimW = radial ? 1.0 + 2.2 * Math.max(0, Math.sin(Math.atan2(dy, i - cx) * 6 + t * 3) * Math.sin(Math.atan2(dy, i - cx) * 4 - t * 2)) : 1.2;
@@ -296,6 +297,30 @@ export class DipOverlay {
           else if (din < rimW + 2.4 && c !== WC.ring1 && c !== WC.ring0) c = WC.lite;
           D[j * W + i] = c;
         }
+      }
+    }
+    // [v38 lake] (r2) the scene handing over: dark silhouettes of tape-grass ribbons swaying up out of the deep band
+    // and a few fish crossing it, drawn only over the water (so the dip already shows the lake it opens on)
+    if (Rf > 0 && cov > 0) {
+      const isW = (i, j) => { const v = D[j * W + i]; return v === WC.deep || v === WC.dark || v === WC.mid || v === WC.teal || v === WC.lite; };
+      const sput = (i, j, c) => { i = Math.round(i); j = Math.round(j); if (i >= 0 && j >= 0 && i < W && j < H && isW(i, j)) D[j * W + i] = c; };
+      for (let k = 0; k < 13; k++) {
+        const bx = ((k * 0.618 * W) % W) + Math.sin(k * 3.1) * 6, top = H * (0.5 + ((k * 0.37) % 0.3)), wd = 2 + (k % 2);
+        for (let j = H; j > top; j--) {
+          const u = (H - j) / (H - top);
+          const xx = bx + Math.sin(u * 2.6 + t * 1.6 + k) * u * 7 + u * u * 4;
+          const w = Math.max(1, Math.round(wd * (1 - u * 0.5)));
+          for (let q = 0; q < w; q++) sput(xx + q, j, k % 3 === 0 ? WC.sil2 : WC.sil);
+        }
+      }
+      for (let f = 0; f < 4; f++) {
+        const dir = f % 2 ? -1 : 1, L = 9 + (f % 3) * 4;
+        const fx = (((f * 0.29 + t * 0.09 * dir) % 1) + 1) % 1 * (W + 40) - 20, fy = H * (0.74 + f * 0.055) + Math.sin(t * 2 + f) * 2;
+        for (let u = -L; u <= L; u++) {
+          const hw = u < -L * 0.6 ? 0.8 : Math.sqrt(Math.max(0, 1 - (u / L) * (u / L))) * (L * 0.32);
+          for (let v = -Math.ceil(hw); v <= Math.ceil(hw); v++) if (Math.abs(v) <= hw) sput(fx + u * dir, fy + v, WC.sil);
+        }
+        for (let q = 0; q < 5; q++) { sput(fx - (L + 1 + q) * dir, fy - q * 0.8 - 1, WC.sil); sput(fx - (L + 1 + q) * dir, fy + q * 0.8 + 1, WC.sil); } // the forked tail
       }
     }
     // the bubble curtain (P: 0 -> 1 over the dip, 1 -> 2 over the clear)
@@ -324,10 +349,11 @@ export class DipOverlay {
           if (d > r + 0.45) continue;
           const lit = -i - j; // toward the top-left
           let c;
-          if (d > r - 0.6) c = lit > 0 ? WC.foam : (lit > -r * 0.8 ? WC.ring1 : WC.mid);
+          // [v38 lake] (r2) a solid shaded bubble: a lit rim top-left, a darker lower lip, a solid body, a 1-2 px highlight
+          if (d > r - 0.6) c = lit > 0 ? WC.foam : (lit > -r * 0.8 ? WC.ring1 : WC.lip);
+          else if (r > 2 && d > r - 1.6 && lit < -r * 0.5) c = WC.lip; // the lower lip, inside the rim
           else if (r > 3 && d > r * 0.45 && d < r * 0.72 && i < -r * 0.15 && j < -r * 0.15) c = WC.ring0; // the crescent
-          else if (((bx + i + by + j) & 1) === 0) c = r > 5 && i > 0 && j > 0 ? WC.lite : WC.ring1; // see-through body
-          else continue;
+          else c = d < r * 0.5 && lit < 0 ? WC.body : WC.lite;
           put(bx + i, by + j, c);
         }
         if (r > 2) { put(bx - Math.round(r * 0.45), by - Math.round(r * 0.45), WC.ring0); }

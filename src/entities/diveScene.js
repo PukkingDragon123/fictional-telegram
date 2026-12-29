@@ -355,8 +355,9 @@ function lakeBedMaterial(uBed) {
   // burrow mouths, root tangles and algae sit ON those ledges only (rare, so each one reads), and fallen cobbles
   // gather at the wall's foot. Everything is laid out along the hole's rim (an angle round its middle), so a
   // ledge follows the wall instead of a world axis.
-  if (vUwNor.y < 0.8) {
-    float steep = clamp((0.8 - vUwNor.y) / 0.22, 0.0, 1.0);
+  float wGate = 0.8 + 0.1 * clamp((vUwPos.x - 10.5 + (uwNoise(P * 0.8) - 0.5) * 4.0) / 3.0, 0.0, 1.0) * clamp((uSurf - vUwPos.y - 5.6) / 0.8, 0.0, 1.0); // [v38 lake] (r3) a ramp with a ragged edge (x > 13 cut a straight vertical seam) // [v38 lake] (r1c) low ledges in the hole are wall too (a flat ledge read as a pasted brown slab)
+  if (vUwNor.y < wGate) {
+    float steep = clamp((wGate - vUwNor.y) / 0.22, 0.0, 1.0);
     vec2 dh = P - vec2(19.5, -2.2);
     float al = atan(dh.y, -dh.x) * 7.5; // units along the rim
     float ac = al / 0.025;
@@ -364,28 +365,70 @@ function lakeBedMaterial(uBed) {
     float yy = vUwPos.y + warp;
     float vt = floor(yy / 0.025);
     float wd0 = uSurf - vUwPos.y;
-    // the face: three close tones in mottles stretched along the wall, a few lighter silt drapes
-    // [v38 lake] (r1b) the face is worn into gullies running straight down the fall line (radial in the bowl): streaks
-    // 6 texels wide that wiggle and break every 30-ish texels into a new tone, so silt chutes and clay ribs alternate.
-    // Nothing on the face follows the height (that drew contour rings) and nothing is a 2D noise blob (camouflage).
-    float wig = (uwNoise(vec2(vt * 0.045, floor(ac / 26.0))) - 0.5) * 9.0;
-    float gid = floor((ac + wig) / 6.0);
-    float gseg = floor((vt + uwHash(vec2(gid, 5.0)) * 40.0) / 34.0);
-    float gh = uwHash(vec2(gid, gseg) + 151.0);
-    vec3 w = gh > 0.7 ? ${glc('#6e624a')} : gh < 0.28 ? ${glc('#544c3a')} : ${glc('#625842')};
-    float gx = fract((ac + wig) / 6.0) * 6.0;
-    if (gx < 1.0 && uwHash(vec2(gid - 1.0, gseg) + 151.0) < gh - 0.25) w *= 1.1; // a lit rib edge where a lighter chute meets a darker one
-    // hachures: short strokes down the fall line (the way a slope is drawn by hand), lit or shaded, in clusters
+    // [v38 lake] (r2) the face is a clay bank of clumped lumps and a few stone cobbles (6-10 texels), each with a lit
+    // top-left lip, a dark under-lip and a dark crevice between them; patches of smooth slumped silt between the lump
+    // fields; short root tangles poking out of crevices. No streak runs down the fall line (that read as a texture
+    // stretched over a low-poly cone) and nothing is longer than ~8 texels in one tone.
+    vec2 q2 = vec2(floor(ac), vt);
+    // [v38 lake] (r3) two scales, not one even cobble field: big slumped clay shelves (about 22x13 texels, squashed
+    // differently each) and, inside some of them, smaller broken lumps. Only the UNDER side of a lump is dark (an
+    // overhang shadow), the top runs into the clay above with a lit lip: no outline all round (that drew cobbles and
+    // contour lines). Gravel sits only in the crevices.
+    float f1 = 99.0, f2 = 99.0; vec2 dd = vec2(0.0), gi = vec2(0.0);
     {
-      float hc = floor(ac / 3.0);
-      float sg = floor((vt + hc * 5.0) / 15.0);
-      float hh = uwHash(vec2(hc, sg) + 131.0);
-      float dens = uwNoise(vec2(al * 1.1, yy * 1.6) + 17.0);
-      float st0 = sg * 15.0 - hc * 5.0 + floor(uwHash(vec2(hc, sg) + 133.0) * 5.0);
-      float sl = 4.0 + floor(uwHash(vec2(hc, sg) + 137.0) * 8.0);
-      float xs = hc * 3.0 + 1.0 + floor(uwHash(vec2(hc, sg) + 139.0) * 1.99);
-      if (hh < dens * 0.95 - 0.12 && vt >= st0 && vt < st0 + sl && abs(floor(ac) - xs) < 0.5)
-        w = uwHash(vec2(hc, sg) + 141.0) > 0.45 ? w * 0.8 : w * 1.16;
+      vec2 B = vec2(22.0, 13.0);
+      vec2 gb = floor(q2 / B);
+      float b1 = 99.0, b2 = 99.0; vec2 bd = vec2(0.0), bg = vec2(0.0);
+      for (int ix = -1; ix <= 1; ix++) for (int iy = -1; iy <= 1; iy++) {
+        vec2 g = gb + vec2(float(ix), float(iy));
+        vec2 cc = g * B + vec2(uwHash(g + 301.0), uwHash(g + 303.0)) * (B - 4.0) + 2.0;
+        vec2 sq = vec2(0.7 + uwHash(g + 305.0) * 0.8, 0.7 + uwHash(g + 307.0) * 0.6);
+        vec2 d = (q2 + 0.5 - cc) / (vec2(13.0, 7.5) * sq);
+        float r = length(d) + (uwNoise(q2 * 0.21 + g) - 0.5) * 0.18;
+        if (r < b1) { b2 = b1; b1 = r; bd = d; bg = g; } else if (r < b2) b2 = r;
+      }
+      f1 = b1; f2 = b2; dd = bd; gi = bg;
+      if (uwHash(bg + 309.0) < 0.42) { // this shelf has broken up into smaller lumps
+        vec2 S = vec2(8.0, 6.0);
+        vec2 g0 = floor(q2 / S);
+        float s1 = 99.0, s2 = 99.0; vec2 sd = vec2(0.0), sgi = vec2(0.0);
+        for (int ix = -1; ix <= 1; ix++) for (int iy = -1; iy <= 1; iy++) {
+          vec2 g = g0 + vec2(float(ix), float(iy));
+          vec2 cc = g * S + vec2(uwHash(g + 201.0), uwHash(g + 203.0)) * (S - 2.0) + 1.0;
+          float sq = 0.6 + uwHash(g + 207.0) * 0.9;
+          vec2 d = (q2 + 0.5 - cc) / vec2(4.8 * sq, 3.4 * sq);
+          float r = length(d);
+          if (r < s1) { s2 = s1; s1 = r; sd = d; sgi = g; } else if (r < s2) s2 = r;
+        }
+        if (min(b2 - b1, 1.0) > 0.12) { f1 = s1; f2 = s2; dd = sd; gi = sgi + 1000.0; }
+      }
+    }
+    float lh = uwHash(gi + 211.0) * 0.6 + uwNoise(vec2(al * 0.3, yy * 0.35) + 41.0) * 0.55 - 0.08; // regional clay colour
+    float siltP = uwNoise(vec2(al * 0.8, yy * 0.9) + 31.0); // smooth slumped silt between the lump fields
+    bool stone = uwHash(gi + 213.0) > 0.93 && gi.x > 900.0;
+    vec3 w = lh > 0.66 ? ${glc('#6c5e44')} : lh < 0.3 ? ${glc('#544834')} : ${glc('#605340')};
+    if (stone) w = lh > 0.5 ? ${glc('#7a7462')} : ${glc('#686252')};
+    if (siltP > 0.6 && !stone) {
+      w = ${glc('#665a42')};
+      if (uwHash(q2 + 17.0) > 0.97) w = ${glc('#7c6e52')}; // a fleck of shell grit
+    } else {
+      float lip = dd.y - dd.x * 0.45; // > 0: the top-left of the lump
+      float edgeD = f2 - f1;
+      bool merge = uwHash(gi + 223.0) < 0.3 && f1 < 1.15; // some lumps run together into one clod
+      float under = -dd.y; // > 0: the lump's lower side (toward the camera, down the wall)
+      if (edgeD < 0.12 && !merge && under > 0.1) w = uwHash(q2 + 29.0) > 0.78 ? ${glc('#8a7c60')} : ${glc('#2a2218')}; // the crevice under a lump (a pebble caught in it)
+      else if (edgeD < 0.26 && under > 0.25) w = w * 0.7; // the overhang shadow
+      else if (edgeD < 0.1 && !merge) w = w * 0.86; // the top seam: just a step, no outline
+      else if (f1 > 0.45 && lip > 0.4) w = stone ? w * 1.34 : w * 1.18; // the lit lip
+      else if (stone && f1 < 0.3 && lip > 0.0 && uwHash(gi + 217.0) > 0.5) w = w * 1.5; // a glint on a cobble
+      // a short root tangle out of a crevice: 3-6 texels, dark with a pale tip
+      float rh = uwHash(gi + 221.0);
+      if (rh > 0.9 && wd0 < 7.5) {
+        float rx = (q2.x + 0.5 - (gi.x * 8.0 + 4.0)) - floor(sin(q2.y * 0.9 + gi.x) * 1.2 + 0.5);
+        float ry = gi.y * 7.0 + 1.0 - q2.y;
+        float rl = 3.0 + floor(rh * 30.0) - 27.0;
+        if (abs(rx) < 0.5 && ry >= 0.0 && ry < rl + 3.0) w = ry > rl + 1.5 ? ${glc('#a89a78')} : ${glc('#2a2016')};
+      }
     }
     // strata ledges: about one every 0.7 up the wall, each wandering up and down on its own (so two ledges are never
     // parallel contour lines) and running for a while before it fades back into the silt
@@ -397,15 +440,23 @@ function lakeBedMaterial(uBed) {
       float lipY = (r + 1.0) * SP + (uwNoise(vec2(al * 0.5, r * 7.1)) - 0.5) * SP * 0.9 + (uwNoise(vec2(al * 1.7, r * 3.3)) - 0.5) * 0.08;
       float d = (lipY - yy) / 0.025;
       float rn = uwNoise(vec2(al * 0.34 + r * 5.3, r * 2.9)) - 0.6;
+      float sgn = floor(ac / 34.0 + uwNoise(vec2(al * 0.9, r)) * 1.5); // [v38 lake] (r3) runs break into short overhangs
+      if (uwHash(vec2(sgn, r) + 331.0) < 0.62 || uwHash(vec2(sgn - 1.0, r) + 331.0) >= 0.62 && mod(sgn, 2.0) < 0.5) rn = -1.0; // never two runs end to end
       if (d >= 0.0 && d < tx && rn > 0.0) { tx = d; run = rn; row = r; }
     }
     bool ledge = run > 0.0 && tx < 14.0;
-    float th = clamp(floor(run * 30.0), 0.0, 3.0); // the undercut thickens mid-run, thins to nothing at its ends
-    float lipW = run > 0.08 ? 2.0 : 1.0;
+    float th = clamp(floor(run * 30.0) + 2.0, 2.0, 3.0); // [v38 lake] (r2) a real shelf: 2-texel lit top, 2-3 texel undercut // the undercut thickens mid-run, thins to nothing at its ends
+    float lipW = 2.0;
     if (ledge) {
-      if (tx < lipW) w = wd0 < 6.6 && uwNoise(vec2(ac * 0.11, row)) > 0.55 ? (n1 > 0.4 ? ${glc('#6e9a3c')} : ${glc('#8ab44a')}) : ${glc('#b0a07a')};
-      else if (tx < lipW + th) w = tx < lipW + 1.0 ? ${glc('#221c14')} : ${glc('#342c20')};
+      if (tx < lipW) w = wd0 < 6.6 && uwNoise(vec2(ac * 0.11, row)) > 0.55 ? (n1 > 0.4 ? ${glc('#6e9a3c')} : ${glc('#8ab44a')}) : w * 1.3; // [v38 lake] (r3) the lip is the clay a step lit (a fixed pale tan drew contour lines)
+      else if (tx < lipW + th) w = tx < lipW + 1.0 ? ${glc('#2c2419')} : w * 0.72; // [v38 lake] (r3) a 1-texel dark undercut, then a step (a 2-3 texel near-black band drew contour lines)
       else if (tx < lipW + th + 5.0 && uwNoise(vec2(ac * 0.09, row * 3.0)) > 0.58) w = ${glc('#8a7a5a')}; // scree off the ledge
+      // [v38 lake] (r3) weed hanging off an upper overhang: strands 2-7 texels, two greens and a lit tip
+      if (wd0 < 6.9 && tx >= lipW && tx < lipW + 8.0) {
+        float wc = floor(ac);
+        float wh = uwHash(vec2(wc, row) + 341.0), wl = 2.0 + floor(uwHash(vec2(wc, row) + 343.0) * 6.0);
+        if (wh > 0.58 && uwNoise(vec2(ac * 0.07, row * 2.0) + 9.0) > 0.45 && tx < lipW + wl) w = tx > lipW + wl - 1.5 ? ${glc('#9ac25a')} : (wh > 0.8 ? ${glc('#4e7a30')} : ${glc('#3a5e26')});
+      }
     }
     // burrow mouths under a ledge: a dark oval, a shadowed brow, a lit lower lip with spoil below
     float bx = floor(ac / 30.0);
@@ -464,7 +515,7 @@ function lakeBedMaterial(uBed) {
   float liq = li;
   // [v38 lake] on the walls the painted shelves carry the shading: the mesh's own light is squeezed toward its middle
   // and stepped along big ragged world-space clumps (stepped smooth walls drew contour bands and triangle facets)
-  if (gLwWall > 0.5) { liq = 0.5 + (li - 0.5) * 0.45; jit = (uwNoise(vUwPos.xz * 1.4 + vUwPos.y * 0.7) - 0.5) * 1.1 + (uwNoise(vUwPos.xz * 4.1) - 0.5) * 0.25; }
+  if (gLwWall > 0.5) { liq = 0.5 + (li - 0.5) * 0.3; jit = (uwNoise(vUwPos.xz * 1.4 + vUwPos.y * 0.7) - 0.5) * 0.6; } // [v38 lake] (r2) calmer: the lumps carry the shading
   float lq = max(floor(liq * 5.0 + 0.5 + jit) / 5.0, 0.2); // [v37 lake] (fixer) hard steps
   outgoingLight = alb * irr * (lq / li);
 }

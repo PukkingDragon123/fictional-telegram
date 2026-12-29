@@ -43,7 +43,11 @@ const SHADE = rgb('#6e6a5a');
 const SANDHI = rgb('#fff4cc'); // [v38 lake] a ripple crest on the palest sand
 const OLIVE = ['#a6a26a', '#8a8a58', '#6e7046', '#565a3a', '#44482e'].map(rgb); // [v38 lake] + a crisp edge tone
 // [v38 lake] the Deep Hole's silt: warm umber (the band grade keeps it warm down there), light to dark
-const DSILT = ['#a68c66', '#8c7454', '#745e44', '#5e4c37', '#463829'].map(rgb); // [v38 lake] warm umber silt
+// [v38 lake] (r3) the floor's silt is cool slate-teal (deep water over mud: deeper = bluer); the umber mud is only
+// small 2-tone patches (MUD) and the litter on it, so the hole never reads as a dirt road
+const DSILT = ['#86a8b4', '#6a8ca0', '#54748c', '#435f78', '#344c66'].map(rgb); // [v38 lake] (r3) cool silt ramp
+const MUD = ['#9a8058', '#7a6244', '#5e4a34'].map(rgb); // [v38 lake] (r3) umber mud patches (lit lip, body, lee)
+const SILTC = rgb('#a4d4d8'); // [v38 lake] (r3) a faint cyan silt drift
 const SHELL = rgb('#d8ccb0');
 const CHARA = ['#d4e894', '#6e9a48', '#3e6a36', '#22402a'].map(rgb);
 const CHBED = ['#9a9c66', '#8c905c', '#6e7448'].map(rgb); // [v38 lake] the silt under a stonewort bed
@@ -131,7 +135,7 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
     const k00 = (b * CW + a) * NF, k10 = k00 + NF, k01 = k00 + CW * NF, k11 = k01 + NF;
     for (let q = 0; q < NF; q++) F[q] = (fld[k00 + q] * (1 - u) + fld[k10 + q] * u) * (1 - v) + (fld[k01 + q] * (1 - u) + fld[k11 + q] * u) * v;
   };
-  const PT = TX / 0.4; // one texel in ripple phase
+  const PT = TX / 0.75; // one texel in ripple phase [v38 lake] (r2) wavelength 0.75 (half the crescents)
   for (let j = 0; j < H; j++) {
     const z = wz(j);
     for (let i = 0; i < W; i++) {
@@ -141,7 +145,7 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
       const n1 = ih(i, j, 1), big = F[0], clump = F[10];
       // which zone: the Deep Hole by depth (dithered edge), the shallows by x (a ragged edge)
       const deepK = (x > DEEP_X - 2 ? (-h - 0.15) / 1.1 : (-h - 1.1) / 1.4) + (clump - 0.5) * 0.3 + (F[1] - 0.5) * 0.4; // [v38 lake] (r1b) the silt reaches up the hole's lower slopes (it was sand there)
-      const shalK = (-14 - x) / 2.2 + (F[2] - 0.5) * 1.4 + (clump - 0.5) * 0.25;
+      const shalK = (-14 - x) / 2.2 + (F[2] - 0.5) * 1.4 + (clump - 0.5) * 0.25 + (F[5] - 0.5) * 1.1 + (vn(x * 3.1, z * 3.1, 181) - 0.5) * 0.45; // [v38 lake] (r3) a ragged, lobed fringe (it ran as one long straight diagonal)
       // [v38 lake] fewer olive patches, each with a hand-drawn wobble on its edge
       const olive = F[3] + (vn(x * 2.2, z * 2.2, 69) - 0.5) * 0.035;
       const oThr = 0.655 + max(0, (-12 - x) / 2.5) * 0.4 + max(0, (x - DEEP_X + 0.5) / 2) * 0.4;
@@ -160,6 +164,23 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
           else if (M > 0.69 && clump > 0.62) c = DSILT[1]; // a little crown
         } else if (M > 0.565 && gs > 0.05) c = DSILT[3]; // the lee
         else if (M < 0.32 && clump > 0.6) c = DSILT[3];
+        // [v38 lake] (r3) umber mud in small hand-edged patches: a crisp 1-texel dark rim on the lee side, a lit
+        // lip toward the sun, flat body (2 tones), never a big flat lump
+        const mp = vn(x * 2.1 + 7, z * 2.1, 171) * 0.7 + vn(x * 5.3, z * 5.3, 173) * 0.3;
+        const mpS = vn((x + tsx * 0.05) * 2.1 + 7, (z + tsz * 0.05) * 2.1, 171) * 0.7 + vn((x + tsx * 0.05) * 5.3, (z + tsz * 0.05) * 5.3, 173) * 0.3;
+        if (mp > 0.7) c = mp < 0.715 ? (mpS > mp ? MUD[0] : MUD[2]) : clump > 0.55 ? MUD[1] : MUD[2];
+        // [v38 lake] (r3) a darker ring at the wall's foot (deep water pooled where the wall eases onto the floor)
+        const sl = hypot(hAt(x + 0.12, z) - hAt(x - 0.12, z), hAt(x, z + 0.12) - hAt(x, z - 0.12)) / 0.24;
+        if (mp <= 0.7 && sl > 0.42 + (clump - 0.5) * 0.25) c = sl > 0.62 + (n1 - 0.5) * 0.1 ? DSILT[4] : DSILT[3];
+        // [v38 lake] (r3) faint cyan silt drifts along the current: broken 1-texel streaks, 6-14 long, in clumps
+        {
+          const u = (x * cd.x + z * cd.z) / TX, v = (x * -cd.z + z * cd.x) / TX;
+          const cu = floor(u / 30), cv2 = floor(v / 9), hh = ih(cu, cv2, 175);
+          if (hh > 0.62 && mp <= 0.7) {
+            const u0 = cu * 30 + ih(cu, cv2, 176) * 12, L = 6 + ih(cu, cv2, 177) * 8, v0 = cv2 * 9 + 2 + floor(ih(cu, cv2, 178) * 5) + floor(sin((u - u0) * 0.35 + hh * 9) * 0.9 + 0.5);
+            if (u > u0 && u < u0 + L && abs(floor(v) - v0) < 0.5 && ih(i, j, 179) > 0.18) c = (u < u0 + 1.5 || u > u0 + L - 1.5) ? DSILT[0] : SILTC;
+          }
+        }
         // pits and worm casts (sparse): a dark dot with a lit lower lip
         if (n1 > 0.9985) c = SHELL;
       } else {
@@ -171,13 +192,13 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
         // 3 texels wide toward the sun, a 1-texel bright crest, a lee shadow 1-3 texels wide (darkest next to the
         // crest), all tapering to the horns, which trail downstream. Ripple fields come and go: between them the sand
         // lies calm (that is where the small life sits), so the bed is never one wood-grain of lines.
-        const ph = (x * cd.x + z * cd.z) / 0.4 + (F[6] - 0.5) * 3.2 + F[4] * 1.1 + F[7] * 0.6 + sin(along * 2.1 + F[4] * 4) * 0.3;
+        const ph = (x * cd.x + z * cd.z) / 0.75 + (F[6] - 0.5) * 3.2 + F[4] * 1.1 + F[7] * 0.6 + sin(along * 2.1 + F[4] * 4) * 0.3;
         const kc = floor(ph), f = ph - kc;
         const segL = 0.6 + ih(kc, 3, 71) * 0.5 + vn(along * 0.4, kc * 0.37, 123) * 0.7; // [v38 lake] (r1b) lengths vary (equal ones tiled like scales)
         const sa = along / segL + ih(kc, 5, 73) * 7, si = floor(sa), q = sa - si;
         const g0 = 0.03 + ih(kc, si, 77) * 0.12, g1 = 0.97 - ih(kc, si, 79) * 0.12;
         const rfield = vn(x * 0.32 + 5, z * 0.32, 121) * 0.75 + F[5] * 0.25;
-        const arcOn = ih(kc, si, 75) > 0.12 && q > g0 && q < g1 && rfield > 0.36 + (clump - 0.5) * 0.04;
+        const arcOn = ih(kc, si, 75) > 0.2 && q > g0 && q < g1 && rfield > 0.5 + (clump - 0.5) * 0.04; // [v38 lake] (r2) ripple patches with calm sand between
         let rip = 0; // 2 the crest, 1 the lit stoss, -1 the lee, -2 the lee's dark edge
         if (arcOn) {
           const qq = ((q - g0) / (g1 - g0)) * 2 - 1, bulge = 1 - qq * qq;
@@ -205,7 +226,7 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
           else c = clump > 0.6 ? OLIVE[2] : clump < 0.3 ? OLIVE[0] : OLIVE[1];
         } else {
           const t = big * 0.9 + (clump - 0.5) * 0.16 + (n1 - 0.5) * 0.03;
-          const ti0 = t > 0.66 ? 0 : t > 0.42 ? 1 : t > 0.2 ? 2 : 3;
+          const ti0 = t > 0.7 ? 0 : t > 0.24 ? 1 : 2; // [v38 lake] (r3) 3 tones, the darkest gone (it read as translucent dark blotches)
           c = SAND[ti0];
           if (rip === 2) c = ti0 <= 1 ? SANDHI : SAND[ti0 - 2];
           else if (rip === 1) c = SAND[max(0, ti0 - 1)];
@@ -430,6 +451,77 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
   { const p = nearZone(22.6, 0.9, 3); if (p) bottle(p[0], p[1]); }
   { const p = nearZone(15.0, -6.6, 3); if (p) lure(p[0], p[1]); }
   { const p = nearZone(24.5, -4.6, 3, 2); if (p) bottle(p[0], p[1]); }
+  // [v38 lake] (r2) bigger anchored junk on the deep floor right of the wreck (it was a flat dead slate): an old tyre
+  // half full of silt with weed growing out of it, a lost oar half buried, a tangle of old mooring rope
+  const tyre = (i0, j0) => {
+    const pts = [];
+    const RO = 9, RI = 4.6, AS = 0.72; // the ring is seen at a slant: squashed across the screen's height
+    for (let y = -RO; y <= RO; y++) for (let x = -RO - 1; x <= RO + 1; x++) {
+      const yy = y / AS, r = Math.hypot(x, yy) + (ih(i0 + x, j0 + y, 151) - 0.5) * 0.5;
+      if (r > RO + 0.5 * AS || (y / AS) * (y / AS) + x * x > (RO + 0.6) * (RO + 0.6)) continue;
+      const a = Math.atan2(yy, x);
+      let col;
+      if (r < RI) { // silt inside the rim, a darker lee under the near lip
+        col = yy < -RI * 0.35 ? DSILT[3] : ih(i0 + x, j0 + y, 153) > 0.93 ? DSILT[0] : DSILT[2];
+      } else if (r < RI + 1) col = rgb('#26262c'); // the inner lip
+      else if (r > RO - 0.6) col = rgb('#2a2a30'); // the outline
+      else {
+        const lit = Math.cos(a - 2.4); // toward the sun (up-left)
+        const tread = ((a * 18 / PI) % 2 + 2) % 2 < 1 && r > RO - 2.4;
+        col = lit > 0.55 ? (tread ? rgb('#7a7a84') : rgb('#a4a4ac')) : lit > -0.2 ? (tread ? rgb('#4e4e58') : rgb('#6a6a74')) : (tread ? rgb('#383840') : rgb('#46464e'));
+      }
+      pts.push([i0 + x, j0 + y, col]);
+    }
+    drawSet(pts, 0.56);
+    // weed out of the silt in the middle: 4 blades, a dark outline side, a lit tip
+    for (let b = 0; b < 4; b++) {
+      let x = i0 + (b - 1.5) * 1.6, y = j0 + 1, a = -PI / 2 + (b - 1.5) * 0.45;
+      const L = 9 + ((ih(b, 3, 155) * 7) | 0);
+      for (let k = 0; k < L; k++) {
+        a += sin(k * 0.5 + b) * 0.09;
+        x += cos(a) * 0.9; y += sin(a) * 0.9;
+        put(round(x), round(y), k > L - 3 ? rgb('#a8c860') : rgb('#5e8a34'));
+        put(round(x) + 1, round(y), rgb('#2e4a1c'));
+      }
+    }
+    // silt drifted against its up-current side
+    for (let x = -RO + 2; x < RO - 2; x++) { const d = 1 + (ih(x, 1, 157) > 0.5 ? 1 : 0); for (let r = 0; r < d; r++) put(i0 + x, j0 - Math.round(RO * AS) - 1 + r, r === d - 1 ? DSILT[0] : DSILT[1]); }
+  };
+  const oar = (i0, j0, a) => {
+    const pts = [], ca = cos(a), sa = sin(a);
+    const L = 46, BL = 15;
+    for (let u = 0; u < L + BL; u++) {
+      const blade = u >= L;
+      const hw = blade ? (u < L + 3 ? 1.5 + (u - L) * 0.8 : u > L + BL - 2 ? 2.6 : 3.4) : u < 4 ? 1.5 : 1.0; // a grip knob, the loom, the blade
+      for (let v = -Math.ceil(hw); v <= Math.ceil(hw); v++) {
+        if (Math.abs(v) > hw) continue;
+        if (!blade && u > 18 && u < 27 && ih(u, 0, 159) < 0.8) continue; // buried under the silt here
+        const edge = Math.abs(v) > hw - 0.9;
+        const col = edge ? (v < 0 ? rgb('#c49a62') : rgb('#3a2414')) : blade && Math.abs(v) < 0.5 ? rgb('#7a5430') : (u % 9 === 0 ? rgb('#6a4628') : rgb('#9a7244'));
+        pts.push([round(i0 + ca * u - sa * v), round(j0 + sa * u + ca * v), col]);
+      }
+    }
+    drawSet(pts, 0.6);
+    for (let u = 18; u < 27; u++) put(round(i0 + ca * u), round(j0 + sa * u) - 1, DSILT[0]); // the silt bar over the buried bit
+  };
+  const rope = (i0, j0) => {
+    const pts = new Map();
+    for (let k = 0; k < 520; k++) {
+      const t = k / 520 * PI * 2 * 2.2;
+      const x = i0 + 12 * sin(t) + 5 * sin(t * 2.3 + 1), y = j0 + 7 * cos(t * 1.3) + 3 * sin(t * 3.1);
+      for (const [dx, dy] of [[0, 0], [1, 0]]) {
+        const i = round(x) + dx, j = round(y) + dy;
+        const ply = ((k >> 3) + dx) % 2 === 0;
+        pts.set(i * 65536 + j, [i, j, dx ? rgb('#4a3a20') : ply ? rgb('#c8b07a') : rgb('#8e7646')]);
+      }
+    }
+    // a frayed end
+    for (let q = 0; q < 4; q++) put(i0 + 13 + q, j0 + (q & 1) - 1, rgb('#b8a070'));
+    drawSet([...pts.values()], 0.62);
+  };
+  { const p = nearZone(24.2, -5.3, 3, 1.0); if (p) tyre(p[0], p[1]); }
+  { const p = nearZone(21.6, -6.2, 3, 1.0); if (p) oar(p[0], p[1], -0.3); }
+  { const p = nearZone(25.4, -3.9, 3, 1.0); if (p) rope(p[0], p[1]); }
   // [v38 lake] (r1b) sunken branches: a waterlogged limb 3 texels thick (an outline, a lit upper edge, bark ticks),
   // forked side twigs, a stub where a twig snapped off; leaves have caught against its up-current side
   const branch = (i0, j0, a, L) => {
@@ -574,7 +666,7 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
     stamp(i - 4, j - 4, SNAIL, SNP, { flip: cos(a) < 0 });
   }
   // crayfish burrow chimneys: a ring of mud pellets round a dark hole, lit on the sun side
-  for (let n = 0; n < 26; n++) {
+  for (let n = 0; n < 48; n++) { // [v38 lake] (r3) more burrows
     const p = sandPick(9);
     if (!p) continue;
     const [ci, cj] = p;
@@ -664,6 +756,67 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
     if (k < 0.5) { const lk = R() < 0.5 ? 0 : 1, L = 8 + R() * 4; leaf(p[0], p[1], R() * PI * 2, L, L * 0.6, lk, LEAVES[lk === 1 ? 1 : R() < 0.5 ? 0 : 3]); }
     else if (k < 0.8) twig(p[0], p[1], R() * PI * 2, 7 + ((R() * 10) | 0), R() < 0.4);
     else stamp(p[0], p[1], ['.oo.', 'oWwo', '.bb.'], { o: rgb('#6a5a44'), W: rgb('#f4ecd8'), w: rgb('#cbbb92'), b: rgb('#9a8a68') });
+  }
+  // [v38 lake] (r3) sprouting tape-grass and pondweed tufts: 4-9 short blades fanned down-current from a dark root,
+  // two greens and a lit tip, each with its shadow; colonies along the gold/green fringe and scattered over the sand
+  const tuftAt = (ci, cj, n, Lm) => {
+    const pts = [], base = Math.atan2(cd.z, cd.x);
+    for (let b = 0; b < n; b++) {
+      let a = base + (b / max(1, n - 1) - 0.5) * 1.5 + (ih(ci + b, cj, 183) - 0.5) * 0.4, x = ci, y = cj;
+      const L = max(3, round(Lm * (0.55 + ih(ci, cj + b, 185) * 0.45))), bend = (ih(ci + b, cj + b, 187) - 0.5) * 0.12;
+      for (let k = 0; k < L; k++) {
+        a += bend; x += cos(a); y += sin(a);
+        pts.push([round(x), round(y), k >= L - 1 ? rgb('#b8d86a') : k < 1 ? rgb('#2a4a20') : (b & 1) ? rgb('#5e9238') : rgb('#467a2c')]);
+      }
+    }
+    pts.push([ci, cj, rgb('#1e3018')], [ci + 1, cj, rgb('#2a4a20')]);
+    drawSet(pts, 0.66);
+  };
+  const fringe = (i, j) => { const z0 = zAt(i, j); return z0 <= 2 && [[14, 0], [-14, 0], [0, 14], [0, -14]].some(([a, b]) => { const z1 = zAt(i + a, j + b); return z1 <= 2 && (z1 === 1) !== (z0 === 1); }); };
+  for (let n = 0, made = 0; n < 9000 && made < 140; n++) {
+    const p = sandPick(6, 20);
+    if (!p || !fringe(p[0], p[1])) continue;
+    made++;
+    for (let q = 0, c = 2 + ((R() * 4) | 0); q < c; q++) { const i = p[0] + ((R() * 18) | 0) - 9, j = p[1] + ((R() * 12) | 0) - 6; if (onSand(zAt(i, j))) tuftAt(i, j, 5 + ((R() * 5) | 0), 9 + R() * 8); }
+  }
+  for (let n = 0; n < 90; n++) {
+    const p = sandPick(10);
+    if (!p) continue;
+    for (let q = 0, c = 1 + ((R() * 3) | 0); q < c; q++) { const i = p[0] + ((R() * 14) | 0) - 7, j = p[1] + ((R() * 10) | 0) - 5; if (onSand(zAt(i, j))) tuftAt(i, j, 4 + ((R() * 5) | 0), 7 + R() * 8); }
+  }
+  // [v38 lake] (r3) sunken branches (30-60 texels, 3 wide: a lit top edge, bark, a dark under edge) with side twigs
+  // and a silt drift on their up-current side: mid-sized shapes that still read at the far zoom
+  const sunkBranch = (i0, j0, a, L) => {
+    const pts = [], line = [];
+    let x = i0, y = j0;
+    for (let k = 0; k < L; k++) { a += (R() - 0.5) * 0.16; x += cos(a); y += sin(a); line.push([round(x), round(y), a]); }
+    const S = new Set();
+    for (const [i, j] of line) for (const [dx, dy] of [[0, 0], [0, 1], [1, 0], [1, 1]]) S.add((i + dx) * 65536 + j + dy);
+    for (const k of S) {
+      const i = floor(k / 65536), j = k % 65536;
+      const lit = !S.has((i - 1) * 65536 + j + 1), dark = !S.has((i + 1) * 65536 + j - 1);
+      pts.push([i, j, lit ? BARK.l : dark ? BARK.d : (ih(i, j, 189) > 0.8 ? BARK.d : BARK.m)]);
+    }
+    drawSet(pts, 0.6);
+    for (let q = 0, n = 2 + ((R() * 3) | 0); q < n; q++) { const s0 = line[(L * (0.2 + R() * 0.6)) | 0]; twig(s0[0], s0[1], s0[2] + (R() < 0.5 ? 0.9 : -0.9), 6 + ((R() * 10) | 0), R() < 0.5); }
+  };
+  for (let n = 0; n < 30; n++) { const p = sandPick(24, 60); if (p) sunkBranch(p[0], p[1], R() * PI * 2, 30 + ((R() * 30) | 0)); }
+  // [v38 lake] (r3) mussel beds: a dense bank of 10-22 mussels packed together, silt between them
+  for (let n = 0; n < 26; n++) {
+    const p = sandPick(14);
+    if (!p) continue;
+    for (let q = 0, c = 10 + ((R() * 12) | 0); q < c; q++) { const a = R() * PI * 2, d = R() * 13; stamp(p[0] + round(cos(a) * d * 1.3), p[1] + round(sin(a) * d * 0.8), MUSR[(R() * 2) | 0], MUS, { flip: R() < 0.5 }); }
+  }
+  // [v38 lake] (r3) more blown-in leaves and twigs in drifts (2-5 together, caught in the same eddy)
+  for (let n = 0; n < 90; n++) {
+    const p = sandPick(9);
+    if (!p) continue;
+    for (let q = 0, c = 2 + ((R() * 4) | 0); q < c; q++) {
+      const i = p[0] + ((R() * 20) | 0) - 10, j = p[1] + ((R() * 12) | 0) - 6;
+      if (!onSand(zAt(i, j))) continue;
+      if (R() < 0.65) { const lk = R() < 0.5 ? 0 : 1, L = 8 + R() * 4; leaf(i, j, R() * PI * 2, L, L * 0.6, lk, LEAVES[lk === 1 ? 1 : R() < 0.5 ? 0 : 3]); }
+      else twig(i, j, R() * PI * 2, 7 + ((R() * 10) | 0), R() < 0.4);
+    }
   }
   // a lost bobber, its line trailing off across the sand
   const bobber = (i0, j0) => {
