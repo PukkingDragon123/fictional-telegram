@@ -372,7 +372,7 @@ export function buildDial(G, sections, dayOff) {
     }
   }
   // the window frames (the weather aperture and the countdown plaque): a dark cut with a gold bevel
-  apertureFrame(b, G);
+  // apertureFrame(b, G); // [v42 watch] user removed the sky window from the dial
   // [v40 hud] the countdown window only exists on a feast day (no more "OFF" badge)
   if (!dayOff && sections.some((q) => q.kind === 'rush')) plaqueFrame(b, G, plaqueW(G));
   return b;

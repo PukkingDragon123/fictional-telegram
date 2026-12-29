@@ -46,6 +46,7 @@ import { buildTagBuf, paintBuf, TAGC } from './watch/watchTag.js';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const mod24 = (h) => ((h % 24) + 24) % 24;
+export const SKY_WINDOW = false; // [v42 watch] user: no sky window on the dial
 const LS_LID = 'tbme.watch.lid';
 const RING_DUR = 4.2;
 let RM = null;
@@ -496,7 +497,7 @@ export class BigClock {
     b.clear();
     b.blit(this.caseBuf, 0, 0);
     b.blit(this._dial(), 0, 0);
-    drawAperture(b, G, this._scene(hour), this._slide, this._prevScene);
+    if (SKY_WINDOW) drawAperture(b, G, this._scene(hour), this._slide, this._prevScene);
     drawPlaque(b, G, this._plaque(hour), this.t);
     this._bloodPip(b);
     this._hands(b, hour);
