@@ -180,13 +180,51 @@ function hullGeometry(restored) {
     leanP(P);
     parts.push(geoOf(P, (x, y, z) => { const dy = max(0, y - hy0); return [x - cx - (y - y0) * 0.07 - dy * 0.05, 0, z - cz + dy * 0.16]; }));
   }
+  // [v38 lake] one focal prop to read the wreck by: a brass deck lantern standing on the foredeck (an 8-sided glass
+  // body, a cone cap, a bail), and a slatted crate on the aft deck. aPl: around (units) x height (units)
+  {
+    const P = part(7);
+    const cx = 2.86, cz = 0.34, y0 = DEP - 0.1, n = 8, R0 = 0.115;
+    const LS = 1.45; // [v38 lake] big enough to read at the default zoom
+    const prof = [[0, 0.0], [0.13, 0.0], [0.13, 0.03], [R0, 0.04], [R0, 0.27], [0.13, 0.28], [0.13, 0.3], [0.07, 0.38], [0.03, 0.4], [0.0, 0.4]].map(([r, y]) => [r * LS, y * LS]);
+    const b = P.pos.length / 3;
+    for (let r = 0; r < prof.length; r++) for (let k = 0; k <= n; k++) {
+      const a = (k / n) * PI * 2 + 0.2;
+      const [rr, yy] = prof[r];
+      vtx(P, [cx + cos(a) * rr, y0 + yy, cz + sin(a) * rr], [(k / n) * 0.72 * LS, yy / LS]);
+    }
+    for (let r = 0; r < prof.length - 1; r++) for (let k = 0; k < n; k++) {
+      const a0 = b + r * (n + 1) + k, a1 = a0 + n + 1;
+      P.idx.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1);
+    }
+    // the bail: a flat wire hoop over the cap
+    const hb = P.pos.length / 3, NB = 8;
+    for (let k = 0; k <= NB; k++) {
+      const a = (k / NB) * PI;
+      for (const dz of [-0.016, 0.016]) vtx(P, [cx + cos(a) * 0.1 * LS, y0 + 0.38 * LS + sin(a) * 0.1 * LS, cz + dz], [2 + k * 0.02, 0.5]);
+    }
+    for (let k = 0; k < NB; k++) { const a = hb + k * 2; P.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    parts.push(geoOf(P, (x, y, z) => [x - cx, y > y0 + 0.37 * LS ? 1 : 0, z - cz]));
+  }
+  {
+    const P = part(8);
+    const cx = -3.12, cz = -0.42, y0 = DEP - 0.1, S = 0.21, H = 0.36, ang = 0.32;
+    const rot = (x, z) => [cx + x * cos(ang) - z * sin(ang), cz + x * sin(ang) + z * cos(ang)];
+    const face = (f) => grid(P, 2, 2, (a, b) => f(a, b)[0], (a, b) => f(a, b)[1]);
+    for (const sgn of [-1, 1]) {
+      face((a, b) => { const [x, z] = rot(sgn * S, (a - 0.5) * 2 * S); return [[x, y0 + b * H, z], [a * 0.42, b * H]]; });
+      face((a, b) => { const [x, z] = rot((a - 0.5) * 2 * S, sgn * S); return [[x, y0 + b * H, z], [a * 0.42 + 1, b * H]]; });
+    }
+    face((a, b) => { const [x, z] = rot((a - 0.5) * 2 * S, (b - 0.5) * 2 * S); return [[x, y0 + H, z], [a * 0.42 + 2, b * 0.42 + 1]]; });
+    parts.push(geoOf(P, (x, y, z) => [x - cx, y - (y0 + H / 2), z - cz]));
+  }
   const g = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   return g;
 }
 
 const WOOD = ['#22170f', '#33241a', '#4a3524', '#624a32', '#7c6242', '#987c54'];
-const GREY = ['#26221d', '#38342d', '#4f4a40', '#686152', '#847b68', '#a09680'];
+const GREY = ['#26221d', '#38342d', '#524c40', '#6e6654', '#948a72', '#bab090']; // [v38 lake] lighter weathered tops (more contrast)
 const MUD = ['#2e2a20', '#40392a', '#554b36', '#6c5f44'];
 const ramp = (name, R) => `vec3 ${name}(float i) { return i < 0.5 ? ${glc(R[0])} : i < 1.5 ? ${glc(R[1])} : i < 2.5 ? ${glc(R[2])} : i < 3.5 ? ${glc(R[3])} : i < 4.5 ? ${glc(R[4])} : ${glc(R[5])}; }`;
 
@@ -251,7 +289,7 @@ void main() {
   }
   // [v37 lake] (fix2) wider strakes (10 texels): from up here the hull side is foreshortened, and 6-texel strakes
   // with per-row grain aliased into dark smeared stripes
-  float sw = k > 4.5 && k < 5.5 ? 100.0 : (k > 0.5 && k < 1.5) ? 100.0 : (k > 2.5 && k < 3.5) ? 7.0 : k < 0.5 ? 10.0 : 8.0;
+  float sw = k > 4.5 && k < 5.5 ? 100.0 : (k > 0.5 && k < 1.5) ? 100.0 : k > 6.5 ? 100.0 : (k > 2.5 && k < 3.5) ? 10.0 : k < 0.5 ? 16.0 : 13.0; // [v38 lake] half the seams (wider boards): it read as a grid
   float st = floor(T.y / sw);
   float sy = T.y - st * sw;
   float off = floor(bH(vec2(st, k * 7.0 + 1.0)) * 40.0);
@@ -320,6 +358,37 @@ void main() {
       c = abs(wz) > 0.2 || vLoc.y > ${(DEP + 0.54).toFixed(2)} ? wood(1.0) : ${glc('#0c0e0e')};
     }
   }
+  // [v38 lake] ---- the lantern: brass frame posts and rims, amber glass with a lit pane and a candle stub, a rusty cap
+  if (k > 6.5 && k < 7.5) {
+    float yy = vPl.y, ar = vPl.x;
+    float lit2 = clamp(li, 0.0, 4.0);
+    vec3 brass = lit2 > 2.5 ? ${glc('#f0c860')} : lit2 > 1.5 ? ${glc('#c8962e')} : ${glc('#7e561c')};
+    if (ar > 1.5) c = lit2 > 2.5 ? ${glc('#d8b048')} : ${glc('#8a6420')}; // the bail
+    else if (yy < 0.04 || (yy > 0.265 && yy < 0.305)) c = brass; // the base and the rim
+    else if (yy >= 0.305) c = lit2 > 2.5 ? ${glc('#8a5a36')} : lit2 > 1.5 ? ${glc('#5e3e26')} : ${glc('#3a2618')}; // the cap
+    else {
+      float pc = fract(ar / (0.09 * 1.45));
+      if (pc < 0.18) c = brass; // a frame post
+      else {
+        // the glass: deep amber, one pane lit with a bright streak, a candle stub inside
+        c = lit2 > 2.5 ? ${glc('#e8a040')} : lit2 > 1.5 ? ${glc('#b8702a')} : ${glc('#7a4218')};
+        if (lit2 > 2.5 && pc > 0.3 && pc < 0.48 && yy > 0.1) c = ${glc('#fff0b0')};
+        if (yy < 0.13 && pc > 0.4 && pc < 0.8) c = ${glc('#f4e8c8')};
+      }
+    }
+  }
+  // [v38 lake] ---- the crate: three slats a side with dark gaps, corner battens, a stencilled ring
+  if (k > 7.5) {
+    float fx = mod(vPl.x, 1.0) / 0.42, fy = vPl.y / 0.36;
+    bool top = vPl.x > 1.99;
+    float slat = top ? fract(fx * 3.0) : fract(fy * 3.0);
+    float bi2 = li + 1.0;
+    if (slat < 0.1) bi2 = 0.0; else if (slat < 0.2) bi2 += 1.0;
+    if (!top && (fx < 0.09 || fx > 0.91)) bi2 = li + 1.5; // battens
+    if (fx < 0.03 || fx > 0.97 || (!top && (fy < 0.03 || fy > 0.97))) bi2 = 0.0;
+    c = wood(clamp(bi2, 0.0, 5.0));
+    if (!top && abs(length(vec2(fx - 0.5, (fy - 0.5) * 0.86)) - 0.2) < 0.045 && slat > 0.2) c = ${glc('#3a1e12')}; // stencil
+  }
   // ---- silt in the bilge (inside, low)
   if (inner && hull && vLoc.y < 0.3 + (lwVN(T * 0.06) - 0.5) * 0.24 + max(0.0, vLoc.x - 1.5) * 0.25) {
     float m = lwVN(T * 0.1 + 4.0) + (bH(T + 1.0) - 0.5) * 0.2;
@@ -335,6 +404,9 @@ void main() {
     float al = lwVN(mw * 0.05 + 3.0) * 0.62 + lwVN(mw * 0.14 + 11.0) * 0.38 + (bH(mp + 9.0) - 0.5) * 0.1;
     float seamy = (sw < 50.0 && (sy < 1.5 || sy > sw - 1.5)) ? 0.16 : 0.0;
     float cov = N.y - 0.86 + (al - 0.5) * 1.6 + seamy + edge * 0.25 + (hull && !inner && vLoc.y > 1.6 ? 0.08 : 0.0);
+    // [v38 lake] moss clumps along the top edges (the gunwale, the house's rotted board tops), none on the lantern
+    if (hull && vLoc.y > 1.74) cov += 0.22 * step(0.45, lwVN(mw * 0.09 + 5.0));
+    if (k > 6.5 && k < 7.5) cov = -1.0;
     float tuft = lwVN(mw * 0.16 + 7.0);
     if (cov > 0.19) { // [v37 lake] (fix2) less of the hull under moss, tones in clumps only (the grain read as salt)
       float g = lwVN(mw * 0.22 + 13.0);
@@ -349,7 +421,7 @@ void main() {
     float dens = 0.3 + (0.5 - vLoc.y) * 0.9;
     if (bH(m + 21.0) < dens) c = mf.y > 0.5 ? (mod(mf.x, 2.0) < 0.5 ? ${glc('#e6dcc0')} : ${glc('#a8946c')}) : ${glc('#3a2e22')};
   }
-  c *= 0.92;
+  c *= k > 6.5 && k < 7.5 ? 1.12 : 1.0; // [v38 lake] more contrast against the silt (was 0.92 everywhere)
   c = lakeWater(c, vWp, N);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>

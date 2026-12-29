@@ -17,7 +17,8 @@ import {
 } from './deskReport.js';
 import * as A from './desk37art.js';
 
-const REST_S = 0.65; // every desk prop rests at this scale ...
+const REST_S = 0.65;
+const FRAME_W = (640 * VS * REST_S) / 3; // [v38 v38desk] the desk frame's width in metres (1280 x 720 at 3 low px a prop voxel) // every desk prop rests at this scale ...
 const PV = VS * REST_S; // ... so a prop voxel is PV: the desk view is PV / 2 (1280 x 720) or PV / 3 (960 x 540) per low pixel
 const TXT = VS / 4; // a tray texel: q low px when the tray is held up (4 low px per voxel)
 const FVo = 0.025; // the office's fine voxel
@@ -31,12 +32,74 @@ const GRADE_BOX = { u: 70, v: 147 }; // centre of the pencilled grade box on the
 // [v37desk fix2] he sits at the desk's left end, in front of the wardrobe, his chair pumped up so his chest is level with the
 // desk top (the floor and the chair's feet are under the frame), body turned toward his desk and his face up at you: the camera
 // looks down at 45 degrees, so the head tips back (headUp) until the face plane meets it. One fox voxel = one room fine voxel.
-const FOX_S = 0.38;
-const FOX_AT = { x: 2.46, z: -0.8, yaw: 0.3, lift: 0.72 };
+// [v38 v38desk] small, at the desk's left end where the wardrobe stood, his chair's star base at the frame's foot: the whole fox
+// (hat to seat) inside the left quarter at every window size (the frame is the same width in metres everywhere)
+const FOX_S = 0.27; // [v38 v38desk] smaller: hat to castors inside the left quarter
+const FOX_AT = { x: 2.43, z: -1.33, yaw: 0.6, lift: 0.5 }; // [v38 v38desk]
 // [v37desk fix2] live-tunable framing (window.__desk37T while the desk is up): edge = low px of desk front edge above the frame's bottom
-export const T37 = { ppv: 0, cx: 0, glow: 0.9, edge: 8, headUp: 0.48, fur: 0x3a1c0a, face: 0.45, foxS: FOX_S, foxX: FOX_AT.x, foxZ: FOX_AT.z, foxYaw: FOX_AT.yaw, lift: FOX_AT.lift, wallTint: 0x8c86b0 };
+export const T37 = { ppv: 0, cx: 0, glow: 0.9, edge: 8, headUp: 0.48, eMin: 0.55, eMax: 0.85, yMin: 0.3, yMax: 0.7, foxMargin: 0.21, // [v38 v38desk] face clamp, fox margin
+  fur: 0x4a2810, face: 0.6, moon: [0.38, 0.4, 0.58], moonFur: 0x1e1a34, moonFace: 0.32, eDown: 0.28, jarTip: -(Math.PI / 4 + 0.14), jarRest: -0.32, jarHeld: 1.3, foxS: FOX_S, foxX: FOX_AT.x, foxZ: FOX_AT.z, foxYaw: FOX_AT.yaw, lift: FOX_AT.lift, wallTint: 0x8c86b0 }; // [v38 v38desk] r2 jarTip, jarRest
 // [v37desk fix2] where pinned letters go on the cork board (world x, y centres): tonight's take the front ones, older ones the back
-const PIN_SLOTS = [[2.63, 1.41], [2.79, 1.38], [2.53, 1.22], [2.69, 1.46], [2.52, 1.09], [2.9, 1.43]];
+// [v38 v38desk] tonight's pins go up front in the clear cork (never over the FISH sticky, the receipt or WANTED); older nights' sit behind the 386
+const PIN_SLOTS = [[2.665, 1.3], [2.54, 1.27], [2.8, 1.3], [2.53, 1.12], [2.93, 1.22], [2.66, 1.17]];
+
+// [v38 v38desk] r2: Reynard's own cel light at the night desk. The moonlit room turned his fur a muddy brown cube; while
+// the desk is up his materials are swapped for these: his own colours in three flat tones (a warm key from the lamp's
+// side, a mid, a cool plum shadow), so he reads close to his daytime self. At lights out the tones ease to a cool moon key.
+const TOON = {
+  keyDir: { value: new THREE.Vector3(0.6, 0.6, 0.5) }, // view space, set per frame
+  key: { value: new THREE.Color(1.08, 0.9, 0.7) }, mid: { value: new THREE.Color(0.9, 0.72, 0.62) }, shade: { value: new THREE.Color(0.56, 0.44, 0.6) },
+  face: { value: new THREE.Color(1.0, 0.92, 0.82) }, room: { value: 0.12 },
+};
+const TOON_LAMP = { key: [1.08, 0.9, 0.7], mid: [0.9, 0.72, 0.62], shade: [0.56, 0.44, 0.6], face: [1.0, 0.92, 0.82] };
+const TOON_MOON = { key: [0.62, 0.7, 1.0], mid: [0.42, 0.44, 0.72], shade: [0.24, 0.22, 0.42], face: [0.66, 0.7, 0.98] };
+const TOON_KEY_W = new THREE.Vector3(0.62, 0.62, 0.48).normalize(); // to the lamp: right, above, toward you
+// [v38 v38desk] r2: the outline hull is drawn pushed 2 cm away from the camera (view space: the ortho view does not move it
+// on screen), so it shows only past the silhouette, never through the steps of a stepped shape (the 386's hood)
+function hullMaterial(color) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.z -= 0.02; gl_Position = projectionMatrix * mvPosition;');
+  };
+  m.customProgramCacheKey = () => 'd37hull';
+  return m;
+}
+// [v38 v38desk] r2: lights out for the painted, unlit things (wall, boards, papers, tags): a two-tone moon ramp by their own
+// lightness (deep plum darks, cool blue-white lights, a little of their hue kept), not one flat violet multiply
+const MOONU = { value: 0 };
+function moonHook(M) {
+  if (!M?.isMeshBasicMaterial || M.userData.d37moon) return;
+  M.userData.d37moon = true;
+  const prev = M.onBeforeCompile;
+  M.onBeforeCompile = (sh, r) => {
+    prev?.call(M, sh, r);
+    sh.uniforms.uMoon = MOONU;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uMoon;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (uMoon > 0.0) { vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.2126, 0.7152, 0.0722));
+  vec3 duo = mix(vec3(0.016, 0.007, 0.036), vec3(0.3, 0.36, 0.7), clamp(l * 1.1, 0.0, 1.0));
+  diffuseColor.rgb = mix(c0, mix(duo, c0 * vec3(0.3, 0.34, 0.58), 0.3), uMoon); }`);
+  };
+  M.customProgramCacheKey = () => 'd37moon';
+  M.needsUpdate = true;
+}
+function toonMaterial(src) {
+  const face = !!src.map && !src.vertexColors;
+  const m = new THREE.MeshLambertMaterial({ vertexColors: !!src.vertexColors, color: src.color?.clone?.() || 0xffffff, map: src.map || null, transparent: !!src.transparent, alphaTest: src.alphaTest || 0, side: src.side });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uKeyDir: TOON.keyDir, uKey: TOON.key, uMid: TOON.mid, uShade: TOON.shade, uFace: TOON.face, uRoom: TOON.room });
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uKeyDir; uniform vec3 uKey; uniform vec3 uMid; uniform vec3 uShade; uniform vec3 uFace; uniform float uRoom;')
+      .replace('#include <opaque_fragment>', face
+        ? 'outgoingLight = diffuseColor.rgb * uFace;\n#include <opaque_fragment>'
+        : `{ float kd = dot(normalize(normal), uKeyDir); vec3 lt = kd > 0.5 ? uKey : kd > -0.12 ? uMid : uShade;
+  outgoingLight = diffuseColor.rgb * lt + outgoingLight * uRoom; }
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (face ? 'd37toonF' : 'd37toon') + (src.vertexColors ? 'v' : 'c');
+  return m;
+}
 
 export class DeskReport37 extends DeskReport {
   // ---------------------------------------------------------------- build (the base constructor calls build, enter, bindInput)
@@ -61,14 +124,14 @@ export class DeskReport37 extends DeskReport {
     const kbG = new THREE.Group(); kbG.position.copy(V3(2.8, top, -1.075)); kbG.scale.setScalar(REST_S);
     kbG.add(vmesh(kb.body, mat, [0.5, 0, 0.5]));
     this.keys = vmesh(kb.keys, mat, [0.5, 0, 0.5]); kbG.add(this.keys);
-    G.add(kbG);
+    G.add(kbG); this.kbG = kbG; // [v38 v38desk] r2
     // the #1 BOSS mug
     // [v37desk fix2] the logo reads "#1" (was an H and an I): a slanted 4-wide hash and a 1 with a flag and a foot
     const mug = makeMug({ body: 0xc8302a, dark: 0x8a1e1a, light: 0xe85a4a, band: 0xe8b84a, logo: 0xffe08a, half: 4, h: 8, bandY: 2, bandY1: 2, scale: VS, material: mat,
       logoPx: [[-2, 7], [0, 7], [-3, 6], [-2, 6], [-1, 6], [0, 6], [-2, 5], [0, 5], [-3, 4], [-2, 4], [-1, 4], [0, 4], [-3, 3], [-1, 3],
         [3, 7], [2, 6], [3, 6], [3, 5], [3, 4], [2, 3], [3, 3]] });
     mug.position.copy(V3(3.13, top, -1.22)); mug.scale.setScalar(REST_S);
-    G.add(mug);
+    G.add(mug); this.mugG = mug; // [v38 v38desk] r2
     this.mugTop = mug.position.clone().add(new THREE.Vector3(0, 9 * PV, 0));
     // the ink pad (tin + open lid)
     const ip = A.inkPadModels();
@@ -94,7 +157,8 @@ export class DeskReport37 extends DeskReport {
       const lm = A.lampModel37();
       this.lampHi = new THREE.Group(); this.lampHi.scale.setScalar(REST_S);
       this.lampHi.add(vmesh(lm.v, mat, [0.5, 0, 0.5]));
-      const sh = new THREE.Mesh(lm.glass.build({ scale: VS, pivot: [0.5, 0, 0.5] }), lg.material); this.lampHi.add(sh);
+      this.shadeMat = lg.material.clone(); this.shadeK = 1; this.lampGlassMat = lg.material; // [v38 v38desk] its own glass: lamp off = dark emerald, lights out = moonlit
+      const sh = new THREE.Mesh(lm.glass.build({ scale: VS, pivot: [0.5, 0, 0.5] }), this.shadeMat); this.lampHi.add(sh);
       for (const m of this.lampOld) m.visible = false;
       this.O.lamp.add(this.lampHi);
     }
@@ -107,6 +171,20 @@ export class DeskReport37 extends DeskReport {
     this.buildCRT();
     this.buildChain();
     this.buildSteam();
+    this.buildToys(); // [v38 v38desk] r2
+    // [v38 v38desk] r2: the moon shaft (shown at lights out) and the moon ramp on every painted surface
+    this.shaft = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.62).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    this.shaft.position.set(snap(3.3), OFFICE.top + 0.0052, snap(-1.25)); this.shaft.userData.noHull = true; this.shaft.userData.noPick = true; this.shaft.visible = false;
+    this.group.add(this.shaft);
+    this.swapMap(this.shaft, A.paintMoonShaft(Math.round(1.1 / this.view.rw), Math.round((0.62 * 0.7071) / this.view.rw)));
+    MOONU.value = 0;
+    this.hookMoon();
+  }
+  hookMoon() { // [v38 v38desk] r2
+    const skip = new Set([this.pool, this.shaft, this.steam]);
+    const hook = (m) => { if (m.isMesh && !skip.has(m) && !m.userData.hull && m.material !== this.inkMat && m.material !== this.hullMat) moonHook(m.material); };
+    this.group.traverse(hook);
+    for (const m of [this.sticky, this.plate]) if (m) hook(m);
   }
 
   // ---------------------------------------------------------------- [v37desk fix2] the back wall at the desk's density
@@ -114,12 +192,15 @@ export class DeskReport37 extends DeskReport {
   // px blocks behind 6 px props. Two boards painted one texel per rest texel hang over them, lit by a fixed night tint.
   buildWall() {
     const mk = (z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: T37.wallTint })); m.userData.noHull = true; m.position.z = z; this.group.add(m); return m; };
+    // [v38 v38desk] the whole back wall, painted at the desk's density, over the room's 0.05 stripes; the wardrobe steps aside
+    this.wallP = mk(-1.597); this.wallP.position.set(3.25, 0.925, -1.597); this.wallP.scale.set(2.2, 1.65, 1);
+    if (this.O.wardrobe) { this.wardrobeVis = this.O.wardrobe.visible; this.O.wardrobe.visible = false; }
     this.cork = mk(-1.522); this.cork.position.x = 2.725; this.cork.position.y = 1.275; this.cork.scale.set(0.556, 0.556, 1);
     this.chart = mk(-1.546); this.chart.position.x = 3.4; this.chart.position.y = 1.4; this.chart.scale.set(0.706, 0.606, 1);
     // the letters he pinned up on earlier nights: the good reviews of the last two weeks, in the back slots
     this.corkPins = [];
     for (let i = (this.index ?? this.H.length) - 1; i >= 0 && i >= this.index - 14 && this.corkPins.length < 3; i--) {
-      for (const r of this.H[i]?.reviews || []) if ((r.s || 0) >= 4 && this.corkPins.length < 3) this.corkPins.push({ s: r.s, k: i + this.corkPins.length, slot: PIN_SLOTS.length - 1 - this.corkPins.length });
+      for (const r of this.H[i]?.reviews || []) if ((r.s || 0) >= 4 && this.corkPins.length < 3) this.corkPins.push({ s: r.s, r, k: i + this.corkPins.length, slot: PIN_SLOTS.length - 1 - this.corkPins.length }); // [v38 v38desk] r2 r
     }
   }
   /** a slot's top-left on the cork canvas, in texels */
@@ -130,11 +211,14 @@ export class DeskReport37 extends DeskReport {
   paintWall() {
     if (!this.cork) return;
     const w = this.view.rw, h = w / 0.7071, R = this.R;
-    this.swapMap(this.cork, A.paintCork37(Math.round(0.556 / w), Math.round(0.556 / h), this.corkPins.map((p) => ({ ...p, ...this.corkTexel(p.slot) }))));
+    this.swapMap(this.cork, A.paintCork37(Math.round(0.556 / w), Math.round(0.556 / h), [], { noWanted: true })); // [v38 v38desk] r2: WANTED and the old pins are props
+    this.placeWallToys?.();
     const topY = this.view.target.y + (-1.546 - this.view.target.z) + (R.lowH * this.view.wupp) / 2 / 0.7071; // the wall's highest visible point
-    this.swapMap(this.chart, A.paintChart37(Math.round(0.706 / w), Math.round(0.606 / h), Math.round((1.703 - topY) / h) + 3));
+    { const v = this.view, half = (R.lowW * v.wupp) / 2; // [v38 v38desk]
+      this.swapMap(this.wallP, A.paintWall37(Math.round(2.2 / w), Math.round(1.65 / h), { x0: 2.15, yTop: 1.75, rw: w, rh: h, fx0: v.target.x - half, fx1: v.target.x + half, day: this.mode !== 'evening' })); } // [v38 v38desk] r2 day window
+    this.swapMap(this.chart, A.paintChart37(Math.round(0.706 / w), Math.round(0.606 / h), Math.round((1.703 - topY) / h) + 3, (this.H || []).slice(0, (this.index ?? this.H.length - 1) + 1).map((x) => x?.coins))); // [v38 v38desk] r2 real coins
     for (const F of this.mail?.pinned || []) F.m.scale.set((F.pw * w) / F.gw, (F.ph * h) / F.gh, 1);
-    for (const m of [this.cork, this.chart]) m.material.color.setHex(this.mode === 'evening' ? T37.wallTint : 0xd8ccc0); // a daytime visit: daylight on the boards
+    for (const m of [this.cork, this.chart, this.wallP]) m.material.color.setHex(this.mode === 'evening' ? T37.wallTint : 0xd8ccc0); // [v38 v38desk] wallP // a daytime visit: daylight on the boards
   }
 
   // the blotter and the lamp's pool, painted at the view's density (repainted when the window changes)
@@ -158,9 +242,11 @@ export class DeskReport37 extends DeskReport {
     const w = this.view.rw, k = PV / w / 2;
     this.swapMap(this.blotter, A.paintBlotter(Math.round(0.7 / w), Math.round((0.38 * 0.7071) / w), k));
     this.swapMap(this.pool, A.paintPool(Math.round(0.8 / w), Math.round((0.5 * 0.7071) / w)));
+    if (this.shaft) this.swapMap(this.shaft, A.paintMoonShaft(Math.round(1.1 / w), Math.round((0.62 * 0.7071) / w))); // [v38 v38desk] r2
     if (this.ledger?.cover) this.swapMap(this.ledger.cover, A.paintCover37(Math.round((0.36 * REST_S) / w), Math.round((0.456 * REST_S * 0.7071) / w)));
-    if (this.noteFull) { this.noteRest?.dispose(); this.noteRest = tex(A.thumbCanvas(this.noteFull, Math.round((NW * TX * REST_S) / w), Math.round((NH * TX * REST_S * 0.7071) / w))); }
-    if (this.sheets) { this.sheetRest?.dispose(); this.sheetRest = tex(A.thumbCanvas(this.sheets[0], Math.round((CW * TX * REST_S) / w), Math.round((CH * TX * REST_S * 0.7071) / w))); }
+    // [v38 v38desk] the resting papers are hand-simplified paintings at the desk's density, never shrunk copies (no tiny text)
+    if (this.noteFull) { this.noteRest?.dispose(); this.noteRest = tex(A.paintNoteRest37(Math.round((NW * TX * REST_S) / w), Math.round((NH * TX * REST_S * 0.7071) / w), this.e)); }
+    if (this.sheets) { this.sheetRest?.dispose(); this.sheetRest = tex(A.paintMailRest37(Math.round((CW * TX * REST_S) / w), Math.round((CH * TX * REST_S * 0.7071) / w), this.e, this.mail?.list || [])); }
     if (this.crtTex) this.makeCRTCanvas();
     if (this.steam) this.placeSteam();
     if (this.tagC) this.setTag(this.tagState, true);
@@ -168,6 +254,148 @@ export class DeskReport37 extends DeskReport {
     if (this.sticky) this.placePCLabels();
     this.paintWall(); // [v37desk fix2]
     if (this.inkLab) this.swapMap(this.inkLab, A.paintInkLabel(Math.max(17, Math.round((9 * PV) / w)), Math.max(8, Math.round((4 * PV) / w))));
+  }
+
+  // ---------------------------------------------------------------- [v38 v38desk] r2: toys to poke
+  // The mug (a sip: steam puffs), the keyboard (a clack, the 386 prints a word), a brass service bell (ding: he jumps), the
+  // WANTED poster (flips: the mugshot on the back), his cameo (swings on its nail) and the pinned letters (he reads one out).
+  // Each wears the one-texel cream outline on hover, wobbles, makes a sound and gets a line from him.
+  toy(o) { const it = { fixed: true, toy: true, wob: 0, lift: 0, ...o }; this.items.push(it); return it; }
+  buildToys() {
+    const top = OFFICE.top;
+    this.toyN = {};
+    this.toy({ id: 'mug', label: 'Coffee', obj: this.mugG, click: () => this.sipMug() });
+    this.toy({ id: 'kb', label: 'Keyboard', obj: this.kbG, click: () => this.typeWord() });
+    const bellG = new THREE.Group(); bellG.position.copy(V3(2.63, top, -1.0)); bellG.scale.setScalar(REST_S);
+    bellG.add(vmesh(A.bellModel(), this.mat, [0.5, 0, 0.5])); this.group.add(bellG); this.bellG = bellG;
+    this.toy({ id: 'bell', label: 'Service bell', obj: bellG, click: () => this.ringBell() });
+    // wall props: unit planes, sized per texel in placeWallToys (repainted with the density)
+    const flat = (c, name) => {
+      const t = tex(c); this.texs.push(t);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5 }));
+      m.userData.noHull = true; m.userData.w = c.width; m.userData.h = c.height; m.name = name;
+      const rc = A.ringCanvas(c), rt = tex(rc); this.texs.push(rt);
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry((c.width + 2) / c.width, (c.height + 2) / c.height), new THREE.MeshBasicMaterial({ map: rt, alphaTest: 0.5 }));
+      ring.position.z = 0.0004; ring.visible = false; ring.userData.hull = true; ring.userData.ring = true; ring.userData.noPick = true; m.add(ring);
+      return { m, ring };
+    };
+    { // WANTED: a card on the cork that flips over
+      const f = flat(A.paintWanted37(false), 'wanted'), back = tex(A.paintWanted37(true)); this.texs.push(back);
+      this.wantedF = { ...f, front: f.m.material.map, back, flip: null };
+      const piv = new THREE.Group(); piv.add(f.m); this.group.add(piv); this.wantedG = piv;
+      this.toy({ id: 'wanted', label: 'Wanted', obj: piv, hull: [f.ring], click: () => this.flipWanted() });
+    }
+    { // the cameo: hangs from its hook, swings
+      const cm = A.paintCameo37(), f = flat(cm.c, 'cameo');
+      const piv = new THREE.Group(), sw = new THREE.Group(); sw.add(f.m); piv.add(sw); this.group.add(piv);
+      this.cameoF = { ...f, piv, sw, hook: cm.hook, a: 0, w: 0 };
+      this.toy({ id: 'cameo', label: 'Portrait', obj: piv, hull: [f.ring], click: () => this.swingCameo() });
+    }
+    // the good letters from earlier nights, pinned up (he reads one out)
+    this.oldPins = this.corkPins.map((p) => {
+      const [pc, pg] = cv(A.LP_W + 2, A.LP_H + 3); A.paintLetterPin(pg, 0, 1, p.s, p.k);
+      const f = flat(pc, 'pin'); this.group.add(f.m);
+      const it = this.toy({ id: `pin${p.slot}`, label: 'Letter', obj: f.m, hull: [f.ring], click: () => this.rereadLetter(p.r, it) });
+      return { ...f, p };
+    });
+    this.placeWallToys();
+  }
+  /** wall props: one texel = one rest texel (w across, w / 0.7071 up the wall) */
+  placeWallToys() {
+    if (!this.wantedF) return;
+    const w = this.view.rw, h = w / 0.7071, Wc = Math.round(0.556 / w);
+    const size = (m) => m.scale.set(m.userData.w * w, m.userData.h * h, 1);
+    { const W0 = A.WANTED_AT, m = this.wantedF.m; size(m);
+      const tx = Wc - W0.dx + W0.w / 2, ty = W0.y + W0.h / 2;
+      this.wantedG.position.set(2.447 + tx * w, 1.553 - ty * h, -1.519); }
+    { const C = this.cameoF, m = C.m; size(m);
+      const half = (this.R.lowW * this.view.wupp) / 2, fx0 = this.view.target.x - half;
+      C.piv.position.set(fx0 + 0.115, 1.29 + (16 + 13) * h, -1.594); // the hook
+      m.position.set(0, -(m.userData.h / 2) * h, 0); }
+    for (const P of this.oldPins || []) { const [x, y] = PIN_SLOTS[P.p.slot % PIN_SLOTS.length]; size(P.m); P.m.position.set(x, y, -1.5195); }
+    for (const it of this.items) if (it.toy && ['wanted', 'cameo'].includes(it.id) || String(it.id).startsWith('pin')) it.base = null; // re-read their rest height
+  }
+  /** [v38 v38desk] r2: every touch gets an answer on the click: a grunt, a face and a line about the thing itself */
+  touchSay(it) {
+    if (this.mode !== 'evening' || this.lightsGone || it.toy || it.id === 'chain' || it === this.tray) return;
+    const L = {
+      ledger: [['My books. My BEAUTIFUL books.', 'greedy'], ['Careful. That is the good ledger.', 'smug'], ['Every coin. Written down. By me.', 'proud']],
+      stamp: [['Ink it. Then SLAM it.', 'determined'], ['The stamp. My favourite part.', 'greedy']],
+      crt: [['Behold. Technology.', 'proud'], ['The 386. She never lies.', 'smug'], ['Numbers. Delicious numbers.', 'greedy']],
+      note: [['The fish count. Do not ask.', 'tsk'], ['Eaten. Born. Mostly eaten.', 'tsk']],
+      clip: [['The reviews. Brace yourself.', 'worried'], ['Mail! Let us see who loves me.', 'smug']],
+    }[it.id];
+    if (!L) return;
+    const n = (this.toyN[`t_${it.id}`] = (this.toyN[`t_${it.id}`] || 0) + 1), [line, ex] = L[(n - 1) % L.length];
+    this.grunt(ex, null, 1);
+    this.beat('line', line, 'normal');
+  }
+  toyLine(key, lines, mood = 'normal', expr = 'smug') {
+    const n = (this.toyN[key] = (this.toyN[key] || 0) + 1);
+    this.grunt(expr, null, 1);
+    this.beat('line', lines[(n - 1) % lines.length], mood);
+  }
+  sipMug() {
+    const it = this.items.find((i) => i.id === 'mug');
+    this.wobble(it, 1); it.hopT = 0.24; it.hopN = 2;
+    this.steamBurst = 1.3; this.sfx('slurp', 0.4); this.later(0.35, () => this.sfx('pfft', 0.15, { pitch: 1.4 }));
+    this.toyLine('mug', ['Cold. Like my heart.', 'Mm. Lukewarm. Like the reviews.', 'Coffee number nine. Or ten.', 'Hands off. That is BOSS coffee.'], 'normal', 'smug');
+  }
+  typeWord() {
+    const W = ['PROFIT', 'MONEY!', 'FISH?', 'BUY LOW', 'NO REFUNDS', 'MINE MINE', 'RAISE PRICES'];
+    const n = (this.toyN.kb = (this.toyN.kb || 0) + 1);
+    this.keyT = 0.14; this.keys.position.y = -VS;
+    this.wobble(this.items.find((i) => i.id === 'kb'), 0.6);
+    this.sfx('typing', 0.35); this.sfx('ev_key', 0.25, { pitch: 1.2 });
+    this.crtS.word = { s: W[(n - 1) % W.length], age: 0, t: 2.2 }; this.crtDirty = true;
+    if (n % 2 === 1) { this.grunt('smug', null, 1.1); this.beat('line', ['I type with FLAIR.', 'Careful. That is a 386.', 'Very funny.'][((n - 1) >> 1) % 3]); }
+  }
+  ringBell() {
+    const it = this.items.find((i) => i.id === 'bell'), f = this.fox;
+    this.wobble(it, 1); it.hopT = 0.16; it.hopN = 1;
+    this.sfx('ding', 0.5); this.later(0.05, () => this.sfx('bell', 0.18, { pitch: 1.6 }));
+    if (!f || this.lightsGone) return;
+    this.wake(false);
+    f.play('wake_startle', { fade: 0.05, restart: true }); f.setExpression('shocked', { hold: 1.2 });
+    this.sfx('fox_startle', 0.35);
+    this.later(1.25, () => { if (!this.lightsGone && this.fox?.current === 'wake_startle') this.fox.play('sit_steeple', { fade: 0.3 }); });
+    const n = (this.toyN.bell = (this.toyN.bell || 0) + 1);
+    this.beat('line', ['GAH! We are CLOSED.', 'Ring that again. I dare you.', 'Service is OVER. Go to bed.', '...Fine. One more ding. ONE.'][(n - 1) % 4], 'shout');
+  }
+  flipWanted() {
+    const W = this.wantedF;
+    if (W.flip) return;
+    W.flip = { t: 0, to: W.m.material.map === W.front ? W.back : W.front };
+    this.sfx('page_flip', 0.35, { pitch: 1.2 });
+    if (W.flip.to === W.back) this.toyLine('wanted', ['Grizelda. Ate a chair. BANNED.', 'Wanted: for crimes against furniture.', 'If you see her, hide the chairs.'], 'normal', 'tsk');
+  }
+  swingCameo() {
+    const C = this.cameoF;
+    C.w += C.a > 0 ? -5 : 5; this.sfx('bed_creak', 0.3, { pitch: 1.7 }); this.later(0.2, () => this.sfx('tick', 0.12, { pitch: 0.7 }));
+    this.toyLine('cameo', ['Handsome devil.', 'My good side. They are all good.', 'Mother says it does not do me justice.'], 'happy', 'proud');
+  }
+  rereadLetter(r, it) {
+    if (!r) return;
+    this.wobble(it, 1); this.sfx('paper', 0.3, { pitch: 1.3 });
+    const t = String(r.t || '').replace(/\.$/, '');
+    this.grunt('proud', null, 1);
+    this.beat('line', `"${t}." ${(r.s || 0) >= 5 ? 'A critic with TASTE.' : 'Correct.'}`, 'happy');
+  }
+  tickToys(dt) {
+    if (!this.wantedF) return;
+    const W = this.wantedF, C = this.cameoF;
+    if (W.flip) { // squash to a sliver, swap faces, open out (a card flip, crisp: x scale only)
+      W.flip.t += dt;
+      const k = Math.min(1, W.flip.t / 0.32), sx = Math.abs(Math.cos(k * Math.PI));
+      if (k >= 0.5 && W.m.material.map !== W.flip.to) { W.m.material.map = W.flip.to; W.m.material.needsUpdate = true; }
+      W.m.scale.x = Math.max(0.05, Math.round(sx * 8) / 8) * W.m.userData.w * this.view.rw;
+      if (k >= 1) { W.flip = null; W.m.scale.x = W.m.userData.w * this.view.rw; if (W.m.material.map === W.back) this.later(2.6, () => { if (!W.flip && W.m.material.map === W.back) this.flipWanted(); }); }
+    }
+    // the cameo: a damped pendulum about its hook, stepped to whole 1/40 rad so it ticks like pixel art
+    C.w += (-26 * C.a - 1.6 * C.w) * dt; C.a += C.w * dt;
+    C.sw.rotation.z = Math.round(C.a * 40) / 40;
+    if (this.steamBurst > 0) this.steamBurst = Math.max(0, this.steamBurst - dt);
+    if (this.crtS?.word) { const Wd = this.crtS.word; Wd.age += dt; Wd.t -= dt; if (Wd.age < 0.5) this.crtDirty = true; if (Wd.t <= 0) { this.crtS.word = null; this.crtDirty = true; } }
   }
 
   // ---------------------------------------------------------------- the ledger (v36's book, resting closed at the desk's density)
@@ -223,6 +451,19 @@ export class DeskReport37 extends DeskReport {
     const h = A.paintDoodle(g, kind, 22, y);
     const note = { fox: 'zzz. closed. do not disturb.', fish: 'ate it all. AGAIN.', coin: 'slow day. considering raising prices. again.' }[kind];
     txt(g, note, 22, y + h + 6, { color: PENCIL, maxW: PW - 34, maxLines: 3, lineH: 13 });
+    // [v38 v38desk] the page's empty foot: a pencil tally of the guests served (five-bar gates), beside the coffee ring
+    const yEnd = y + h + 6 + Math.min(3, pxWrap(note, PW - 34, 'script').length) * 13, ty = PH - 34;
+    if (!e.off && ty - yEnd >= 8) {
+      txt(g, 'served', 22, ty, { color: PENCIL });
+      const n = Math.min(15, e.served || 0), x0 = 22 + 46;
+      g.fillStyle = PENCIL;
+      for (let k = 0; k < n; k++) {
+        const gate = Math.floor(k / 5), j = k % 5, gx = x0 + gate * 17;
+        if (j < 4) g.fillRect(gx + j * 3, ty + 1 + (k & 1), 1, 9 - (k & 1));
+        else for (let q = 0; q < 13; q++) g.fillRect(gx - 1 + q, ty + 9 - Math.round(q * 0.62), 1, 1); // the gate's bar
+      }
+      if (!n) txt(g, 'nobody', x0, ty, { color: PENCIL });
+    }
   }
 
   // ---------------------------------------------------------------- the counting tray: jar (back), takings sack, bill spike
@@ -250,7 +491,7 @@ export class DeskReport37 extends DeskReport {
     this.bandTex = tex(this.bandC); this.texs.push(this.bandTex);
     this.paintBandRest();
     const band = new THREE.Mesh(new THREE.PlaneGeometry(56 * TXT, (16 * TXT) / 0.94), new THREE.MeshBasicMaterial({ map: this.bandTex }));
-    band.position.set(0, 5 * u, 8.55 * u); jarG.add(band);
+    band.position.set(0, 8 * u, 8.55 * u); jarG.add(band); // [v38 v38desk] r2: up on the shoulder, so the coin pile shows under it
     // [v37 desk fixer] the tag hangs off the jar's right shoulder on its string, sized to what it says (unit plane, scaled per state)
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ alphaTest: 0.5 }));
     tag.position.set(12 * u, 15 * u, 0); jarG.add(tag);
@@ -268,7 +509,7 @@ export class DeskReport37 extends DeskReport {
     const it = this.addItem({
       id: 'tray', label: 'Takings', root,
       rest: { p: V3(3.33, OFFICE.top, -1.47), yaw: 0, s: REST_S },
-      present: { vox: 4, wv: 44, ax: 0.5, ay: 0.66, tilt: 0.35 }, // [v37 desk fixer] held centre-low, between the CRT and the lamp
+      present: { vox: 4, wv: 44, ax: 0.5, ay: 0.6, tilt: 0.14 }, // [v38 v38desk] r2: tipped toward you, the floor and what is on it read // [v37 desk fixer] held centre-low, between the CRT and the lamp [v38 v38desk] tipped back: the jar side-on, glass and coins
       click: () => this.lift(this.tray),
     });
     this.tray = it;
@@ -279,7 +520,7 @@ export class DeskReport37 extends DeskReport {
     const inT = inc.reduce((s, x) => s + x.v, 0), outT = exp.reduce((s, x) => s + x.v, 0);
     const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
     const unit = nice.find((uu) => Math.max(inT, outT) / uu <= 30) || 10000;
-    const base = 8;
+    const base = 20; // [v38 v38desk] a fuller float: the jar reads as a jar of coins when held up [r2] fuller still
     const visit = this.mode !== 'evening';
     this.trayS = {
       rows: inc, poured: visit ? inc.length : 0, unit, base, inT, outT,
@@ -292,14 +533,15 @@ export class DeskReport37 extends DeskReport {
       const len = A.billLen(row.v, unit), bw = A.billW(row); // [v37desk fix2] as wide as its name
       const c = A.paintBill(row, len, k, bw);
       const t = tex(c); this.texs.push(t);
+      const tStack = tex(A.paintBillStack(row, len, k, bw)); this.texs.push(tStack); // [v38 v38desk] r2: plain slip in the stack
       const pv = new THREE.Group();
       const y = (6 + k * 1.3) * u;
       pv.position.set((hsh(k, 3) - 0.5) * 0.6 * u, y, (hsh(k, 4) - 0.5) * 0.6 * u);
       pv.rotation.y = (hsh(k, 5) - 0.5) * 0.7;
       pv.scale.setScalar(0.72); // [v37desk fix2] the spiked stack sits small; a bill grows to read size when it comes off
-      const m = plane(bw * TXT, len * TXT, t, 'up'); m.position.z = (len / 2 - 7) * TXT; // [v37 desk fixer] BILL_W
+      const m = plane(bw * TXT, len * TXT, tStack, 'up'); m.position.z = (len / 2 - 7) * TXT; // [v37 desk fixer] BILL_W
       pv.add(m); spikeG.add(pv);
-      S.bills.unshift({ row, c, t, pv, m, len, bw, rest: { p: pv.position.clone(), q: pv.quaternion.clone() }, big: k === 0 && exp.length > 1 });
+      S.bills.unshift({ row, c, t, tStack, pv, m, len, bw, rest: { p: pv.position.clone(), q: pv.quaternion.clone() }, big: k === 0 && exp.length > 1 });
     });
     this.setSackLevel(inc.length && !visit ? 0 : 1);
     this.tagState = visit || (!inc.length && !exp.length) ? { net: e?.net || 0 } : {};
@@ -381,9 +623,9 @@ export class DeskReport37 extends DeskReport {
     if (!row) { this.wobble(this.tray, 0.6); this.sfx('bag_empty', 0.3); return; }
     S.pour = { row, t: 0, n: this.coinsFor(row), spawned: 0, landed: 0, back: null };
     this.sfx('bag_rustle', 0.45);
-    this.beatOnce('in');
-    const f = this.fox;
-    if (f && !this.dozing) { f.setExpression('greedy', { hold: 1.4 }); f.play('sit_scheme', { fade: 0.2 }); }
+    // [v38 v38desk] he reacts on the click (a greedy grunt), and names this row while it pours
+    this.grunt('greedy', 'sit_scheme', 1.05);
+    if (this.mode === 'evening') this.beat('in', null, null, { row });
     this.setTag({ row, val: 0 });
   }
   tickPour(dt) {
@@ -424,7 +666,11 @@ export class DeskReport37 extends DeskReport {
     b.from = { p: b.pv.position.clone(), q: b.pv.quaternion.clone(), s: b.pv.scale.x };
     S.rip = { b, t: 0, phase: 'up' };
     this.setTag({ row: b.row, out: true, val: b.row.v }); // [v37desk fix2] the tag names the bill coming off, not the last one
-    this.beatOnce('out');
+    // [v38 v38desk] a pained grunt on the click; his line is about THIS bill (the biggest gets the day's own jab)
+    this.angerOK = true; // [v38 v38desk] r2: a bill is a real grievance
+    this.grunt(b.big ? 'angry' : b.row.v < 0.2 * Math.max(1, S.outT) ? 'tsk' : 'worried', b.big ? 'sit_fume' : null, 0.8);
+    if (this.mode === 'evening') this.beat('out', null, null, { row: b.row, big: b.big });
+    this.angerOK = false;
     this.sfx('paper', 0.3, { pitch: 1.2 });
   }
   tickRip(dt) {
@@ -435,7 +681,7 @@ export class DeskReport37 extends DeskReport {
     if (Rp.phase === 'up') {
       const k = Math.min(1, Rp.t / 0.22);
       pv.position.y = b.from.p.y + ((A.SPIKE_H + 0.5) * VS - b.from.p.y) * ease(k);
-      if (k >= 1) { Rp.phase = 'read'; Rp.t = 0; this.sfx('rip', 0.45); Rp.p0 = pv.position.clone(); Rp.q0 = pv.quaternion.clone(); }
+      if (k >= 1) { Rp.phase = 'read'; Rp.t = 0; this.sfx('rip', 0.45); Rp.p0 = pv.position.clone(); Rp.q0 = pv.quaternion.clone(); this.setMap(b.m, b.t); this.addStub(); } // [v38 v38desk] r2: its face, and a stub stays on the spike
     } else if (Rp.phase === 'read') {
       const k = Math.min(1, Rp.t / 0.22);
       // face the camera: the bill's +y to the viewer, its top to screen up
@@ -456,11 +702,7 @@ export class DeskReport37 extends DeskReport {
         this.coinsOut(this.coinsFor(b.row));
         if (b.big) this.bigBill(); // [v37desk fix2] the biggest bill lands like a punch
         const f = this.fox;
-        if (f && !this.dozing) {
-          if (b.big) f.play('sit_slam', { fade: 0.08, restart: true });
-          else if (b.row.v < 0.2 * Math.max(1, S.outT)) f.setExpression('tsk', { hold: 1 });
-          else f.setExpression('worried', { hold: 1 });
-        }
+        if (f && !this.dozing && b.big) f.play('sit_slam', { fade: 0.08, restart: true }); // [v38 v38desk] the face already changed on the click
       }
       if (Rp.t >= (b.big ? 1.4 : 0.85)) { Rp.phase = 'away'; Rp.t = 0; Rp.p0 = pv.position.clone(); this.sfx('whoosh', 0.25, { pitch: 1.3 }); this.sfx('paper', 0.25); }
     } else if (Rp.phase === 'away') {
@@ -479,6 +721,15 @@ export class DeskReport37 extends DeskReport {
         this.checkCounted();
       }
     }
+  }
+  /** [v38 v38desk] r2: a torn stub stays skewered on the spike for every bill ripped off it */
+  addStub() {
+    const S = this.trayS, n = (S.stubs ||= []).length;
+    const t = tex(A.paintBillStub(n)); this.texs.push(t);
+    const m = plane(22 * TXT, 12 * TXT, t, 'up'); m.material.alphaTest = 0.5;
+    const g = new THREE.Group(); g.position.set(0, (6 + n * 1.1) * VS, 0); g.rotation.y = (hsh(n, 41) - 0.5) * 1.4;
+    m.position.z = 1 * TXT; g.add(m); this.spikeG.add(g);
+    S.stubs.push(g);
   }
   coinsOut(n) {
     const S = this.trayS;
@@ -685,6 +936,7 @@ export class DeskReport37 extends DeskReport {
   }
   gradeReaction(gr) {
     const f = this.fox;
+    this.angerOK = gr === 'D' || gr === 'F'; // [v38 v38desk] r2
     if (f) {
       this.wake(false);
       if (gr === 'A+' || gr === 'A') { f.play('sit_laugh', { fade: 0.1, restart: true }); f.setExpression('mwaha', { hold: 2 }); this.sfx('fanfare_small', 0.35); this.later(0.35, () => this.spitCoins(8 + Math.floor(Math.random() * 5))); }
@@ -693,6 +945,7 @@ export class DeskReport37 extends DeskReport {
       else if (gr === 'D') { f.play('sit_fume', { fade: 0.15 }); f.setExpression('angry', { hold: 2 }); }
       else { f.play('wake_startle', { fade: 0.05, restart: true }); f.setExpression('angry', { hold: 3 }); this.sfx('grade_bad', 0.4); this.later(0.55, () => f.play('sit_slam', { fade: 0.1, restart: true })); }
     }
+    this.angerOK = false;
     this.later(gr === 'F' ? 2.3 : 1.6, () => this.beat('signoff'));
   }
 
@@ -731,7 +984,7 @@ export class DeskReport37 extends DeskReport {
     if (C.under.visible) this.setMap(C.under, this.sheetTex[C.sheet + 1]);
     if (M.hover < 0) { // the resting copy only changes when the letters do
       const w = this.view.rw;
-      this.sheetRest?.dispose(); this.sheetRest = tex(A.thumbCanvas(this.sheets[0], Math.round((CW * TX * REST_S) / w), Math.round((CH * TX * REST_S * 0.7071) / w)));
+      this.sheetRest?.dispose(); this.sheetRest = tex(A.paintMailRest37(Math.round((CW * TX * REST_S) / w), Math.round((CH * TX * REST_S * 0.7071) / w), this.e, M.list)); // [v38 v38desk]
     }
     this.setMap(C.top, C.k > 0.5 || C.goal > 0 ? this.sheetTex[C.sheet] : this.sheetRest);
   }
@@ -822,7 +1075,15 @@ export class DeskReport37 extends DeskReport {
           if (!F.landed) { F.landed = F.t; this.sfx('tag', 0.35); this.sfx('pop_in', 0.2, { pitch: 1.3 }); }
           const ht = F.t - F.landed, hw = w / 0.7071;
           m.position.copy(F.to); m.position.y += ht < 0.12 ? hw * 2 : ht < 0.2 ? 0 : ht < 0.28 ? hw : 0;
-          if (ht >= 0.3) { M.fly.splice(i, 1); M.pinned.push(F); }
+          if (ht >= 0.3) {
+            M.fly.splice(i, 1); M.pinned.push(F);
+            // [v38 v38desk] r2: once pinned it is a toy: point at it for the outline, click and he reads it out again
+            const rc = A.ringCanvas(F.pinTex.image), rt = tex(rc); this.texs.push(rt);
+            const ring = new THREE.Mesh(new THREE.PlaneGeometry((F.gw * (F.pw + 2)) / F.pw, (F.gh * (F.ph + 2)) / F.ph), new THREE.MeshBasicMaterial({ map: rt, alphaTest: 0.5 }));
+            ring.position.z = 0.0004; ring.visible = false; ring.userData.hull = true; ring.userData.ring = true; ring.userData.noPick = true; m.add(ring);
+            moonHook(m.material);
+            const it = this.toy({ id: `pinT${M.pinned.length}`, label: 'Letter', obj: m, hull: [ring], click: () => this.rereadLetter(F.item.r, it) });
+          }
         }
       } else {
         // crumple (0.25 s), then the throw (0.55 s), tumbling a frame every 0.08 s
@@ -831,12 +1092,13 @@ export class DeskReport37 extends DeskReport {
           F.ball = true; m.geometry.dispose(); m.geometry = new THREE.PlaneGeometry(1, 1);
           m.material.map = F.balls[0]; m.material.needsUpdate = true;
           m.scale.set(20 * w, 18 * w, 1); F.p1 = m.position.clone();
-          F.to = F.miss ? new THREE.Vector3(2.7, OFFICE.top + 9 * w * 0.5, -1.05) : new THREE.Vector3(2.55, -0.15, -0.8);
+          // [v38 v38desk] r2: lobbed up over the lamp and off the right edge into the bin behind it (on screen ~0.5 s); a miss drops on the desk
+          F.to = F.miss ? new THREE.Vector3(3.88, OFFICE.top + 9 * w * 0.5, -1.06) : new THREE.Vector3(4.18, OFFICE.top - 0.12, -1.42);
           this.sfx('whoosh', 0.3, { pitch: 0.9 });
         }
         m.quaternion.copy(this.group.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(cam.quaternion));
-        const k = Math.min(1, (F.t - 0.25) / 0.55), e = k;
-        m.position.lerpVectors(F.p1, F.to, e); m.position.y += Math.sin(k * Math.PI) * 0.22;
+        const k = Math.min(1, (F.t - 0.25) / 0.72), e = k; // [v38 v38desk] r2: a higher, slower lob
+        m.position.lerpVectors(F.p1, F.to, e); m.position.y += Math.sin(k * Math.PI) * 0.36;
         const fr = Math.floor(F.t / 0.08) % 2; if (fr !== F.fr) { F.fr = fr; m.material.map = F.balls[fr]; m.material.needsUpdate = true; }
         if (F.miss) { const sc = 2 - k; m.scale.set(10 * w * sc, 9 * w * sc, 1); }
         if (k >= 1) {
@@ -980,7 +1242,7 @@ export class DeskReport37 extends DeskReport {
       this.selfStamp = 'wait';
       this.wake(false);
       this.beat('line', 'Not stamping it? Fine. I will do it myself.', 'angry');
-      this.fox?.setExpression('angry', { hold: 2 });
+      this.angerOK = true; this.fox?.setExpression('angry', { hold: 2 }); this.angerOK = false; // [v38 v38desk] r2
       this.later(0.9, () => this.fox?.play('sit_slam', { fade: 0.1, restart: true }));
       this.later(2.6, () => { if (this.selfStamp === 'wait') this.doSelfStamp(); });
       return;
@@ -1026,14 +1288,66 @@ export class DeskReport37 extends DeskReport {
     this.sfx('bed_click', 0.5, { pitch: 1.3 });
     this.O.setDeskLamp(false);
     this.pool.visible = false; this.steamOn = false; if (this.steam) this.steam.visible = false;
-    this.group.traverse((m) => { if (m.isMesh && m.material?.isMeshBasicMaterial && m !== this.pool && !m.material.transparent) m.material.color.setHex(0x8088a8); });
+    // [v38 v38desk] lights out: every outline goes (they were basic materials and got lit up pale with the rest), and the
+    // painted, unlit things (wall, boards, papers, the sticky and the plate on the 386) fall to moonlight with the room
+    if (this.hover) this.setHull(this.hover, false);
+    this.hover = null; this.hoverPart = null; this.setLabel(null);
+    for (const it of this.items) for (const h of it.hull || []) h.visible = false;
+    const seen = new Set(), ink = new Set([this.inkMat, this.hullMat]), moon = T37.moon, c = { r: 0, g: 0, b: 0 };
+    // (in display terms: three keeps colours linear, so 0.4 of linear white still showed as a bright 0.67 grey)
+    const dim = (m) => { const M = m.material; if (!m.isMesh || !M?.isMeshBasicMaterial || m === this.pool || m === this.shaft || ink.has(M) || seen.has(M) || m.userData.hull || M.userData.d37moon) return; seen.add(M); M.color.getRGB(c, THREE.SRGBColorSpace); M.color.setRGB(c.r * moon[0], c.g * moon[1], c.b * moon[2], THREE.SRGBColorSpace); };
+    this.group.traverse(dim);
+    for (const m of [this.sticky, this.plate]) if (m) dim(m);
+    // [v38 v38desk] r2: the painted things take the two-tone moon ramp; the room is relit from the window on the right (cool
+    // highlights on that side, deep plum in the shadows, the pale 386 falls with everything else); a moon shaft crosses the desk
+    MOONU.value = 1;
+    if (this.shaft) this.shaft.visible = true;
+    this.moonRelight();
     this.wake(false);
     this.sfx('fox_yawn', 0.45);
-    f?.setExpression('sleepy', { hold: 3 });
+    f?.setExpression('sleepy', { hold: 0.7 });
     f?.play('sit_doze', { fade: 0.4 });
+    this.later(0.7, () => f?.setExpression('asleep', { hold: 60 })); // [v38 v38desk] r2: eyes shut (two closed arcs), z's rise
+    this.zzzT = 0.45; this.zzz = [];
     this.later(0.6, () => { this.crtS.off = 0; this.sfx('crt_off', 0.4); });
     this.later(1.3, () => this.sfx('fox_snore', 0.35));
     this.later(1.85, () => this.finish('bed'));
+  }
+
+  /** [v38 v38desk] r2: the room's lights at lights out: the moon from the window side, plum below; put back in restore */
+  moonRelight() {
+    const L = this.room.lights;
+    if (!L || this.moonSaved) return;
+    this.moonSaved = { mp: L.moon.position.clone(), mt: L.moon.target.position.clone() };
+    L.moon.position.set(4.9, 2.3, 0.2); L.moon.target.position.set(2.9, OFFICE.top, -1.3); L.moon.target.updateMatrixWorld();
+    L.moon.color.setHex(0xa8bcff); L.moon.intensity = 1.05;
+    L.hemi.color.setHex(0x2a3270); L.hemi.groundColor.setHex(0x14081e); L.hemi.intensity = 0.42;
+    L.fill.intensity = 0;
+    this.O.glow.intensity = 0;
+  }
+  /** [v38 v38desk] r2: z's float up off his head once the lamp is out: a small z, then a big Z, stepping up a texel at a time */
+  tickZzz(dt) {
+    if (!this.zzz || !this.fox) return;
+    const w = this.view.rw, cam = this.sys.rig.camera;
+    if ((this.zzzT -= dt) <= 0 && this.zzz.length < 4) {
+      this.zzzT = 0.55;
+      const big = this.zzz.length % 2 === 1, c = A.paintZzz(big), t = tex(c);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(c.width * w * 2, c.height * w * 2), new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, depthTest: false })); // two texels an art pixel: they read
+      m.renderOrder = 20; m.userData.noHull = true; m.userData.noPick = true;
+      this.group.add(m);
+      this.zzz.push({ m, t: 0, n: this.zzz.length });
+    }
+    this.group.updateWorldMatrix(true, false);
+    const gq = this.group.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(cam.quaternion);
+    const head = this.fox.headTop(new THREE.Vector3());
+    const R = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), U = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    for (const z of this.zzz) {
+      z.t += dt;
+      const step = Math.floor(z.t / 0.12); // a texel up every 0.12 s, a sway of one texel
+      const p = this.group.worldToLocal(head.clone().addScaledVector(R, (14 + z.n * 6 + 2 * ((step >> 1) & 1)) * w).addScaledVector(U, (step * 2 - 2) * w));
+      z.m.position.copy(p); z.m.quaternion.copy(gq);
+      z.m.visible = z.t < 1.5;
+    }
   }
 
   // ---------------------------------------------------------------- the mug's steam (3 frames at 5 fps, camera-facing)
@@ -1047,6 +1361,7 @@ export class DeskReport37 extends DeskReport {
     this.placeSteam();
   }
   placeSteam() {
+    this.steamS = 1; // [v38 v38desk] r2
     const w = this.view.rw;
     this.steam.scale.set(7 * w, 14 * w, 1);
     this.steam.position.copy(this.mugTop).add(new THREE.Vector3(0, Math.cos(PITCH), -Math.sin(PITCH)).multiplyScalar(7 * w));
@@ -1054,24 +1369,23 @@ export class DeskReport37 extends DeskReport {
   tickSteam(dt) {
     if (!this.steamOn) return;
     this.steamT = (this.steamT || 0) + dt;
-    if (this.steamT >= 0.2) { this.steamT = 0; this.steamF = (this.steamF + 1) % 3; this.steam.material.map = this.steamFr[this.steamF]; }
+    const burst = (this.steamBurst || 0) > 0, s2 = burst ? 2 : 1; // [v38 v38desk] r2: a sip puffs a double plume, fast
+    if (this.steamS !== s2) { this.steamS = s2; const w = this.view.rw; this.steam.scale.set(7 * w * s2, 14 * w * s2, 1); this.steam.position.copy(this.mugTop).add(new THREE.Vector3(0, Math.cos(PITCH), -Math.sin(PITCH)).multiplyScalar(7 * w * s2)); }
+    if (this.steamT >= (burst ? 0.09 : 0.2)) { this.steamT = 0; this.steamF = (this.steamF + 1) % 3; this.steam.material.map = this.steamFr[this.steamF]; }
   }
 
   // ---------------------------------------------------------------- camera + Reynard
   deskView() {
     const r = this.g.renderer, lw = Math.max(1, r.lowW), lh = Math.max(1, r.lowH);
-    // [v37desk fix2] tight on the desk top: about 1.66 world wide (3 low px a prop voxel at 1280 x 720, 4 at 960 x 540),
-    // the desk's right end at the right edge, its front edge just above the bottom (the drawers cropped out), Reynard in
-    // the near-left corner in front of it, the cork board and the chart along the top
-    // the whole number of low px per prop voxel whose frame width is nearest 1.66 (960 x 540: 5, so it frames like 1280 x 720
-    // instead of showing a strip of the far room), never narrower than 1.45 or shallower than 0.8
-    let ppv = T37.ppv;
-    if (!ppv) { let bd = Infinity; for (let p = 2; p <= 9; p++) { const ww = (lw * PV) / p, d = Math.abs(ww - 1.66); if ((ww >= 1.45 && (lh * PV) / p >= 0.8 || p === 2) && d < bd) { bd = d; ppv = p; } } }
-    const w = PV / ppv, halfW = (lw * w) / 2, halfU = (lh * w) / 2;
-    const x = T37.cx || (lw * w >= 1.6 ? 3.9 : 3.82) - halfW;
+    // [v38 v38desk] one composition at every window size: the frame is always FRAME_W metres wide (1280 x 720 and
+    // 1920 x 1080 land on exactly 3 low px a prop voxel; 960 x 540 on 4.5, so it frames exactly like 1280 instead of
+    // a tighter 5 or a looser 4). Painted things keep 2 screen px a texel (rw) at every size.
+    const w = T37.ppv ? PV / T37.ppv : FRAME_W / lw, halfW = (lw * w) / 2, halfU = (lh * w) / 2;
+    const ppv = PV / w;
+    const x = T37.cx || 3.9 - halfW;
     const tz = -1.2, y = OFFICE.top - (-0.95 - tz) + (halfU - T37.edge * w) / 0.7071;
-    const dens = Math.max(1, Math.round(2 / Math.max(1, r.pixelScale || 2))); // [v37desk fix2] low px per rest texel: 2 screen px at 960 too
-    const foxX = Math.max(T37.foxX, x - halfW + 0.235); // [v37desk fix2] his whole head inside the frame's left edge
+    const dens = Math.max(1, Math.round(2 / Math.max(1, r.pixelScale || 2))); // low px per rest texel: 2 screen px everywhere
+    const foxX = Math.max(T37.foxX, x - halfW + T37.foxMargin); // [v38 v38desk] his whole silhouette inside the left quarter
     return { target: new THREE.Vector3(x, y, tz), wupp: w, pitch: PITCH, yaw: 0, ppv, dens, rw: w * dens, foxX };
   }
   enter() {
@@ -1106,6 +1420,20 @@ export class DeskReport37 extends DeskReport {
     this.furMats = [];
     if (f) { const seen = new Set(); f.root.traverse((o) => { const m = o.material; if (!m || seen.has(m) || !m.emissive) return; seen.add(m); if (m.emissiveMap || m.vertexColors) this.furMats.push({ m, e: m.emissive.getHex(), i: m.emissiveIntensity, face: !!m.emissiveMap }); }); }
     this.furK = 0;
+    if (f && this.mode === 'evening') this.toonOn(); // [v38 v38desk] r2
+    if (f && !f._d37set) { // [v38 v38desk] r2: the gritted teeth and veins only for a bill, a big bill or a bad grade, 1.5 s at most
+      const self = this, own = Object.prototype.hasOwnProperty.call(f, 'setExpression'), orig = f.setExpression;
+      f._d37set = { own, orig };
+      f.setExpression = function (name, o = {}) {
+        self.idleFace = false;
+        if (name === 'angry') {
+          if (!self.angerOK) name = 'determined';
+          else { o = { ...o, hold: Math.min(o.hold || 1.5, 1.5) }; self.angerUntil = self.t + 1.5; }
+        }
+        return orig.call(this, name, o);
+      };
+    }
+    this.angerUntil = 0;
     try { window.__desk37T = T37; } catch { /* no window */ }
     this.clockT = 0; this.loonT = 12 + Math.random() * 10; this.frogT = 9 + Math.random() * 12; this.typeT = 0;
   }
@@ -1114,7 +1442,9 @@ export class DeskReport37 extends DeskReport {
     if (!Rl) return;
     Rl.k = Math.min(1, Rl.k + dt / Rl.dur);
     const e = easeIO(Rl.k);
-    const p = O.chair.position.lerpVectors(this.chairFrom, this.chairTo, e);
+    // [v38 v38desk] round the desk's corner, not through it: sideways first, then back to his spot at the left end
+    const ex = easeIO(clamp(Rl.k / 0.65, 0, 1)), ez = easeIO(clamp((Rl.k - 0.4) / 0.6, 0, 1));
+    const p = O.chair.position.set(this.chairFrom.x + (this.chairTo.x - this.chairFrom.x) * ex, this.chairFrom.y + (this.chairTo.y - this.chairFrom.y) * e, this.chairFrom.z + (this.chairTo.z - this.chairFrom.z) * ez);
     let d = this.deskYaw - this.yawFrom; d = Math.atan2(Math.sin(d), Math.cos(d));
     const yaw = this.yawFrom + d * e;
     O.chair.rotation.y = yaw;
@@ -1131,18 +1461,75 @@ export class DeskReport37 extends DeskReport {
     const down = this.lightsGone || this.dozing || this.roll || f.current === 'sit_doze' || f.current === 'wake_startle';
     this.headUp += ((down ? 0 : T37.headUp) - this.headUp) * Math.min(1, dt * 7);
     // [v37desk fix2] at rest he looks at you with both eyes open (the steeple's own face is a squint); dozing gets his own face back
-    if (!down && !f._userExpr && f.current === 'sit_steeple') { f._userExpr = 'neutral'; f._userHold = 0; this.idleFace = true; }
-    else if (this.idleFace && f._userExpr === 'neutral' && f._userHold === 0 && (down || f.current !== 'sit_steeple')) { f._userExpr = null; this.idleFace = false; }
-    else if (this.idleFace && f._userExpr !== 'neutral') this.idleFace = false;
+    // [v38 v38desk] r2: the same for every pose whose own face is a scowl or a squint (fume, rant, slam, scheme), once the
+    // 1.5 s of a real grievance are up: his face at the desk is a pleased little smirk, eyes open
+    { const dx = f._cur?.def?.expr, sour = dx === 'angry' || dx === 'evil_grin' || f.current === 'sit_steeple' || f.current === 'sit';
+      const want = !down && sour && (dx !== 'angry' || this.t >= (this.angerUntil || 0)) ? 'neutral' : null;
+      if (want && (!f._userExpr || (this.idleFace && f._userExpr === want))) { if (f._userExpr !== want) f._userExpr = want; f._userHold = 0; this.idleFace = true; }
+      else if (!want && this.idleFace && f._userExpr === 'neutral' && f._userHold === 0) { f._userExpr = null; this.idleFace = false; } }
+    if (this.toon) this.tickToon(dt); // [v38 v38desk] r2
     // the warm spill
     this.furK += ((this.lightsGone ? 0 : 1) - this.furK) * Math.min(1, dt * 4);
-    for (const F of this.furMats || []) {
-      if (F.face) F.m.emissiveIntensity = F.i + (T37.face - F.i) * this.furK;
-      else { (this._fc ||= new THREE.Color()).setHex(F.e).lerp((this._fc2 ||= new THREE.Color()).setHex(T37.fur), this.furK); F.m.emissive.copy(this._fc); }
+    if (!this.toon) for (const F of this.furMats || []) { // [v38 v38desk] r2: the cel light replaces the spill at night
+      // [v38 v38desk] lights out leaves him a cool moonlit shape (face still there), not a black blob
+      const i0 = this.lightsGone ? Math.max(F.i, T37.moonFace) : F.i;
+      if (F.face) F.m.emissiveIntensity = i0 + (T37.face - i0) * this.furK;
+      else { (this._fc ||= new THREE.Color()).setHex(this.lightsGone ? T37.moonFur : F.e).lerp((this._fc2 ||= new THREE.Color()).setHex(T37.fur), this.furK); F.m.emissive.copy(this._fc); }
     }
-    if (Math.abs(this.headUp) < 1e-3) return;
-    (this._hq ||= new THREE.Quaternion()).setFromAxisAngle(_X, -this.headUp);
-    f.head.quaternion.premultiply(this._hq);
+    // [v38 v38desk] a hard clamp on where the face points, whatever the animation does to the neck: the face looks up
+    // at least eMin (the 45-degree camera always sees eyes and muzzle, never the hat's crown) and stays three-quarters
+    // to you (its yaw inside [yMin, yMax], turned a little toward the desk). Dozing lets the head droop to level, no lower.
+    const hd = f.head, pq = (this._pq ||= new THREE.Quaternion()), wq = (this._wq ||= new THREE.Quaternion());
+    hd.parent.updateWorldMatrix(true, false);
+    hd.parent.getWorldQuaternion(pq);
+    wq.copy(pq).multiply(hd.quaternion);
+    const fw = (this._fw ||= new THREE.Vector3()).set(0, 0, 1).applyQuaternion(wq);
+    const k = clamp(this.headUp / Math.max(1e-3, T37.headUp), 0, 1);
+    const el = Math.asin(clamp(fw.y, -1, 1)), yw = Math.atan2(fw.x, fw.z);
+    const eMin = down ? T37.eDown : T37.eMin * k, eMax = T37.eMax; // [v38 v38desk] dozing: chin down, face still shown
+    const wantY = down ? yw : clamp(yw, T37.yMin, T37.yMax);
+    const wantE = clamp(el, eMin, eMax);
+    if (Math.abs(wantE - el) < 1e-4 && Math.abs(wantY - yw) < 1e-4) return;
+    const dq = (this._dq ||= new THREE.Quaternion()), dq2 = (this._dq2 ||= new THREE.Quaternion());
+    const ax = (this._ax ||= new THREE.Vector3()).set(fw.z, 0, -fw.x);
+    if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0); else ax.normalize();
+    dq.setFromAxisAngle(ax.negate(), wantE - el); // about cross(fw, up): a positive turn lifts the face
+    dq2.setFromAxisAngle((this._up ||= new THREE.Vector3(0, 1, 0)), wantY - yw);
+    dq.premultiply(dq2);
+    // local' = parent^-1 * dq * parent * local
+    hd.quaternion.premultiply((this._pq2 ||= new THREE.Quaternion()).copy(pq).invert().multiply(dq).multiply(pq));
+  }
+  /** [v38 v38desk] r2: swap his materials for the cel-lit ones (restored in toonOff) */
+  toonOn() {
+    const f = this.fox, cache = new Map();
+    this.toon = { k: 1, swapped: [] };
+    for (const [k, v] of Object.entries(TOON_LAMP)) TOON[k].value.setRGB(...v);
+    f.root.traverse((o) => {
+      if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial || o.material.isSpriteMaterial) return;
+      const m0 = o.material;
+      let t = cache.get(m0);
+      if (!t) { t = toonMaterial(m0); cache.set(m0, t); }
+      this.toon.swapped.push([o, m0]); o.material = t;
+    });
+    this.toon.mats = [...cache.values()];
+  }
+  tickToon(dt) {
+    const T = this.toon, cam = this.sys.rig.camera;
+    T.k += ((this.lightsGone ? 0 : 1) - T.k) * Math.min(1, dt * 3);
+    const k = T.k;
+    for (const key of ['key', 'mid', 'shade', 'face']) { const a = TOON_MOON[key], b = TOON_LAMP[key]; TOON[key].value.setRGB(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k); }
+    // the key: the lamp (right, above, toward you); after lights out the moon through the window on the right
+    const kw = (this._kw ||= new THREE.Vector3()).copy(TOON_KEY_W);
+    if (k < 1) kw.lerp((this._mw ||= new THREE.Vector3(0.75, 0.5, -0.2).normalize()), 1 - k).normalize();
+    cam.updateMatrixWorld();
+    TOON.keyDir.value.copy(kw).transformDirection(cam.matrixWorldInverse);
+  }
+  toonOff() {
+    const T = this.toon;
+    if (!T) return;
+    for (const [o, m0] of T.swapped) o.material = m0;
+    for (const m of T.mats) m.dispose();
+    this.toon = null;
   }
   /** [v37 desk fixer] his lines float from the top of his hat (the bubble's tail points at his head) */
   speakAt(v) {
@@ -1180,7 +1567,19 @@ export class DeskReport37 extends DeskReport {
   }
   hopAll(n = 2) { for (const it of this.items) if (!it.fixed && !it.manual) { it.hopT = 0.24; it.hopN = n; } } // [v37desk fix2]
   wobbleAll(k) { for (const it of this.items) if (!it.fixed && it !== this.focus && !it.manual) this.wobble(it, k); }
-  beat(key, text, mood) { try { this.o.onBeat?.(key, text, mood); } catch (err) { console.warn('[desk37] beat', err); } }
+  beat(key, text, mood, ctx) { try { this.o.onBeat?.(key, text, mood, ctx); } catch (err) { console.warn('[desk37] beat', err); } } // [v38 v38desk] ctx: { row, big }
+  /** [v38 v38desk] his instant reaction to a touch: the face changes and he grunts on the very frame you click */
+  grunt(expr, anim = null, pitch = 0.9) {
+    const f = this.fox;
+    if (!f || this.lightsGone) return;
+    this.wake(false);
+    f.setExpression(expr, { hold: 1.4 });
+    if (anim) f.play(anim, { fade: 0.12 });
+    if (this.t - (this.gruntT ?? -9) < 0.5) return; // one grunt per touch
+    this.gruntT = this.t;
+    this.sfx('fox_talk', 0.5, { pitch });
+    this.later(0.1, () => this.sfx('fox_talk', 0.38, { pitch: pitch * 0.82 }));
+  }
   beatOnce(key) { if (this.beats[key] || this.mode !== 'evening') return; this.beats[key] = true; this.beat(key); }
 
   // the sound of the room at midnight
@@ -1301,16 +1700,36 @@ export class DeskReport37 extends DeskReport {
   // ---------------------------------------------------------------- picking, hover, labels
   makeHull(root, sc = REST_S) {
     const hulls = [];
-    const hm = (this.hullMat ||= new THREE.MeshBasicMaterial({ color: 0xfff2c8, side: THREE.BackSide }));
-    const pad = (this.view?.rw || 0.004) / sc; // exactly one rest texel (one low pixel; two at 960) [v37desk fix2]
+    const hm = (this.hullMat ||= hullMaterial(0xfff2c8));
+    const pad0 = (this.view?.rw || 0.004) / sc; // exactly one rest texel (one low pixel; two at 960) [v37desk fix2]
+    root.updateWorldMatrix(true, true);
+    const rs = root.getWorldScale(new THREE.Vector3()).x || 1, ws = new THREE.Vector3();
     root.traverse((m) => {
       if (!m.isMesh || m.isInstancedMesh || m.userData.noHull || m.userData.hull || m.geometry?.type === 'PlaneGeometry' || !m.geometry) return;
       const geo = m.geometry.clone();
-      geo.computeBoundingBox();
-      const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
-      geo.translate(-c.x, -c.y, -c.z);
-      geo.scale((s.x + pad * 2) / Math.max(1e-4, s.x), (s.y + pad * 2) / Math.max(1e-4, s.y), (s.z + pad * 2) / Math.max(1e-4, s.z));
-      geo.translate(c.x, c.y, c.z);
+      // [v38 v38desk] r2: one clean hull, one texel out everywhere. Every vertex moves out along the distinct face normals
+      // that meet at its position (a corner moves out on all three axes), so stacked boxes (the 386's stepped hood) share
+      // one outline instead of each box being scaled about its own centre (the stair-stepped ghost lines).
+      const pad = pad0 / Math.max(1e-6, m.getWorldScale(ws).x / rs);
+      const P = geo.attributes.position, N = geo.attributes.normal;
+      if (P && N) {
+        const acc = new Map(), key = (i) => `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`;
+        for (let i = 0; i < P.count; i++) {
+          const k = key(i), nk = `${Math.round(N.getX(i) * 9)},${Math.round(N.getY(i) * 9)},${Math.round(N.getZ(i) * 9)}`;
+          let a = acc.get(k); if (!a) acc.set(k, (a = { x: 0, y: 0, z: 0, s: new Set() }));
+          if (!a.s.has(nk)) { a.s.add(nk); a.x += N.getX(i); a.y += N.getY(i); a.z += N.getZ(i); }
+        }
+        const cl = (v) => (v > 1 ? 1 : v < -1 ? -1 : v);
+        const keys = []; for (let i = 0; i < P.count; i++) keys.push(key(i));
+        for (let i = 0; i < P.count; i++) { const a = acc.get(keys[i]); P.setXYZ(i, P.getX(i) + pad * cl(a.x), P.getY(i) + pad * cl(a.y), P.getZ(i) + pad * cl(a.z)); }
+        P.needsUpdate = true; geo.computeBoundingSphere();
+      } else {
+        geo.computeBoundingBox();
+        const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+        geo.translate(-c.x, -c.y, -c.z);
+        geo.scale((s.x + pad * 2) / Math.max(1e-4, s.x), (s.y + pad * 2) / Math.max(1e-4, s.y), (s.z + pad * 2) / Math.max(1e-4, s.z));
+        geo.translate(c.x, c.y, c.z);
+      }
       const h = new THREE.Mesh(geo, hm);
       h.visible = false; h.userData.noHull = true; h.userData.hull = true; h.userData.noInk = !!m.userData.noInk; // [v37desk fix2]
       m.add(h);
@@ -1319,15 +1738,16 @@ export class DeskReport37 extends DeskReport {
     return hulls;
   }
   setHull(it, on, part = null) {
-    if (it.fixed) it.hull ||= this.makeHull(it.obj, 1);
+    if (it.fixed) it.hull ||= this.makeHull(it.obj, it.obj.getWorldScale(new THREE.Vector3()).x); // [v38 v38desk] r2: its own scale
     // [v37 desk fixer] the tray outlines only the part under the pointer: the sack, the spike or the jar
     // [v37desk fix2] every movable prop wears a one-texel ink outline at rest; the hovered one (or part) turns it cream
-    const ink = (this.inkMat ||= new THREE.MeshBasicMaterial({ color: 0x160e1c, side: THREE.BackSide }));
+    const ink = (this.inkMat ||= hullMaterial(0x160e1c));
     for (const h of it.hull || []) {
       const hot = on && (!part || it !== this.tray || this.hullPart(h) === part);
       h.userData.hot = hot;
+      if (h.userData.ring) { h.visible = hot && !this.lightsGone; continue; } // [v38 v38desk] r2: a flat prop's outline ring
       h.material = hot ? this.hullMat : ink;
-      h.visible = hot || (!it.fixed && !h.userData.noInk && (it.k || 0) <= 0.02);
+      h.visible = hot || (!it.fixed && !h.userData.noInk && (it.k || 0) <= 0.02 && !this.lightsGone); // [v38 v38desk] none in the dark
     }
   }
   hullPart(h) {
@@ -1339,17 +1759,51 @@ export class DeskReport37 extends DeskReport {
     return p;
   }
   partObj(part) { return part === 'jar' ? this.jarG : part === 'sack' ? this.sackPivot : part === 'spike' ? this.spikeG : null; }
+  /** [v38 v38desk] the thing under the pointer: the nearest hit on any item's own meshes (not their boxes: the tray's box
+   *  swallowed the stamp, the bills' box the jar); only the chain, a few voxels thin, keeps a padded box as well */
   pick(q) {
-    const ray = this.ray(q), hit = new THREE.Vector3();
+    const rc = (this.rc ||= new THREE.Raycaster()), ray = this.ray(q);
+    rc.ray.copy(ray); rc.camera = this.sys.rig.camera;
     let best = null, bd = Infinity;
+    const shown = (m, root) => { for (let o = m; o; o = o.parent) { if (!o.visible) return false; if (o === root) return true; } return true; };
     for (const it of this.items) {
       if (it.manual) continue;
       if (this.focus && it !== this.focus && it.id !== 'chain') continue;
-      const b = this.boxOf(it);
-      if (it.id === 'chain') b.expandByScalar(0.012);
-      if (ray.intersectBox(b, hit)) { const d = hit.distanceTo(ray.origin); if (d < bd) { bd = d; best = it; } }
+      const root = it.obj || it.root, ms = [];
+      root.updateWorldMatrix(true, true);
+      root.traverse((m) => { if (m.isMesh && !m.userData.hull && !m.userData.noPick && m.geometry && shown(m, root)) ms.push(m); });
+      const h = rc.intersectObjects(ms, false)[0];
+      if (h && h.distance < bd) { bd = h.distance; best = it; }
+      if (it.id === 'chain' && this.chainG) {
+        const b = new THREE.Box3().setFromObject(this.chainG).expandByScalar(0.012), p = new THREE.Vector3();
+        if (ray.intersectBox(b, p)) { const d = p.distanceTo(ray.origin) - 0.02; if (d < bd) { bd = d; best = it; } }
+      }
     }
     return best;
+  }
+  /** [v38 v38desk] an object's rectangle on screen (CSS px) from its box's eight corners */
+  screenRect(obj) {
+    const b = obj.isBox3 ? obj : this.visBox(obj), rig = this.sys.rig, v = new THREE.Vector3();
+    if (b.isEmpty()) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const p = rig.worldToScreen(v.set(x, y, z), this.R);
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    }
+    return { x0, y0, x1, y1 };
+  }
+  /** [v38 v38desk] r2: the box of what is really drawn under obj (hidden parents hide their children; hulls, glows and
+   *  helper planes left out), so a label sits on the thing you see */
+  visBox(obj) {
+    const b = new THREE.Box3(), bb = new THREE.Box3();
+    obj.updateWorldMatrix(true, true);
+    const walk = (o) => {
+      if (!o.visible || o.userData.hull || o.userData.noBox) return;
+      if (o.isMesh && o.geometry && !o.isInstancedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); }
+      for (const ch of o.children) walk(ch);
+    };
+    walk(obj);
+    return b;
   }
   busy() { return super.busy() || !!this.selfStamp || !!this.hop; }
   setDog(s) {
@@ -1396,25 +1850,48 @@ export class DeskReport37 extends DeskReport {
     this.canvas.style.cursor = it || this.focus ? 'pointer' : '';
     this.setLabel(label, it, part);
   }
-  /** the floating name, just above the thing's top edge (resting things only) */
+  /** the floating name, just above the thing's top edge (resting things only)
+   *  [v38 v38desk] r2: a little paper tag on a string, tied to its own prop's top-centre (the chain: its pull bead). It never
+   *  jumps to another object: if the spot is crowded it slides sideways along the prop's top edge only. */
   setLabel(text, it, part = null) {
     const el = this.labEl;
     if (!el) return;
-    if (!text || !it || it.k > 0.01) { el.classList.add('hidden'); this.labText = null; return; }
+    if (!text || !it || it.k > 0.01) { el.classList.add('hidden'); this.labText = null; this.labObst = null; return; }
     if (text !== this.labText) {
       this.labText = text;
       const r = this.R, k = Math.max(2, Math.round((r.pixelScale || 2) / (r.dpr || 1)));
-      el.replaceChildren(pxTextCanvas(text, { font: 'bold', color: '#fff2d0', outline: '#2a1408', shadow: '#2a1408', scale: k }));
+      const c = A.paintHoverTag(text);
+      c.style.width = `${c.width * k}px`; c.style.height = `${c.height * k}px`;
+      el.replaceChildren(c);
       el.classList.remove('hidden');
       el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
     }
-    const po = this.partObj(part), b = po ? new THREE.Box3().setFromObject(po) : this.boxOf(it), rig = this.sys.rig; // [v37 desk fixer] above the hovered part
-    let top = Infinity, xs = 0, n = 0;
-    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-      const p = rig.worldToScreen(new THREE.Vector3(x, y, z), this.R);
-      top = Math.min(top, p.y); xs += p.x; n++;
+    const anchor = it.id === 'chain' ? this.pullM : this.partObj(part) || it.anchor || it.obj || it.root;
+    const me = this.screenRect(anchor);
+    if (!me) return;
+    const cv0 = el.firstChild, lw = parseFloat(cv0?.style.width) || 60, lh = parseFloat(cv0?.style.height) || 40;
+    if (this.labFor !== `${it.id}/${part}` || !this.labObst) {
+      this.labFor = `${it.id}/${part}`;
+      const obst = [];
+      for (const o of this.items) {
+        if (o === it || o.k > 0.5 || o.manual) continue;
+        const r = this.screenRect(o.id === 'chain' ? this.pullM : o.anchor || o.obj || o.root); if (r) obst.push(r);
+      }
+      // the painted words on things: the LEDGER plate, the 386's maker's plate and sticky, the INK label
+      for (const m of [this.ledger?.cover, this.plate, this.sticky, this.inkLab]) if (m && m.visible) { const r = this.screenRect(m); if (r) obst.push(r); }
+      if (it === this.tray && part) for (const p2 of ['jar', 'sack', 'spike']) if (p2 !== part) { const r = this.screenRect(this.partObj(p2)); if (r) obst.push(r); }
+      this.labObst = obst;
     }
-    el.style.left = `${Math.round(xs / n)}px`; el.style.top = `${Math.round(top - 6)}px`;
+    const cx = (me.x0 + me.x1) / 2, by = Math.max(lh + 4, me.y0 - 2), half = Math.max(0, (me.x1 - me.x0) / 2);
+    let bx = cx, bs = Infinity;
+    for (let dx = 0; dx <= half + 1; dx += 6) for (const sg of dx ? [-1, 1] : [1]) {
+      const x = clamp(cx + sg * dx, lw / 2 + 4, innerWidth - lw / 2 - 4);
+      const L = { x0: x - lw / 2, y0: by - lh, x1: x + lw / 2, y1: by - 4 };
+      let sc = dx * 0.5;
+      for (const r of this.labObst) { const ox = Math.min(L.x1, r.x1) - Math.max(L.x0, r.x0), oy = Math.min(L.y1, r.y1) - Math.max(L.y0, r.y0); if (ox > 0 && oy > 0) sc += ox * oy; }
+      if (sc < bs) { bs = sc; bx = x; }
+    }
+    el.style.left = `${Math.round(bx)}px`; el.style.top = `${Math.round(by)}px`;
   }
   onKey(e) {
     if (this.closed) return;
@@ -1464,8 +1941,11 @@ export class DeskReport37 extends DeskReport {
     this.sfx('click', 0.3);
     this.setLabel(null);
     this.setHull(it, false); this.clicked = it; // [v37 desk fixer]
-    if (it === this.tray) { const p = this.trayPart(q); this.lift(it); if (p && p !== 'jar') this.later(0.5, () => this.trayAct(p)); else if (p === 'jar') this.later(0.5, () => this.trayAct('jar')); }
+    // [v38 v38desk] the grunt and the face on the click itself; the tray comes up and the verb follows at 0.3 s
+    const said0 = this.sys.desk37?.freeAt; // [v38 v38desk] r2
+    if (it === this.tray) { const p = this.trayPart(q); this.lift(it); if (p) this.trayAct(p); } // [v38 v38desk] acts (and he reacts) on the click; the tray rises as it pours
     else it.click?.();
+    if (this.sys.desk37?.freeAt === said0) this.touchSay(it); // [v38 v38desk] r2: nothing said yet: his line for this very thing, now
     return true;
   }
 
@@ -1540,8 +2020,10 @@ export class DeskReport37 extends DeskReport {
         it.lift = (it.lift || 0) + ((this.hover === it && !this.focus ? 1 : 0) - (it.lift || 0)) * Math.min(1, dt * 14);
         it.wob = Math.max(0, (it.wob || 0) - dt * 2.5);
         it.base ||= { y: it.obj.position.y, rz: it.obj.rotation.z };
+        let hop = 0; // [v38 v38desk] r2: toys hop whole low pixels too
+        if (it.hopT > 0) { it.hopT = Math.max(0, it.hopT - dt); hop = ((it.hopT > 0.16 ? it.hopN : it.hopT > 0.08 ? Math.ceil(it.hopN / 2) : 0) * this.sys.rig.wupp) / 0.7071; }
         if (!(it.id === 'crt' && this.O.pc.position.y !== it.base.y && (it.lift || 0) < 0.01)) {
-          it.obj.position.y = it.base.y + Math.round(it.lift) * PV;
+          it.obj.position.y = it.base.y + Math.round(it.lift) * PV + hop;
           it.obj.rotation.z = it.base.rz + Math.sin(T * 26) * 0.04 * it.wob;
         }
         continue;
@@ -1570,8 +2052,8 @@ export class DeskReport37 extends DeskReport {
         root.scale.setScalar(rest.s + (P.s - rest.s) * k);
       }
       if (it.hull) { // [v37desk fix2] the ink outline: at rest only (held props are big enough on their own)
-        const inkOn = it.k <= 0.02;
-        const ink = (this.inkMat ||= new THREE.MeshBasicMaterial({ color: 0x160e1c, side: THREE.BackSide }));
+        const inkOn = it.k <= 0.02 && !this.lightsGone; // [v38 v38desk] and never in the dark
+        const ink = (this.inkMat ||= hullMaterial(0x160e1c));
         for (const h of it.hull) if (!h.userData.hot) { h.visible = inkOn && !h.userData.noInk; if (h.material !== ink) h.material = ink; }
       }
       if (it.hopT > 0) { // [v37desk fix2] a hop of whole low pixels (2, then 1) when the desk is slammed
@@ -1585,12 +2067,23 @@ export class DeskReport37 extends DeskReport {
       if (it === this.tray) {
         const up = it.k > 0.5;
         this.setMap(this.tagM, up ? this.tagFull : this.tagRest);
+        // [v38 v38desk] r2: held up, the jar grows by exactly one low px a voxel (the hero, still crisp); its band is painted
+        // at that density and the tag keeps one texel = one low px
+        const n0 = it.presN || 4, jsT = (n0 + 1) / n0, js = 1 + (jsT - 1) * ease(clamp(it.k, 0, 1));
         { // [v37 desk fixer] one tag texel = one low px held (q at 960) and one low px at rest; it hangs right of the jar
-          const [tw0, th0] = this.tagSz[up ? 'full' : 'rest'], tx = up ? VS / (it.presN || 4) : this.view.rw / REST_S;
+          const [tw0, th0] = this.tagSz[up ? 'full' : 'rest'], tx = (up ? VS / (it.presN || 4) : this.view.rw / REST_S) / js;
           this.tagM.scale.set(tw0 * tx, th0 * tx, 1);
           this.tagM.position.set(8.5 * VS + (tw0 * tx) / 2, (up ? 15 : 12) * VS, 0);
         }
-        this.setMap(this.band, up ? this.bandTex : this.bandRest);
+        if (up && this.bandHeldN !== n0) { this.bandHeldN = n0; this.bandHeld?.dispose(); this.bandHeld = tex(A.paintBand(Math.round(56 * jsT), Math.round(16 * jsT))); }
+        this.setMap(this.band, up ? this.bandHeld : this.bandRest);
+        this.tagM.visible = !(this.trayS.rip && this.trayS.rip.phase !== 'up'); // [v38 v38desk] the bill in your hand says it; one tag at a time
+        { // [v38 v38desk] held up, the jar tips back on its heel until it is side-on to you: the lid a band, the glass
+          // upright with its glints, the coins stacked inside, the band facing you
+          const a = T37.jarRest + (T37.jarTip - T37.jarRest) * ease(clamp(it.k, 0, 1)), pz = -8 * VS; // [v38 v38desk] r2: at rest it leans on the back rim
+          this.jarG.rotation.x = a; this.jarG.scale.setScalar(js); // [v38 v38desk] r2
+          this.jarG.position.set(0, VS + pz * js * Math.sin(a), -5 * VS + pz - pz * js * Math.cos(a));
+        }
         // the tag always faces you
         this.jarG.updateWorldMatrix(true, false);
         this.tagM.quaternion.copy(this.jarG.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.sys.rig.camera.quaternion));
@@ -1646,11 +2139,15 @@ export class DeskReport37 extends DeskReport {
       if (U?.haze) U.haze.value = 0;
       this.O.lampLight.intensity *= 0.62;
       this.O.glow.intensity = this.crtS.off != null ? 0 : T37.glow * this.glowStep; // [v37desk fix2] T37.glow
+      if (this.shadeMat) { // [v38 v38desk] the shade follows the lamp, then goes moonlit-dark with the room
+        this.shadeK += ((this.lightsGone ? 0 : 1) - this.shadeK) * Math.min(1, dt * 2.6); // [v38 v38desk] r2: the warm lip lingers ~1 s
+        this.shadeMat.color.copy(this.lampGlassMat.color).lerp((this._moonC ||= new THREE.Color().setRGB(0.3, 0.32, 0.5, THREE.SRGBColorSpace)), 1 - this.shadeK);
+      }
     }
     if (this.camLook && this.fox) this.camLook.copy(this.sys.rig.camera.position); // [v37desk fix2] at you
     if (!this.roll && this.fox && !this.restored && !this.outro) { // [v37desk fix2] live tuning (window.__desk37T)
       const f = this.fox, O = this.O;
-      const fx = this.view.foxX;
+      const fx = Math.max(T37.foxX, this.view.target.x - (this.R.lowW * this.view.wupp) / 2 + T37.foxMargin); // [v38 v38desk] live
       if (f.root.scale.x !== T37.foxS || O.chair.position.x !== fx || O.chair.position.y !== T37.lift || O.chair.position.z !== T37.foxZ || this.deskYaw !== T37.foxYaw) {
         this.deskYaw = T37.foxYaw;
         O.chair.position.set(fx, T37.lift, T37.foxZ); O.seat.position.copy(O.chair.position); O.chair.scale.setScalar(T37.foxS); O.chair.rotation.y = T37.foxYaw;
@@ -1673,6 +2170,8 @@ export class DeskReport37 extends DeskReport {
     this.tickBump(dt);
     this.tickBed(dt);
     this.tickIdle(dt);
+    this.tickZzz(dt); // [v38 v38desk] r2
+    this.tickToys(dt); // [v38 v38desk] r2
     if (this.outro) this.tickOutro(dt);
   }
 
@@ -1707,11 +2206,17 @@ export class DeskReport37 extends DeskReport {
     if (f) f.root.position.y = 0; // [v37desk fix2] off the pumped chair
     if (f?._d37) { if (f._d37.own) f.update = f._d37.orig; else delete f.update; delete f._d37; } // [v37desk fix2] his own update again
     for (const F of this.furMats || []) { F.m.emissive.setHex(F.e); F.m.emissiveIntensity = F.i; } // [v37desk fix2]
+    this.toonOff(); // [v38 v38desk] r2
+    MOONU.value = 0; // [v38 v38desk] r2
+    if (this.moonSaved) { const L = this.room.lights; L.moon.position.copy(this.moonSaved.mp); L.moon.target.position.copy(this.moonSaved.mt); L.moon.target.updateMatrixWorld(); this.moonSaved = null; }
+    if (f?._d37set) { if (f._d37set.own) f.setExpression = f._d37set.orig; else delete f.setExpression; delete f._d37set; } // [v38 v38desk] r2
+    this.zzz?.forEach((z) => { z.m.removeFromParent(); z.m.geometry.dispose(); z.m.material.map?.dispose(); z.m.material.dispose(); }); this.zzz = null; // [v38 v38desk] r2
     if (f && this.idleFace && f._userExpr === 'neutral') f._userExpr = null;
     this.chainG?.removeFromParent();
     if (this.pcBody) this.pcBody.visible = true; this.pcHi?.removeFromParent(); // [v37desk fix2]
     for (const m of this.lampOld || []) m.visible = true; this.lampHi?.removeFromParent(); // [v37desk fix2]
     this.sticky?.removeFromParent(); this.plate?.removeFromParent();
+    if (this.O.wardrobe && this.wardrobeVis != null) this.O.wardrobe.visible = this.wardrobeVis; // [v38 v38desk]
     if (this.bump) { const rig = this.sys.rig, Uv = new THREE.Vector3(0, Math.cos(rig.pitch), -Math.sin(rig.pitch)); rig.target.addScaledVector(Uv, -this.bump.off * rig.wupp); this.bump = null; }
   }
   destroy() {
@@ -1723,12 +2228,12 @@ export class DeskReport37 extends DeskReport {
     for (const h of this.chainM?.children || []) h.geometry?.dispose();
     this.pullM?.geometry.dispose(); // [v37desk fix2]
     this.sticky?.geometry.dispose(); this.plate?.geometry.dispose(); this.sticky?.material.dispose(); this.plate?.material.dispose();
-    this.tagFull?.dispose(); this.tagRest?.dispose(); this.bandRest?.dispose(); this.noteRest?.dispose(); this.sheetRest?.dispose();
+    this.tagFull?.dispose(); this.tagRest?.dispose(); this.bandRest?.dispose(); this.bandHeld?.dispose(); // [v38 v38desk] r2 bandHeld this.noteRest?.dispose(); this.sheetRest?.dispose();
     this.blotter?.material.map?.dispose(); this.pool?.material.map?.dispose();
     this.inkLab?.material.map?.dispose(); this.inkLab?.material.dispose();
-    for (const m of [this.cork, this.chart]) { m?.material.map?.dispose(); m?.material.dispose(); m?.geometry.dispose(); } // [v37desk fix2]
+    for (const m of [this.cork, this.chart, this.wallP]) { m?.material.map?.dispose(); m?.material.dispose(); m?.geometry.dispose(); } // [v37desk fix2] [v38 v38desk] wallP
     this.pcHi?.children[0]?.geometry.dispose();
-    for (const m of this.lampHi?.children || []) m.geometry.dispose(); // [v37desk fix2]
+    for (const m of this.lampHi?.children || []) m.geometry.dispose(); this.shadeMat?.dispose(); // [v37desk fix2] [v38 v38desk] shadeMat
     this.hullMat?.dispose(); this.heldMat?.dispose(); this.inkMat?.dispose(); // [v37desk fix2]
   }
 }

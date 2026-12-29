@@ -222,7 +222,12 @@ export function lakeBedRaw(x, z) {
   const deep = smooth(DEEP_X - 2.5, DEEP_X + 4.5, wx) * (1 - smooth(25.5, 31, wx));
   const slump = smooth(0, 5, wz) * 0.9; // the near side caved in: a long gentle slope
   const fl = 0.82 + vn2(x * 0.42, z * 0.42, 9) * 0.36;
-  h -= deep * (4.3 - smooth(3.5 - slump, 9 + slump * 2, abs(wz + 2)) * 2.6) * fl;
+  const smz = smooth(3.5 - slump, 9 + slump * 2, abs(wz + 2));
+  h -= deep * (4.3 - smz * 2.6) * fl;
+  // [v38 lake] the hole's walls are lumpy, not a smooth bowl: knobs and hollows where the wall is steepest (a smooth
+  // wall under stepped light drew contour terraces and big flat triangle facets)
+  const wall = Math.max(deep * (1 - deep), deep * smz * (1 - smz)) * 4;
+  h += wall * ((vn2(x * 1.3, z * 1.3, 23) - 0.5) * 0.42 + (vn2(x * 3.2, z * 3.2, 24) - 0.5) * 0.12);
   h += smooth(-5.5, -12, z) * 2.8;
   h += smooth(3.5, 8, z) * 0.45 - smooth(9, 16, z) * 0.35;
   return h;
@@ -230,11 +235,24 @@ export function lakeBedRaw(x, z) {
 export const lakeBedH = (x, z) => Math.round(lakeBedRaw(x, z) * 100) / 100;
 
 // a smooth heightfield: the pixel look comes from the sand drawn texel by texel in the shader
-function bedGeometry(cell = 0.25, raw = bedRaw) { // [v37 lake] raw: the lake view's own bed
-  const nx = Math.round((X1 - X0) / cell), nz = Math.round((Z1 - Z0) / cell);
+function bedGeometry(cell = 0.25, raw = bedRaw, fine = null) { // [v37 lake] raw: the lake view's own bed
+  // [v38 lake] fine: { x0, z0, z1, cell }: a finer grid over the Deep Hole (one regular grid, the columns and rows
+  // just closer together there, so no T-junction cracks), so no wall facet spans more than a few pixels
+  const xs = [], zs = [];
+  if (fine) {
+    for (let x = X0; x < fine.x0 - 1e-6; x += cell) xs.push(x);
+    for (let x = fine.x0; x <= X1 + 1e-6; x += fine.cell) xs.push(x);
+    for (let z = Z0; z < fine.z0 - 1e-6; z += cell) zs.push(z);
+    for (let z = fine.z0; z < fine.z1 - 1e-6; z += fine.cell) zs.push(z);
+    for (let z = fine.z1; z <= Z1 + 1e-6; z += cell) zs.push(z);
+  } else {
+    for (let i = 0, n = Math.round((X1 - X0) / cell); i <= n; i++) xs.push(X0 + i * cell);
+    for (let k = 0, n = Math.round((Z1 - Z0) / cell); k <= n; k++) zs.push(Z0 + k * cell);
+  }
+  const nx = xs.length - 1, nz = zs.length - 1;
   const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
   let k3 = 0;
-  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) { const x = X0 + i * cell, z = Z0 + k * cell; pos[k3++] = x; pos[k3++] = raw(x, z); pos[k3++] = z; }
+  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) { const x = xs[i], z = zs[k]; pos[k3++] = x; pos[k3++] = raw(x, z); pos[k3++] = z; }
   const idx = [];
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
     const a = k * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
@@ -325,34 +343,113 @@ function lakeBedMaterial(uBed) {
     vec3 s0 = vec3(0.42, 0.34, 0.22), s1 = vec3(0.56, 0.46, 0.30), s2 = vec3(0.69, 0.58, 0.39), s3 = vec3(0.80, 0.70, 0.49), s4 = vec3(0.88, 0.80, 0.60);
     c = t < 0.28 ? s0 : t < 0.45 ? s1 : t < 0.62 ? s2 : t < 0.78 ? s3 : s4;
   }
-  // steep faces: a bank, not contour lines ([v37 lake] (fix2)): silt-covered clay with lenses of layered clay showing
-  // through (close tones, a dark seam with a lit lip under it), dark root threads, pebbles caught in the bank
-  if (vUwNor.y < 0.78) {
-    float steep = clamp((0.78 - vUwNor.y) / 0.3, 0.0, 1.0);
-    float yy = vUwPos.y + (uwNoise(P * 0.9) - 0.5) * 0.5 + (uwNoise(P * 2.6 + 3.0) - 0.5) * 0.12 + (n1 - 0.5) * 0.02;
-    float row = floor(yy / 0.3);
-    float fr = fract(yy / 0.3);
-    float k = floor(uwHash(vec2(row, 3.7)) * 3.0);
-    vec3 cl = k < 0.5 ? ${CLAY[0]} : k < 1.5 ? ${CLAY[1]} : ${CLAY[2]};
-    float lens = uwNoise(vec2((P.x + P.y) * 1.1, row * 3.1 + P.x * 0.2)) + (uwNoise(P * 3.1) - 0.5) * 0.2;
-    vec3 w = c * 0.8;
-    bool show = lens > 0.56 - steep * 0.22;
-    if (show) {
-      w = cl;
-      if (fr < 0.09) w = cl * 0.7;
-      else if (fr < 0.16) w = cl * 1.16;
-      else if (n1 > 0.9) w = cl * 1.08;
+  // [v38 lake] steep faces: a bank of clay ledges, not contour stripes or smooth facets. The wall is cut into shelves
+  // 0.34 high (their rows wander and pinch with world-space noise); where a shelf juts out it has a silt-dusted lit
+  // lip, a dark undercut under it and roots hanging off it; between the shelves silt has slumped down the face; there
+  // are burrow mouths, pebbles caught in the clay, and algae on the upper lips. The depth bands change at a lip
+  // (gLwY: the band is cut at the shelf's top), so a seam reads as a stratum, not a contour line.
+  gLwY = vUwPos.y;
+  gLwWall = 0.0;
+  // [v38 lake] (r1b) a calm bank, not a stamp pattern: the face is soft silt-clay in big mottles that run along the
+  // wall; a few long strata ledges (a lit lip, a dark undercut, a lighter scree fan below) come and go in long runs;
+  // burrow mouths, root tangles and algae sit ON those ledges only (rare, so each one reads), and fallen cobbles
+  // gather at the wall's foot. Everything is laid out along the hole's rim (an angle round its middle), so a
+  // ledge follows the wall instead of a world axis.
+  if (vUwNor.y < 0.8) {
+    float steep = clamp((0.8 - vUwNor.y) / 0.22, 0.0, 1.0);
+    vec2 dh = P - vec2(19.5, -2.2);
+    float al = atan(dh.y, -dh.x) * 7.5; // units along the rim
+    float ac = al / 0.025;
+    float warp = (uwNoise(vec2(al * 0.35, vUwPos.y * 0.4)) - 0.5) * 0.9 + (uwNoise(vec2(al * 1.6, vUwPos.y) + 3.0) - 0.5) * 0.16;
+    float yy = vUwPos.y + warp;
+    float vt = floor(yy / 0.025);
+    float wd0 = uSurf - vUwPos.y;
+    // the face: three close tones in mottles stretched along the wall, a few lighter silt drapes
+    // [v38 lake] (r1b) the face is worn into gullies running straight down the fall line (radial in the bowl): streaks
+    // 6 texels wide that wiggle and break every 30-ish texels into a new tone, so silt chutes and clay ribs alternate.
+    // Nothing on the face follows the height (that drew contour rings) and nothing is a 2D noise blob (camouflage).
+    float wig = (uwNoise(vec2(vt * 0.045, floor(ac / 26.0))) - 0.5) * 9.0;
+    float gid = floor((ac + wig) / 6.0);
+    float gseg = floor((vt + uwHash(vec2(gid, 5.0)) * 40.0) / 34.0);
+    float gh = uwHash(vec2(gid, gseg) + 151.0);
+    vec3 w = gh > 0.7 ? ${glc('#6e624a')} : gh < 0.28 ? ${glc('#544c3a')} : ${glc('#625842')};
+    float gx = fract((ac + wig) / 6.0) * 6.0;
+    if (gx < 1.0 && uwHash(vec2(gid - 1.0, gseg) + 151.0) < gh - 0.25) w *= 1.1; // a lit rib edge where a lighter chute meets a darker one
+    // hachures: short strokes down the fall line (the way a slope is drawn by hand), lit or shaded, in clusters
+    {
+      float hc = floor(ac / 3.0);
+      float sg = floor((vt + hc * 5.0) / 15.0);
+      float hh = uwHash(vec2(hc, sg) + 131.0);
+      float dens = uwNoise(vec2(al * 1.1, yy * 1.6) + 17.0);
+      float st0 = sg * 15.0 - hc * 5.0 + floor(uwHash(vec2(hc, sg) + 133.0) * 5.0);
+      float sl = 4.0 + floor(uwHash(vec2(hc, sg) + 137.0) * 8.0);
+      float xs = hc * 3.0 + 1.0 + floor(uwHash(vec2(hc, sg) + 139.0) * 1.99);
+      if (hh < dens * 0.95 - 0.12 && vt >= st0 && vt < st0 + sl && abs(floor(ac) - xs) < 0.5)
+        w = uwHash(vec2(hc, sg) + 141.0) > 0.45 ? w * 0.8 : w * 1.16;
     }
-    // root threads: isolines of a slow noise, gated into lengths
-    float rn = uwNoise(P * 1.25 + vec2(0.0, vUwPos.y * 0.9));
-    if (abs(rn - 0.5) < 0.016 && uwNoise(P * 0.6 + 9.0) > 0.52) w = ${glc('#2a2218')};
-    else if (abs(rn - 0.5) < 0.03 && rn > 0.5 && uwNoise(P * 0.6 + 9.0) > 0.52) w = w * 1.12;
-    // pebbles: a 2x2 stone with a lit corner, sparse
-    vec2 pc = floor(cell / 4.0);
-    vec2 pf = cell - pc * 4.0;
-    if (uwHash(pc + 31.0) > 0.965 && pf.x > 0.5 && pf.x < 2.5 && pf.y > 0.5 && pf.y < 2.5) w = (pf.x < 1.5 && pf.y > 1.5) ? ${glc('#b8a07a')} : ${glc('#6e604a')};
-    // (no shells on the bed walls: under the deep bands their light stripes read as a screen-door dither)
-    if (steep > 0.12) c = w;
+    // strata ledges: about one every 0.7 up the wall, each wandering up and down on its own (so two ledges are never
+    // parallel contour lines) and running for a while before it fades back into the silt
+    const float SP = 0.7;
+    float row = floor(yy / SP);
+    float tx = 99.0, run = -1.0;
+    for (int q = -1; q <= 1; q++) {
+      float r = row + float(q);
+      float lipY = (r + 1.0) * SP + (uwNoise(vec2(al * 0.5, r * 7.1)) - 0.5) * SP * 0.9 + (uwNoise(vec2(al * 1.7, r * 3.3)) - 0.5) * 0.08;
+      float d = (lipY - yy) / 0.025;
+      float rn = uwNoise(vec2(al * 0.34 + r * 5.3, r * 2.9)) - 0.6;
+      if (d >= 0.0 && d < tx && rn > 0.0) { tx = d; run = rn; row = r; }
+    }
+    bool ledge = run > 0.0 && tx < 14.0;
+    float th = clamp(floor(run * 30.0), 0.0, 3.0); // the undercut thickens mid-run, thins to nothing at its ends
+    float lipW = run > 0.08 ? 2.0 : 1.0;
+    if (ledge) {
+      if (tx < lipW) w = wd0 < 6.6 && uwNoise(vec2(ac * 0.11, row)) > 0.55 ? (n1 > 0.4 ? ${glc('#6e9a3c')} : ${glc('#8ab44a')}) : ${glc('#b0a07a')};
+      else if (tx < lipW + th) w = tx < lipW + 1.0 ? ${glc('#221c14')} : ${glc('#342c20')};
+      else if (tx < lipW + th + 5.0 && uwNoise(vec2(ac * 0.09, row * 3.0)) > 0.58) w = ${glc('#8a7a5a')}; // scree off the ledge
+    }
+    // burrow mouths under a ledge: a dark oval, a shadowed brow, a lit lower lip with spoil below
+    float bx = floor(ac / 30.0);
+    if (ledge && th > 1.5 && uwHash(vec2(bx, row) + 41.0) > 0.8) {
+      float ca = bx * 30.0 + 8.0 + floor(uwHash(vec2(bx, row) + 43.0) * 14.0);
+      vec2 d = vec2((ac - ca) / 3.2, (tx - lipW - th - 2.4) / 2.0);
+      float r = length(d);
+      if (r < 1.0) w = d.y < -0.3 ? ${glc('#0c0a08')} : ${glc('#16120c')};
+      else if (r < 1.5 && d.y > 0.25) w = ${glc('#a89670')};
+      else if (r < 2.3 && d.y > 0.9 && abs(d.x) < 0.8) w = ${glc('#8a7a5a')};
+    }
+    // root tangles off the upper ledges: a few dark threads that wander down and fork, pale growing tips
+    if (ledge && wd0 < 6.2) {
+      float rg = floor(ac / 18.0);
+      if (uwHash(vec2(rg, row) + 61.0) > 0.62) {
+        for (int q = 0; q < 3; q++) {
+          float cx0 = rg * 18.0 + 4.0 + float(q) * 4.0 + floor(uwHash(vec2(rg, row + float(q)) + 63.0) * 3.0);
+          float rl = lipW + th + 5.0 + floor(uwHash(vec2(rg + float(q), row) + 67.0) * 11.0);
+          float xr = cx0 + floor(sin(tx * 0.45 + cx0) * 1.4 + 0.5) + floor(tx * 0.12 * (float(q) - 1.0) + 0.5);
+          if (tx > lipW - 0.5 && tx < rl && abs(floor(ac) - xr) < 0.5) w = tx > rl - 1.5 ? ${glc('#a89a78')} : ${glc('#2a2016')};
+        }
+      }
+    }
+    // cobbles fallen to the wall's foot (and a few caught in the face): an outline, a lit top-left, a shadow below
+    {
+      float foot = clamp((0.72 - vUwNor.y) * -6.0 + 1.0, 0.0, 1.0); // 1 where the wall eases out onto the floor
+      vec2 q = vec2(floor(ac), vt);
+      vec2 cg = floor(q / 10.0);
+      float chh = uwHash(cg + 71.0);
+      if (chh > 0.985 - foot * 0.07 && vUwNor.y > 0.5) {
+        vec2 cc = cg * 10.0 + 3.0 + floor(vec2(uwHash(cg + 73.0), uwHash(cg + 79.0)) * 4.0);
+        float rw = 3.2 + floor(uwHash(cg + 83.0) * 1.99), rv = 2.4 + floor(uwHash(cg + 87.0) * 1.99); // [v38 lake] (r1b) bigger: small ones read as dark dots
+        vec2 d = (q + 0.5 - cc) / vec2(rw, rv);
+        float r = length(d) + (uwHash(q) - 0.5) * 0.1;
+        vec3 st = chh > 0.99 ? ${glc('#a49c88')} : ${glc('#9a8a68')};
+        if (r < 0.8) w = (d.x - d.y < -0.4) ? st * 1.32 : (d.x - d.y > 0.55 ? st * 0.74 : st);
+        else if (r < 1.02) w = d.x - d.y < -0.3 ? st * 1.1 : ${glc('#241c14')}; // the rim: lit toward the sun, dark away
+        else if (r < 1.55 && d.y < -0.35 && abs(d.x) < 0.9) w = w * 0.62;
+      }
+    }
+    // the band seam on a wall wanders in big ragged loops, not along a ledge line
+    float seamN = (uwNoise(vec2(al * 0.6, vUwPos.y * 0.5) + 11.0) - 0.5) * 0.55 + (uwHash(cell + 5.0) - 0.5) * 0.12; // [v38 lake] (r1b) smaller loops (big ones drew camouflage)
+    // where the wall meets the floor the switch is ragged (clumps), never a straight seam
+    if (steep > 0.15 + (uwNoise(P * 3.0) - 0.5) * 0.25) { c = w; gLwWall = 1.0; gLwY = vUwPos.y + seamN; }
   }
   diffuseColor.rgb = c;
 }`)
@@ -363,10 +460,18 @@ function lakeBedMaterial(uBed) {
   vec3 irr = outgoingLight / alb;
   float li = max(dot(irr, vec3(0.3333)), 0.001);
   float stp = 1.0 + 1.4 * clamp((0.85 - vUwNor.y) / 0.35, 0.0, 1.0); // [v37 lake] (fix2) ragged light steps on the walls (smooth curved walls drew contour bands)
-  float lq = max(floor(li * 5.0 + 0.5 + (lwVN(floor(vUwPos.xz / 0.025) * 0.2) - 0.5) * 0.4 * stp + (uwHash(floor(vUwPos.xz / 0.025)) - 0.5) * 0.12) / 5.0, 0.2); // [v37 lake] (fixer) hard steps, a dithered seam 1-2 px wide (was a wide screen-door on the gentle middle)
+  float jit = (lwVN(floor(vUwPos.xz / 0.025) * 0.2) - 0.5) * 0.4 * stp + (uwHash(floor(vUwPos.xz / 0.025)) - 0.5) * 0.12;
+  float liq = li;
+  // [v38 lake] on the walls the painted shelves carry the shading: the mesh's own light is squeezed toward its middle
+  // and stepped along big ragged world-space clumps (stepped smooth walls drew contour bands and triangle facets)
+  if (gLwWall > 0.5) { liq = 0.5 + (li - 0.5) * 0.45; jit = (uwNoise(vUwPos.xz * 1.4 + vUwPos.y * 0.7) - 0.5) * 1.1 + (uwNoise(vUwPos.xz * 4.1) - 0.5) * 0.25; }
+  float lq = max(floor(liq * 5.0 + 0.5 + jit) / 5.0, 0.2); // [v37 lake] (fixer) hard steps
   outgoingLight = alb * irr * (lq / li);
 }
-` + GLSL_LAKE_LIGHT + '#include <opaque_fragment>');
+#ifdef LAKE
+outgoingLight = lakeWater(outgoingLight, vec3(vUwPos.x, gLwY, vUwPos.z), normalize(vUwNor)); // [v38 lake] the bands cut at the shelves
+#endif
+` + '#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'uwbedL';
   return m;
@@ -564,7 +669,7 @@ export function buildDiveScene({ wreck = 'old', lake = false } = {}) {
   }
 
   // the bed
-  const bg = bedGeometry(0.25, lake ? lakeBedRaw : bedRaw); // [v37 lake]
+  const bg = bedGeometry(0.25, lake ? lakeBedRaw : bedRaw, lake ? { x0: 7, z0: -11, z1: 6, cell: 0.125 } : null); // [v37 lake] [v38 lake] fine over the Deep Hole
   disposables.push(bg);
   const uBed = { value: null }; // [v37 lake] the painted bed, filled in once the obstacles are known
   const bed = new THREE.Mesh(bg, lake ? lakeBedMaterial(uBed) : bedMaterial());

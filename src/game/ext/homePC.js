@@ -674,7 +674,7 @@ class HomePCSystem {
       sfx: (n, o) => this.sfx(n, (o && o.volume) || 0.35, o || {}),
       onBed: () => resolveEnd('bed'),
       onClose: () => resolveEnd('close'),
-      onBeat: (k, text, mood) => this.sayBeat(k, text, mood), // [v37 desk]
+      onBeat: (k, text, mood, ctx) => this.sayBeat(k, text, mood, ctx), // [v37 desk] [v38 v38desk] ctx: the row touched
       onLightsOut: () => { if (this.desk37) this.desk37.q = []; this.desk37 && (this.desk37.out = true); }, // [v37 desk] unsaid lines go unsaid
     };
     this.desk37 = null;
@@ -786,7 +786,7 @@ class HomePCSystem {
     d.freeAt = this.t + Math.min(4.6, 1.5 + L.text.length * 0.05);
   }
   /** the desk tells us what you just touched: 'in' sack, 'out' spike, 'mail', 'fish', 'coins', 'net', 'signoff', 'nudge:*', 'line' */
-  sayBeat(key, text, mood) {
+  sayBeat(key, text, mood, ctx = null) {
     const d = this.desk37;
     if (key === 'line') { // a fixed line (his own reactions): straight out, replacing whatever he was saying
       if (!text) return;
@@ -809,7 +809,11 @@ class HomePCSystem {
         in: (h) => !!h && h.startsWith('in:'), out: (h) => !!h && h.startsWith('out:'), mail: (h) => h === 'rating' || h === 'bears',
         fish: (h) => h === 'fish', coins: (h) => h === 'coins', net: (h) => h === 'net' || h === 'money' || h === 'extra',
       }[key];
-      if (match) L = d.lines.find((x) => !x.said && match(x.hi)) || null;
+      // [v38 v38desk] the sack and the spike name the row in your hand: his own line about it if he has one, else a quip
+      if (ctx?.row && (key === 'in' || key === 'out')) {
+        const hk = `${key}:${ctx.row.k}`;
+        L = d.lines.find((x) => !x.said && x.hi === hk) || { text: this.rowQuip(key, ctx.row, ctx.big), kind: key === 'in' ? 'praise' : 'scold', expr: key === 'in' ? 'greedy' : ctx.big ? 'angry' : 'tsk' };
+      } else if (match) L = d.lines.find((x) => !x.said && match(x.hi)) || null;
       if (!L && !d.fell[key]) {
         const FB = {
           in: { up: ['Mmm. Listen to that.', 'Heavier. I love heavier.'], meh: ['That is it? Shake it.', 'A jingle. Not a JANGLE.'], down: ['Barely a jingle.', 'What a sad little rattle.'] },
@@ -829,10 +833,27 @@ class HomePCSystem {
     if (!L.nudge) {
       for (const x of d.q) if (d.lines.includes(x)) x.said = false;
       d.q.length = 0;
-      d.freeAt = Math.min(d.freeAt, this.t + 0.5);
+      // [v38 v38desk] a touch is answered now (the desk already grunted on the click), not after the pour or the rip
+      L.said = true;
+      this.deskSay(L);
+      return;
     }
     L.said = true;
     d.q.push(L);
+  }
+  /** [v38 v38desk] a short line about one income or expense row, in his voice */
+  rowQuip(key, row, big) {
+    const v = fmt(row.v || 0), lab = row.label || 'That';
+    const T = key === 'in' ? {
+      bills: [`Fish dinners. ${v}. Delicious money.`, `${v} from fish dinners. Mmm.`], tips: [`Tips! ${v}. Good bears. GOOD bears.`, `${v} in tips. They love me.`],
+      snacks: [`Snack bar: ${v}. Berries PAY.`], resort: [`The resort: ${v}. Bathrobes!`], facilities: [`The resort: ${v}. Bathrobes!`], trophies: [`Prizes: ${v}. Shiny.`],
+    }[row.k] || [`${lab}. Plus ${v}. Lovely.`] : {
+      wages: [`Wages. ${v}. Beavers want MONEY now?`], staff: [`Wages. ${v}. Beavers want MONEY now?`], eggs: [`Fish eggs. ${v}. They had better hatch.`],
+      builds: [`Construction. ${v}. For a FENCE.`], research: [`Research. ${v}. Beakers. Bubbling.`], digging: [`Digging. ${v}. For HOLES.`],
+      clearing: [`Clearing. ${v}. Trees were free!`], shop: [`e-Buy. ${v}. I saw the cart.`], ebuy: [`e-Buy. ${v}. I saw the cart.`], rescue: [`Rescues. ${v}. Stop falling over!`],
+    }[row.k] || [`${lab}. Minus ${v}. Tsk.`];
+    const t = T[Math.floor(Math.random() * T.length)];
+    return key === 'out' && big ? `${t.replace(/\.$/, '')}?! MY coins!` : t;
   }
   tickDeskTalk() {
     const d = this.desk37;

@@ -22,7 +22,7 @@ import { LAKE_UNIFORM_DECL, LAKE_FUNCS, lakeUniforms } from '../../entities/lake
 // Voxels: x tail -> snout, y up, z across. Lengths are in voxels at ~1.5 low-res px a voxel at the default zoom.
 const TOP = {
   cisco: { L: 22, W: 6, H: 5, body: 'fusi', tail: 'fork', T: 6, dorsal: [0.42, 0.56], spine: 1 },
-  perch: { L: 21, W: 7, H: 6, body: 'fusi', tail: 'fork', T: 5, dorsal: [0.3, 0.74], spiny: 1, pat: 'bars', n: 6 },
+  perch: { L: 21, W: 7, H: 6, body: 'fusi', tail: 'fork', T: 6, dorsal: [0.3, 0.74], spiny: 1, pat: 'bars', n: 6 },
   bluegill: { L: 16, W: 9, H: 8, body: 'round', tail: 'fan', T: 4, dorsal: [0.24, 0.74], pat: 'bars', n: 5, faint: 1, ear: 1 },
   pumpkinseed: { L: 15, W: 9, H: 8, body: 'round', tail: 'fan', T: 4, dorsal: [0.24, 0.74], pat: 'speck', ear: 1 },
   whitefish: { L: 22, W: 6, H: 6, body: 'fusi', tail: 'fork', T: 6, dorsal: [0.42, 0.56], spine: 1 },
@@ -120,22 +120,31 @@ function topFishVoxels(id, S, golden) {
     if (spike) v.set(x, y + 2, 0, mixc(C.fin, 0xffffff, 0.35));
     else if (!S.spiny) v.set(x, y + 2, 0, mixc(C.dors, 0xffffff, 0.4));
   }
-  // the tail: a big horizontal fan off a narrow stalk, flared wider than the body, forked (or squared), its rays
-  // a tone apart and its rim a dark fin colour
+  // [v38 lake] the tail: a peduncle in the body's own colours (2 voxels long, 3 wide, 2 high) runs out of the body
+  // and the fin hangs off it as one filled, forked fan 2 voxels thick: a translucent fin tone with darker rays, its
+  // rim a dark fin colour (the old 1-voxel fan off a pale 1-voxel stalk floated free of the body as a squiggle)
   const T = S.T, half = W / 2;
+  for (let x = -2; x <= 1; x++) for (let z = -1; z <= 1; z++) for (let y = 0; y <= 1; y++) {
+    if (y === 1 && z !== 0 && x < 0) continue;
+    if (x >= 0 && v.has(x, y, z)) continue;
+    v.set(x, y, z, y === 1 ? C.back : z === 0 ? C.back : C.flank);
+  }
+  const finL = mixc(C.fin, 0xffffff, 0.22), finD = mixc(C.fin, C.finR, 0.45);
   for (let d = 1; d <= T; d++) {
-    const k = d / T;
-    const sp = 0.7 + k * half * 1.35;
+    const k = d / T, x = -2 - d;
+    const sp = 1.1 + k * half * 1.35;
+    // [v38 lake] (r1b) a shallow V (a deep fork left two thin prongs: twigs), light fin with darker rays every third
+    // voxel, the dark rim only along the trailing edge
+    const notch = S.tail === 'fork' ? (k > 0.62 ? ((k - 0.62) / 0.38) * sp * 0.42 : -1) : (d === T ? sp * 0.3 : -1);
     for (let z = -Math.ceil(sp); z <= Math.ceil(sp); z++) {
       const az = Math.abs(z);
-      if (az > sp) continue;
-      if (S.tail === 'fork' && k > 0.4 && az < (k - 0.3) * sp * 0.8) continue;
-      if (S.tail === 'fan' && d === T && az < sp * 0.35) continue; // a shallow notch
-      const rim = az >= Math.floor(sp) || d === T || (S.tail === 'fork' && k > 0.4 && az < (k - 0.3) * sp * 0.8 + 1);
-      v.set(-d, 0, z, rim ? C.finR : (z & 1 ? C.fin : mixc(C.fin, 0xffffff, 0.18)));
+      if (az > sp || az < notch) continue;
+      const rim = d === T && az > notch + 0.5;
+      const col = rim ? C.finR : az >= Math.floor(sp) && k > 0.3 ? finD : (az % 3 === 1 ? finD : finL);
+      v.set(x, 0, z, col);
+      if (k < 0.75 && !rim) v.set(x, 1, z, col); // 2 thick toward the root
     }
   }
-  v.set(-1, 1, 0, C.back);
   // snouts
   if (S.snout === 'duck') for (let k = 0; k < 4; k++) for (let z = -1; z <= 1; z++) { if (k === 3 && z) continue; v.set(L + k, 0, z, z === 0 ? C.back : C.rim); }
   if (S.snout === 'spade') for (let k = 0; k < 6; k++) for (let z = -2; z <= 2; z++) { if (Math.abs(z) > 2 - (k >> 1)) continue; v.set(L + k, 0, z, k > 3 ? C.rim : C.back); }

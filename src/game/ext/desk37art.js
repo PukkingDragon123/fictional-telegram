@@ -119,19 +119,27 @@ export function jarModels() {
       for (const [x, z, edge] of discCells(r)) {
         if (!edge) continue;
         if (y >= top - 1) { if (y === top) glass.set(x, y, z, z > 0 ? GL : GD); else if (z <= 0) glass.set(x, y, z, GD); continue; }
-        if (z > 0 && (x + y) % 3 === 0) glass.set(x, y, z, G);
+        if (z > 0 && Math.abs(x) >= r - 2) glass.set(x, y, z, G); // [v38 v38desk] the shoulder curves at the silhouette, not a dotted net
       }
     }
   });
-  // two white glint streaks down the front left
-  for (let y = 2; y <= 8; y++) glass.set(-4, y, frontZ(8, -4), W);
-  for (let y = 4; y <= 6; y++) glass.set(-2, y, frontZ(8, -2), W);
-  glass.set(-3, 11, frontZ(5, -3), W);
+  // [v38 v38desk] the back of the glass is solid, a cool tint with a few lighter flecks: held up side-on it is the jar's
+  // body behind the gold (not the tray's planks through an outline); from above it is the far wall of the jar
+  JAR_R.forEach((r, y) => {
+    if (y === 0 || y >= top - 1) return;
+    for (const [x, z, edge] of discCells(r)) if (edge && z < 0 && Math.abs(x) < r) glass.set(x, y, z, (x * 3 + y * 5 + 70) % 9 === 0 ? GD : GB);
+  });
+  // two white glint streaks down the front left, where the band does not cover them (below it, and up the neck)
+  const gl = (x, y) => glass.set(x, y, frontZ(JAR_R[y], x), W);
+  [1, 2, 8].forEach((y) => gl(-6, y)); [9, 10].forEach((y) => gl(-4, y)); gl(-3, 12); gl(-4, 2); gl(5, 1);
   // the lid: two brass rows, screw ridges, a coin slot on top
   // [v37desk fix2] a screw band knurled into vertical ridges (two rows), then the top: a rolled rim, an inset ring, the slot
-  [8, 8, 7].forEach((r, i) => {
+  // [v38 v38desk] the lid is a band now (a knurled ring one voxel proud of the lip, then the slotted cap), so the glass
+  // shoulders and the coins read around it from above, not a brass disc as wide as the jar
+  [7, 6].forEach((r, i0) => {
+    const i = i0 === 0 ? 1 : 2;
     for (const [x, z, edge] of discCells(r)) {
-      const y = i;
+      const y = i0;
       if (i === 2 && Math.abs(x) <= 2 && (z === 0 || z === -1)) { lid.set(x, y, z, z === 0 ? 0x1a1006 : 0x3a2a10); continue; }
       let c;
       if (i < 2 && edge) {
@@ -141,7 +149,7 @@ export function jarModels() {
       else {
         const d = Math.hypot(x, z);
         c = edge ? BRASS[clamp(rampAt(5, x, z, r, 9, true), 1, 4)] : d > r - 2.2 ? BRASS[1] : d < 2.6 ? BRASS[3] : BRASS[2];
-        if ((x === -3 && z === 2) || (x === -4 && z === 1) || (x === -2 && z === 3)) c = BRASS[4]; // the shine
+        if ((x === -2 && z === 2) || (x === -3 && z === 1) || (x === -1 && z === 3)) c = BRASS[4]; // the shine
       }
       lid.set(x, y, z, H(c));
     }
@@ -158,6 +166,8 @@ const SACK = ['#5a3818', '#8a5a2e', '#b07a42', '#d4a05e', '#ecc888'];
 const LUMPS = [[2.4, 3], [5.3, 4]]; // [v37desk fix2] two knuckles of coin, not six bumps
 const COIN_DISC = ['..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'];
 export function sackModel(k) {
+  if (k >= 0.99) return emptySackModel(); // [v38 v38desk] r2: emptied, it lies folded flat, never a mound
+  k = Math.min(k, 0.55); // [v38 v38desk] r2: it slumps a little per row, then folds flat at the end
   const v = new VoxelModel();
   const n = Math.round(SACK_FULL.length + (SACK_FLAT.length - SACK_FULL.length) * k);
   const radii = [];
@@ -172,9 +182,10 @@ export function sackModel(k) {
   const top = n - 1;
   // [v37desk fix2] three flat tones lit from the upper left (a highlight up the left of the belly, the shadow side at the
   // back right), no noise: the burlap is a sparse cross-stitch fleck. Empty, its rim crumples into folds.
+  // [v38 v38desk] r2: three big flat tones by side (lit left, body, shade right), no per-voxel speckle
   const tone = (x, z, r, i, lift = 0) => {
-    const kk = (-0.6 * x + 0.8 * z) / Math.max(1, r) + lift;
-    return kk > 0.8 && i > 2 && i < neck - 1 ? 4 : kk > 0.3 ? 3 : kk > -0.4 ? 2 : 1;
+    const kk = -x / Math.max(1, r) + (z > 0 ? 0.15 : -0.25) + lift;
+    return kk > 0.55 && i > 1 && i < neck - 1 ? 3 : kk > -0.45 ? 2 : 1;
   };
   // emptied, the cloth slumps into an irregular two-lobed puddle (not a disc): the footprint is cut by an angular profile
   const lobe = (x, z, r, i) => {
@@ -240,6 +251,50 @@ export function sackModel(k) {
   return { v, h: n, r0: radii[0] };
 }
 
+/** [v38 v38desk] r2: the takings sack once it is emptied: the cloth lies folded flat on its side (a hand-cut, slightly
+ *  crumpled footprint, two fold creases), its gathered neck still tied with the rope, the drawstring ends trailing, the
+ *  sewn patch on top. 3 flat tones. Origin = the bottom centre, like the full sack. */
+const SACK_E = [ // the top view, front at the bottom (z+): # cloth, n neck gather, r rope, t rope tail, p patch, s stitch, f fold, c coin, k coin rim
+  '..##############.......',
+  '.################......',
+  '#########f########nn...',
+  '#########f########nrrt.',
+  '####kkkk##f#######nrrrt',
+  '###kccccck#f######nrr.t',
+  '###kccccck#f######nnr.t',
+  '###kccccck#f######nn..t',
+  '####kkkk###f######n...t',
+  '##pppppp####f####nn..t.',
+  '##pssssp####f#####n....',
+  '##pppppp#########......',
+  '.################......',
+  '..##############.......',
+];
+function emptySackModel() {
+  const v = new VoxelModel(), W = SACK_E[0].length, D = SACK_E.length;
+  const at = (x, z) => SACK_E[z]?.[x] && SACK_E[z][x] !== '.' ? SACK_E[z][x] : null;
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const ch = at(x, z); if (!ch) continue;
+    const X = x - 9, Z = z - 7;
+    const edgeW = !at(x - 1, z), edgeE = !at(x + 1, z), edgeS = !at(x, z + 1), edgeN = !at(x, z - 1);
+    const tall = ch === 't' ? 1 : ch === 'n' || ch === 'r' ? 3 : (z >= 2 && z <= 11 && x >= 2 && x <= 16) ? 2 : 1; // a little body left in the middle
+    for (let y = 0; y < tall; y++) {
+      let c;
+      if (ch === 'r') c = (x + y + z) % 2 ? '#f0c060' : '#a8702a';
+      else if (ch === 't') c = (x + z) % 2 ? '#e8b850' : '#b88838';
+      else if (ch === 'c' || ch === 'k') c = y < tall - 1 ? SACK[1] : ch === 'k' ? '#8a5a10' : (x + z) % 3 === 0 ? '#fff0a0' : '#ffd23f';
+      else if (ch === 'n') c = y === tall - 1 ? ((x + z) % 2 ? SACK[2] : SACK[1]) : SACK[1];
+      else if (y < tall - 1) c = edgeS ? SACK[1] : SACK[0];
+      else if (ch === 'f') c = SACK[1];
+      else if (ch === 'p') c = '#d8b07a';
+      else if (ch === 's') c = (x % 2) ? '#3a2410' : '#d8b07a';
+      else c = edgeN || edgeW ? SACK[3] : edgeE || edgeS ? SACK[1] : SACK[2];
+      v.set(X, y, Z, H(c));
+    }
+  }
+  return { v, h: 2, r0: 8 };
+}
+
 /** the bill spike: a lathed brass base and a one-voxel steel needle */
 export const SPIKE_H = 18;
 export function spikeModel() {
@@ -262,17 +317,20 @@ export function trayModel() {
     const rim = x === T.x0 || x === T.x1 || z === T.z0 || z === T.z1;
     if (!rim) continue;
     const notch = z === T.z1 && x >= -3 && x <= 2;
-    v.set(x, 1, z, H(z === T.z1 ? WALNUT[2] : WALNUT[1]));
+    // [v38 v38desk] r2: the front rim is half height (one voxel, a lit lip), so held up you see into the tray
+    if (z === T.z1) { v.set(x, 1, z, H(notch ? WALNUT[1] : (x & 3) === 0 ? WALNUT[3] : WALNUT[4])); continue; }
+    v.set(x, 1, z, H(WALNUT[1]));
     if (!notch) v.set(x, 2, z, H(x === T.x0 || z === T.z0 ? WALNUT[4] : WALNUT[3]));
-    else v.set(x, 1, z, H(WALNUT[0]));
   }
   // brass corner plates (3 x 3 on the rim corners) with a rivet
   for (const [cx, cz, fx, fz] of [[T.x0, T.z0, 1, 1], [T.x1, T.z0, -1, 1], [T.x0, T.z1, 1, -1], [T.x1, T.z1, -1, -1]]) {
+    const py = cz === T.z1 ? 2 : 3; // [v38 v38desk] r2: on the low front lip the plates sit lower
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       if (i > 0 && j > 0) continue; // an L along both rims
-      v.set(cx + i * fx, 3, cz + j * fz, H(i + j === 0 ? BRASS[4] : BRASS[2]));
+      if (cz === T.z1 && j > 0) continue;
+      v.set(cx + i * fx, py, cz + j * fz, H(i + j === 0 ? BRASS[4] : BRASS[2]));
     }
-    v.set(cx, 3, cz, H(BRASS[3]));
+    v.set(cx, py, cz, H(BRASS[3]));
   }
   return v;
 }
@@ -392,21 +450,24 @@ export function paintBlotter(w, h, k) {
     const i = (y * w + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
   }
   g.putImageData(id, 0, 0);
-  // a felt coffee ring (darker felt, broken)
-  const cx = Math.round(w * 0.78), cy = Math.round(h * 0.7), rr = Math.round(9 * k);
+  // a coffee ring (a brown stain soaked into the felt, broken, a drip beside it)
+  // [v38 v38desk] moved out from under the clipboard to the felt left of the ledger, where you can see it; coffee-brown
+  const cx = Math.round(w * 0.075), cy = Math.round(h * 0.78), rr = Math.round(8 * k);
   for (let i = 0; i < 120; i++) {
     if (hsh(i, 7, 51) < 0.2) continue;
     const a = (i / 120) * Math.PI * 2;
-    px(g, Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * 0.7), i % 7 < 5 ? '#1e3626' : '#16281c');
+    px(g, Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * 0.7), i % 7 < 5 ? '#5a4424' : '#3e2e18');
   }
+  px(g, cx + rr + 2, cy + 1, '#5a4424'); px(g, cx + rr + 3, cy + 2, '#3e2e18');
   // two ink blots
   const blot = (B, x0, y0) => B.forEach((row, j) => [...row].forEach((ch, i) => {
     if (ch !== '#') return;
     const edge = row[i - 1] !== '#' || row[i + 1] !== '#' || B[j - 1]?.[i] !== '#' || B[j + 1]?.[i] !== '#';
     px(g, x0 + i, y0 + j, edge ? '#23305a' : '#141c30');
   }));
-  blot(BLOT_A, Math.round(w * 0.16), Math.round(h * 0.22));
-  blot(BLOT_B, Math.round(w * 0.6), Math.round(h * 0.12));
+  // [v38 v38desk] where they show: one dripped below the ink pad, one flicked off the stamp toward the clipboard
+  blot(BLOT_A, Math.round(w * 0.545), Math.round(h * 0.82));
+  blot(BLOT_B, Math.round(w * 0.65), Math.round(h * 0.27));
   // leather corner triangles with a gold stitch and a brass glint
   const C = Math.round(15 * k);
   const corner = (fx, fy) => {
@@ -427,8 +488,8 @@ export function paintPool(w, h) {
   const [c, g] = cv(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2), d = dx * dx + dy * dy;
-    const a = d < 0.2 ? 0.22 : d < 0.55 ? 0.12 : d < 1 && (x + y) % 2 === 0 ? 0.12 : 0;
-    if (a) { g.fillStyle = `rgba(255,214,140,${a})`; g.fillRect(x, y, 1, 1); }
+    const a = d < 0.2 ? 0.28 : d < 0.55 ? 0.16 : d < 1 && (x + y) % 2 === 0 ? 0.16 : 0;
+    if (a) { g.fillStyle = `rgba(255,168,72,${a})`; g.fillRect(x, y, 1, 1); } // [v38 v38desk] amber, not olive, over the green felt
   }
   return c;
 }
@@ -500,33 +561,37 @@ export function paintCRT37(g, W, Hh, S) {
       else bigTxt(g, Lt, bx + bw / 2, by + P(12), { font: 'alagard', color: gc, align: 'center', zoom: zv });
     } else for (let i = 0; i < P(14); i += P(3)) px(g, bx + P(6) + i, by + P(24), '#5a66c8', P(2), zv); // waiting for the stamp
   } else {
-    const last = S.H.slice(-14);
-    const line = (vals, y0, h, col, lo, hi) => {
-      const vs = vals.filter((v) => Number.isFinite(v));
-      if (vs.length < 2) { for (let i = 0; i < W - P(12); i += P(3)) px(g, ox + P(6) + i, y0 + h, col, zv, zv); return; }
-      lo ??= Math.min(...vs); hi ??= Math.max(...vs); if (hi - lo < 1e-6) hi = lo + 1;
-      // [v37 desk fixer] plotted a day at a time (S.k 0..1): a dot per day, the pen head blinking at the front
-      let p = null;
-      const upto = (vals.length - 1) * (S.k ?? 1);
+    // [v38 v38desk] r2: the trend page. Under three booked days a designed empty state (a fox doodle, the days so far as
+    // dots, NOT ENOUGH DAYS blinking); after that, chunky NET columns per day (green up, red down) with their values
+    const days = (S.H || []).filter((x) => x && (x.inTotal || x.outTotal || x.net || x.coins)).slice(-7);
+    const zl = Math.max(1, Math.round(L + 0.2));
+    if (days.length < 3) {
+      const FOXD = ['#.......#', '##.....##', '#########', '#.#####.#', '##o###o##', '.#######.', '..##w##..', '...###...'];
+      FOXD.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, ox + P(6) + i * zs, oy + P(6) + j * zs, ch === 'o' ? '#16228a' : ch === 'w' ? '#f4f4ff' : '#ffb04a', zs, zs); }));
+      if (Math.floor(S.t * 1.5) % 4 !== 3) ['NEED', 'MORE', 'DAYS'].forEach((wd, i) => bigTxt(g, wd, ox + P(34), oy + P(4) + i * P(11), { color: i === 2 ? '#ffe85a' : '#f4f4ff', zoom: zl }));
+      for (let i = 0; i < 3; i++) { const on = i < days.length, x = ox + P(6) + i * P(8), y = oy + P(25); px(g, x, y, on ? '#6af07a' : '#5a66c8', P(5), P(5)); if (!on) px(g, x + zv, y + zv, '#16228a', P(5) - 2 * zv, P(5) - 2 * zv); }
+      bigTxt(g, `DAY ${days.length} OF 3`, ox + P(6), oy + P(36), { color: '#a8b0ff', zoom: zv });
+    } else {
+      bigTxt(g, 'NET / DAY', ox + P(4), oy + P(2), { color: '#a8b0ff', zoom: zv });
+      const vals = days.map((x) => x.net || 0), mx = Math.max(1, ...vals.map(Math.abs));
+      const n = vals.length, cw = Math.floor(P(68) / n), base = oy + P(27), hh = P(12);
+      px(g, ox + P(3), base, '#5a66c8', P(71), zv);
+      const upto = n * (S.k ?? 1);
       vals.forEach((v, i) => {
-        if (i > Math.ceil(upto) || !Number.isFinite(v)) return;
-        let q = [ox + P(4) + (i / (vals.length - 1)) * P(69), y0 + h - ((v - lo) / (hi - lo)) * h];
-        if (p) {
-          const f = clamp(upto - (i - 1), 0, 1);
-          q = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-          const n = Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1]), 1);
-          for (let j = 0; j <= n; j++) px(g, Math.round(p[0] + ((q[0] - p[0]) * j) / n), Math.round(p[1] + ((q[1] - p[1]) * j) / n), col, zv, zv);
-          if (f >= 1) px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, col, 2 * zv, 2 * zv);
-          else if (Math.floor(S.t * 8) % 2) px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, '#ffffff', 3 * zv, 3 * zv);
-        } else px(g, Math.round(q[0]) - zv, Math.round(q[1]) - zv, col, 2 * zv, 2 * zv);
-        p = q;
+        if (i >= Math.ceil(upto)) return;
+        const f = clamp(upto - i, 0, 1), h = Math.max(zv, Math.round((Math.abs(v) / mx) * hh * f)), x = ox + P(4) + i * cw, bw = Math.max(2 * zv, cw - P(3));
+        const col = v >= 0 ? '#6af07a' : '#ff6a6a', top = v >= 0 ? base - h : base + zv;
+        px(g, x, top, col, bw, h); px(g, x, top, v >= 0 ? '#c8ffd0' : '#ffc0c0', bw, zv); px(g, x + bw - zv, top, v >= 0 ? '#3a9a4a' : '#a83a3a', zv, h);
+        if (f >= 1 && i === n - 1) { const t = sgn(v); bigTxt(g, t, Math.min(ox + P(74), x + bw), oy + P(33), { color: col, zoom: zv, align: 'right' }); }
       });
-    };
-    const zl = Math.max(1, Math.round(L + 0.2)); // [v37desk fix2] the labels at 24 px on a 1280 tube (were 12)
-    bigTxt(g, 'COINS', ox + P(4), oy + P(3), { color: '#ffe85a', zoom: zl });
-    line(last.map((x) => x.coins), oy + P(12), P(9), '#ffe85a');
-    bigTxt(g, 'RATING', ox + P(4), oy + P(25), { color: '#5ae0e8', zoom: zl });
-    line(last.map((x) => x.r1), oy + P(34), P(8), '#5ae0e8', 0, 5);
+      bigTxt(g, `D${days[0].d ?? 1}`, ox + P(4), oy + P(33), { color: '#5a66c8', zoom: zv });
+    }
+  }
+  if (S.word) { // [v38 v38desk] r2: a word typed on the keyboard, printed along the tube's foot
+    const yy = oy + P(36), n = Math.min(S.word.s.length, Math.floor(S.word.age * 24) + 1);
+    px(g, ox, yy - P(2), '#0e1660', W - 2 * ox, P(10));
+    const w0 = bigTxt(g, '>' + S.word.s.slice(0, n), ox + P(4), yy, { color: '#f4f4ff', zoom: zv });
+    if (Math.floor(S.t * 4) % 2) px(g, ox + P(4) + w0 + zv, yy - zv, '#f4f4ff', P(3), P(6));
   }
   // scanlines: every other row dimmed by one hard step (no alpha ramp)
   const id = g.getImageData(0, 0, W, Hh), d = id.data;
@@ -554,10 +619,16 @@ export function paintPlate() {
   return c;
 }
 /** the jar's paper band */
+// [v38 v38desk] icon only, no lettering (the hanging tag already says what the jar is): red rules, a gold coin seal at 2x
+// with a red wax rim, coin stacks either side
 export function paintBand(w, h) {
   const [c, g] = cv(w, h);
   paperBG(g, w, h, { base: 0xefe2c0, dark: 0xe0d0a8, light: 0xf8f0da, edge: 0xc8b48a, seed: 97 });
-  txt(g, 'TAKINGS', w >> 1, ((h - 11) >> 1) + 1, { font: 'script', color: '#6a3a1a', align: 'center' });
+  px(g, 0, 1, '#b0302a', w, 1); px(g, 0, h - 2, '#b0302a', w, 1); px(g, 0, 2, '#e8a89a', w, 1);
+  const cx = (w >> 1) - 7, cy = (h - 14) >> 1;
+  px(g, cx - 1, cy + 1, '#8a1a14', 16, 12); px(g, cx + 1, cy - 1, '#8a1a14', 12, 16); // the wax under the seal
+  COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, cx + i * 2, cy + j * 2, ch === '#' ? '#8a5a10' : ch === 'h' ? '#fff3a0' : '#e8b830', 2, 2); }));
+  for (const sx of [cx - 15, cx + 22]) for (let k = 0; k < 4; k++) { const y = cy + 11 - k * 3; px(g, sx, y, '#8a5a10', 8, 1); px(g, sx, y + 1, '#e8b830', 8, 1); px(g, sx, y + 1, '#fff3a0', 2, 1); }
   return c;
 }
 /** [v37desk fix2] the jar's paper band at rest, painted at the desk's density: red rules, a gold coin seal, two coin stacks */
@@ -639,6 +710,30 @@ export function paintBill(row, len, seed, w = billW(row)) {
   txt(g, s, w - 4, h - 26, { font: 'alagard', color: RED, align: 'right' });
   for (let x = 4; x < w - 4; x += 2) px(g, x, h - 10, '#c8bca0');
   for (let x = 2; x < w - 2; x += 3) px(g, x, h - 5, '#b8ac90', 2, 1); // the tear line
+  return c;
+}
+/** [v38 v38desk] r2: the same bill as it sits skewered in the stack: a plain till slip (torn top, the spike hole, pencil
+ *  scribble lines, a red total bar), so the stack reads as paper, never as tiny broken words */
+export function paintBillStack(row, len, seed, w = billW(row)) {
+  const h = len;
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xf6f0dc, dark: 0xe6dcc0, light: 0xfdf9ec, edge: 0xc8b890, seed: 40 + seed });
+  for (let x = 0; x < w; x++) { const t = (x + seed) % 6; for (let y = 0; y < (t < 3 ? t : 6 - t); y++) g.clearRect(x, y, 1, 1); }
+  px(g, (w >> 1) - 1, 6, '#4a4030', 2, 2);
+  for (let i = 0; i < 4; i++) { const y = 16 + i * 9, x1 = w - 8 - ((seed * 7 + i * 13) % 18); for (let x = 6; x < x1; x++) if ((x + i) % 7 !== 0) px(g, x, y + ((x >> 3) & 1), '#9a96a8', 1, 2); }
+  px(g, w - 30, h - 24, RED, 24, 6); px(g, w - 30, h - 24, '#d84a40', 24, 1);
+  for (let x = 2; x < w - 2; x += 3) px(g, x, h - 8, '#b8ac90', 2, 1);
+  return c;
+}
+/** [v38 v38desk] r2: the torn-off stub a bill leaves on the spike: a ragged scrap with the hole and a red corner */
+export function paintBillStub(seed) {
+  const w = 22, h = 12;
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xf2ead2, dark: 0xe0d4b4, light: 0xfaf4e2, edge: 0xb8a880, seed: 70 + seed });
+  for (let x = 0; x < w; x++) { const t = (x * 3 + seed * 5) % 5; for (let y = h - 1; y > h - 2 - (t < 3 ? t : 5 - t); y--) g.clearRect(x, y, 1, 1); } // the rip
+  for (let x = 0; x < w; x++) { const t = (x + seed) % 6; for (let y = 0; y < (t < 3 ? t : 6 - t) >> 1; y++) g.clearRect(x, y, 1, 1); }
+  px(g, (w >> 1) - 1, 4, '#4a4030', 2, 2);
+  px(g, 2, 3, RED, 3, 2);
   return c;
 }
 /** where PAID lands on a bill (w x len): above the amount, to its left */
@@ -758,7 +853,8 @@ function bearStamp(g, x, y, k) {
 }
 /** the height a letter needs for its quote (wrapped, never cut) */
 function letterLines(r, w) { return pxWrap(`"${r.t || '...'}"`, w - 10, 'script'); }
-export function letterH(r, w) { return 13 + letterLines(r, w).length * 11 + 2; }
+const nameRow = (r, w) => !!r.n && tw(r.n, 'script') > w - 46 - 16; // [v38 v38desk] r2: a long name gets its own row, never cut
+export function letterH(r, w) { return 13 + (nameRow(r, w) ? 11 : 0) + letterLines(r, w).length * 11 + 2; }
 /** one letter: { s, t, n }, its slot k, its width; drawn into g at x, y (or into its own canvas) */
 export function paintMiniLetter(r, k, w, g = null, x = 0, y = 0) {
   const h = letterH(r, w);
@@ -770,11 +866,13 @@ export function paintMiniLetter(r, k, w, g = null, x = 0, y = 0) {
   // the airmail edge on the left: red and blue dashes
   for (let j = 0; j < h; j++) { const m = (j >> 2) % 2; pg.fillStyle = m ? '#c84040' : '#3a5aa8'; pg.fillRect(0, j, 2, 1); }
   g.drawImage(pc, x, y);
-  stars(g, x + 5, y + 4, r.s || 0, false);
-  if (r.n) txt(g, r.n, x + 38, y + 1, { color: PENCIL, maxW: w - 38 - 16, maxLines: 1 });
+  starsM(g, x + 5, y + 3, r.s || 0); // [v38 v38desk] 7 x 6 stars: 14 x 12 screen px on the held sheet
+  const nr = nameRow(r, w); // [v38 v38desk] r2
+  if (r.n && !nr) txt(g, r.n, x + 46, y + 1, { color: PENCIL });
+  if (nr) txt(g, r.n, x + 5, y + 12, { color: PENCIL, maxW: w - 22 });
   bearStamp(g, x + w - 14, y + 1, k);
   const col = r.s >= 4 ? GREEN : r.s <= 2 ? RED : INK;
-  letterLines(r, w).forEach((L, i) => txt(g, L, x + 5, y + 12 + i * 11, { color: col }));
+  letterLines(r, w).forEach((L, i) => txt(g, L, x + 5, y + 12 + (nr ? 11 : 0) + i * 11, { color: col }));
   return c;
 }
 /** the clipboard's sheets: the header on the first, then as many letters as fit; returns { sheets, rects } */
@@ -810,14 +908,9 @@ export function paintMailSheets(e, list, hover = -1) {
   });
   penLine(g, X0, 60, X1, PENCIL, 2);
   let y = 64;
-  if (!list.length) {
-    txt(g, e?.reviews?.length ? 'All read.' : 'No mail today.', CW / 2, 112, { align: 'center', color: PENCIL }); // [v37desk fix2]
-    txt(g, e?.reviews?.length ? 'Mostly lies.' : 'No bears, no gripes.', CW / 2, 128, { align: 'center', color: PENCIL });
-    // an empty envelope doodle
-    const ex = CW / 2 - 18, ey = 146;
-    for (let i = 0; i < 36; i++) { px(g, ex + i, ey, PENCIL); px(g, ex + i, ey + 22, PENCIL); }
-    for (let j = 0; j <= 22; j++) { px(g, ex, ey + j, PENCIL); px(g, ex + 35, ey + j, PENCIL); }
-    for (let i = 0; i < 18; i++) { px(g, ex + i, ey + Math.round(i * 0.6), PENCIL); px(g, ex + 35 - i, ey + Math.round(i * 0.6), PENCIL); }
+  if (!list.length) { // [v38 v38desk] r2: an inked ALL READ stamp and the bin doodle, not bare paper
+    if (e?.reviews?.length) { inkStamp(g, CW / 2 - 40, 72, 'ALL READ', 3); binDoodle(g, CW / 2 - 14, 116); txt(g, 'Mostly lies.', CW / 2, 168, { align: 'center', color: PENCIL }); }
+    else { txt(g, 'No mail today.', CW / 2, 112, { align: 'center', color: PENCIL }); txt(g, 'No bears, no gripes.', CW / 2, 128, { align: 'center', color: PENCIL }); envelope(g, CW / 2 - 18, 146); }
   }
   list.forEach((it, idx) => {
     const h = letterH(it.r, LW);
@@ -829,8 +922,45 @@ export function paintMailSheets(e, list, hover = -1) {
     R.push({ x, y: y - lift, w: LW, h, idx });
     y += h + 2;
   });
+  // [v38 v38desk] the sheet's empty foot (letters pinned or binned): the pencil envelope and a running count, not bare paper
+  if (list.length && CH - 6 - y >= 56) {
+    const done = Math.max(0, (e?.reviews?.length || 0) - list.length), room = CH - 6 - y;
+    // [v38 v38desk] r2: a FILED stamp, a pencil bin with a balled-up letter in it, the running count
+    if (done && room >= 74) { inkStamp(g, X0 + 4, y + 10, 'FILED', done); binDoodle(g, X1 - 34, y + 8); txt(g, `${done} read, ${list.length} to go`, CW / 2, CH - 22, { align: 'center', color: PENCIL }); }
+    else { const ey = CH - 34; txt(g, done ? `${done} read, ${list.length} to go` : `${list.length} to read`, CW / 2, ey - 18, { align: 'center', color: PENCIL }); envelope(g, CW / 2 - 18, ey); }
+  }
   sheets.push(c); rects.push(R);
   return { sheets, rects };
+}
+/** [v38 v38desk] r2: a rubber stamp in purple ink: a double ruled box, the word in bold at 2x, a pixel shear, worn speckle */
+function inkStamp(g, x, y, word, seed) {
+  const b = pxTextBuf(word, { font: 'bold', color: '#6a2a8a' }), w = b.w * 2 + 12, h = b.h * 2 + 6;
+  const [c2, g2] = cv(w, h);
+  g2.fillStyle = '#6a2a8a';
+  g2.fillRect(0, 0, w, 2); g2.fillRect(0, h - 2, w, 2); g2.fillRect(0, 0, 2, h); g2.fillRect(w - 2, 0, 2, h);
+  g2.fillRect(3, 3, w - 6, 1); g2.fillRect(3, h - 4, w - 6, 1);
+  g2.drawImage(b.toCanvas(), 0, 0, b.w, b.h, 6, 1, b.w * 2, b.h * 2);
+  const id = g2.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] && hsh(i % w, (i / w) | 0, seed + 5) < 0.12) d[i * 4 + 3] = 0;
+  g2.putImageData(id, 0, 0);
+  for (let j = 0; j < h; j++) g.drawImage(c2, 0, j, w, 1, x + Math.round((h - j) / 7), y + j, w, 1);
+}
+/** [v38 v38desk] r2: a pencil doodle of a wastebasket with a balled-up letter in it and two motion lines, 30 x 36 */
+function binDoodle(g, x, y) {
+  const P = PENCIL;
+  for (let j = 0; j < 24; j++) { const i0 = Math.round(j * 0.18); px(g, x + 2 + i0, y + 12 + j, P); px(g, x + 27 - i0, y + 12 + j, P); }
+  for (let i = 2; i < 28; i++) px(g, x + i, y + 12, P);
+  for (let i = 7; i < 23; i++) px(g, x + i, y + 35, P);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 22; j += 4) px(g, x + 8 + i * 5 + Math.round(j * 0.05), y + 14 + j, '#9a96a8', 1, 2); // the wicker
+  const BALL = ['..####..', '.#.#..#.', '#..##..#', '#.#..#.#', '.#..#.#.', '..####..'];
+  BALL.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + 11 + i, y + 5 + j, P); }));
+  for (let i = 0; i < 4; i++) { px(g, x + 4 + i, y + 2 + i, '#9a96a8'); px(g, x + 22 - i, y + 1 + i, '#9a96a8'); }
+}
+/** [v38 v38desk] a pencilled envelope doodle, 36 x 23 */
+function envelope(g, ex, ey) {
+  for (let i = 0; i < 36; i++) { px(g, ex + i, ey, PENCIL); px(g, ex + i, ey + 22, PENCIL); }
+  for (let j = 0; j <= 22; j++) { px(g, ex, ey + j, PENCIL); px(g, ex + 35, ey + j, PENCIL); }
+  for (let i = 0; i < 18; i++) { px(g, ex + i, ey + Math.round(i * 0.6), PENCIL); px(g, ex + 35 - i, ey + Math.round(i * 0.6), PENCIL); }
 }
 /** a balled-up letter (q low px a texel): two frames, so it tumbles */
 export function paintPaperBall(k, f) {
@@ -874,7 +1004,7 @@ function pushpin(g, x, y, col = ['#7a1410', '#c8302a', '#f06a5a', '#ffd0c0']) {
 }
 const BEAR_SIL = ['..##.....##..', '.####...####.', '.############', '##############', '###.######.###', '##############', '.############.', '.#####..#####.', '..##########..', '...########...', '....######....'];
 /** the cork board: walnut frame, cork with pores, a sticky, a WANTED polaroid, a receipt; pins = [{ s, k, x, y }] letters (texels) */
-export function paintCork37(W, H, pins = []) {
+export function paintCork37(W, H, pins = [], o = {}) { // [v38 v38desk] r2: o.noWanted (the poster is its own prop now)
   const [c, g] = cv(W, H);
   const id = g.createImageData(W, H), d = id.data;
   const rgb = CORK.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
@@ -897,7 +1027,7 @@ export function paintCork37(W, H, pins = []) {
     for (let i = 4; i < w - 8; i += 2) px(g, x + i, y + 20 + ((i >> 2) & 1), '#5e5a66');
     pushpin(g, x + (w >> 1) - 1, y + 1); }
   // the WANTED polaroid, a red X over the bear
-  { const w = 40, h = 46, x = W - 9 - w, y = 14;
+  if (!o.noWanted) { const w = 40, h = 46, x = W - 9 - w, y = 14;
     px(g, x + 2, y + 2, '#3a2010', w, h);
     px(g, x, y, '#e8dfc8', w, h); px(g, x + 1, y + 1, '#f6f0e0', w - 2, h - 2);
     px(g, x + 4, y + 4, '#2a2238', w - 8, 26); px(g, x + 4, y + 4, '#3a3050', w - 8, 2);
@@ -914,6 +1044,38 @@ export function paintCork37(W, H, pins = []) {
     pushpin(g, x + 6, y + 1, ['#1a4a1a', '#3a9a3a', '#7ad07a', '#d8ffd0']); }
   // the good letters pinned up on earlier nights
   for (const p of pins) paintLetterPin(g, p.x, p.y, p.s, p.k);
+  return c;
+}
+/** [v38 v38desk] r2: the WANTED polaroid as its own card (42 x 48 with its shadow); back = the bear's mugshot on the other side */
+export const WANTED_AT = { dx: 49, y: 14, w: 42, h: 48 }; // its top-left on the cork: x = W - dx
+export function paintWanted37(back = false) {
+  const w = 40, h = 46, [c, g] = cv(w + 2, h + 2), x = 0, y = 0;
+  px(g, x + 2, y + 2, '#3a2010', w, h);
+  px(g, x, y, '#e8dfc8', w, h); px(g, x + 1, y + 1, '#f6f0e0', w - 2, h - 2);
+  if (!back) {
+    px(g, x + 4, y + 4, '#2a2238', w - 8, 26); px(g, x + 4, y + 4, '#3a3050', w - 8, 2);
+    BEAR_SIL.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + 13 + i, y + 12 + j, j === 4 && (i === 3 || i === 10) ? '#ffe66a' : '#8a5a30'); }));
+    for (let k = 0; k < 20; k++) { px(g, x + 9 + k, y + 7 + k, '#d8302a', 2, 1); px(g, x + w - 10 - k, y + 7 + k, '#d8302a', 2, 1); }
+    txt(g, 'WANTED', x + (w >> 1), y + 33, { font: 'bold', color: '#b0302a', align: 'center' });
+  } else {
+    // the mugshot: a height chart, the bear front-on holding her number board, BANNED stamped across
+    px(g, x + 4, y + 4, '#c8c4b8', w - 8, 30);
+    for (let r = 0; r < 5; r++) { px(g, x + 4, y + 7 + r * 6, '#8a8694', w - 8, 1); px(g, x + 4, y + 7 + r * 6, '#5a5666', 4, 1); }
+    BEAR_SIL.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + 13 + i, y + 9 + j, j === 4 && (i === 3 || i === 10) ? '#2a1a10' : j >= 6 && i >= 4 && i <= 9 ? '#c89a6a' : '#8a5a30'); }));
+    px(g, x + 18, y + 16, '#2a1a10', 4, 1); // a grumpy mouth
+    px(g, x + 9, y + 21, '#2a2238', 22, 11); px(g, x + 10, y + 22, '#f6f0e0', 20, 9);
+    txt(g, 'No.42', x + 20, y + 22, { font: 'bold', color: '#2a2238', align: 'center' });
+    txt(g, 'BANNED', x + (w >> 1), y + 35, { font: 'bold', color: '#b0302a', align: 'center' });
+  }
+  pushpin(g, x + (w >> 1) - 1, y + 1, ['#14304a', '#2a6ab0', '#6ab0f0', '#d0f0ff']);
+  return c;
+}
+/** [v38 v38desk] r2: the outline ring for a flat prop: every clear pixel touching the art (4-way) turns cream; canvas grows 1 px a side */
+export function ringCanvas(src, col = '#fff2c8') {
+  const w = src.width, h = src.height, [c, g] = cv(w + 2, h + 2);
+  const a = src.getContext('2d').getImageData(0, 0, w, h).data, on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 127;
+  g.fillStyle = col;
+  for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) g.fillRect(x + 1, y + 1, 1, 1);
   return c;
 }
 export const LP_W = 36, LP_H = 27;
@@ -933,7 +1095,8 @@ export function paintLetterPin(g, x, y, s, k) {
   pushpin(g, x + (W >> 1) - 1, y + 1);
 }
 /** the framed profit chart: brass frame, squared paper, a green line that only ever goes up, a red arrow, a coin */
-export function paintChart37(W, H, r0 = 0) {
+const ROCKET = ['....#..', '...###.', '...#w#.', '..##w##', '..#####', '.#.###.#', '#..#.#..#', '...f.f..', '...f.f..']; // [v38 v38desk] r2
+export function paintChart37(W, H, r0 = 0, hist = null) { // [v38 v38desk] r2: hist = the real coin history; under 3 days it is GOALS
   const [c, g] = cv(W, H);
   r0 = Math.max(0, Math.min(H - 70, r0)); // the first row the camera can see: everything hangs below it
   paperBG(g, W, H, { base: 0xf6ecd2, dark: 0xe8dcbc, light: 0xfdf6e4, edge: 0xd8c8a0, seed: 66 });
@@ -943,7 +1106,23 @@ export function paintChart37(W, H, r0 = 0) {
   for (const [x, y] of [[2, 2], [W - 4, 2], [2, H - 4], [W - 4, H - 4]]) { px(g, x, y, '#fff0a0', 2, 2); px(g, x + 1, y + 1, '#8a6420'); }
   const ox = 14, oy = H - 14, gw = W - 34, gh = H - 46 - r0;
   px(g, ox, oy - gh, '#5e5a66', 1, gh + 1); px(g, ox, oy, '#5e5a66', gw, 1); // the axes
-  const P = [0, 0.18, 0.12, 0.36, 0.3, 0.52, 0.46, 0.7, 0.64, 0.9];
+  const real = Array.isArray(hist) && hist.filter(Number.isFinite).length >= 3;
+  let P = [0, 0.18, 0.12, 0.36, 0.3, 0.52, 0.46, 0.7, 0.64, 0.9];
+  if (real) { const hv = hist.filter(Number.isFinite).slice(-10), lo = Math.min(...hv), hi = Math.max(...hv); P = hv.map((v) => 0.06 + ((v - lo) / Math.max(1, hi - lo)) * 0.8); }
+  else { // GOALS: a pencilled launch straight up the chart, a rocket on its tip
+    const x0 = ox + 10, y0 = oy - 8, gx = gw - 64, gy = gh - 30;
+    for (let i = 0; i < 90; i++) { const t = i / 89, xx = x0 + Math.round(t * gx), yy = y0 - Math.round(t * t * t * gy); if (i % 6 < 4) { px(g, xx, yy, '#d8302a', 3, 3); px(g, xx, yy + 3, '#8a1a14', 3, 1); } }
+    const rx = x0 + gx - 4, ry = y0 - gy - 26; // the rocket, 3x, on the tip
+    ROCKET.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, rx + i * 3, ry + j * 3, ch === 'w' ? '#6ab0f0' : ch === 'f' ? (j === 7 ? '#ffb02a' : '#d8302a') : '#e8dcc8', 3, 3); }));
+    ROCKET.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#' && r[i + 1] !== '#') px(g, rx + i * 3 + 2, ry + j * 3, '#8a8694', 1, 3); }));
+    // where he is now: a little X and "you are here", and three $$$ stars up the curve
+    for (let k = -3; k <= 3; k++) { px(g, x0 + k, y0 + k, '#2a2238', 2, 2); px(g, x0 + k, y0 - k, '#2a2238', 2, 2); }
+    txt(g, 'you are here', x0 + 8, y0 - 16, { color: '#5e5a66' });
+    for (const [t, sx] of [[0.55, 0], [0.75, 1], [0.9, 2]]) { const xx = x0 + Math.round(t * gx) - 14, yy = y0 - Math.round(t * t * t * gy) - 4; px(g, xx, yy, '#c8962a', 2, 6); px(g, xx - 2, yy + 2, '#c8962a', 6, 2); void sx; }
+    txt(g, 'GOALS', 14, r0 + 9, { font: 'alagard', color: '#2a6a3a' });
+    txt(g, 'up. obviously.', ox + 70, r0 + 13, { color: '#5e5a66' });
+    return c;
+  }
   let p = null;
   P.forEach((v, i) => {
     const q = [ox + 2 + Math.round((i / (P.length - 1)) * (gw - 8)), oy - 2 - Math.round(v * gh)];
@@ -953,10 +1132,12 @@ export function paintChart37(W, H, r0 = 0) {
   });
   // the arrow head, off the top right
   const [ax, ay] = p;
+  if (P[P.length - 1] >= P[0]) {
   for (let i = 0; i < 7; i++) { px(g, ax + 2 + i, ay - 2 - i, '#d8302a', 3, 3); }
   for (let i = 0; i < 6; i++) { px(g, ax + 9 - i, ay - 9, '#d8302a', 1, 3); px(g, ax + 9, ay - 9 + i, '#d8302a', 3, 1); }
   px(g, ax + 6, ay - 9, '#b0201a', 6, 3); px(g, ax + 9, ay - 6, '#b0201a', 3, 6); px(g, ax + 7, ay - 8, '#ff8a7a', 2, 1);
-  txt(g, 'PROFIT', 14, r0 + 9, { font: 'alagard', color: '#2a6a3a' });
+  }
+  txt(g, 'COINS', 14, r0 + 9, { font: 'alagard', color: '#2a6a3a' }); // [v38 v38desk] r2: it plots his real coins
   // a gold coin, top right
   const cx = W - 34, cy = r0 + 8;
   COIN_TAG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, cx + i * 2, cy + j * 2, ch === '#' ? '#8a5a10' : ch === 'h' ? '#fff3a0' : '#e8b830', 2, 2); }));
@@ -1092,10 +1273,23 @@ export function lampModel37() {
     const dy = y - 33, dz = z + 1, e = (dz / 8.5) ** 2 + (dy / 6.5) ** 2;
     if (dy < 0 || e > 1 || (e < 0.6 && Math.abs(x) < 17)) continue;
     if (Math.abs(x) === 17) { v.set(x, y, z, e > 0.8 ? (x < 0 ? BL : BD) : BD); continue; } // the end caps
-    const top = dy >= 5, front = dz > 3;
-    let c = top ? 0x3ab866 : front ? 0x2a9a52 : 0x1e7a44;
-    if (dy === 0 && front) c = 0x9adcae; // the lip catches the bulb
-    if (top && front && x > -12 && x < -4) c = 0x9ae8b8; // the glint
+    // [v38 v38desk] cased banker's-green glass, banded round the tube (it is unlit: the tones ARE the form): a deep back,
+    // a mid crown, one broken specular stripe on the upper front, a darker belly, a brass bead and a near-black inner lip.
+    // Band edges are checker-dithered one row; the glass panels meet in a darker seam every 8 voxels.
+    const ang = Math.atan2(dy, dz), ck = (x + y + z) & 1;
+    // [v38 v38desk] r2: a calmer, darker banker's green in three tones (#1f5a3a / #2f7a4c / #4f9a62) with a near-black back;
+    // no stripe of dashes: the specular is three hand-placed clusters on the upper front, and the lower lip glows warm
+    const SH = [0x0c2a1a, 0x16402a, 0x1f5a3a, 0x2f7a4c, 0x4f9a62, 0xb8e8c8];
+    const bands = [[0.4, 2], [0.95, 3], [1.5, 4], [2.1, 3], [9, 2]];
+    let bi = bands.findIndex(([t]) => ang < t);
+    const t0 = bi > 0 ? bands[bi - 1][0] : -1;
+    let c = SH[bands[bi][1]];
+    if (bi > 0 && ang - t0 < 0.08 && ck) c = SH[bands[bi - 1][1]]; // the dithered band edge
+    const SPEC = [[-11, 1.2], [-10, 1.2], [-11, 1.28], [-3, 1.15], [-2, 1.15], [-2, 1.24], [6, 1.2], [7, 1.2]]; // [x, angle] clusters
+    if (SPEC.some(([sx, sa]) => sx === x && Math.abs(ang - sa) < 0.06)) c = SH[5];
+    else if (SPEC.some(([sx, sa]) => Math.abs(sx - x) === 1 && Math.abs(ang - sa) < 0.06) && ck) c = SH[4];
+    if (dy === 0) c = dz > 0 ? ((x + 40) % 3 ? 0xffb050 : 0xffd890) : SH[0]; // the lower lip: the bulb's warm glow on its edge
+    else if (dy === 1 && dz > 4) c = (x + 40) % 4 === 0 ? BH : BL; // the brass bead round the front edge
     glass.set(x, y, z, c);
   }
   return { v, glass };
@@ -1114,5 +1308,309 @@ export function paintInkLabel(W, H) {
   let x = Math.floor((W - gw) / 2);
   const y = Math.max(0, Math.floor((H - 7) / 2));
   for (const k of word) { INK_GLYPHS[k].forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + i, y + j, '#1e1424'); })); x += INK_GLYPHS[k][0].length + 1; }
+  return c;
+}
+
+// ------------------------------------------------------------------ [v38 v38desk] the back wall at the desk's density
+// The room's wall behind the desk is 0.05-voxel stripes (40 screen px slabs) and the wardrobe is two flat purple boards.
+// While the desk is up the wardrobe steps aside (Reynard's chair stands there) and one painted wall hangs over the room's:
+// burgundy stripe paper with little gold fleurs, a walnut dado rail and panelled wainscot, Reynard's own cameo in a gilt
+// oval (he would), and at the right a moonlit window (walnut frame, mullions, pines, a crescent, a velvet curtain with a
+// tassel) whose light falls down the wall in two hard dithered steps. Both frame edges fall off into hard dithered dark.
+// M = { x0, yTop, rw, rh, fx0, fx1 }: the canvas's world left / top, world size of a texel, the frame's left / right x.
+const WALLP = ['#4a1a2a', '#5e2434', '#6e2c3e', '#7e3648', '#94485a']; // dark -> light stripe paper
+const FLEUR = ['..#..', '.###.', '#.#.#', '..#..', '.#.#.'];
+const OVAL = [6, 9, 11, 12, 13, 14, 14, 15, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 15, 15, 15, 14, 14, 13, 12, 11, 9, 6]; // half-widths, hand-typed
+const CAMEO = [ // Reynard in profile, top hat on, facing right ('#' silhouette, 'e' his eye, 'm' the monocle glint)
+  '........##########......', '........##########......', '........##########......', '........##########......',
+  '...#....##########......', '...##...##########......', '...###..##########......', '...####.##########......',
+  '..#####.##########......', '..####################..', '..####################..', '...###############......',
+  '..#################.....', '..###########e#####.....', '..############m#####....', '..#####################.',
+  '..######################', '...####################.', '...################.....', '....##############......',
+  '.....############.......', '......##########........', '......#########.........', '.......#######..........',
+  '.......#######..........', '.....###########........', '...###############......', '..#################.....',
+  '.###################....', '.###################....',
+];
+const MOON = ['..###..', '.##....', '##.....', '##.....', '##.....', '.##....', '..###..'];
+const PINES = [3, 5, 8, 6, 4, 7, 11, 9, 6, 4, 6, 9, 13, 10, 7, 5, 4, 6, 8, 6, 3, 5, 7, 10, 8, 5, 3, 4, 6, 9, 7, 4]; // treeline heights, hand-typed
+export function paintWall37(W, Hh, M) {
+  const [c, g] = cv(W, Hh);
+  const I = (x) => Math.round((x - M.x0) / M.rw), J = (y) => Math.round((M.yTop - y) / M.rh);
+  const rail = J(0.93), skirt = J(0.16);
+  const id = g.createImageData(W, Hh), d = id.data;
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const P = WALLP.map(rgb), WN = WALNUT_F.map(rgb);
+  const put = (x, y, col) => { const o = (y * W + x) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; };
+  const panelW = 46; // wainscot panels, texels
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    let col;
+    if (y < rail) {
+      // stripe paper: a 22-texel repeat (wide ground, a dark pin line and a light pin line), fleurs between the stripes
+      const sx = (x + 3) % 22;
+      let i = sx < 2 ? 1 : sx === 2 ? 3 : sx >= 11 && sx <= 12 ? 2 : 2;
+      if (sx >= 11 && sx <= 12) i = 1;
+      const fx = (x + 3) % 22 - 4, fy = ((y + ((Math.floor((x + 3) / 22) & 1) ? 13 : 0)) % 26) - 10;
+      if (fx >= 0 && fx < 5 && fy >= 0 && fy < 5 && FLEUR[fy][fx] === '#') i = 4;
+      if (y >= rail - 3) i = 0; // the rail's shadow on the paper
+      col = P[i];
+    } else if (y < rail + 5) {
+      const r = y - rail; col = WN[[5, 4, 3, 2, 1][r]]; // the dado rail: lit top, rounded nose, dark underside
+    } else if (y < skirt) {
+      // wainscot: raised panels with a 2-texel bevel lit from the upper left
+      const px0 = x % panelW, py0 = y - rail - 5, ph = skirt - rail - 5;
+      const ins = Math.min(px0 - 4, panelW - 5 - px0, py0 - 5, ph - 6 - py0);
+      let i = 2;
+      if (px0 < 4 || px0 >= panelW - 4) i = 2; // the stiles
+      else if (ins < 0) i = 2;
+      else if (ins < 2) i = (px0 - 4 < 2 || py0 - 5 < 2) ? 4 : 1; // bevel: light on the top/left, dark on the bottom/right
+      else i = 3;
+      if (px0 === 0) i = 0;
+      if (i === 3 && hsh(x >> 3, y, 71) < 0.18) i = 2; // grain
+      col = WN[i];
+    } else { const r = y - skirt; col = WN[r < 1 ? 5 : r < 3 ? 2 : 1]; }
+    put(x, y, col);
+  }
+  g.putImageData(id, 0, 0);
+  // Reynard's cameo, high on the left [v38 v38desk] r2: its own swinging prop now (paintCameo37) unless M.cameo
+  if (M.cameo) { const cx = I(M.fx0 + 0.115), cy = J(1.29), oh = OVAL.length;
+    px(g, cx - 1, cy - oh / 2 - 7, '#2a1408', 2, 6); px(g, cx - 2, cy - oh / 2 - 8, '#c8962a', 4, 2); // the hook and its cord
+    for (let j = -3; j < oh + 3; j++) {
+      const r = OVAL[clamp(j, 0, oh - 1)] + (j < 0 || j >= oh ? -2 : 0) + 3;
+      for (let i = -r; i < r; i++) {
+        const inner = j >= 0 && j < oh && Math.abs(i + 0.5) < OVAL[j];
+        const ring = Math.abs(i + 0.5) >= r - 3 || j < 0 || j >= oh;
+        if (inner) px(g, cx + i, cy - (oh >> 1) + j, j < 3 || Math.abs(i + 0.5) > OVAL[j] - 2 ? '#d8c8a0' : '#eee2c4');
+        else if (ring) { const lit = i < 0 && j < oh / 2; px(g, cx + i, cy - (oh >> 1) + j, lit ? (hsh(i, j, 72) < 0.25 ? '#fff0a0' : '#e8b84a') : (hsh(i, j, 73) < 0.3 ? '#8a6420' : '#c8962a')); }
+        else px(g, cx + i, cy - (oh >> 1) + j, '#5a3a10');
+      }
+    }
+    px(g, cx - 1, cy + (oh >> 1) + 4, '#3a2010', OVAL[oh - 1] * 2, 2); // its shadow on the paper
+    CAMEO.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '.') return; px(g, cx - 12 + i, cy - 14 + j, ch === 'e' ? '#eee2c4' : ch === 'm' ? '#e8b84a' : '#3a1e2a'); }));
+  }
+  // the window, its velvet curtain and the moonlight down the wall
+  const wx0 = I(3.79), wx1 = I(3.96), wy0 = J(1.5), wy1 = J(0.99);
+  if (!M.day) { // the moon's light on the wall below the sill: two hard steps (a solid core, a checker fringe), leaning left as it falls
+    const top = wy1 + 6, bot = rail - 4;
+    for (let y = top; y < bot; y++) {
+      const sh = Math.round((y - top) * 0.55), a = wx0 + 6 - sh, b = wx1 - 10 - sh;
+      for (let x = a - 3; x <= b + 3; x++) {
+        if (x < 0 || x >= W) continue;
+        const core = x >= a && x <= b && y < bot - 3;
+        if (!core && (x + y) % 2) continue;
+        const pd = g.getImageData(x, y, 1, 1).data;
+        px(g, x, y, `rgb(${Math.min(255, pd[0] + 40)},${Math.min(255, pd[1] + 44)},${Math.min(255, pd[2] + 70)})`);
+      }
+    }
+  }
+  { // panes: night sky, two hard bands toward the treeline, stars, the crescent, the pines
+    const mx = (wx0 + wx1) >> 1, my = [wy0 + Math.round((wy1 - wy0) / 3), wy0 + Math.round((2 * (wy1 - wy0)) / 3)];
+    for (let y = wy0; y < wy1; y++) for (let x = wx0; x < wx1; x++) {
+      const k = (y - wy0) / (wy1 - wy0);
+      if (M.day) px(g, x, y, k < 0.5 ? '#74ade6' : k < 0.75 ? ((x + y) % 2 ? '#74ade6' : '#a8d0f0') : '#a8d0f0'); // [v38 v38desk] r2: a daytime sky
+      else px(g, x, y, k < 0.55 ? '#141c44' : k < 0.8 ? ((x + y) % 2 ? '#141c44' : '#1e2a5e') : '#1e2a5e');
+    }
+    if (M.day) { // [v38 v38desk] r2: a fat cartoon cloud and the sun's glint on the glass
+      const CL = ['....####.....', '..########...', '.###########.', '#############', '.###########.'];
+      CL.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, wx0 + 5 + i, wy0 + 8 + j, j === 0 || (j === 1 && i < 6) ? '#ffffff' : j === 4 ? '#c8dcf0' : '#f4f8ff'); }));
+      px(g, wx1 - 9, wy0 + 4, '#ffe680', 5, 5); px(g, wx1 - 8, wy0 + 5, '#fff8c8', 3, 3);
+      for (let i = 0; i < 4; i++) px(g, wx0 + 3 + i, wy1 - 12 - i, '#e8f4ff'); // the glint
+    } else {
+    for (let i = 0; i < 26; i++) { const x = wx0 + 2 + Math.floor(hsh(i, 1, 74) * (wx1 - wx0 - 4)), y = wy0 + 2 + Math.floor(hsh(i, 2, 74) * (wy1 - wy0) * 0.6); px(g, x, y, i % 5 ? '#8a94c8' : '#f4f0d8'); if (i % 7 === 0) { px(g, x - 1, y, '#5a64a0'); px(g, x + 1, y, '#5a64a0'); } }
+    MOON.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') { px(g, wx0 + 6 + i * 2, wy0 + 6 + j * 2, j < 2 || i > 0 ? '#f4f0d0' : '#c8c4a8', 2, 2); } }));
+    }
+    for (let x = wx0; x < wx1; x++) { const h = PINES[(x - wx0) % PINES.length] + 3; px(g, x, wy1 - h, M.day ? '#2a5a34' : '#0c1228', 1, h); if (h > 8 && (x & 1)) px(g, x, wy1 - h, M.day ? '#4a8a4a' : '#2a3a66'); }
+    // the frame and the mullions (walnut, lit from the left by the lamp)
+    const wood = (x, y, w, h) => { px(g, x, y, '#51301a', w, h); px(g, x, y, '#8c5632', w, 1); px(g, x, y, '#6e4024', 1, h); px(g, x, y + h - 1, '#2e1a10', w, 1); };
+    wood(wx0 - 4, wy0 - 4, wx1 - wx0 + 8, 4); wood(wx0 - 4, wy0, 4, wy1 - wy0); wood(wx1, wy0, 4, wy1 - wy0);
+    wood(mx - 1, wy0, 3, wy1 - wy0); for (const yy of my) wood(wx0, yy - 1, wx1 - wx0, 3);
+    // the sill, deep enough for a shadow
+    px(g, wx0 - 6, wy1, '#a8703e', wx1 - wx0 + 12, 1); px(g, wx0 - 6, wy1 + 1, '#8c5632', wx1 - wx0 + 12, 3); px(g, wx0 - 6, wy1 + 4, '#2e1a10', wx1 - wx0 + 12, 1);
+    px(g, wx0 - 4, wy1 + 5, '#3a1424', wx1 - wx0 + 8, 2);
+    // the curtain: velvet folds, a gold tie and tassel, gathered at the waist
+    const cx0 = wx0 - 14, cw = 16, tie = J(1.16);
+    for (let y = wy0 - 8; y < rail - 1; y++) {
+      const gather = y < tie ? Math.round(Math.max(0, (y - (wy0 - 8)) / (tie - wy0 + 8)) * 5) : Math.max(0, 5 - Math.round((y - tie) * 0.35));
+      const w = cw - gather, x0 = cx0 + (y < tie ? 0 : gather >> 1);
+      for (let i = 0; i < w; i++) { const f = Math.floor((i * 5) / w); px(g, x0 + i, y, ['#5a0e1a', '#8a1a28', '#b02a36', '#8a1a28', '#5a0e1a'][f] ); }
+      px(g, x0 + w, y, '#2a0610'); // its edge shadow on the wall
+    }
+    px(g, cx0 + 3, tie - 1, '#e8b84a', 10, 2); px(g, cx0 + 3, tie - 1, '#fff0a0', 3, 1); px(g, cx0 + 6, tie + 1, '#c8962a', 3, 6); px(g, cx0 + 5, tie + 6, '#8a6420', 5, 2);
+    px(g, cx0 - 2, wy0 - 10, '#2e1a10', wx1 - cx0 + 10, 2); px(g, cx0 - 2, wy0 - 11, '#c8962a', wx1 - cx0 + 10, 1); // the rod
+  }
+  // both edges of the frame fall off into hard dithered dark (two steps, Bayer 2 x 2)
+  const B2 = [[0, 2], [3, 1]];
+  for (const [edge, dir] of [[I(M.fx0), 1], [I(M.fx1), -1]]) {
+    for (let k = -40; k < 36; k++) {
+      const x = edge + k * dir; if (x < 0 || x >= W) continue;
+      const lvl = k < 0 ? 4 : k < 6 ? 3 : k < 12 ? 2 : k < 18 ? 1 : 0;
+      for (let y = 0; y < Hh; y++) if (B2[y & 1][x & 1] < lvl) px(g, x, y, '#0e0812');
+    }
+  }
+  return c;
+}
+
+/** [v38 v38desk] r2: Reynard's cameo as its own prop (it swings on its nail): hook and cord at the top centre */
+export function paintCameo37() {
+  const oh = OVAL.length, R = 16 + 3, W = R * 2 + 2, Hh = oh + 6 + 10;
+  const [c, g] = cv(W, Hh);
+  const cx = R + 1, cy = 10 + 3 + (oh >> 1);
+  px(g, cx - 1, 2, '#2a1408', 2, 8); px(g, cx - 2, 0, '#c8962a', 4, 2); px(g, cx - 1, 0, '#fff0a0'); // the hook and its cord
+  for (let j = -3; j < oh + 3; j++) {
+    const r = OVAL[clamp(j, 0, oh - 1)] + (j < 0 || j >= oh ? -2 : 0) + 3;
+    for (let i = -r; i < r; i++) {
+      const inner = j >= 0 && j < oh && Math.abs(i + 0.5) < OVAL[j];
+      const ring = Math.abs(i + 0.5) >= r - 3 || j < 0 || j >= oh;
+      if (inner) px(g, cx + i, cy - (oh >> 1) + j, j < 3 || Math.abs(i + 0.5) > OVAL[j] - 2 ? '#d8c8a0' : '#eee2c4');
+      else if (ring) { const lit = i < 0 && j < oh / 2; px(g, cx + i, cy - (oh >> 1) + j, lit ? (hsh(i, j, 72) < 0.25 ? '#fff0a0' : '#e8b84a') : (hsh(i, j, 73) < 0.3 ? '#8a6420' : '#c8962a')); }
+      else px(g, cx + i, cy - (oh >> 1) + j, '#5a3a10');
+    }
+  }
+  CAMEO.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '.') return; px(g, cx - 12 + i, cy - 14 + j, ch === 'e' ? '#eee2c4' : ch === 'm' ? '#e8b84a' : '#3a1e2a'); }));
+  return { c, hook: [cx, 0], centre: [cx, cy] };
+}
+/** [v38 v38desk] r2: the brass service bell: a walnut foot, a domed brass bell with a lit crown, the plunger button on top */
+export function bellModel() {
+  const v = new VoxelModel();
+  lathe(v, [7, 7], (x, y, z, r, edge, i) => (i === 1 && edge ? WALNUT[z > 0 || x < 0 ? 4 : 2] : WALNUT[i === 0 ? 1 : 3]));
+  lathe(v, [6, 6, 6, 5, 5, 4, 3], (x, y, z, r, edge, i) => {
+    if (i === 0) return BRASS[1];
+    if ((i === 4 && x === -3 && z === 2) || (i === 5 && x === -2 && z === 1) || (i === 3 && x === -4 && z === 2)) return BRASS[4]; // the shine
+    return BRASS[clamp(rampAt(5, x, z, r, 51 + i, i >= 5) + (i >= 4 ? 1 : 0), 1, 4)];
+  }, { y0: 2 });
+  lathe(v, [1, 1, 2], (x, y, z, r, edge, i) => (i === 2 ? (x === 0 && z === 0 ? '#3a3a44' : '#1e1e26') : '#9aa0b0'), { y0: 9 });
+  return v;
+}
+// ------------------------------------------------------------------ [v38 v38desk] medium stars and the resting papers
+// A 7 x 6 hand-drawn star (outline, fill, a highlight pixel): 14 x 12 screen px wherever paper is held up at 1280.
+const STAR_M = ['...#...', '..###..', '#######', '.#####.', '.##.##.', '##...##'];
+export function starM(g, x, y, on) {
+  const isIn = (i, j) => STAR_M[j]?.[i] === '#';
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 7; i++) {
+    if (!isIn(i, j)) continue;
+    const edge = !isIn(i - 1, j) || !isIn(i + 1, j) || !isIn(i, j - 1) || !isIn(i, j + 1);
+    px(g, x + i, y + j, on ? (edge ? '#a86a10' : (i === 2 && j === 2) || (i === 3 && j === 1) ? '#fff3a0' : '#f0b828') : edge ? '#a89c80' : '#d8ccb0');
+  }
+}
+export function starsM(g, x, y, v) { for (let i = 0; i < 5; i++) starM(g, x + i * 8, y, v - i >= 0.5); return 40; }
+/** a 1-px pencil scribble standing in for a line of handwriting at rest (no shrunk, unreadable letters) */
+function scribble(g, x, y, w, col, seed) {
+  let yy = y;
+  for (let i = 0; i < w; i++) {
+    const h = hsh(i >> 1, seed, 81);
+    if (h < 0.12 && i > 2 && i < w - 3) continue; // a gap between words
+    yy = y + (h < 0.45 ? 0 : h < 0.8 ? -1 : 1);
+    px(g, x + i, yy, col);
+    if (hsh(i, seed, 82) < 0.18) px(g, x + i, yy - 1, col); // a riser
+  }
+}
+/** [v38 v38desk] the notepad at rest, hand-simplified at the desk's density: FISH in the bold caps (2 screen px a texel),
+ *  the fish sprite, red and green tally blocks, a little pond with fish (no shrunk words) */
+export function paintNoteRest37(w, h, e) {
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xfdf3b0, dark: 0xf0e398, light: 0xfff9d0, edge: 0xe0cc80, rule: 0xd8c27a, ruleY0: 17, ruleStep: 9, seed: 11 });
+  for (let x = 3; x < w - 3; x += 6) px(g, x, 1, '#b8a058', 2, 2);
+  txt(g, 'FISH', 4, 5, { font: 'bold', color: INK });
+  icon(g, 'fish', w - 17, 2);
+  const tally = (y, n, col) => {
+    let x = 5;
+    for (let i = 0; i < Math.min(n, 15); i++) {
+      const k = i % 5;
+      if (k < 4) px(g, x + k * 2, y, col, 1, 6); else { for (let q = 0; q < 9; q++) px(g, x - 1 + q, y + 4 - Math.round(q * 0.45), col); x += 11; }
+      if (x > w - 10) break;
+    }
+  };
+  tally(16, e?.eaten || 0, RED);
+  tally(24, e?.born || 0, GREEN);
+  if (h < 44) return c; // a small window: the tallies are enough
+  // the pond: a wobbly hand loop and its fish
+  const cx = w >> 1, cy = Math.max(37, h - 9), rx = (w >> 1) - 7;
+  const shore = [3, 6, 8, 9, 10, 10, 10, 9, 8, 6, 3]; // hand-typed half-widths per row, as a fraction of rx (/10)
+  shore.forEach((q, j) => { const hw = Math.round((q / 10) * rx), y = cy - 5 + j; px(g, cx - hw, y, '#3a7ab8', hw * 2, 1); px(g, cx - hw, y, PENCIL); px(g, cx + hw - 1, y, PENCIL); });
+  px(g, cx - Math.round(0.3 * rx), cy - 5, PENCIL, Math.round(0.6 * rx), 1); px(g, cx - Math.round(0.3 * rx), cy + 5, PENCIL, Math.round(0.6 * rx), 1);
+  const nf = Math.min(4, Math.max(1, Math.round((e?.fish || 0) / 12)));
+  for (let i = 0; i < nf; i++) { const fx = cx - rx + 8 + Math.round((i + 0.5) * ((rx * 2 - 16) / nf)), fy = cy - 2 + (i % 2) * 3; px(g, fx, fy, '#f0a040', 3, 2); px(g, fx + 3, fy - 1, '#f0a040', 1, 1); px(g, fx + 3, fy + 2, '#f0a040', 1, 1); px(g, fx, fy, '#2a1a10'); }
+  return c;
+}
+/** [v38 v38desk] the reviews clipboard's sheet at rest: REVIEWS in the bold caps, the day's stars, then each letter as a
+ *  little airmail strip with its stars, a bear stamp and pencil scribbles in its ink (green good, red bad) */
+export function paintMailRest37(w, h, e, list) {
+  const [c, g] = cv(w, h);
+  paperBG(g, w, h, { base: 0xf6f0e0, dark: 0xe8dfc8, light: 0xfdf9ee, edge: 0xd8ccae, seed: 7 });
+  txt(g, 'REVIEWS', 5, 6, { font: 'bold', color: RED });
+  starsM(g, 5, 17, e?.r1 ?? 0);
+  if (w >= 80) txt(g, (e?.r1 ?? 0).toFixed(1), w - 4, 17, { font: 'bold', color: INK, align: 'right' });
+  penLine(g, 4, 26, w - 4, PENCIL, 2);
+  let y = 29;
+  if (!list.length) {
+    const ex = (w >> 1) - 12, ey = y + 8; // an empty envelope, flap open, a cobweb strand
+    px(g, ex, ey, '#c8b088', 24, 15); px(g, ex + 1, ey + 1, '#e8d4a4', 22, 13);
+    for (let i = 0; i < 12; i++) { px(g, ex + i, ey + Math.round(i * 0.55), '#a88c5c'); px(g, ex + 23 - i, ey + Math.round(i * 0.55), '#a88c5c'); }
+    scribble(g, 8, ey + 20, w - 16, PENCIL, 3);
+    return c;
+  }
+  for (const it of list) {
+    const lh = 15;
+    if (y + lh > h - 3) break;
+    const [b, , l, ed] = LETTER_PAPER[it.i % 3];
+    const hex = (v) => '#' + v.toString(16).padStart(6, '0');
+    px(g, 5, y + 1, '#d8ccae', w - 9, lh); px(g, 4, y, hex(ed), w - 9, lh); px(g, 5, y + 1, hex(b), w - 11, lh - 2); px(g, 5, y + 1, hex(l), w - 11, 1);
+    for (let j = 1; j < lh - 1; j++) px(g, 5, y + j, (j >> 1) % 2 ? '#c84040' : '#3a5aa8', 2, 1);
+    const sN = it.r.s || 0;
+    for (let k = 0; k < 5; k++) { const sx = 9 + k * 4, on = k < sN; px(g, sx + 1, y + 3, on ? '#f0b828' : '#c8bca0'); px(g, sx, y + 4, on ? '#f0b828' : '#c8bca0', 3, 1); px(g, sx, y + 5, on ? '#a86a10' : '#a89c80'); px(g, sx + 2, y + 5, on ? '#a86a10' : '#a89c80'); }
+    px(g, w - 13, y + 2, STAMP_BG[it.i % 3], 7, 8); px(g, w - 12, y + 4, '#8a5a30', 5, 4); px(g, w - 11, y + 5, '#2a1a10'); px(g, w - 9, y + 5, '#2a1a10');
+    const col = sN >= 4 ? GREEN : sN <= 2 ? RED : INK;
+    scribble(g, 9, y + 9, w - 26, col, it.i * 3 + 1); scribble(g, 9, y + 12, Math.round((w - 26) * 0.6), col, it.i * 3 + 2);
+    y += lh + 2;
+  }
+  return c;
+}
+
+// [v38 v38desk] r2: his sleep z's at lights out (moonlit cream letters with a plum outline, hand-placed: a small z and a big Z)
+const ZZ = {
+  s: ['#####', '...#.', '..#..', '.#...', '#####'],
+  b: ['#######', '#....##', '....##.', '...##..', '..##...', '.##...#', '#######'],
+};
+export function paintZzz(big) {
+  const rows = ZZ[big ? 'b' : 's'], w = rows[0].length + 2, h = rows.length + 2;
+  const [c, g] = cv(w, h);
+  const at = (x, y) => rows[y]?.[x] === '#';
+  for (let y = -1; y <= rows.length; y++) for (let x = -1; x <= rows[0].length; x++) {
+    if (at(x, y)) { px(g, x + 1, y + 1, y < 1 ? '#ffffff' : y >= rows.length - 1 ? '#a8b4f0' : '#dfe4ff'); continue; }
+    if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) px(g, x + 1, y + 1, '#1a1430');
+  }
+  return c;
+}
+
+// [v38 v38desk] r2: the hover name as a little paper tag on a string, tied to the prop under it (script, 16 px caps at 1280)
+export function paintHoverTag(text) {
+  const tw0 = tw(text, 'script'), W = tw0 + 15, Hh = 18, tail = 4;
+  const [c, g] = cv(W, Hh + tail);
+  const O = '#2a1408', cut = (x, y) => (x + y < 3) || (x + (Hh - 1 - y) < 3); // clipped left corners, a luggage tag
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    if (cut(x, y)) continue;
+    const edge = y === 0 || y === Hh - 1 || x === W - 1 || cut(x - 1, y) || x === 0;
+    const col = edge ? O : y === 1 ? '#fff4d8' : y >= Hh - 3 ? '#d4b886' : x >= W - 2 ? '#dcc294' : '#f2e0b4';
+    px(g, x, y, col);
+  }
+  for (const [x, y] of [[4, 2], [9, 1], [W - 6, 2], [W - 12, Hh - 4], [7, Hh - 5]]) if (x > 2 && x < W - 2) px(g, x, y, '#e4cc98'); // paper fibre flecks
+  const hy = (Hh >> 1) - 2;
+  px(g, 3, hy, '#8a6a3a', 4, 4); px(g, 4, hy + 1, '#3a2418', 2, 2); px(g, 3, hy, '#c8a060'); // the eyelet
+  txt(g, text, 9, 5, { color: '#23305a' });
+  const sx = W >> 1; px(g, sx, Hh, '#3a2418', 1, tail); px(g, sx - 1, Hh + tail - 1, '#3a2418', 3, 1); // the string, down to the prop
+  return c;
+}
+
+// [v38 v38desk] r2: the moon shaft through the window at lights out, on the desk top: a hard two-step band running from the
+// window (top right) down across the desk to the left, its edges a fine 2 x 2 dither (never a coarse checker)
+export function paintMoonShaft(w, h) {
+  const [c, g] = cv(w, h);
+  const B = [[0, 2], [3, 1]]; // 2 x 2 Bayer
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w + (y / h) * 0.55; // a band slanting down to the left
+    const d = Math.abs(u - 0.78) * 2.2; // 0 at the band's spine
+    const t = B[y & 1][x & 1] / 4;
+    const a = d < 0.16 ? 0.24 : d < 0.3 ? 0.13 : d < 0.36 && t < 0.5 ? 0.13 : d < 0.42 && t < 0.25 ? 0.13 : 0;
+    if (a) { g.fillStyle = `rgba(196,212,255,${a})`; g.fillRect(x, y, 1, 1); }
+  }
   return c;
 }

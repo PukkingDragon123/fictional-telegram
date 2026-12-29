@@ -203,7 +203,7 @@ function paintLedgerPage(sp, side, H, po = {}) { // [v37 desk] po.paperOnly: the
       const ty = lineY(Math.max(i, 2)) + 3;
       penLine(g, PW - 52, ty - 4, X1, INK, 7);
       txt(g, 'total', X0 + 4, ty, { color: PENCIL });
-      txt(g, `+${fmt(e.inTotal)}`, X1, ty, { align: 'right', color: GREEN });
+      txt(g, e.inTotal ? `+${fmt(e.inTotal)}` : 'nil', X1, ty, { align: 'right', color: e.inTotal ? GREEN : PENCIL }); // [v38 v38desk] never '+0'
       if (e.golden) { star(g, X0, PH - 20, 1); txt(g, 'golden fish!', X0 + 15, PH - 18, { color: GOLD }); }
       else if (i <= 5) coffeeRing(g, PW - 44, PH - 40, 15, e.d || 1);
     } else {
@@ -216,7 +216,7 @@ function paintLedgerPage(sp, side, H, po = {}) { // [v37 desk] po.paperOnly: the
       let ty = lineY(Math.max(i, 2)) + 3;
       penLine(g, PW - 52, ty - 4, X1, INK, 9);
       txt(g, 'total', X0 + 4, ty, { color: PENCIL });
-      txt(g, `-${fmt(e.outTotal)}`, X1, ty, { align: 'right', color: RED });
+      txt(g, e.outTotal ? `-${fmt(e.outTotal)}` : 'nil', X1, ty, { align: 'right', color: e.outTotal ? RED : PENCIL }); // [v38 v38desk] never '-0'
       // NET, double-underlined and circled
       ty = Math.max(ty + 22, PH - 44);
       const net = e.net || 0, nc = net >= 0 ? GREEN : RED;

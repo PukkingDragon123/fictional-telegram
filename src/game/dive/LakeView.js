@@ -81,6 +81,7 @@ export class LakeView {
   // ------------------------------------------------------------------ flow
   enter({ x = LAKE.buoy.x, z = LAKE.buoy.z, instant = false } = {}) {
     const g = this.game;
+    this._dartMiss = null; // [v38 lake] the first sand tap of each visit flushes a sculpin
     const why = this.blocked();
     if (why) {
       if (why === 'closed') g.notify?.('Too dark to see the bottom now. Come back in the morning!', 'no');
@@ -392,7 +393,14 @@ export class LakeView {
     if (L.whisk) test(L.whisk.x, L.whisk.y, L.whisk.z, 'whiskers', true, 2.6);
     return best;
   }
-  fishName(id) { return id === 'whiskers' ? 'Old Whiskers' : SPECIES_BY_ID[id]?.name || id; }
+  // [v38 lake] the hover name agrees with the guide page a tap opens: a species not yet discovered is '???' there, so
+  // it is '???' here too (Old Whiskers is a legend everyone knows by name)
+  fishName(id) {
+    if (id === 'whiskers') return 'Old Whiskers';
+    const d = this.game?.state?.discovered;
+    const known = !d || (typeof d.has === 'function' ? d.has(id) : Array.isArray(d) ? d.includes(id) : true);
+    return known ? (SPECIES_BY_ID[id]?.name || id) : '???';
+  }
 
   bedHit(sx, sy) {
     const ray = this.rig.screenRay(sx, sy, this.game.renderer);
@@ -474,9 +482,19 @@ export class LakeView {
     if (!h) return;
     // a pebble dropped in: bubbles, a puff of silt, the fish bolt
     this.life?.bubble(h.x, h.y + 0.2, h.z, 7, 1);
-    this.life?.puffs?.add(h.x, h.y, h.z); // [v37 lake]
+    this.life?.puffs?.add(h.x, h.y, h.z, true); // [v37 lake] [v38 lake] the big billowing tap puff
     this.poke = { x: h.x, y: h.y + 1.4, z: h.z, t: 0.9 };
     g.audio?.play?.('dv_bubbles', { volume: 0.3, pitch: 0.9 + Math.random() * 0.3 });
+    g.audio?.play?.('dig_thud', { volume: 0.22, pitch: 0.55 }); // [v38 lake] a soft, muffled thud in the silt
+    // [v38 lake] now and then a sculpin hiding in the silt bolts out of the puff: always on the first tap of a visit
+    // (so it is found), then about one tap in three and never twice in a row
+    const first = this._dartMiss == null;
+    this._dartMiss = (this._dartMiss ?? 1) + 1;
+    if (this.life?.darters && (first || (this._dartMiss >= 2 && Math.random() < 0.4))) {
+      this._dartMiss = 0;
+      const a = Math.random() * Math.PI * 2;
+      this.life.darters.add(h.x + Math.cos(a) * 0.12, h.z + Math.sin(a) * 0.12, h.x, h.z);
+    }
   }
 
   /** [v37 lake] the surface point under a screen point */
@@ -684,7 +702,7 @@ export class LakeView {
     const rig = this.rig;
     if (this.state === 'sink') {
       const k = Math.min(1, T / T_SINK);
-      this.dip?.draw({ x: innerWidth / 2, y: innerHeight / 2, rings: -1, flood: 1, cov: 1 - ease(clamp(T / 0.62, 0, 1)), t: T + 1 });
+      this.dip?.draw({ x: innerWidth / 2, y: innerHeight / 2, rings: -1, flood: 1, cov: 1 - ease(clamp((T - 0.05) / 0.8, 0, 1)), t: T + 1, edge: 'top' }); // [v38 lake] (r1b) the surface sweeps up and away (in step with the cutaway clearing)
       this.cut.setCov(1 - ease(clamp((T - 0.1) / 0.85, 0, 1)));
       rig.goal.y = lerp(SURF + 0.5, AIM_Y, ease(clamp(T / 0.95, 0, 1)));
       rig.wuppGoal = lerp(this.wuppView * 0.45, this.wuppView, ease(clamp(T / 1.0, 0, 1)));
@@ -704,7 +722,7 @@ export class LakeView {
       this.cut.setCov(ease(clamp(T / 0.5, 0, 1)));
       rig.goal.y = lerp(AIM_Y, SURF + 0.5, ease(clamp(T / 0.6, 0, 1)));
       rig.wuppGoal = this.wuppView * 0.55;
-      this.dip?.draw({ x: innerWidth / 2, y: innerHeight / 2, rings: -1, flood: 1, cov: ease(clamp((T - 0.3) / 0.4, 0, 1)), t: T });
+      this.dip?.draw({ x: innerWidth / 2, y: innerHeight / 2, rings: -1, flood: 1, cov: ease(clamp((T - 0.3) / 0.4, 0, 1)), t: T, bub: 0.3 + (T / T_RISE) * 0.75, edge: 'top' }); // [v38 lake] (r1b) edge // [v38 lake] the bubbles rise with you
       if (k >= 1) { this.swapOut(); return; }
     }
     if (this.state === 'view') {
@@ -747,7 +765,7 @@ export class LakeView {
   surfaceFrame() {
     const g = this.game, T = this.t;
     const p = g.rig.worldToScreen(_v.set(this.at.x, WATER_Y, this.at.z), g.renderer);
-    this.dip?.draw({ x: p.x, y: p.y, rings: T * 0.9, flood: 1, cov: 1 - ease(clamp(T / (T_SURF * 0.8), 0, 1)), t: T });
+    this.dip?.draw({ x: p.x, y: p.y, rings: T * 0.9, flood: 1, cov: 1 - ease(clamp(T / (T_SURF * 0.8), 0, 1)), t: T, bub: 1.05 + T * 2.2, edge: 'bottom' }); // [v38 lake] [v38 lake] (r1b) the surface drops away
     if (T >= T_SURF) this.finish();
   }
 

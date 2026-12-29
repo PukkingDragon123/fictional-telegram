@@ -304,7 +304,9 @@ export class Shadows {
 }
 
 // ------------------------------------------------------------------ silt puffs (3 frames)
-const PUFF_FR = [[5, 4], [9, 6], [13, 8]];
+// [v38 lake] two kinds: the small trail puffs a crayfish or a lurker kicks up (aFrame 0..2), and the big tap puff
+// (aFrame 10..13): a cartoon silt cloud of overlapping lobes that billows out over 4 frames (about 3-4x the old
+// puff), a lit crown on each lobe toward the sun, a shaded underside, a dark 1-texel rim, then breaks into crumbs
 const PUFF_VERT = /* glsl */ `
 attribute float aFrame;
 varying vec2 vUv;
@@ -312,8 +314,9 @@ varying float vFrame;
 varying vec3 vWp;
 void main() {
   vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  float w = aFrame < 0.5 ? 10.0 : aFrame < 1.5 ? 18.0 : 26.0; // [v37 lake] (fixer) twice the texels at half the size
-  float h = aFrame < 0.5 ? 8.0 : aFrame < 1.5 ? 12.0 : 16.0;
+  float w, h;
+  if (aFrame > 9.5) { float f = aFrame - 10.0; w = f < 0.5 ? 24.0 : f < 1.5 ? 40.0 : f < 2.5 ? 54.0 : 60.0; h = f < 0.5 ? 16.0 : f < 1.5 ? 26.0 : f < 2.5 ? 34.0 : 38.0; }
+  else { w = aFrame < 0.5 ? 10.0 : aFrame < 1.5 ? 18.0 : 26.0; h = aFrame < 0.5 ? 8.0 : aFrame < 1.5 ? 12.0 : 16.0; } // [v37 lake] (fixer) twice the texels at half the size
   c.xy += position.xy * vec2(w, h) * 0.025;
   vUv = uv * vec2(w, h);
   vFrame = aFrame;
@@ -325,18 +328,57 @@ ${LAKE_FRAG_HEAD}
 varying vec2 vUv;
 varying float vFrame;
 varying vec3 vWp;
+// one lobe of the big cloud: keeps the nearest boundary (sdf) and the lobe the texel sits deepest in
+void lobe(vec2 p, vec2 c, float r, inout float sd, inout vec3 best) {
+  float d = length(p - c) - r;
+  sd = min(sd, d);
+  if (d / r < best.z) best = vec3(p - c, d / r);
+}
 void main() {
   if (vFrame < -0.5) discard;
-  float w = vFrame < 0.5 ? 10.0 : vFrame < 1.5 ? 18.0 : 26.0;
-  float h = vFrame < 0.5 ? 8.0 : vFrame < 1.5 ? 12.0 : 16.0;
-  vec2 t = floor(vUv);
-  vec2 q = (t + 0.5 - vec2(w, h) * 0.5) / (vec2(w, h) * 0.5);
-  float r = length(q) + (lwHash(t + vFrame * 13.0) - 0.5) * 0.35;
-  if (r > 1.0) discard;
-  // [v37 lake] a cartoon silt cloud: a dark 1-texel rim, a pale lit crown, a shaded underside; the last frame
-  // breaks up into a 50% checker as it settles (the earlier frames are solid, so the puff reads on dithered sand)
-  if (vFrame > 1.5 && lwHash(floor(t / 2.0) + 7.0) < 0.5) discard; // [v37 lake] (fixer) breaks into crumbs, not a checker
-  vec3 c = r > 0.78 ? ${glc('#7a6a4a')} : (q.y > 0.05 ? ${glc('#f4ead0')} : ${glc('#cdbd92')});
+  vec3 c;
+  if (vFrame > 9.5) {
+    float f = vFrame - 10.0;
+    float w = f < 0.5 ? 24.0 : f < 1.5 ? 40.0 : f < 2.5 ? 54.0 : 60.0;
+    float h = f < 0.5 ? 16.0 : f < 1.5 ? 26.0 : f < 2.5 ? 34.0 : 38.0;
+    vec2 t = floor(vUv);
+    vec2 p = t + 0.5 - vec2(w * 0.5, h * 0.5);
+    float sd = 99.0;
+    vec3 best = vec3(0.0, 0.0, 9.0);
+    if (f < 0.5) {
+      lobe(p, vec2(0.0, -1.0), 7.0, sd, best); lobe(p, vec2(-6.0, -3.0), 5.0, sd, best); lobe(p, vec2(6.0, -3.0), 5.0, sd, best); lobe(p, vec2(-2.0, 3.0), 4.0, sd, best);
+    } else if (f < 1.5) {
+      lobe(p, vec2(0.0, 2.0), 10.0, sd, best); lobe(p, vec2(-11.0, -3.0), 8.0, sd, best); lobe(p, vec2(11.0, -2.0), 8.0, sd, best);
+      lobe(p, vec2(-4.0, -7.0), 6.0, sd, best); lobe(p, vec2(6.0, -8.0), 5.0, sd, best); lobe(p, vec2(5.0, 8.0), 4.0, sd, best);
+    } else {
+      float g = f < 2.5 ? 1.0 : 1.08;
+      lobe(p, vec2(0.0, 4.0) * g, 12.0 * g, sd, best); lobe(p, vec2(-15.0, 0.0) * g, 9.0 * g, sd, best); lobe(p, vec2(15.0, 1.0) * g, 9.0 * g, sd, best);
+      lobe(p, vec2(-6.0, -9.0) * g, 8.0 * g, sd, best); lobe(p, vec2(8.0, -10.0) * g, 7.0 * g, sd, best);
+      lobe(p, vec2(-21.0, -7.0) * g, 4.5 * g, sd, best); lobe(p, vec2(21.0, -6.0) * g, 4.5 * g, sd, best); lobe(p, vec2(-5.0, 13.0) * g, 5.0 * g, sd, best);
+    }
+    if (sd > 0.0) discard;
+    // the last frame settles: it breaks up into 2x2 crumbs from the rim inward
+    if (f > 2.5 && lwHash(floor(t / 2.0) + 7.0) < 0.35 + (sd + 6.0) * 0.06) discard;
+    vec2 q = best.xy / max(1.0, (best.z + 1.0) * 10.0);
+    float lit = dot(normalize(best.xy + 0.001), vec2(-0.55, 0.83)) * (best.z + 1.0);
+    if (sd > -1.2) c = ${glc('#7a6446')}; // the rim
+    else if (lit > 0.42) c = ${glc('#fff4dc')}; // the lit crown
+    else if (lit > 0.12) c = ${glc('#eadcb6')};
+    else if (lit < -0.5) c = ${glc('#a8946a')}; // the underside
+    else c = ${glc('#cdbb90')};
+    if (sd > -2.2 && sd <= -1.2 && lit < -0.2) c = ${glc('#8c7852')};
+  } else {
+    float w = vFrame < 0.5 ? 10.0 : vFrame < 1.5 ? 18.0 : 26.0;
+    float h = vFrame < 0.5 ? 8.0 : vFrame < 1.5 ? 12.0 : 16.0;
+    vec2 t = floor(vUv);
+    vec2 q = (t + 0.5 - vec2(w, h) * 0.5) / (vec2(w, h) * 0.5);
+    float r = length(q) + (lwHash(t + vFrame * 13.0) - 0.5) * 0.35;
+    if (r > 1.0) discard;
+    // [v37 lake] a cartoon silt cloud: a dark 1-texel rim, a pale lit crown, a shaded underside; the last frame
+    // breaks up into crumbs as it settles (the earlier frames are solid, so the puff reads on dithered sand)
+    if (vFrame > 1.5 && lwHash(floor(t / 2.0) + 7.0) < 0.5) discard; // [v37 lake] (fixer) breaks into crumbs, not a checker
+    c = r > 0.78 ? ${glc('#7a6a4a')} : (q.y > 0.05 ? ${glc('#f4ead0')} : ${glc('#cdbd92')});
+  }
   c *= lwIrr(vec3(0.0, 1.0, 0.0), 1.0) * 1.15;
   c = lakeWater(c, vWp, vec3(0.0, 0.0, 1.0));
   gl_FragColor = vec4(c, 1.0);
@@ -352,24 +394,27 @@ export class Puffs {
     this.mesh = new THREE.InstancedMesh(g, this.mat, N);
     this.mesh.frustumCulled = false;
     parent.add(this.mesh);
-    this.list = Array.from({ length: N }, () => ({ t: -1, x: 0, y: 0, z: 0 }));
+    this.list = Array.from({ length: N }, () => ({ t: -1, x: 0, y: 0, z: 0, big: false }));
     this.N = N;
     this._m = new THREE.Matrix4();
     this.k = 0;
   }
-  add(x, y, z) {
+  /** a puff of silt; big: the tap puff (billows out over 4 frames, ~1.1 s) */
+  add(x, y, z, big = false) {
     const p = this.list[this.k++ % this.N];
-    p.t = 0; p.x = x; p.y = y + 0.12; p.z = z;
+    p.t = 0; p.x = x; p.y = y + (big ? 0.3 : 0.12); p.z = z; p.big = big;
   }
   update(dt) {
     let dirty = false;
     this.list.forEach((p, i) => {
       if (p.t < 0) { if (this.frame.array[i] !== -1) { this.frame.array[i] = -1; dirty = true; } return; }
       p.t += dt;
-      const f = p.t < 0.16 ? 0 : p.t < 0.38 ? 1 : p.t < 0.7 ? 2 : -1;
+      let f;
+      if (p.big) f = p.t < 0.12 ? 10 : p.t < 0.32 ? 11 : p.t < 0.7 ? 12 : p.t < 1.15 ? 13 : -1;
+      else f = p.t < 0.16 ? 0 : p.t < 0.38 ? 1 : p.t < 0.7 ? 2 : -1;
       if (f < 0) p.t = -1;
       this.frame.array[i] = f;
-      p.y += dt * 0.15;
+      p.y += dt * (p.big ? 0.32 : 0.15);
       this._m.makeTranslation(p.x, p.y, p.z);
       this.mesh.setMatrixAt(i, this._m);
       dirty = true;
@@ -377,6 +422,94 @@ export class Puffs {
     if (dirty) { this.frame.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
   }
   dispose() { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.mesh.dispose?.(); }
+}
+
+// ------------------------------------------------------------------ [v38 lake] a sculpin scared out of the silt
+// A tap on the sand now and then flushes a mottled sculpin that was lying hidden: it bursts out of the puff, darts
+// off low over the bed (ease-out, a little zig), sits a moment with its fins spread, then settles back into the
+// silt (three dithered steps). A flat pixel sprite on the bed (painted on a canvas, nearest filtered).
+const SCULPIN_ROWS = [
+  '.......ooo.......',
+  '......oPpPo......',
+  '.o...oPpPpPooooo.',
+  'oTo.oobllbbblbEbo',
+  'oTTobBbbBbbbBbbbo',
+  'oTo.oobbbbBbbbEbo',
+  '.o...oPpPpPooooo.',
+  '......oPpPo......',
+  '.......ooo.......',
+];
+const SCULPIN_PAL = { o: '#2e1e12', T: '#8a6a40', b: '#a08050', B: '#5a4024', l: '#d4b478', E: '#120e08', P: '#6e5030', p: '#c09a62' };
+let SCULPIN_TEX = null;
+function sculpinTex() {
+  if (SCULPIN_TEX) return SCULPIN_TEX;
+  const W = SCULPIN_ROWS[0].length, H = SCULPIN_ROWS.length;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  SCULPIN_ROWS.forEach((r, j) => [...r].forEach((ch, i) => { if (SCULPIN_PAL[ch]) { x.fillStyle = SCULPIN_PAL[ch]; x.fillRect(i, j, 1, 1); } }));
+  x.fillStyle = '#f0e8d0'; x.fillRect(15, 3, 1, 1); // the eye's glint
+  SCULPIN_TEX = pixTex(cv);
+  return SCULPIN_TEX;
+}
+const DART_VERT = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vWp;
+void main() {
+  vUv = uv;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWp = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const DART_FRAG = /* glsl */ `
+${LAKE_FRAG_HEAD}
+uniform sampler2D uMap;
+uniform float uFade;
+varying vec2 vUv;
+varying vec3 vWp;
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  if (t.a < 0.5) discard;
+  if (uFade < 0.99 && lwBay(gl_FragCoord.xy) >= uFade) discard;
+  vec3 c = t.rgb * lwIrr(vec3(0.0, 1.0, 0.0), 1.0) * 1.05;
+  c = lakeWater(c, vWp, vec3(0.0, 1.0, 0.0));
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
+export class Darters {
+  constructor(parent, UW, bedH) {
+    this.bedH = bedH;
+    this.list = [];
+    this.parent = parent;
+    this.UW = UW;
+    this.geo = new THREE.PlaneGeometry(17 * 0.05, 9 * 0.05); // 2 texels a sprite pixel (as the pondweed leaves): it must read on the sand
+    this.geo.rotateX(-Math.PI / 2);
+  }
+  /** flush a sculpin at (x, z), darting away from (fx, fz) */
+  add(x, z, fx = x - 1, fz = z) {
+    const mat = new THREE.ShaderMaterial({ vertexShader: DART_VERT, fragmentShader: DART_FRAG, uniforms: { uTime: this.UW.uTime, uSurf: this.UW.uSurf, uCur: LW.uCur, uSun: LW.uSun, uMap: { value: sculpinTex() }, uFade: { value: 1 } } });
+    const m = new THREE.Mesh(this.geo, mat);
+    m.frustumCulled = false;
+    let a = Math.atan2(z - fz, x - fx) + (Math.random() - 0.5) * 1.2;
+    const D = 1.1 + Math.random() * 0.6;
+    this.parent.add(m);
+    this.list.push({ m, mat, t: 0, x0: x, z0: z, a, D, zig: (Math.random() < 0.5 ? -1 : 1) });
+  }
+  update(dt) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const d = this.list[i];
+      d.t += dt;
+      const k = Math.min(1, d.t / 0.5), e = 1 - (1 - k) * (1 - k) * (1 - k);
+      const side = Math.sin(k * Math.PI) * 0.18 * d.zig;
+      const x = d.x0 + Math.cos(d.a) * d.D * e - Math.sin(d.a) * side, z = d.z0 + Math.sin(d.a) * d.D * e + Math.cos(d.a) * side;
+      const head = d.a + Math.cos(k * Math.PI) * 0.35 * d.zig * (k < 1 ? 1 : 0);
+      d.m.position.set(x, this.bedH(x, z) + 0.06 + (k < 1 ? Math.sin(k * Math.PI) * 0.12 : 0), z);
+      d.m.rotation.y = -head;
+      const fade = d.t < 3.2 ? 1 : d.t < 3.4 ? 0.66 : d.t < 3.6 ? 0.33 : 0;
+      d.mat.uniforms.uFade.value = fade;
+      if (fade <= 0) { d.m.removeFromParent(); d.mat.dispose(); this.list.splice(i, 1); }
+    }
+  }
+  dispose() { for (const d of this.list) { d.m.removeFromParent(); d.mat.dispose(); } this.list.length = 0; this.geo.dispose(); }
 }
 
 // ------------------------------------------------------------------ surface rings

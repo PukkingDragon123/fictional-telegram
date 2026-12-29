@@ -47,6 +47,10 @@ uniform vec2 uSun;
 
 /** helpers + lakeWater(); needs uTime, uSurf, uCur, uSun declared */
 export const LAKE_FUNCS = /* glsl */ `
+#ifdef LW_BED
+float gLwY = 0.0; // [v38 lake] the bed: the height its depth band is cut at (a wall: its shelf's top)
+float gLwWall = 0.0; // [v38 lake] the bed: 1 on a wall (painted shelves; no band wander there)
+#endif
 float lwB(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
 float lwBay(vec2 a) { return lwB(0.5 * a) * 0.25 + lwB(a); }
 float lwHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -99,19 +103,25 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
   // [v37 lake] (fixer) on the Deep Hole's walls the bands crowd together: there the seams wander up to half a
   // band, so the wall reads as slumped silt and shelves, not quarry terraces
   wn *= 1.0 + 1.1 * (1.0 - clamp(N.y * 1.25 - 0.2, 0.0, 1.0)); // [v37 lake] (fix2) 2.2 drew wide wavy contour bands
+  wn *= 1.0 - gLwWall; // [v38 lake] on a wall the band changes exactly at a shelf's lip
 #endif
   // [v37 lake] (fixer) the seam is ragged in world-space clumps (a screen Bayer made checkerboard strips where
   // the bed is nearly flat and the seam is wide)
   vec2 sT = floor(wp.xz / 0.025);
   float sd = (lwVN(sT * 0.22) - 0.5) * 0.34 + (lwHash(sT) - 0.5) * 0.1;
+#ifdef LW_BED
+  sd *= 1.0 - gLwWall;
+#endif
   float bi = lwBand(max(wd + wn + sd, 0.0), 0.5);
   vec3 add = vec3(0.0);
   float cmul = 1.0;
+  float gCm = 0.0; // [v38 lake] the caustic is in the jade middle
+  float gMx = 0.0; // [v38 lake] (r1b) how much of the jade under a caustic line turns gold (added light alone went lime)
 #ifndef LW_NOCAUS
   if (N.y > 0.66) { // [v37 lake] (spec .2) steep faces get no net: on a slope the xz net stretches into streaks
     // [v37 lake] (fix2) strong in the shallows, softer through the jade middle, and NONE from band 4 down or below the
     // Deep Hole's rim (by the raw depth, so no band-seam wander can carry the net onto the deep floor or the barge)
-    float k = bi < 1.5 ? 1.0 : bi < 2.5 ? 0.85 : bi < 3.5 ? 0.55 : 0.0;
+    float k = bi < 1.5 ? 1.0 : bi < 2.5 ? 0.95 : bi < 3.5 ? 0.85 : 0.0; // [v38 lake] the net holds through the jade middle
     if (wd > 7.1) k = 0.0;
     if (k > 0.0) {
       vec2 P = floor((wp.xz + uSun * wd) / 0.025) * 0.025 + 0.0125; // [v37 lake] (fixer) one texel = one pixel
@@ -121,9 +131,14 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
       // one unbroken crack pattern
       float wv = lwVN(P * 0.9 + vec2(uTime * 0.16, -uTime * 0.11));
       float cw = max(0.0, wv - 0.28) * 0.06;
+      // [v38 lake] through the jade the lines are wider (2-3 texels) and gold, not a pale green: less of the light goes
+      // into brightening the sand (which the band's hue swap turned mint) and more into the gold itself
+      float mid = bi > 1.5 ? 1.0 : 0.0;
+      cw *= 1.0 + 0.75 * mid;
+      gCm = mid;
       // two hard golds: a core and a deeper gold edge (the sand under them brightens too, so it stays warm)
-      if (e < 0.0 || e < cw * 0.42) { cmul = 1.0 + 0.28 * k * up; add = ${glc('#ffd86a')} * 0.3 * k * up; }
-      else if (e < cw) { cmul = 1.0 + 0.12 * k * up; add = ${glc('#e0b04a')} * 0.16 * k * up; }
+      if (e < 0.0 || e < cw * 0.42) { cmul = 1.0 + (0.28 - 0.16 * mid) * k * up; add = ${glc('#ffd86a')} * (0.3 + 0.2 * mid) * k * up; gMx = 0.62 * mid * k * up; }
+      else if (e < cw) { cmul = 1.0 + (0.12 - 0.08 * mid) * k * up; add = ${glc('#e0b04a')} * (0.16 + 0.12 * mid) * k * up; gMx = 0.42 * mid * k * up; }
       else cmul = mix(1.0, 0.93, k);
     }
   }
@@ -135,6 +150,22 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
 #endif
   vec3 tn = lwTint(bi);
   float sk = lwScK(bi);
+  float hwK = 1.0;
+  float dfl = 0.0; // [v38 lake] (r1b) split-tone weight: the darks of the deep floor and lower walls go navy-teal
+#ifdef LW_BED
+  // [v38 lake] the Deep Hole's floor: warm umber silt and its litter seen through deep water (a half-grey tint, a
+  // little of the band's hue, less scatter, lifted) instead of an empty navy night sky; the walls keep the full bands
+  // [v38 lake] (r1b) lifted a step more and split-toned (below): lights stay warm umber, shadows sink to navy-teal,
+  // so it reads as a lakebed deep under water, not dry forest dirt
+  float fk = gLwWall < 0.5 && N.y > 0.6 && wp.x > 9.5 ? clamp((wd + (lwVN(wp.xz * 0.8) - 0.5) * 0.4 - 6.45) / 1.0, 0.0, 1.0) : 0.0;
+  fk = floor(fk * 3.0 + 0.35) / 3.0; // [v38 lake] (r1b) in three steps with depth, like the lower walls (a ledge high on the wall no longer jumps to the floor's umber)
+  if (fk > 0.0) { tn = mix(tn, mix(tn, vec3(dot(tn, vec3(0.3333))), 0.8) * vec3(2.4, 2.4, 2.45), fk); sk *= 1.0 - 0.7 * fk; hwK = 1.0 - 0.9 * fk; dfl = fk; }
+  // [v38 lake] the lower walls step down toward it (teal-slate, not a navy moat ringing a warm floor)
+  else if (gLwWall > 0.5 && wd > 5.0) { float dk = clamp((wd - 5.75) / 1.2, 0.0, 1.0); dk = floor(dk * 3.0 + 0.35) / 3.0; tn = mix(tn, vec3(dot(tn, vec3(0.3333))), 0.75 * dk) * (1.0 + 0.9 * dk); sk *= 1.0 - 0.6 * dk; hwK = 1.0 - 0.7 * dk; dfl = dk * 0.85; } // [v38 lake] (r1b) three steps toward the floor's umber (a hard navy-to-umber seam read as a pasted slab)
+  // [v38 lake] (r1b) the upper walls: less of the band's hue (it painted them one flat saturated teal), so the bank's
+  // ledges and mottles keep their value steps
+  else if (gLwWall > 0.5) { hwK = 0.62; sk *= 0.7; tn = mix(tn, vec3(dot(tn, vec3(0.3333))), 0.3) * 1.12; }
+#endif
 #ifdef LW_WARM
   // [v37 lake] (fixer) stone and old wood keep their warm under-ramp: the band dims them (a half-grey tint), a
   // little hue, less scatter, so in the Deep Hole they sink to umber-navy, never cyan plastic
@@ -157,7 +188,7 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
   float lk = lum / 0.3;
   if (bi > 3.5) lk = min(lk, 0.7);
   vec3 c2 = lwHue(bi) * lk * tn;
-  float hw = lwHueW(bi);
+  float hw = lwHueW(bi) * hwK;
 #ifdef LW_WARM
   hw *= 0.3;
 #endif
@@ -165,8 +196,16 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
   hw *= 0.22;
 #endif
   col = mix(c1, c2, hw);
-  col += add * sqrt(tn); // the caustic light keeps its gold, only lightly tinted by the band
+  col += add * mix(sqrt(tn), vec3(1.0), 0.6 * gCm); // the caustic light keeps its gold, only lightly tinted by the band
+  col = mix(col, gMx > 0.5 ? ${glc('#f6cc58')} : ${glc('#d8a83e')}, gMx); // [v38 lake] (r1b) a true gold line through the jade
   col = mix(col, lwScat(bi), sk);
+  // [v38 lake] (r1b) the split tone: a dark keeps its value but takes the deep water's navy-teal hue (two steps, so it
+  // stays a hard pixel ramp, never a smooth wash)
+  if (dfl > 0.0) {
+    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float w = l < 0.03 ? 0.85 : l < 0.055 ? 0.45 : l < 0.085 ? 0.22 : 0.0;
+    col = mix(col, ${glc('#2a4660')} * (l / 0.0572), w * dfl);
+  }
   return col;
 }
 `;

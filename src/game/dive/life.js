@@ -14,7 +14,7 @@ import { uwMat, UW, SURF, X0, X1, DEEP_X } from '../../entities/diveScene.js';
 import { FV, VS, pixTex } from '../../entities/critterKit.js';
 import { VoxelModel } from '../../core/voxel.js';
 import { VoxFishPack } from './voxFish.js'; // [v37 lake]
-import { Shadows, Puffs, Rings, Striders } from './lakeFx.js'; // [v37 lake]
+import { Shadows, Puffs, Rings, Striders, Darters } from './lakeFx.js'; // [v37 lake] [v38 lake] Darters
 import { LW, LAKE_FRAG_HEAD, glc, curDir } from '../../entities/lake/lakeWater.js'; // [v37 lake]
 
 const { sin, cos, abs, max, min, PI, atan2, hypot, floor } = Math;
@@ -346,6 +346,7 @@ export class DiveLife {
       // [v37 lake] shadows, silt puffs, surface rings, water striders, vent bubble columns
       this.shadows = new Shadows(this.group, S.bedH, { UW }); // [v37 lake] (fix2)
       this.puffs = new Puffs(this.group, UW);
+      this.darters = new Darters(this.group, UW, S.bedH); // [v38 lake] a sculpin flushed out of the silt by a tap
       this.rings = new Rings(this.group, SURF);
       this.striders = new Striders(this.group, SURF, { x0: -24, x1: 6, z0: -6, z1: 6 });
       const more = [[-9.2, -1.6], [-6.4, 1.4], [-1.2, -2.8], [-19.5, 1.6], [7.6, 0.2], [1.8, 2.2], [-12.6, 2.6]].map(([x, z]) => ({ x, y: S.bedH(x, z), z }));
@@ -563,6 +564,7 @@ export class DiveLife {
   lakeFx(dt) {
     const S = this.S, Sh = this.shadows;
     this.puffs.update(dt);
+    this.darters?.update(dt); // [v38 lake]
     this.rings.update(dt);
     this.striders.update(dt, (this.viewWupp || 0) > 0.04);
     Sh.begin();
@@ -596,7 +598,7 @@ export class DiveLife {
   }
 
   dispose() {
-    try { this.shadows?.dispose(); this.puffs?.dispose(); this.rings?.dispose(); this.striders?.dispose(); } catch { /* ignore */ } // [v37 lake]
+    try { this.shadows?.dispose(); this.puffs?.dispose(); this.darters?.dispose(); this.rings?.dispose(); this.striders?.dispose(); } catch { /* ignore */ } // [v37 lake]
     for (const s of this.schools) s.pack.dispose();
     this.motes?.geometry.dispose(); this.motes?.material.dispose();
     for (const L of this.lurk) L.pack.dispose();

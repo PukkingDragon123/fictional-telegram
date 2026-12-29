@@ -38,10 +38,12 @@ vec3 lwBend(vec3 wp, vec3 base, float s, float len, float ph, float stiff, out f
   wp.xz += cd * lean + cr * wave;
   wp.y -= lean * 0.35;
   // [v37 lake] (fixer) the hand parts the meadow: a wider, stronger bow (eased), whatever the blade's height
-  vec3 dd = wp - uPush.xyz;
+  // [v38 lake] the whole blade bows by one direction and one strength, taken from its root (per-vertex directions
+  // flipped across the cursor and crumpled the blade into kinks); the bow grows smoothly up the blade
+  vec3 dd = base - uPush.xyz;
   float near = clamp(1.0 - length(dd.xz) / uPush.w, 0.0, 1.0) * step(abs(dd.y), 7.0);
   near = near * (2.0 - near);
-  wp.xz += normalize(dd.xz + vec2(1e-4)) * near * s * 1.05;
+  wp.xz += normalize(dd.xz + vec2(1e-4, 0.0)) * near * s * (0.35 + 0.65 * s) * 1.25;
   float top = uSurf - 0.05;
   isFlat = 0.0;
   if (wp.y > top) {
@@ -263,23 +265,33 @@ function scatter(R, n, box, gap, ok, tries = 40) {
 }
 
 // ------------------------------------------------------------------ (b) pondweed rosettes
-const LEAF_W = 7, LEAF_H = 16;
+const LEAF_W = 9, LEAF_H = 18; // [v38 lake] a 1-texel margin round the 7 x 16 leaf (the floating leaf's meniscus)
 function leafAtlas() {
-  // two leaves: green and bronze, 7 x 16 texels each: outline, midrib, two vein pairs, three tones
+  // two leaves: green and the floating top leaf, 7 x 16 texels each: outline, midrib, two vein pairs, three tones
+  // [v38 lake] the top leaf is a calm olive-bronze (#8a7a3a / #a8823a), not orange: it was the loudest colour in the
+  // scene and read as autumn leaves; it lies flat on the surface with a pale 1-texel meniscus ring round it
   const c = document.createElement('canvas');
   c.width = LEAF_W * 2; c.height = LEAF_H;
   const x = c.getContext('2d');
   const G = ['#2a4a22', '#3e6a2a', '#5e8c34', '#8ab44a', '#b4d06a'];
-  const B = ['#5a3418', '#a4602e', '#d0943e', '#f0c870', '#f8e0a0'];
+  const B = ['#3e3a1a', '#6a5e28', '#8a7a3a', '#a8823a', '#c4a45a'];
   // half-widths down the leaf (from the stem end to the tip): a lanceolate blade
   const HW = [0.6, 1.2, 1.8, 2.3, 2.7, 3.0, 3.1, 3.1, 3.0, 2.8, 2.5, 2.1, 1.7, 1.2, 0.8, 0.4];
   [G, B].forEach((P, li) => {
     const ox = li * LEAF_W;
-    for (let j = 0; j < LEAF_H; j++) {
-      const hw = HW[j];
-      for (let i = 0; i < LEAF_W; i++) {
-        const dx = i - 3;
-        if (abs(dx) > hw + 0.25) continue;
+    for (let jj = 0; jj < LEAF_H; jj++) {
+      const j = jj - 1;
+      const hw = j >= 0 && j < 16 ? HW[j] : -1;
+      for (let ii = 0; ii < LEAF_W; ii++) {
+        const dx = ii - 4;
+        if (abs(dx) > hw + 0.25) {
+          // the meniscus: the water's skin pulled up round the floating leaf (a pale ring, broken here and there)
+          if (li === 1) {
+            const near = [-1, 0, 1].some((o) => { const jn = j + o; const h2 = jn >= 0 && jn < 16 ? HW[jn] : -1; return h2 >= 0 && abs(dx) <= h2 + 1.25; });
+            if (near && ((ii * 7 + jj * 3) % 3) !== 0) { x.fillStyle = '#9cc2ae'; x.fillRect(ox + ii, jj, 1, 1); }
+          }
+          continue;
+        }
         let col;
         const edge = abs(dx) > hw - 0.9;
         if (edge) col = P[0];
@@ -291,7 +303,7 @@ function leafAtlas() {
           if (dx < 0 && abs(dx) === 1 && (j & 3) === 1) col = P[4];
         }
         x.fillStyle = col;
-        x.fillRect(ox + i, j, 1, 1);
+        x.fillRect(ox + ii, jj, 1, 1);
       }
     }
   });
@@ -383,7 +395,7 @@ function pondweedGeometry(plants, R, SURF) {
     for (let i = 0; i < nL; i++) {
       a += 137.5 * PI / 180;
       const s = 0.16 + (i / (nL - 1)) * 0.84;
-      const top = i >= nL - 2, bronze = i >= nL - 4;
+      const top = i >= nL - 2, bronze = top; // [v38 lake] only the floating top leaves are bronze
       const L = LEAF_H * 0.05 * (top ? 1.15 : 0.8 + R() * 0.3), W = LEAF_W * 0.05;
       const tilt = top ? 0.02 : 0.35 + R() * 0.35; // radians up from horizontal
       const dx = cos(a), dz = sin(a);

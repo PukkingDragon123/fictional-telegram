@@ -240,47 +240,97 @@ export class DipOverlay {
    * flood: radius 0..1 of the dithered water disc (1 = the whole screen); cov 0..1 overall
    * coverage (1 = every pixel inside the disc, 0 = none, for the drain); t: time (s)
    */
-  draw({ x, y, rings = -1, flood = 0, cov = 1, t = 0 }) {
-    // [v37 lake] (fixer) hand-drawn water, not a checker: a solid pool in three concentric tones with a wobbly
-    // foam lip, dashed ripple arcs rolling out, a splash crown and thrown droplets at the start; as it clears
-    // (cov 1 -> 0) bubbles open holes in it (each with a foam rim) until the lake shows through
+  draw({ x, y, rings = -1, flood = 0, cov = 1, t = 0, bub = null, edge = null }) {
+    // [v38 lake] pixel-art water over the live scene, not flat vector shapes; a curtain of hand-shaded bubbles rises
+    // through it (a lit rim top-left, a dark rim bottom-right, a see-through checker body, a highlight crescent and a
+    // glint) and carries on up off the screen as the water clears.
+    // [v38 lake] (r1b) the water is a wall of horizontal swell: stepped tones lighter toward the surface (the top of
+    // the screen), wavy bright streaks broken into dashes, never noise blobs (they read as camouflage). It arrives
+    // as a pool spreading from the entry (a broken foam rim) and leaves as a waterline sweeping across the screen:
+    // edge 'top' = water above the line (sinking: the surface passes up and away), 'bottom' = water below it
+    // (rising out: the surface drops away); cov is the share of the screen still under water.
     const B = this.buf, s = this.s, W = B.w, H = B.h, D = B.data;
     D.fill(0);
     const cx = x / s, cy = y / s;
     const Rmax = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy) / 0.62) + 4;
     const Rf = flood * Rmax;
     if (Rf > 0 && cov > 0) {
-      if (!this.holes || this.holes.w !== W || this.holes.h !== H) {
-        let q = 7;
-        const R = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
-        const list = [];
-        for (let k = 0; k < 44; k++) list.push({ x: R() * W, y: R() * H, d: R() * 0.55, k: 0.16 + R() * 0.2 });
-        this.holes = { w: W, h: H, list };
-      }
-      const open = 1 - cov;
-      const act = [];
-      for (const h of this.holes.list) if (open > h.d) act.push({ x: h.x, y: h.y, r: (open - h.d) * h.k * Rmax * 1.5 });
-      const rip = [];
-      for (let k = 0; k < 5; k++) rip.push(((t * 26 + k * Rmax / 5) % Rmax));
+      const hsh = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const radial = !edge;
+      const lineY = edge === 'bottom' ? H * (1 - cov) : H * cov;
       for (let j = 0; j < H; j++) {
         const dy = (j - cy) / 0.62;
         for (let i = 0; i < W; i++) {
-          const dx = i - cx, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-          const wob = Math.sin(a * 7 + t * 5) * 1.3 + Math.sin(a * 13 - t * 3) * 0.6;
-          if (d > Rf + wob) continue;
-          let hd = 1e9;
-          for (const h of act) { const q = Math.hypot(i - h.x, j - h.y) - h.r; if (q < hd) hd = q; }
-          if (hd < 0) continue;
-          const dn = d / Rmax + Math.sin(a * 5 + t) * 0.02;
-          let c = dn < 0.3 ? WC.lite : dn < 0.62 ? WC.mid : WC.deep;
-          for (let k = 0; k < rip.length; k++) {
-            if (Math.abs(d - rip[k]) < 0.7 && Math.sin(a * 9 + k * 2.1 + d * 0.05) > 0.15) { c = WC.ring1; break; }
+          // inside the water? (a wobbly disc, or one side of a wobbly waterline) and how far from its edge
+          let din;
+          if (radial) {
+            const d = Math.hypot(i - cx, dy), a = Math.atan2(dy, i - cx);
+            din = Rf + Math.sin(a * 5 + t * 4) * 3.2 + Math.sin(a * 11 - t * 3) * 1.4 + Math.sin(a * 23 + t * 7) * 0.6 - d;
+            // foam clumps riding out past the rim
+            if (din < 0 && din > -3.5) {
+              const fa = Math.floor((a + Math.PI) * 14), fq = hsh(fa, 3);
+              if (fq > 0.55 && din > -1.2 - fq * 2.2) { D[j * W + i] = din > -1 ? WC.foam : WC.ring1; continue; }
+            }
+          } else {
+            const wob = Math.sin(i * 0.13 + t * 6) * 2.2 + Math.sin(i * 0.37 - t * 4.3) * 1.0 + Math.sin(i * 0.05 - t * 1.7) * 2.5;
+            din = edge === 'bottom' ? j - (lineY + wob) : lineY + wob - j;
           }
-          if (d > Rf + wob - 2) c = WC.foam;
-          else if (hd < 1.2) c = WC.foam;
-          else if (hd < 2.2) c = WC.ring1;
+          if (din < 0) {
+            // spray thrown off the waterline: a few foam drops just outside it
+            if (!radial && din > -6 && hsh(i, Math.floor(t * 12)) > 0.965 && ((i + j) & 1) === 0) D[j * W + i] = din > -3 ? WC.foam : WC.ring1;
+            continue;
+          }
+          // the swell: rows bent by two waves, in stepped tones from the bright surface down to the dark
+          const yy = j + Math.sin(i * 0.071 + t * 2.3) * 3 + Math.sin(i * 0.19 - t * 3.1) * 1.3;
+          const g = yy / H;
+          let c = g < 0.18 ? WC.lite : g < 0.42 ? WC.mid : g < 0.7 ? WC.deep : WC.dark;
+          // bright streaks: thin wavy lines along the swell, broken into dashes that drift with it
+          const sp = 9 + (Math.floor(yy / 9) % 3) * 2, fy = ((yy + t * 6) % sp + sp) % sp;
+          if (fy < 1 && hsh(Math.floor((i + t * 14 * (1 - g)) / 6), Math.floor((yy + t * 6) / sp)) > 0.35) c = g < 0.42 ? WC.ring1 : WC.lite;
+          else if (fy < 2 && g < 0.18 && hsh(Math.floor(i / 4), Math.floor(yy / sp) + 7) > 0.7) c = WC.ring0;
+          // the edge: a foam lip (broken into dashes on the pool's rim), a lighter band just inside it
+          // (the pool's rim swells and thins round the edge, so it is never one even outline)
+          const rimW = radial ? 1.0 + 2.2 * Math.max(0, Math.sin(Math.atan2(dy, i - cx) * 6 + t * 3) * Math.sin(Math.atan2(dy, i - cx) * 4 - t * 2)) : 1.2;
+          if (din < rimW) c = WC.foam;
+          else if (din < rimW + 1.2) c = WC.ring1;
+          else if (din < rimW + 2.4 && c !== WC.ring1 && c !== WC.ring0) c = WC.lite;
           D[j * W + i] = c;
         }
+      }
+    }
+    // the bubble curtain (P: 0 -> 1 over the dip, 1 -> 2 over the clear)
+    const P = bub ?? (rings >= 0 ? flood : 1 + Math.max(0, t - 1) * 1.6); // (the sink passes t = T + 1)
+    if (P > 0.15) {
+      if (!this.bub || this.bub.w !== W || this.bub.h !== H) {
+        let q = 11;
+        const R = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+        const list = [];
+        const n = Math.round((W * H) / 520);
+        for (let k = 0; k < n; k++) {
+          const u = R();
+          const r = u < 0.45 ? 2 + Math.floor(R() * 2) : u < 0.85 ? 4 + Math.floor(R() * 4) : 8 + Math.floor(R() * 6);
+          list.push({ x: R() * W, y0: H * (0.25 + R() * 0.95), r, sp: 0.75 + R() * 0.6 - r * 0.02, wob: R() * 6.28 });
+        }
+        this.bub = { w: W, h: H, list };
+      }
+      const put = (i, j, c) => { if (i >= 0 && j >= 0 && i < W && j < H) D[j * W + i] = c; };
+      for (const b of this.bub.list) {
+        const by = Math.round(b.y0 + 30 - (P - 0.15) * b.sp * (H + 60));
+        const bx = Math.round(b.x + Math.sin(t * 3 + b.wob + by * 0.06) * (1 + b.r * 0.15));
+        const r = b.r;
+        if (by < -r - 2 || by > H + r + 2) continue;
+        for (let j = -r - 1; j <= r + 1; j++) for (let i = -r - 1; i <= r + 1; i++) {
+          const d = Math.hypot(i, j);
+          if (d > r + 0.45) continue;
+          const lit = -i - j; // toward the top-left
+          let c;
+          if (d > r - 0.6) c = lit > 0 ? WC.foam : (lit > -r * 0.8 ? WC.ring1 : WC.mid);
+          else if (r > 3 && d > r * 0.45 && d < r * 0.72 && i < -r * 0.15 && j < -r * 0.15) c = WC.ring0; // the crescent
+          else if (((bx + i + by + j) & 1) === 0) c = r > 5 && i > 0 && j > 0 ? WC.lite : WC.ring1; // see-through body
+          else continue;
+          put(bx + i, by + j, c);
+        }
+        if (r > 2) { put(bx - Math.round(r * 0.45), by - Math.round(r * 0.45), WC.ring0); }
       }
     }
     if (rings >= 0) {
