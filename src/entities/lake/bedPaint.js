@@ -146,9 +146,10 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
       // which zone: the Deep Hole by depth (dithered edge), the shallows by x (a ragged edge)
       const deepK = (x > DEEP_X - 2 ? (-h - 0.15) / 1.1 : (-h - 1.1) / 1.4) + (clump - 0.5) * 0.3 + (F[1] - 0.5) * 0.4; // [v38 lake] (r1b) the silt reaches up the hole's lower slopes (it was sand there)
       const shalK = (-14 - x) / 2.2 + (F[2] - 0.5) * 1.4 + (clump - 0.5) * 0.25 + (F[5] - 0.5) * 1.1 + (vn(x * 3.1, z * 3.1, 181) - 0.5) * 0.45; // [v38 lake] (r3) a ragged, lobed fringe (it ran as one long straight diagonal)
-      // [v38 lake] fewer olive patches, each with a hand-drawn wobble on its edge
+      // [v38 lake] fewer olive patches, each with a hand-drawn wobble on its edge [v39 lake] fewer again (threshold up), and
+      // they are moss mats now: a dark bed with no outline rim, the sprigs (painted below) making the ragged edge
       const olive = F[3] + (vn(x * 2.2, z * 2.2, 69) - 0.5) * 0.035;
-      const oThr = 0.655 + max(0, (-12 - x) / 2.5) * 0.4 + max(0, (x - DEEP_X + 0.5) / 2) * 0.4;
+      const oThr = 0.667 + max(0, (-12 - x) / 2.5) * 0.4 + max(0, (x - DEEP_X + 0.5) / 2) * 0.4;
       let c, zn = 0;
       if (deepK > 0.5) {
         zn = 3;
@@ -217,13 +218,10 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
           else if (rip === 1) c = ti0 === 0 ? SAND[0] : SAND[ti0 - 1];
           else if (rip === -2) c = SAND[ti0 + 2];
           else if (rip === -1) c = SAND[ti0 + 1];
-        } else if (olive > oThr) {
+        } else if (olive > oThr + 0.01) {
           zn = 2;
-          // [v38 lake] a crisp dark edge, a lighter inner rim, an inside in flat clumps (no per-texel salt)
-          const e = olive - oThr;
-          if (e < 0.0055) c = OLIVE[4];
-          else if (e < 0.014) c = OLIVE[0];
-          else c = clump > 0.6 ? OLIVE[2] : clump < 0.3 ? OLIVE[0] : OLIVE[1];
+          // [v39 lake] the mat's bed between the sprigs: dark mossy olive in two clumped tones, no rim
+          c = clump > 0.55 ? OLIVE[2] : OLIVE[1];
         } else {
           const t = big * 0.9 + (clump - 0.5) * 0.16 + (n1 - 0.5) * 0.03;
           const ti0 = t > 0.7 ? 0 : t > 0.24 ? 1 : 2; // [v38 lake] (r3) 3 tones, the darkest gone (it read as translucent dark blotches)
@@ -233,6 +231,7 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
           else if (rip === -2) c = SAND[min(4, ti0 + 2)];
           else if (rip === -1) c = SAND[min(4, ti0 + 1)];
           if (n1 > 0.996) c = SAND[4];
+          if (olive > oThr) zn = 2; // [v39 lake] the mat's fringe: sand under, sprigs spill onto it
         }
         // the sand darkens toward the Deep Hole's lip (two steps of violet shade, in ragged clumps)
         // [v38 lake] by a darker step of the same texture (a flat violet slab read as an empty hole in the bed)
@@ -391,14 +390,31 @@ function paint({ bedH, obstacles = [], logs = [], rocks = [], X0, X1, Z0, Z1, SU
     drawSet(pts, 0.72);
   }
 
-  // ---------------------------------------------------------------- olive patches: worm casts and detritus
-  for (let n = 0; n < 9000; n++) {
-    const i = 2 + ((R() * (W - 4)) | 0), j = 2 + ((R() * (H - 4)) | 0);
-    if (zone[j * W + i] !== 2 || zAt(i - 2, j) !== 2 || zAt(i + 2, j) !== 2 || zAt(i, j - 2) !== 2 || zAt(i, j + 2) !== 2) continue;
-    const k = R();
-    if (k < 0.35) stamp(i, j, ['.cc', 'cdc', 'cc.'], { c: OLIVE[0], d: OLIVE[4] }, { shadow: 0.78 }); // a worm cast
-    else if (k < 0.75) stamp(i, j, R() < 0.5 ? ['dd'] : ['d', 'd'], { d: OLIVE[4] }, { shadow: 0 }); // a bit of detritus
-    else stamp(i, j, ['bl'], { b: rgb('#5a4a30'), l: rgb('#8a7448') }, { shadow: 0.8 }); // a scrap of old leaf
+  // ---------------------------------------------------------------- olive patches: moss mats
+  // [v39 lake] a dense mat of distinct sprigs (a dark foot, a stem of 2-3 texels, a lit tip on the sun side, a side
+  // twig on some), thinning out over the fringe so the mat's edge is made of sprigs, never an outlined stain
+  {
+    const MOSS = ['#c4dc7a', '#86ac4a', '#5a8236', '#36552a'].map(rgb);
+    let placed = 0;
+    for (let j0 = 4; j0 < H - 4; j0 += 3) for (let i0 = 4; i0 < W - 4; i0 += 3) {
+      const i = i0 + ((R() * 3) | 0) - 1, j = j0 + ((R() * 3) | 0) - 1;
+      if (zone[j * W + i] !== 2) continue;
+      const inner = zAt(i - 3, j) === 2 && zAt(i + 3, j) === 2 && zAt(i, j - 3) === 2 && zAt(i, j + 3) === 2;
+      if (R() < (inner ? 0.12 : 0.6)) continue; // dense inside, sparse over the fringe
+      const L = 2 + (R() < 0.45 ? 1 : 0), lean = R() < 0.3 ? -1 : R() < 0.5 ? 1 : 0;
+      const pts = [[i, j, MOSS[3]]];
+      for (let k = 1; k <= L; k++) pts.push([i + (k === L ? lean : 0), j - k, k === L ? (lean <= 0 ? MOSS[0] : MOSS[1]) : MOSS[2]]);
+      if (R() < 0.4) { const sd = R() < 0.5 ? -1 : 1; pts.push([i + sd, j - 1, MOSS[2]], [i + sd * 2, j - 2, MOSS[1]]); }
+      const S = new Set(pts.map(([a, b2]) => a * 65536 + b2));
+      for (const [a, b2] of pts) if (!S.has((a + 1) * 65536 + b2 + 1) && zAt(a + 1, b2 + 1) !== 5) mul(a + 1, b2 + 1, 0.72);
+      for (const [a, b2, c] of pts) put(a, b2, c);
+      placed++;
+    }
+    for (let n = 0; n < 2500; n++) { // a scrap of old leaf caught in a mat now and then
+      const i = 2 + ((R() * (W - 4)) | 0), j = 2 + ((R() * (H - 4)) | 0);
+      if (zone[j * W + i] !== 2 || R() > 0.08) continue;
+      stamp(i, j, ['bl'], { b: rgb('#5a4a30'), l: rgb('#8a7448') }, { shadow: 0.8 });
+    }
   }
 
   // ---------------------------------------------------------------- the Deep Hole's litter

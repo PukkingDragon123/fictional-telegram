@@ -359,10 +359,10 @@ function lakeBedMaterial(uBed) {
   if (vUwNor.y < wGate) {
     float steep = clamp((wGate - vUwNor.y) / 0.22, 0.0, 1.0);
     vec2 dh = P - vec2(19.5, -2.2);
-    float al = atan(dh.y, -dh.x) * 7.5; // units along the rim
+    float al = atan(dh.x, -dh.y) * 7.5; // units along the rim [v39 lake] the atan seam turned to the near slumped slope (it cut a seam down the east wall)
     float ac = al / 0.025;
     float warp = (uwNoise(vec2(al * 0.35, vUwPos.y * 0.4)) - 0.5) * 0.9 + (uwNoise(vec2(al * 1.6, vUwPos.y) + 3.0) - 0.5) * 0.16;
-    float yy = vUwPos.y + warp;
+    float yy = vUwPos.y + length(dh) * 0.7 * (1.0 - steep * 0.6) + warp; // [v39 lake] slope-aligned: distance down the fall line (height plus run), so the lumps don't stretch on the gentler faces
     float vt = floor(yy / 0.025);
     float wd0 = uSurf - vUwPos.y;
     // [v38 lake] (r2) the face is a clay bank of clumped lumps and a few stone cobbles (6-10 texels), each with a lit
@@ -496,6 +496,17 @@ function lakeBedMaterial(uBed) {
         else if (r < 1.02) w = d.x - d.y < -0.3 ? st * 1.1 : ${glc('#241c14')}; // the rim: lit toward the sun, dark away
         else if (r < 1.55 && d.y < -0.35 && abs(d.x) < 0.9) w = w * 0.62;
       }
+    }
+    // [v39 lake] the wall sinks into the hole: three hard dithered steps toward navy as it falls (a drop-off, not a lit
+    // hillside), and a hard 2-tone lip where the shelf breaks over the edge (pale lit sand, a dark undercut under it)
+    {
+      float fall = (wd0 - 6.2 + (uwNoise(vec2(al * 0.5, 7.0)) - 0.5) * 0.6) / 0.6;
+      float dz = mod(vt + floor(ac), 2.0);
+      float stepN = floor(clamp(fall, 0.0, 3.0) + (fract(clamp(fall, 0.0, 3.0)) > 0.8 && dz < 0.5 ? 1.0 : 0.0));
+      w = mix(w, ${glc('#14283a')}, min(stepN, 3.0) * 0.2);
+      float lipN = (uwNoise(vec2(al * 2.2, 3.0)) - 0.5) * 0.12;
+      if (wd0 < 7.2 && steep < 0.34 + lipN) w = ${glc('#b8a47c')};
+      else if (wd0 < 7.2 && steep < 0.42 + lipN) w = ${glc('#2a2218')};
     }
     // the band seam on a wall wanders in big ragged loops, not along a ledge line
     float seamN = (uwNoise(vec2(al * 0.6, vUwPos.y * 0.5) + 11.0) - 0.5) * 0.55 + (uwHash(cell + 5.0) - 0.5) * 0.12; // [v38 lake] (r1b) smaller loops (big ones drew camouflage)

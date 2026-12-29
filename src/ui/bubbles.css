@@ -111,11 +111,13 @@
   75% { transform: scale(0.98, 1.02); }
   100% { transform: scale(1, 1); }
 }
-.bb.bb-out .bb-pop { animation: bb-outk 0.16s ease-in both; }
+/* [v39 desk] the pop-out is three hard pixel frames (squash, half, a speck), no alpha fade: it read as a see-through grey bubble */
+.bb.bb-out .bb-pop { animation: bb-outk 0.16s steps(1, end) both; }
 @keyframes bb-outk {
-  0% { transform: scale(1, 1); }
-  40% { transform: scale(1.08, 0.9); }
-  100% { transform: scale(0.1, 0.1); opacity: 0.4; }
+  0% { transform: scale(1.08, 0.9); }
+  34% { transform: scale(0.5, 0.5); }
+  67% { transform: scale(0.25, 0.25); }
+  100% { transform: scale(0.25, 0.25); visibility: hidden; }
 }
 
 .bb-bob { animation: bb-bob 1.6s steps(1) infinite; }
@@ -267,17 +269,20 @@
 .bb-pill:active { transform: scale(1.06, 0.9) !important; }
 
 /* ---- poof */
+/* [v39 desk] the pop-out poof: unscaled 1-bit puffs (a fractional scale resampled them into smooth shaded discs that
+   lingered as an orphan trail), hopping out in whole-px steps and gone in 0.24 s */
 .bb-puff {
   position: absolute;
   background-size: 100% 100%;
   image-rendering: pixelated;
   pointer-events: none;
-  animation: bb-puff 0.46s steps(6) both;
+  animation: bb-puff 0.24s steps(1, end) both;
 }
 @keyframes bb-puff {
-  0% { transform: translate(0, 0) scale(0.6); opacity: 1; }
-  35% { transform: translate(calc(var(--dx) * 0.6), calc(var(--dy) * 0.6)) scale(1.15); opacity: 1; }
-  100% { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+  0% { transform: translate(0, 0); }
+  40% { transform: translate(calc(var(--dx) * 0.5), calc(var(--dy) * 0.5)); }
+  75% { transform: translate(var(--dx), var(--dy)); }
+  100% { transform: translate(var(--dx), var(--dy)); visibility: hidden; }
 }
 
 /* ---- arrow button */

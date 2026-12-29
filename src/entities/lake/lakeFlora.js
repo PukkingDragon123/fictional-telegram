@@ -299,7 +299,7 @@ function leafAtlas() {
           // the meniscus: the water's skin pulled up round the floating leaf (a pale ring, broken here and there)
           if (li === 1) {
             const near = [-1, 0, 1].some((o) => { const jn = j + o; const h2 = jn >= 0 && jn < 16 ? HW[jn] : -1; return h2 >= 0 && abs(dx) <= h2 + 1.25; });
-            if (near && ((ii * 7 + jj * 3) % 3) !== 0) { x.fillStyle = '#9cc2ae'; x.fillRect(ox + ii, jj, 1, 1); }
+            if (near && dx < 0 && ((ii * 7 + jj * 3) % 3) !== 0) { x.fillStyle = '#2e4a2a'; x.fillRect(ox + ii, jj, 1, 1); } // [v39 lake] a dark skin-shadow on the down-sun side only (the pale ring read as a halo)
           }
           continue;
         }
@@ -730,6 +730,15 @@ export function buildLakeFlora({ bedH, obstacles, logs = [], barge = null, UW, S
   add(scatter(R, 60, { x0: -12, x1: 9, z0: -4, z1: 2 }, 0.75, (x, z) => clear(x, z)), 0.25);
   add(scatter(R, 30, { x0: -17, x1: -12.4, z0: -5, z1: 4.5 }, 0.7, (x, z) => clear(x, z)), 0.12);
   add(scatter(R, 15, { x0: X0 + 3, x1: X1 - 3, z0: 4.2, z1: Z1 - 3 }, 1.6, (x, z) => clear(x, z) && !(x > DEEP_X && x < 27)), 0);
+  // [v39 lake] the Deep Hole's drop-off has life: tape-grass curtains along the lip (leaning out over the hole in the
+  // current) and short clumps standing proud of the upper walls, so the rim is a cliff edge, not an empty slab
+  {
+    const slope = (x, z) => { const e = 0.2; return Math.hypot(bedH(x + e, z) - bedH(x - e, z), bedH(x, z + e) - bedH(x, z - e)) / (2 * e); };
+    const rim = scatter(R, 70, { x0: DEEP_X - 1.5, x1: 29, z0: -10, z1: 7 }, 0.5, (x, z) => { const y = bedH(x, z), g = slope(x, z); return clear(x, z, 0.3) && g > 0.35 && g < 1.6 && y > -1.5; });
+    for (const p of rim) { const y = bedH(p.x, p.z); place.push({ x: p.x, y: y - 0.03, z: p.z, ry: R() * TAU, sy: 0.9 + R() * min(2.2, (SURF - y) * 0.4), v: floor(R() * VAR) }); }
+    const face = scatter(R, 36, { x0: DEEP_X, x1: 28, z0: -9, z1: 6 }, 0.7, (x, z) => { const y = bedH(x, z), g = slope(x, z); return clear(x, z, 0.3) && g > 0.6 && y < -1.2 && y > -3.2; });
+    for (const p of face) { const y = bedH(p.x, p.z); place.push({ x: p.x, y: y - 0.05, z: p.z, ry: R() * TAU, sy: 0.45 + R() * 0.5, v: floor(R() * VAR) }); }
+  }
   const byVar = Array.from({ length: VAR }, () => []);
   for (const p of place) byVar[p.v].push(p);
   const o = new THREE.Object3D();

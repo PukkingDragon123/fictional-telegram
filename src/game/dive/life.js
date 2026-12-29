@@ -330,6 +330,7 @@ export class DiveLife {
       { id: 'bluegill', n: 5, cx: -20, cy: 4.6, cz: 0.4, rx: 3.2, ry: 0.6, rz: 1.5, scale: 0.6, spd: 0.16 },
       { id: 'whitefish', n: 6, cx: 18, cy: 0.4, cz: -1.0, rx: 6, ry: 1.2, rz: 1.8, scale: 0.65, spd: 0.1 },
       { id: 'pumpkinseed', n: 5, cx: 8, cy: 3.6, cz: -1.4, rx: 3, ry: 0.6, rz: 1.2, scale: 0.6, spd: 0.15 },
+      ...(lake ? [{ id: 'perch', n: 6, cx: 19, cy: 1.0, cz: -6.6, rx: 3.6, ry: 0.4, rz: 0.9, scale: 0.6, spd: 0.1 }] : []), // [v39 lake] a perch school hanging off the Deep Hole's far lip
     ];
     this.schools = SCH.map((d, k) => {
       const pack = mkPack(d.id, d.n, d.scale);

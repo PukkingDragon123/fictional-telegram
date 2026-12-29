@@ -142,6 +142,10 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
     // Deep Hole's rim (by the raw depth, so no band-seam wander can carry the net onto the deep floor or the barge)
     float k = bi < 1.5 ? 1.0 : bi < 2.5 ? 0.95 : bi < 3.5 ? 0.85 : 0.0; // [v38 lake] the net holds through the jade middle
     if (wd > 7.1) k = 0.0;
+#ifdef LW_BED
+    if (gLwWall > 0.5) k = 0.0;
+#endif
+    // [v39 lake] no net on the hole's walls: they fall away into the dark (the net painted a lit hillside)
     if (k > 0.0) {
       vec2 P = floor((wp.xz + uSun * wd) / 0.025) * 0.025 + 0.0125; // [v37 lake] (fixer) one texel = one pixel
       // [v38 lake] (r2) light, not cracks: bright 2-3 texel knots where cells meet, the line between them thins to one
@@ -167,9 +171,15 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
       // blown along the bottom by the current, each with a 1-texel shadow two texels below it
       {
         vec2 cd = normalize(uCur), cp = vec2(-cd.y, cd.x);
-        float sw2 = sin(dot(P, cp) * 0.55 + dot(P, cd) * 0.18 + uTime * 0.32 + lwVN(P * 0.25) * 2.4);
+        // [v39 lake] narrower bands with less warp (the warp made soft static blotches), 2 hard steps: a core and a
+        // checker-dithered edge, a lit dithered crest on the far side so they read as moving light; half as strong on the
+        // gold sand (they read as dirt there)
+        float sw2 = sin(dot(P, cp) * 0.7 + dot(P, cd) * 0.16 + uTime * 0.45 + lwVN(P * 0.2) * 0.9);
         float par2 = mod(floor(P.x / 0.025) + floor(P.y / 0.025), 2.0);
-        if (sw2 < -0.72 || (sw2 < -0.6 && par2 > 0.5)) cmul *= mix(1.0, 0.9, k);
+        float swK = k * (bi < 1.5 ? 0.5 : 1.0);
+        if (sw2 < -0.9) cmul *= mix(1.0, 0.9, swK);
+        else if (sw2 < -0.8 && par2 > 0.5) cmul *= mix(1.0, 0.94, swK);
+        else if (sw2 > 0.93 && par2 > 0.5) cmul *= mix(1.0, 1.06, swK);
         vec2 tq = floor(P / 0.025);
         float uu = dot(tq, cd) - uTime * 9.0, vv = dot(tq, cp);
         vec2 wc = vec2(floor(uu / 46.0), floor(vv / 16.0));
@@ -212,7 +222,7 @@ vec3 lakeWater(vec3 col, vec3 wp, vec3 N) {
   else if (gLwWall > 0.5 && wd > 5.0) { float dk = clamp((wd - 5.75) / 1.2, 0.0, 1.0); dk = floor(dk * 3.0 + 0.35) / 3.0; tn = mix(tn, vec3(dot(tn, vec3(0.3333))), 0.6 * dk) * (1.15 + 0.55 * dk); sk *= 1.0 - 0.45 * dk; hwK = 1.0 - 0.6 * dk; dfl = min(dk * 1.2, 1.0); } // [v38 lake] (r3) the lower bank sinks navy toward the floor (it went a grey moat) // [v38 lake] (r1b) three steps toward the floor's umber (a hard navy-to-umber seam read as a pasted slab)
   // [v38 lake] (r1b) the upper walls: less of the band's hue (it painted them one flat saturated teal), so the bank's
   // ledges and mottles keep their value steps
-  else if (gLwWall > 0.5) { hwK = 0.62; sk *= 0.7; tn = mix(tn, vec3(dot(tn, vec3(0.3333))), 0.3) * 1.3; } // [v38 lake] (r3) lifted: the upper bank is the lightest teal of the hole
+  else if (gLwWall > 0.5) { hwK = 0.62; sk *= 0.7; tn = mix(tn, vec3(dot(tn, vec3(0.3333))), 0.4) * 1.08; } // [v39 lake] less lift (a mint hillside) // [v38 lake] (r3) lifted: the upper bank is the lightest teal of the hole
 #endif
 #ifdef LW_WARM
   // [v37 lake] (fixer) stone and old wood keep their warm under-ramp: the band dims them (a half-grey tint), a

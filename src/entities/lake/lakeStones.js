@@ -144,7 +144,7 @@ void main() {
   float al = stN(T * 0.045 + vSeed * 7.0) + (lwHash(T + 9.0) - 0.5) * 0.14;
   // [v37 lake] (fixer) patchy: an olive-brown film with green tufts in it, the bare stone showing between (a full
   // bright-green cap read as a lettuce, and with the caustic net over it, as a leaf)
-  float cap = N.y - 0.6 + (al - 0.5) * 1.15 - (uSurf - vWp.y > 7.5 ? 0.25 : 0.0);
+  float cap = N.y - 0.6 + (al - 0.5) * 1.15 - (uSurf - vWp.y > 7.5 ? 0.25 : 0.0) - (vWp.x > 11.5 && uSurf - vWp.y > 6.0 ? 0.22 : 0.0); // [v39 lake] the hole's wall stones: small caps (a big green cap read as a lit hillside)
   float tuft = stN(T * 0.12 + vSeed * 13.0);
   if (cap > 0.1) {
     float g = stN(T * 0.3 + vSeed * 19.0) * 0.85 + lwHash(T + 3.0) * 0.15; // [v38 lake] (r3) clumps, not per-texel salt

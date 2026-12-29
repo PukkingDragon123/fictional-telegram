@@ -362,7 +362,7 @@ function puffURL(S, big) {
       for (let x = 0; x < n; x++) {
         const dx = x - n / 2 + 0.5, dy = y - n / 2 + 0.5;
         const dd = dx * dx + dy * dy;
-        s += dd <= r * r ? (dx + dy > r * 0.6 && (x + y) % 2 ? 'g' : 'w') : dd <= (r + 1.2) * (r + 1.2) ? 'k' : '.';
+        s += dd <= r * r ? (dx + dy > r * 0.6 && dx > 0 && dy > 0 ? 'g' : 'w') : dd <= (r + 1.2) * (r + 1.2) ? 'k' : '.'; // [v39 desk] one hard shade crescent, no dither speckle
       }
       rows.push(s);
     }
@@ -736,7 +736,7 @@ export class Bubbles {
     el.classList.add('bb-out');
     this.sfx('plop', { volume: 0.35, pitch: 1.3 });
     setTimeout(() => {
-      this._poof(b);
+      if (!document.documentElement.classList.contains('desk37-on')) this._poof(b); // [v39 desk] at the desk the puffs outlived the bubble as an orphan trail by his head
       el.remove();
       this.list = this.list.filter((x) => x !== b);
     }, 150);
@@ -755,7 +755,7 @@ export class Bubbles {
       const rx = (b.bw * S) / 2 * 0.55, ry = (b.bh * S) / 2 * 0.55;
       p.style.cssText = `left:${Math.round(cx + Math.cos(a) * rx - sz / 2)}px;top:${Math.round(cy + Math.sin(a) * ry - sz / 2)}px;width:${sz}px;height:${sz}px;background-image:url(${puffURL(S, big ? 1 : 0)});--dx:${Math.round(Math.cos(a) * 7) * S}px;--dy:${Math.round(Math.sin(a) * 5 - 3) * S}px;animation-delay:${(Math.random() * 0.05).toFixed(3)}s`;
       this.layer.appendChild(p);
-      setTimeout(() => p.remove(), 520);
+      setTimeout(() => p.remove(), 280); // [v39 desk]
     }
   }
 

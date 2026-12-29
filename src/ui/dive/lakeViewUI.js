@@ -129,12 +129,22 @@ function paintPull() {
   const ex = px0 + PW - 24, ey = py0 + PH + 1; // [v38 lake] (r3) a bigger tag in the bold font (6 px text was a smudge at 960)
   P.set(ex + 10, ey - 1, C.thread); P.set(ex + 10, ey, C.thread); P.set(ex + 11, ey + 1, C.thread);
   const EW = 22, EH = 13;
+  // [v39 lake] a manila luggage tag, not a flat label: a darker paper edge (inked only on its shadowed bottom and right),
+  // a lit top edge, fibre streaks in two off-whites, a pale toe on the bottom, a reinforcement ring round the
+  // punched hole, and the thread looped through it
+  const PB = hex('#a89668');
   for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
     if ((x < 2 && y < 2 - x) || (x > EW - 3 && y < x - (EW - 3))) continue; // the clipped tag corners
-    const edge = y === 0 || y === EH - 1 || x === 0 || x === EW - 1 || (x < 3 && y === 2 - x) || (x > EW - 4 && y === x - (EW - 3));
-    P.set(ex + x + 1, ey + 2 + y, edge ? C.pInk : y > EH - 3 ? C.p0 : (h2(x, y) < 0.12 ? C.p1 : C.p2));
+    const diag = (x < 3 && y === 2 - x) || (x > EW - 4 && y === x - (EW - 3));
+    const shadowEdge = y === EH - 1 || x === EW - 1;
+    const litEdge = y === 0 || x === 0 || diag;
+    const fib = h2(x >> 2, y) < 0.3 && h2(x, y + 7) < 0.6; // short fibre streaks along the grain
+    const c = shadowEdge ? C.pInk : litEdge ? PB : y > EH - 3 ? C.p0 : fib ? C.p1 : (h2(x, y) < 0.08 ? C.p0 : C.p2);
+    P.set(ex + x + 1, ey + 2 + y, c);
   }
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) P.set(ex + 11 + dx, ey + 3 + dy, (dx + dy) < 0 ? C.p0 : PB); // the reinforcement ring
   P.set(ex + 11, ey + 3, C.pInk); // the punched hole
+  P.set(ex + 9, ey + 1, C.thread); P.set(ex + 12, ey + 2, C.thread); // the thread's loop
   const eb = new PixelBuffer(22, 12);
   pxDraw(eb, 'ESC', 0, 1, { font: 'bold', color: C.pInk });
   const ebw = pxMeasure('ESC', 'bold', 1);

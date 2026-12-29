@@ -137,24 +137,42 @@ function hullGeometry(restored) {
   // has settled: it leans off square (lean() below) as the hull sat down in the silt
   const hx0 = -1.2, hx1 = 0.72, hz = 0.72, hy0 = DEP - 0.1, hy1 = DEP + 0.8, lean = 0.05;
   const leanP = (P) => { for (let i = 0; i < P.pos.length; i += 3) { const dy = max(0, P.pos[i + 1] - hy0); P.pos[i + 2] -= dy * 0.16; P.pos[i] += dy * 0.05; P.pos[i + 1] -= dy * abs(P.pos[i + 2]) * 0.03; } };
+  // [v39 lake] a slumped cabin, not a stack of boxes: gable end walls under a pitched roof whose ridge sags, the near
+  // long wall fallen outward onto the gunwale (face down, twisted), the near roof slope hanging down after it
+  const eave = hy1 - 0.1, ridgeH = 0.38;
   {
     const P = part(3);
-    const wall = (pa, pb, plx) => grid(P, 8, 6, (a, b) => { const pinch = 1 - b * 0.07; return [((pa[0] + (pb[0] - pa[0]) * a) - (hx0 + hx1) / 2) * pinch + (hx0 + hx1) / 2 + lean * b, hy0 + (hy1 - hy0) * b, (pa[1] + (pb[1] - pa[1]) * a) * pinch]; }, (a, b) => [hy0 + (hy1 - hy0) * b, plx(a)]);
-    wall([hx0, -hz], [hx1, -hz], (a) => hx0 + (hx1 - hx0) * a);
-    wall([hx0, hz], [hx1, hz], (a) => hx0 + (hx1 - hx0) * a + 5);
-    wall([hx0, -hz], [hx0, hz], (a) => -hz + 2 * hz * a + 9);
-    wall([hx1, -hz], [hx1, hz], (a) => -hz + 2 * hz * a + 13);
+    const cxh = (hx0 + hx1) / 2;
+    const wall = (pa, pb, plx, topOf) => grid(P, 8, 7, (a, b) => {
+      const pinch = 1 - b * 0.07, x = pa[0] + (pb[0] - pa[0]) * a, z = pa[1] + (pb[1] - pa[1]) * a, top = topOf(a);
+      return [(x - cxh) * pinch + cxh + lean * b, hy0 + (top - hy0) * b, z * pinch];
+    }, (a, b) => [hy0 + (topOf(a) - hy0) * b, plx(a)]);
+    const gable = (a) => eave + ridgeH * max(0, 1 - abs(-hz + 2 * hz * a) / (hz + 0.1));
+    wall([hx0, -hz], [hx1, -hz], (a) => hx0 + (hx1 - hx0) * a, () => eave);
+    if (restored) wall([hx0, hz], [hx1, hz], (a) => hx0 + (hx1 - hx0) * a + 5, () => eave);
+    wall([hx0, -hz], [hx0, hz], (a) => -hz + 2 * hz * a + 9, gable);
+    wall([hx1, -hz], [hx1, hz], (a) => -hz + 2 * hz * a + 13, gable);
     leanP(P);
-    parts.push(geoOf(P, (x, y, z) => [x - (hx0 + hx1) / 2, 0, z]));
+    parts.push(geoOf(P, (x, y, z) => [x - cxh, 0, z]));
+    if (!restored) {
+      // the fallen wall: hinged on its sill, tipped ~73 degrees out so its top rests on the gunwale, a little twisted
+      const F = part(3);
+      grid(F, 8, 7, (a, b) => {
+        const x = hx0 + 0.04 + (hx1 - hx0 - 0.08) * a, dy = (eave - hy0) * b, th = 1.26 + (a - 0.5) * 0.16 + sin(a * 9.0) * 0.02;
+        return [x + b * 0.03, hy0 + 0.02 + dy * cos(th) + b * b * 0.02, hz + 0.02 + dy * sin(th)];
+      }, (a, b) => [hy0 + (eave - hy0) * b, hx0 + (hx1 - hx0) * a + 5]);
+      parts.push(geoOf(F, () => [0, 1, 0]));
+    }
   }
   {
     const P = part(4);
     const rx0 = hx0 - 0.1 + lean, rx1 = hx1 + 0.1 + lean, rz = hz + 0.1;
     grid(P, 16, 12, (a, b) => {
-      const x = rx0 + (rx1 - rx0) * a, z = -rz + 2 * rz * b;
-      // [v37 lake] (fix2) a deeper sag, one eave lower than the other, a ridge that wanders
-      let y = hy1 + 0.04 - (restored ? 0.15 : 0.26) * sin(PI * a) * sin(PI * b) - (restored ? 0 : (b - 0.5) * 0.14 + sin(a * 7.0) * 0.02);
-      if (!restored) { const d = hypot((x - 0.5) / 0.55, (z - 0.5) / 0.5); y -= max(0, 1 - d) * 0.28; } // round the stove-in corner
+      const x = rx0 + (rx1 - rx0) * a, z = -rz + 2 * rz * b, az = abs(z) / rz;
+      // a pitched roof: the ridge runs fore and aft and sags mid-span; one eave lower than the other
+      let y = eave + ridgeH * (1 - az) - (restored ? 0.06 : 0.2) * sin(PI * a) * (0.55 + 0.45 * (1 - az)) - (restored ? 0 : sin(a * 7.0) * 0.015);
+      // the near slope lost its wall: it hangs down, worst toward the fore end, and the stove-in corner caves in
+      if (!restored && z > 0) { y -= az * az * (0.22 + 0.4 * a); const d = hypot((x - 0.5) / 0.55, (z - 0.5) / 0.5); y -= max(0, 1 - d) * 0.18; }
       return [x, y, z];
     }, (a, b) => [-rz + 2 * rz * b, rx0 + (rx1 - rx0) * a]);
     leanP(P);
@@ -338,10 +356,27 @@ void main() {
     if (bH(vec2(st, 47.0)) < 0.14) discard;
     if (abs(abs(vLoc.z + (vLoc.y - ${(DEP - 0.1).toFixed(2)}) * 0.16) - ends) < 0.04) edge = 1.0;
   }
+  // [v39 lake] the cabin walls, in their own board space (vPl: x = height on the board, y = along the wall + wall id
+  // offset), so the fallen wall keeps its marks: a few boards rotted short (not a crenellation), window and door
+  // holes that look into a dark cabin, a board or two gone from the fallen wall
+  float wid = vPl.y < 2.0 ? 0.0 : vPl.y < 7.0 ? 1.0 : vPl.y < 11.0 ? 2.0 : 3.0; // far, fallen, aft gable, fore gable
+  float wu = vPl.y - (wid < 0.5 ? 0.0 : wid < 1.5 ? 5.0 : wid < 2.5 ? 9.0 : 13.0);
+  float wy = vPl.x;
+  float hole = 9.0; // < 0 inside a hole, a raw rim just outside it
+  if (k > 2.5 && k < 3.5) {
+    if (wid < 0.5) { vec2 q = abs(vec2(wu - 0.2, wy - 2.12)) - vec2(0.17, 0.13); hole = max(q.x, q.y); }
+    else if (wid > 2.5) { vec2 q = abs(vec2(wu + 0.05, wy - 2.2)) - vec2(0.12, 0.1); hole = max(q.x, q.y); }
+    else if (wid > 1.5) { vec2 q = abs(vec2(wu, wy - 2.0)) - vec2(0.21, 0.32); hole = max(q.x, q.y); }
+    else hole = length(vec2(wu + 0.66, wy - 2.12)) - 0.075;
+  }
   if (wreck && k > 2.5 && k < 3.5) {
-    float top = ${(DEP + 0.8).toFixed(2)} - bH(vec2(st, 51.0)) * bH(vec2(st, 53.0)) * 0.42;
-    if (vLoc.y > top + (bH(T) - 0.5) * 0.04) discard;
-    if (vLoc.y > top - 0.04) edge = 1.0;
+    float top = bH(vec2(st, 51.0 + wid)) > 0.82 ? 2.18 + bH(vec2(st, 53.0)) * 0.2 : 9.0;
+    if (wid > 0.5 && wid < 1.5) { top = 2.5 - bH(vec2(st, 55.0)) * bH(vec2(st, 56.0)) * 0.3; if (bH(vec2(st, 57.0)) < 0.13) discard; }
+    if (wy > top + (bH(T) - 0.5) * 0.04) discard;
+    if (wy > top - 0.04) edge = 1.0;
+    float hr = hole + (bH(T + 4.0) - 0.5) * 0.025;
+    if (hr < 0.0) discard;
+    if (hr < 0.03 && wid > 0.5) edge = 1.0;
   }
   if (wreck && k > 3.5 && k < 4.5) {
     float e = length(vec2((vLoc.x - 0.5) / 0.42, (vLoc.z - 0.5) / 0.38)) + (lwVN(T * 0.25) - 0.5) * 0.45;
@@ -358,6 +393,13 @@ void main() {
   float t3 = li < 1.5 ? 0.0 : li < 2.5 ? 1.0 : 2.0;
   float base = hull ? 1.0 : (k > 3.5 && k < 4.5) ? 3.0 : (k > 1.5 && k < 2.5) ? 2.0 : (k > 2.5 && k < 3.5) ? 2.0 : (k > 4.5 && k < 6.5) ? 1.0 : 1.0;
   float idx = base + t3;
+  // [v39 lake] the pitched roof reads as two slopes: the far slope one step lit, the near (fallen) slope one step
+  // shaded, a dark seam under a lit ridge cap
+  if (k > 3.5 && k < 4.5) {
+    float rz2 = vLoc.z + (vLoc.y - ${(DEP - 0.1).toFixed(2)}) * 0.16;
+    idx = base + (rz2 < 0.0 ? 1.0 + (li > 3.5 ? 1.0 : 0.0) : 0.0) - (rz2 > 0.0 && li < 2.5 ? 1.0 : 0.0);
+    if (abs(rz2) < 0.035) idx = base + 2.0; else if (abs(rz2) < 0.06) idx = base - 1.0;
+  }
   // a long dark grain streak now and then (along the board, the same tone as a seam: still 3 tones)
   float gr = lwVN(vec2(T.x * 0.05 + st * 5.0, st * 1.7 + pi));
   if (gr > 0.8 && mod(sy, 5.0) < 0.5) idx = base;
@@ -365,7 +407,8 @@ void main() {
   if (seam) idx = base - 1.0;
   if (sw < 50.0 && px < 0.5 && mod(st, 2.0) < 0.5) idx = base - 1.0; // a butt joint
   // [v38 lake] (r3) waterlogged board ends: the last few texels a step darker (ragged); a sagging board dips mid-span
-  if (sw < 50.0 && !hull && (px < 3.0 + bH(vec2(st, pi + 31.0)) * 4.0 || px > pl - 3.0 - bH(vec2(st, pi + 33.0)) * 4.0)) idx = min(idx, base);
+  // [v39 lake] only on a few boards (every board end read as a block checker)
+  if (sw < 50.0 && !hull && bH(vec2(st, pi + 35.0)) < 0.18 && (px < 3.0 + bH(vec2(st, pi + 31.0)) * 4.0 || px > pl - 3.0 - bH(vec2(st, pi + 33.0)) * 4.0)) idx = min(idx, base);
   if (sw < 50.0 && !hull && bH(vec2(st, pi + 37.0)) < 0.3 && abs(px - pl * 0.5) < pl * 0.22 && sy > sw * 0.5) idx = base - 1.0 + (sy > sw - 1.5 ? 0.0 : 1.0);
   // the hold seen through the open deck: a dark hollow, not more planks
   if (inner && hull) idx = vLoc.y > 1.2 ? 2.0 : 1.0; // [v38 lake] (r3) a step lighter: murk is painted below, not black
@@ -384,23 +427,16 @@ void main() {
     if (mk > 1.5) c = ${glc('#22404e')};
     else if (mk > 0.5) c = c * 0.75;
   }
-  // ---- portholes (the long walls), the doorway (the aft wall)
+  // ---- [v39 lake] the far wall's porthole (brass, a glint), frames round the holes; the cabin's inside is dark
   if (k > 2.5 && k < 3.5) {
-    // [v37 lake] (fix2) undo the house's lean and pinch to find the wall's own coordinates
-    float dyh = max(0.0, vLoc.y - ${(DEP - 0.1).toFixed(2)});
-    float pin = 1.0 - (dyh / 0.9) * 0.07;
-    float wz = (vLoc.z + dyh * 0.16) / pin;
-    float wx = (vLoc.x - dyh * 0.05 - 0.05 * dyh / 0.9 + 0.24) / pin - 0.24;
-    if (abs(abs(wz) - 0.72) < 0.02) {
-      for (int q = 0; q < 2; q++) {
-        float cx = q == 0 ? -0.66 : 0.18;
-        float d = length(vec2(wx - cx, vLoc.y - ${(DEP + 0.36).toFixed(2)}));
-        if (d < 0.075) c = (d < 0.03 && vLoc.x - cx < 0.0) ? ${glc('#5a7a80')} : ${glc('#0e1416')};
-        else if (d < 0.1) c = d < 0.0875 ? (li > 2.5 ? ${glc('#d8b048')} : ${glc('#a07a28')}) : ${glc('#3a2a10')};
-      }
-    } else if (wx < -1.0 && abs(wz) < 0.24 && vLoc.y < ${(DEP + 0.58).toFixed(2)}) {
-      c = abs(wz) > 0.2 || vLoc.y > ${(DEP + 0.54).toFixed(2)} ? wood(1.0) : ${glc('#0c0e0e')};
+    if (wid < 0.5) {
+      float d = length(vec2(wu + 0.66, wy - 2.12));
+      if (d < 0.075) c = (d < 0.03 && wu + 0.66 < 0.0) ? ${glc('#5a7a80')} : ${glc('#0e1416')};
+      else if (d < 0.1) c = d < 0.0875 ? (li > 2.5 ? ${glc('#d8b048')} : ${glc('#a07a28')}) : ${glc('#3a2a10')};
     }
+    if (hole > 0.0 && hole < 0.035 && edge < 0.5) c = wood(1.0); // the frame round a window or the door
+    if (wid > 0.5 && wid < 1.5 && hole > 0.0 && hole < 0.025) c = li > 2.5 ? ${glc('#d8b048')} : ${glc('#a07a28')}; // the fallen wall's porthole rim
+    if (inner) c *= 0.62; // inside the cabin: one hard step darker
   }
   // [v38 lake] ---- the lantern: brass frame posts and rims, amber glass with a lit pane and a candle stub, a rusty cap
   if (k > 6.5 && k < 7.5) {
@@ -442,6 +478,12 @@ void main() {
     c = mi > 2.5 ? ${glc('#6e8c98')} : mi > 1.5 ? ${glc('#56748a')} : mi > 0.5 ? ${glc('#425c74')} : ${glc('#34485e')}; // [v38 lake] (r3) the floor's own cool silt
     if (siltTop - vLoc.y < 0.03) c = ${glc('#8eaab0')}; // the heap's lit crest
     if (bH(T + 7.0) > 0.985) c = ${glc('#8a5a2a')};
+  }
+  // [v39 lake] the cabin floor seen through the fallen wall and the holes: in the roof's shade, one hard step down,
+  // a dithered fringe at the open side
+  if (wreck && k > 1.5 && k < 2.5 && vLoc.x > -1.16 && vLoc.x < 0.7 && vLoc.z > -0.7 && vLoc.z < 0.72) {
+    float ed = min(0.72 - vLoc.z, min(vLoc.x + 1.16, 0.7 - vLoc.x));
+    if (ed > 0.06) c *= 0.55;
   }
   // [v38 lake] (r3) silt drifted into the deck's corners: against the gunwale and the house wall, a pale crest line
   if (wreck && k > 1.5 && k < 2.5) {
@@ -571,7 +613,7 @@ export function buildLakeBarge(UW, { restored = false } = {}) {
       }
       // the eaves of the deckhouse roof
       // [v37 lake] (fix2) the eaves moved with the leaning, lower roof
-      for (let x = -1.25; x < 0.85; x += 0.07) for (const z of [-0.74, 0.74]) { if (R() > 0.55) continue; if (z > 0 && x > 0.1) continue; roots.push({ p: [x + 0.05 + 0.045, DEP + 0.8 + (z < 0 ? 0.06 : -0.08), z - 0.15], L: 0.1 + R() * 0.34 }); }
+      for (let x = -1.25; x < 0.85; x += 0.06) { if (R() > 0.6) continue; const a = (x + 1.25) / 2.1; roots.push({ p: [x + 0.05 + 0.04, DEP + 0.68 - 0.1 * sin(PI * a), -0.84 - 0.13], L: 0.1 + R() * 0.34 }); } // [v39 lake] the far eave of the pitched roof
       // the transom's lip
       for (let z = -1.2; z < 1.2; z += 0.08) { if (R() > 0.5) continue; const p = sec(0, z / 1.3); roots.push({ p: [XS - 0.02, p[1] - 0.02, z], L: 0.1 + R() * 0.35 }); }
       const pos = [], aS = [], aSide = [], aHW = [], aPh = [], idx = [];

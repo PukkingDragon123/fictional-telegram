@@ -1333,7 +1333,8 @@ export class DeskReport37 extends DeskReport {
     const dim = (m) => { const M = m.material; if (!m.isMesh || !M?.isMeshBasicMaterial || m === this.pool || m === this.shaft || ink.has(M) || seen.has(M) || m.userData.hull || M.userData.d37moon) return; seen.add(M); M.color.getRGB(c, THREE.SRGBColorSpace); M.color.setRGB(c.r * moon[0], c.g * moon[1], c.b * moon[2], THREE.SRGBColorSpace); };
     this.group.traverse(dim);
     for (const m of [this.sticky, this.plate]) if (m) dim(m);
-    for (const M of [this.bellMat, this.trophyMat]) if (M) M.color.setHex(0x5e5668); // [v38 v38desk] r2: the brass falls into the plum mid-tones, never a pale ghost
+    for (const M of [this.bellMat, this.trophyMat, this.lampMat]) // [v39 desk] + the lamp brass (it stayed the warmest thing in the dark room)
+      if (M) M.color.setHex(0x5e5668); // [v38 v38desk] r2: the brass falls into the plum mid-tones, never a pale ghost
     if (this.crtMat) this.crtMat.color.setHex(0x8a7c9c); // [v38 v38desk] r2: the pale 386 case falls into the room's plum, not the brightest mass
     // [v38 v38desk] r2: the painted things take the two-tone moon ramp; the room is relit from the window on the right (cool
     // highlights on that side, deep plum in the shadows, the pale 386 falls with everything else); a moon shaft crosses the desk
@@ -1436,13 +1437,15 @@ export class DeskReport37 extends DeskReport {
     document.documentElement.classList.add('desk37-on');
     // [v38 v38desk] r3: the ease starts from a slightly tighter framing of the desk itself (it used to fly in from the room
     // view and showed the bare room's striped slabs at the left while it settled): never anything outside the frame
-    this.sys.setView({ ...this.view, target: this.view.target.clone(), wupp: this.view.wupp * 0.9 }, 0);
-    this.sys.setView(this.view, 0.7);
-    this.chairFrom = O.chair.position.clone();
+    // [v39 desk] a hard cut straight to the rest framing: any zoom ease (and the old roll-in from room size) put him in the
+    // frame's corner as a giant cropped block for the first frames. He is already at his seat at desk size; the arrival is
+    // the chair's gas lift rising a few voxels and a swivel round to you, all inside the left quarter.
+    this.sys.setView(this.view, 0);
     this.chairTo = new THREE.Vector3(this.view.foxX, T37.lift, T37.foxZ); // [v37desk fix2] the desk's left end, the chair pumped up
-    this.yawFrom = this.savedLook.foxYaw;
+    this.chairFrom = this.chairTo.clone(); this.chairFrom.y -= 0.06; // [v39 desk]
+    this.yawFrom = T37.foxYaw + 0.55; // [v39 desk] swivels the last bit round to face you
     this.deskYaw = T37.foxYaw; // three-quarters to you, still turned toward his desk
-    this.roll = { k: 0, dur: 0.85 };
+    this.roll = { k: 0, dur: 0.85 }; this.tickRoll(0); // [v39 desk] placed before the first desk frame
     this.sfx('bed_creak', 0.3, { pitch: 1.5 });
     this.later(0.45, () => this.sfx('mist_hiss', 0.14, { pitch: 1.6 })); // [v37desk fix2] the gas lift
     f?.play('sit', { fade: 0.2 });
@@ -1492,7 +1495,7 @@ export class DeskReport37 extends DeskReport {
     let d = this.deskYaw - this.yawFrom; d = Math.atan2(Math.sin(d), Math.cos(d));
     const yaw = this.yawFrom + d * e;
     O.chair.rotation.y = yaw;
-    const sc = 1 + (T37.foxS - 1) * e; // [v37 desk fixer] he and his chair shrink to the desk's scale as the camera swoops in
+    const sc = T37.foxS; // [v39 desk] desk size from the first frame (it eased down from room size: a giant cropped block)
     O.chair.scale.setScalar(sc);
     if (f) { f.root.position.copy(p); f.root.rotation.y = yaw; f.root.scale.setScalar(sc); } // [v37desk fix2] y too: the pumped chair
     O.seat.position.copy(p);
@@ -1914,6 +1917,7 @@ export class DeskReport37 extends DeskReport {
     const anchor = it.id === 'chain' ? this.pullM : this.partObj(part) || it.anchor || it.obj || it.root;
     const me = this.screenRect(anchor);
     if (!me) return;
+    if (it.id === 'chain') { const lr = this.screenRect(this.O.lamp); if (lr) { me.y0 = Math.min(me.y0, lr.y0 - 4); } } // [v39 desk] above the whole lamp (it sat across the neck and shade)
     const cv0 = el.firstChild, lw = parseFloat(cv0?.style.width) || 60, lh = parseFloat(cv0?.style.height) || 40;
     if (this.labFor !== `${it.id}/${part}` || !this.labObst) {
       this.labFor = `${it.id}/${part}`;
@@ -2034,7 +2038,7 @@ export class DeskReport37 extends DeskReport {
     const R = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const U = new THREE.Vector3().crossVectors(dir, R).normalize();
     let s;
-    if (pr.vox) { let n = pr.vox; while (n > 2 && pr.wv * n * q > r.lowW * 0.45) n--; s = (n * q * w) / VS; it.presN = n; } // [v37 desk fixer] remembered for the tag
+    if (pr.vox) { let n = pr.vox; while (n > 2 && pr.wv * n * q > r.lowW * 0.3) n--; /* [v39 desk] 0.45 -> 0.3: the same share of the frame at 1280 (4) and 960 (3), so the held jar stays clear of WANTED */ s = (n * q * w) / VS; it.presN = n; } // [v37 desk fixer] remembered for the tag
     else { let kk = pr.k || 1; const hh = pr.h || 0.45; while (kk > 1 && (hh * q * kk) / TX > r.lowH * 0.8) kk--; s = (q * w * kk) / TX; }
     const ox = ((pr.ax ?? 0.5) - 0.5) * r.lowW, oy = (0.5 - (pr.ay ?? 0.5)) * r.lowH;
     const P = rig.target.clone().addScaledVector(dir, 2.4).addScaledVector(R, ox * w).addScaledVector(U, oy * w);
@@ -2069,7 +2073,11 @@ export class DeskReport37 extends DeskReport {
         if (it.hopT > 0) { it.hopT = Math.max(0, it.hopT - dt); hop = ((it.hopT > 0.16 ? it.hopN : it.hopT > 0.08 ? Math.ceil(it.hopN / 2) : 0) * this.sys.rig.wupp) / 0.7071; }
         if (!(it.id === 'crt' && this.O.pc.position.y !== it.base.y && (it.lift || 0) < 0.01)) {
           it.obj.position.y = it.base.y + Math.round(it.lift) * PV + hop;
-          it.obj.rotation.z = it.base.rz + Math.sin(T * 26) * 0.04 * it.wob;
+          if (it.id === 'crt') { // [v39 desk] no tilt on the 386: a rotated plate stair-stepped into two torn halves. A whole-low-px side shake instead
+            it.base.x ??= it.obj.position.x;
+            it.obj.rotation.z = it.base.rz;
+            it.obj.position.x = it.base.x + (it.wob > 0.12 ? Math.sign(Math.sin(T * 26)) * this.sys.rig.wupp : 0);
+          } else it.obj.rotation.z = it.base.rz + Math.sin(T * 26) * 0.04 * it.wob;
         }
         continue;
       }
@@ -2126,7 +2134,14 @@ export class DeskReport37 extends DeskReport {
         { // [v38 v38desk] r3: the tag draws over the lamp shade (depthTest off), so it hides while any other paper is held
           // up (it sat on the ledger, the notepad and the letters) and while its own hover label says the same thing
           const busy = !up && this.items.some((o) => o !== it && !o.fixed && o !== this.stampIt && ((o.k || 0) > 0.05 || o.goal > 0));
-          this.tagM.visible = !(this.trayS.rip && this.trayS.rip.phase !== 'up') && !busy && !(this.hover === it && !up && !this.focus);
+          this.tagM.visible = !(this.trayS.rip && this.trayS.rip.phase !== 'up') && !busy && !(this.hover && !up && !this.focus); // [v39 desk] any hover label: never two tags stacked ('Grade stamp' over 'Takings')
+        }
+        { // [v39 desk] while the sack pours, the bill spike sinks below the tray's rim in whole-voxel steps (its paper stack
+          // cluttered the pour, over the tray's corner and the ledger); it rises back once the pour is done
+          const G = this.spikeG, sk = (G.userData.sink ??= { k: 0, y: G.position.y });
+          sk.k = clamp(sk.k + (this.trayS.pour ? dt : -dt) * 4, 0, 1);
+          G.position.y = sk.y - Math.round(sk.k * 14) * VS;
+          G.visible = sk.k < 0.999;
         }
         { // [v38 v38desk] held up, the jar tips back on its heel until it is side-on to you: the lid a band, the glass
           // upright with its glints, the coins stacked inside, the band facing you

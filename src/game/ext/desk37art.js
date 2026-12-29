@@ -377,25 +377,32 @@ export function stampModel() {
     return y === 2 ? WALNUT[1] : WALNUT[2];
   });
   lathe(v, [2], (x, y, z, r, edge) => (x === -1 && z === 1 ? BRASS[4] : edge ? BRASS[clamp(rampAt(5, x, z, r, 31, false) + 1, 1, 4)] : BRASS[3]), { y0: 5 });
-  lathe(v, [1, 2, 1, 1], (x, y, z, r, edge, i) => (i === 1 ? BEECH[x < 0 || z > 0 ? 3 : 1] : BEECH[x < 0 || z > 0 ? 2 : 0]), { y0: 6 }); // [v38 v38desk] r3 beech neck
+  // [v39 desk] a dark rosewood neck and knob (the pale beech rings read as a striped beehive): flat tones lit upper left,
+  // ONE polished highlight band on the knob's shoulder, a brass collar between them
+  const RW = ['#1a0c10', '#36181a', '#542a26', '#7a4434', '#c8946a'];
+  lathe(v, [1, 2, 1, 1], (x, y, z, r, edge, i) => (i === 1 ? BRASS[x < 0 || z > 0 ? 4 : 2] : RW[x < 0 || z > 0 ? 2 : 1]), { y0: 6 });
   lathe(v, [2, 3, 4, 4, 3, 2], (x, y, z, r, edge, i) => {
-    if ((i === 3 && x === -2 && z === 2) || (i === 4 && x === -1 && z === 1) || (i === 2 && x === -3 && z === 2)) return '#fff0c8'; // the polish
-    // [v38 v38desk] r3: a pale turned-beech knob (walnut on walnut read as a brown heap), three flat tones lit upper left
-    const t = -x / Math.max(1, r) * 0.6 + z / Math.max(1, r) * 0.3 + (i >= 4 ? 0.5 : 0);
-    return edge && x > 0 && z < 0 ? BEECH[0] : BEECH[t > 0.35 ? 3 : t > -0.3 ? 2 : 1];
+    const t = -x / Math.max(1, r) * 0.6 + z / Math.max(1, r) * 0.3;
+    if (i === 3 && t > 0.1) return RW[4]; // the one highlight band
+    if (i === 4 && x === -1 && z === 1) return '#f0d0a8'; // its glint
+    return edge && x > 0 && z < 0 ? RW[0] : RW[t > 0.35 ? 3 : t > -0.3 ? 2 : 1];
   }, { y0: 10 });
   return v;
 }
 /** the ink pad: a tin with an open lid (separate, hinged at the back) */
 export function inkPadModels() {
   const tin = new VoxelModel(), lid = new VoxelModel();
-  const T0 = 0x4a4e5a, T1 = 0x80869a, T2 = 0xc8ccd8, PAD = 0x1e1424, GL = 0x5a4a6a;
+  // [v39 desk] a dented tin (one rim voxel knocked dark), red-black inked felt with a wet sheen speck, the lid's inside
+  // a darker tin with a rolled rim and a hinge row; the printed crest label rides on the lid (paintInkLabel)
+  const T0 = 0x3a3e4a, T1 = 0x6a7084, T2 = 0xb0b6c8, F0 = 0x2a0a12, F1 = 0x4a121c, F2 = 0x6a1a24, WET = 0xf08a90;
   for (let x = -6; x <= 5; x++) for (let z = -4; z <= 3; z++) {
     const ed = x === -6 || x === 5 || z === -4 || z === 3;
-    tin.set(x, 0, z, ed ? T0 : T0);
-    tin.set(x, 1, z, ed ? (x === -6 || z === 3 ? T2 : T1) : (x === -3 && z === -1) || (x === 2 && z === 1) ? GL : PAD);
+    tin.set(x, 0, z, T0);
+    const dent = (x === 2 && z === 3) || (x === 3 && z === 3);
+    const felt = (x * 7 + z * 13) % 5 === 0 ? F0 : x < -2 && z > 0 ? F2 : F1;
+    tin.set(x, 1, z, ed ? (dent ? T0 : x === -6 || z === 3 ? T2 : T1) : (x === -3 && z === 0) ? WET : (x === -2 && z === 0) || (x === -3 && z === 1) ? F2 : felt);
   }
-  for (let x = -6; x <= 5; x++) for (let y = 0; y <= 7; y++) lid.set(x, y, 0, x === -6 || x === 5 || y === 7 ? T2 : y === 0 ? T0 : T1);
+  for (let x = -6; x <= 5; x++) for (let y = 0; y <= 7; y++) lid.set(x, y, 0, y === 0 ? (x % 3 === 0 ? T2 : T0) : x === -6 || y === 7 ? T2 : x === 5 ? T0 : T1);
   return { tin, lid };
 }
 /** the lamp's pull chain: 8 brass beads and a little tassel (built at half a desk voxel) */
@@ -459,7 +466,7 @@ const BLOT_B = ['.##..', '####.', '.###.', '..#..', '....#'];
 export function paintBlotter(w, h, k) {
   const [c, g] = cv(w, h);
   const id = g.createImageData(w, h), d = id.data;
-  const F = [0x1e3626, 0x2a4a33, 0x35603f, 0x437550].map((x) => [(x >> 16) & 255, (x >> 8) & 255, x & 255]);
+  const F = [0x1e3626, 0x2a4a33, 0x40633a, 0x587a44].map((x) => [(x >> 16) & 255, (x >> 8) & 255, x & 255]); // [v39 desk] the lit steps warmed toward amber (the lamp pool read olive)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const r = hsh(x, y, 91);
     let col = r < 0.13 ? F[2] : r > 0.94 ? F[0] : r > 0.925 ? F[3] : F[1];
@@ -469,22 +476,30 @@ export function paintBlotter(w, h, k) {
   g.putImageData(id, 0, 0);
   // a coffee ring (a brown stain soaked into the felt, broken, a drip beside it)
   // [v38 v38desk] moved out from under the clipboard to the felt left of the ledger, where you can see it; coffee-brown
-  const cx = Math.round(w * 0.075), cy = Math.round(h * 0.78), rr = Math.round(8 * k);
-  for (let i = 0; i < 120; i++) {
-    if (hsh(i, 7, 51) < 0.2) continue;
-    const a = (i / 120) * Math.PI * 2;
-    px(g, Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * 0.7), i % 7 < 5 ? '#5a4424' : '#3e2e18');
+  // [v39 desk] two tones and k thick so it reads: a pale soaked band, a dark dried rim on the outside, a drip running off
+  const cx = Math.round(w * 0.075), cy = Math.round(h * 0.78), rr = Math.round(8 * k), kk = Math.max(1, Math.round(k));
+  for (let i = 0; i < 160; i++) {
+    if (hsh(i, 7, 51) < 0.14) continue;
+    const a = (i / 160) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    px(g, Math.round(cx + ca * rr), Math.round(cy + sa * rr * 0.7), '#6a5028', kk, kk);
+    px(g, Math.round(cx + ca * (rr + kk)), Math.round(cy + sa * (rr + kk) * 0.7), sa > 0.2 ? '#2e2010' : '#4a3618', kk, kk);
   }
-  px(g, cx + rr + 2, cy + 1, '#5a4424'); px(g, cx + rr + 3, cy + 2, '#3e2e18');
-  // two ink blots
-  const blot = (B, x0, y0) => B.forEach((row, j) => [...row].forEach((ch, i) => {
-    if (ch !== '#') return;
-    const edge = row[i - 1] !== '#' || row[i + 1] !== '#' || B[j - 1]?.[i] !== '#' || B[j + 1]?.[i] !== '#';
-    px(g, x0 + i, y0 + j, edge ? '#23305a' : '#141c30');
-  }));
-  // [v38 v38desk] where they show: one dripped below the ink pad, one flicked off the stamp toward the clipboard
-  blot(BLOT_A, Math.round(w * 0.545), Math.round(h * 0.82));
+  for (let j = 0; j < 3; j++) px(g, cx + rr + kk * (1 + j), cy + kk * (1 + j), j === 2 ? '#2e2010' : '#4a3618', kk, kk);
+  // [v39 desk] three ink blots at k px per art px (they were 1 texel per art px: specks), each with flicked splatter dots
+  const blot = (B, x0, y0) => {
+    B.forEach((row, j) => [...row].forEach((ch, i) => {
+      if (ch !== '#') return;
+      const edge = row[i - 1] !== '#' || row[i + 1] !== '#' || B[j - 1]?.[i] !== '#' || B[j + 1]?.[i] !== '#';
+      px(g, x0 + i * kk, y0 + j * kk, edge ? '#23305a' : '#141c30', kk, kk);
+    }));
+    const bw = B[0].length * kk, bh = B.length * kk;
+    for (const [dx, dy] of [[1.4, 0.2], [1.7, 0.6], [-0.4, 0.9], [0.6, -0.35]]) px(g, Math.round(x0 + dx * bw), Math.round(y0 + dy * bh), '#23305a', kk, kk);
+    px(g, x0 + kk, y0 + kk, '#4a5a8a', kk, kk); // the wet glint
+  };
+  // [v38 v38desk] where they show: one dripped below the ink pad, one flicked off the stamp toward the clipboard; [v39 desk] + one left of the ledger
+  blot(BLOT_A, Math.round(w * 0.545), Math.round(h * 0.74));
   blot(BLOT_B, Math.round(w * 0.65), Math.round(h * 0.27));
+  blot(BLOT_B, Math.round(w * 0.16), Math.round(h * 0.42));
   // leather corner triangles with a gold stitch and a brass glint
   const C = Math.round(15 * k);
   const corner = (fx, fy) => {
@@ -937,7 +952,14 @@ export function paintMailSheets(e, list, hover = -1) {
   }
   list.forEach((it, idx) => {
     const h = letterH(it.r, LW);
-    if (y + h > CH - 4) { sheets.push(c); rects.push(R); [c, g] = sheet(false, sheets.length); R = []; y = 18; }
+    if (y + h > CH - 4) {
+      if (CH - 6 - y >= 18) { // [v39 desk] the sheet's foot before the break: the next letter's top edge peeks up under a pencilled count
+        const n = list.length - idx, ly = CH - 9;
+        txt(g, `${n} more under`, CW / 2, Math.max(y + 2, ly - 16), { align: 'center', color: PENCIL });
+        px(g, X0, ly, '#5a4a32', LW, 1); px(g, X0, ly + 1, '#f6efdc', LW, CH - ly - 2); px(g, X0, ly, '#5a4a32', 1, CH - ly); px(g, X0 + LW - 1, ly, '#5a4a32', 1, CH - ly);
+        for (let i = 0; i < 5; i++) px(g, X0 + 4 + i * 6, ly + 3, '#e8b84a', 4, 3); // its star row
+      }
+      sheets.push(c); rects.push(R); [c, g] = sheet(false, sheets.length); R = []; y = 18; }
     const lift = idx === hover ? 3 : 0, x = X0 - 2 + (idx % 3 === 1 ? 2 : idx % 3 === 2 ? 1 : 0) - (lift ? 1 : 0);
     if (lift) { px(g, x + 3, y + h - 2, '#8a7a5a', LW - 2, 2); px(g, x + LW, y, '#8a7a5a', 2, h - 2); } // its shadow on the sheet as it lifts
     else px(g, x + 1, y + h, '#d8ccae', LW - 1, 1);
@@ -951,6 +973,12 @@ export function paintMailSheets(e, list, hover = -1) {
     // [v38 v38desk] r2: a FILED stamp, a pencil bin with a balled-up letter in it, the running count
     if (done && room >= 74) { inkStamp(g, X0 + 4, y + 10, 'FILED', done); binDoodle(g, X1 - 34, y + 8); txt(g, `${done} read, ${list.length} to go`, CW / 2, CH - 22, { align: 'center', color: PENCIL }); }
     else { const ey = CH - 34; txt(g, done ? `${done} read, ${list.length} to go` : `${list.length} to read`, CW / 2, ey - 18, { align: 'center', color: PENCIL }); envelope(g, CW / 2 - 18, ey); }
+  } else if (list.length && CH - 6 - y >= 18) { // [v39 desk] a shorter foot still gets the count and a pencilled tally, never bare paper
+    const done = Math.max(0, (e?.reviews?.length || 0) - list.length), ty = y + Math.max(2, ((CH - 6 - y) >> 1) - 7);
+    txt(g, done ? `${done} read, ${list.length} to go` : `${list.length} to read`, CW / 2 + 8, ty, { align: 'center', color: PENCIL });
+    const tx = X0 + 4; // the tally: one stroke a letter, read ones struck through
+    for (let i = 0; i < Math.min(6, e?.reviews?.length || list.length); i++) px(g, tx + i * 3, ty + 1, PENCIL, 1, 9);
+    if (done) for (let i = 0; i < 4 + done * 3; i++) px(g, tx - 1 + i, ty + 7 - (i >> 1), PENCIL, 1, 1);
   }
   sheets.push(c); rects.push(R);
   return { sheets, rects };
@@ -1318,19 +1346,17 @@ export function lampModel37() {
   return { v, glass };
 }
 
-/** [v37desk fix2] the ink pad's lid label at the desk's density: INK in hand-set 7-row capitals (a serifed I, never an L) */
-const INK_GLYPHS = {
-  I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
-  N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'],
-  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
-};
 export function paintInkLabel(W, H) {
+  // [v39 desk] a printed tin label, not a white box saying INK: crimson enamel, a gold rim with corner rivets, and the
+  // maker's crest in the middle (a gold shield with a red quill across it), hand-placed
   const [c, g] = cv(W, H);
-  px(g, 0, 0, '#efe2c0', W, H); px(g, 0, H - 1, '#c8b48a', W, 1); px(g, 0, 0, '#f8f0da', W, 1);
-  const word = ['I', 'N', 'K'], gw = word.reduce((a, k) => a + INK_GLYPHS[k][0].length + 1, -1);
-  let x = Math.floor((W - gw) / 2);
-  const y = Math.max(0, Math.floor((H - 7) / 2));
-  for (const k of word) { INK_GLYPHS[k].forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') px(g, x + i, y + j, '#1e1424'); })); x += INK_GLYPHS[k][0].length + 1; }
+  px(g, 0, 0, '#6a1420', W, H); px(g, 1, 1, '#8a1e2a', W - 2, H - 2);
+  px(g, 0, 0, '#e8b84a', W, 1); px(g, 0, H - 1, '#8a6420', W, 1); px(g, 0, 0, '#e8b84a', 1, H); px(g, W - 1, 0, '#8a6420', 1, H);
+  for (const [x, y] of [[1, 1], [W - 2, 1], [1, H - 2], [W - 2, H - 2]]) px(g, x, y, '#fff0a0', 1, 1);
+  const SH = ['#####', '#yyy#', '#yry#', '#yry#', '.#r#.', '..#..'];
+  const sx = Math.floor((W - 5) / 2), sy = Math.max(1, Math.floor((H - SH.length) / 2));
+  SH.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') px(g, sx + i, sy + j, ch === '#' ? '#3a0a10' : ch === 'y' ? '#e8b84a' : '#c83030', 1, 1); }));
+  for (let x = 3; x < sx - 1; x += 2) { px(g, x, H >> 1, '#e8b84a', 1, 1); px(g, W - 1 - x, H >> 1, '#e8b84a', 1, 1); } // pinstripes
   return c;
 }
 
