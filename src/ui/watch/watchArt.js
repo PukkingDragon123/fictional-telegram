@@ -27,8 +27,8 @@ export const tint = (c, to, t) => { const [r, g, b, a] = unpack(c); const [R, G,
 export const P = {
   ink: hex('#2a1c10'), inkSoft: hex('#54401c'),
   // brass, darkest -> brightest (old brassDk, brassSh, brass, brassLt, brassHi + a polished glint)
-  g0: hex('#54401c'), g1: hex('#86642c'), g2: hex('#b08a42'), g3: hex('#cfac62'), g4: hex('#ecd28c'), g5: hex('#f6e6b4'), w: hex('#fbf6e8'),
-  verd: hex('#6f8f74'), verdL: hex('#8fae92'), dent: hex('#634a22'),
+  g0: hex('#5c2e06'), g1: hex('#9c5a0c'), g2: hex('#d68e14'), g3: hex('#f4bc26'), g4: hex('#ffe05a'), g5: hex('#fff3a6'), w: hex('#fffbe2'), // [v41 watch] bright vintage gold
+  verd: hex('#b8781a'), verdL: hex('#e0a434'), dent: hex('#7a420a'), // [v41 watch] no green patina, warm gold wear
   // ivory enamel
   e0: hex('#fbf6e8'), e1: hex('#f1e6cb'), e2: hex('#e4d5b0'), e3: hex('#cdbb92'),
   k: hex('#3a2a1c'), kl: hex('#8a7458'), hair: hex('#86642c'),
