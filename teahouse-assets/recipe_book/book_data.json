@@ -2,8 +2,6 @@
  "config": {
   "background": "desk.png",
   "background_note": "One value. An image (default: desk.png, the brewer's walnut desk under the lamp, painted by the generator; any picture works, 640x360 or a few px larger for the mouse parallax) shows the closed ledger lying on it with the cover-opening flow. A scene.json (e.g. the brew station, ../brew_station/scene.json) instead draws that scene's live layers behind the book; the ledger lies open on the counter at its recipe_book_hotspot and you pick it up from there. Served over http this file is read live; opened from disk the page uses the copy embedded in recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: recipe_book.html?bg=../brew_station/scene.json&dim=0.3&open=1",
-  "scene_patch": "scene_counter_patch.png",
-  "scene_patch_note": "the bare counter under the ledger, painted by the generator from the scene (shown while the book is in your hands); regenerate after the scene changes",
   "background_dim": 0.0,
   "scene_dim": 0.42,
   "scene_dim_note": "how much a scene.json background is dimmed while the ledger is held up",

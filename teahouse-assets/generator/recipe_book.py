@@ -46,13 +46,6 @@ SCENE_DIR = os.path.join(ROOT, 'brew_station')
 SCENE_BG = '../brew_station/scene.json'         # relative to recipe_book/
 
 
-def scene_patch():
-    """The bare counter to show while the book is lifted out of the brew station scene: the scene's own
-    layers/21_bench_no_ledger.png (rendered without the book, same light)."""
-    import shutil
-    shutil.copyfile(os.path.join(SCENE_DIR, 'layers', '21_bench_no_ledger.png'), os.path.join(OUT, 'scene_counter_patch.png'))
-
-
 def save(a, name):
     P.save(a, os.path.join(OUT, name))
 
@@ -591,15 +584,12 @@ def data(card_window):
             'background_note': 'One value. An image (default: desk.png, the brewer\'s walnut desk under the '
                                'lamp, painted by the generator; any picture works, 640x360 or a few px larger '
                                'for the mouse parallax) shows the closed ledger lying on it with the '
-                               'cover-opening flow. A scene.json (e.g. the brew station, ../brew_station/scene.json) '
+                               'cover-opening flow. A scene.json (e.g. the brewing room, ../brew_station/scene.json) '
                                'instead draws that scene\'s live layers behind the book; the ledger lies open on '
                                'the counter at its recipe_book_hotspot and you pick it up from there. Served over '
                                'http this file is read live; opened from disk the page uses the copy embedded in '
                                'recipe_book.html (rebuild with: python3 generator/recipe_book.py html). Per load: '
                                'recipe_book.html?bg=../brew_station/scene.json&dim=0.3&open=1',
-            'scene_patch': 'scene_counter_patch.png',
-            'scene_patch_note': 'the bare counter under the ledger, painted by the generator from the scene '
-                                '(shown while the book is in your hands); regenerate after the scene changes',
             'background_dim': 0.0,
             'scene_dim': 0.42,
             'scene_dim_note': 'how much a scene.json background is dimmed while the ledger is held up',
@@ -650,7 +640,7 @@ def build_html(book):
     # pixels of image files, and the 3D book is rasterised from them (served over http the files are used)
     import base64
     emb = {}
-    skip = {'desk.png', 'bg_counter.png', 'scene_counter_patch.png', 'vignette.png', 'cursor.png'}
+    skip = {'desk.png', 'bg_counter.png', 'vignette.png', 'cursor.png'}
     for sub in ('', 'ing/', 'icons/'):
         for f in sorted(os.listdir(os.path.join(OUT, sub))):
             if f.endswith('.png') and f not in skip:
@@ -663,8 +653,6 @@ def build_html(book):
 def main():
     os.makedirs(OUT, exist_ok=True)
     win = build_assets()
-    if os.path.exists(os.path.join(SCENE_DIR, 'scene.json')):
-        scene_patch()
     F.export(os.path.join(OUT, 'fonts.json'))
     book = data(win)
     with open(os.path.join(OUT, 'book_data.json'), 'w') as f:

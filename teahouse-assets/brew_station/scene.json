@@ -1,365 +1,440 @@
 {
- "name": "Brewer's view (brew station)",
- "version": "brew-1",
+ "name": "The brewing room, close up",
+ "version": "brew-2",
  "native_resolution": [
-  640,
-  360
+  480,
+  270
  ],
- "recommended_scale": "integer (3x -> 1920x1080), nearest-neighbour",
- "camera": {
-  "kind": "free camera: leaning in over the right end of the counter, turned to the hearth",
-  "position_m": [
-   0.395,
-   1.565,
-   -0.14
-  ],
-  "yaw_left_deg": 21.5,
-  "pitch_down_deg": 21.5,
-  "focal_px": 460.0,
-  "counter_height_m": 0.9,
-  "note": "position = right along the counter, height, across the counter"
- },
+ "recommended_scale": "integer (4x -> 1920x1080), nearest-neighbour",
+ "style": "flat 2D pixel art, no 3D",
  "loop": {
   "frames": 96,
   "fps": 10,
   "seconds": 9.6,
-  "note": "every animation divides the 96-frame loop (fire / coals 12, spirit / heat 16), so frame = master_frame % frames"
+  "note": "frame of an item = floor(time * its fps) % its frames"
  },
  "draw_order": [
-  "00_window_view",
-  "10_room",
-  "npc",
-  "lantern_a",
-  "lantern_b",
-  "dust_motes",
-  "20_bench",
-  "61_fire_flicker_add",
-  "62_brazier_flicker_add",
+  "window_view",
+  "wall",
+  "curtain_left",
+  "bonsai_pine",
+  "drying_pole",
+  "herbs_drying_a",
+  "herbs_drying_b",
+  "herbs_drying_c",
+  "herbs_drying_d",
+  "paper_lantern_a",
+  "counter",
   "furnace_fire",
-  "stove_heat_mouth",
-  "hedgehog_spirit",
+  "stove_heat",
+  "fire_spirit",
   "furnace_coals",
-  "furnace_smoke",
-  "brazier_coals",
-  "kettle_steam"
+  "sack_big",
+  "firewood",
+  "basket_dried_flowers",
+  "table_top",
+  "kama_pot",
+  "kettle_tetsubin",
+  "basket_fresh_leaves",
+  "balance_scale",
+  "mortar_pestle",
+  "cutting_board_leaves",
+  "journal_open",
+  "steam_kama",
+  "steam_kettle",
+  "foreground",
+  "shade",
+  "fire_glow"
  ],
  "layers": [
   {
-   "name": "00_window_view",
-   "file": "layers/00_window_view.png",
-   "sheet": "layers/00_window_view_sheet.png",
-   "x": 318,
+   "name": "window_view",
+   "file": "layers/window_view.png",
+   "x": 295,
    "y": 0,
-   "w": 322,
-   "h": 99,
+   "w": 185,
+   "h": 107,
    "frames": 96,
    "fps": 10,
+   "sheet": "layers/window_view_sheet.png",
    "sheet_cols": 12,
-   "note": "the view out of the back window, framed for this camera: sky and a cumulus in the transom, the far snow range and the wooded far shore a little below eye level, the lake a calm band with their reflection (a rare glint), the flowering bank, a maple branch and a pine bough swinging on spring chains in the wind, a bird or two in bounding flight; draw it first, the room layer frames it"
+   "desc": "the view out of the window: mountains, lake, flowering bank, swinging branches, a bird or two"
   },
   {
-   "name": "10_room",
-   "file": "layers/10_room.png",
+   "name": "wall",
+   "file": "layers/wall.png",
    "x": 0,
    "y": 0,
-   "w": 640,
-   "h": 360,
+   "w": 480,
+   "h": 270,
    "frames": 1,
-   "note": "the seating room across the counter: walls, window frame (panes clear), curtains, scrolls, tables, the doorway, the customer's stool; light baked in"
+   "desc": "the brick chimney wall and the window wall, panes clear"
   },
   {
-   "name": "npc",
-   "slot": true,
-   "note": "customers go here (see anchors.customer_seat); grade them with lighting/grade_brew.png so they sit in the same light"
-  },
-  {
-   "name": "20_bench",
-   "file": "layers/20_bench.png",
-   "x": 0,
-   "y": 0,
-   "w": 640,
-   "h": 360,
-   "frames": 1,
-   "note": "your counter, the furnace (mouth filled with the firebox dark) and every tool on the bench; light baked in at the low point of the fire / brazier flicker; layers/21_bench_no_ledger.png laid over it shows the counter with the ledger picked up"
-  },
-  {
-   "name": "61_fire_flicker_add",
-   "file": "lighting/61_fire_flicker_add_sheet.png",
-   "sheet": "lighting/61_fire_flicker_add_sheet.png",
-   "x": 0,
-   "y": 0,
-   "w": 311,
-   "h": 360,
+   "name": "curtain_left",
+   "file": "props/curtain_left.png",
+   "x": 256,
+   "y": -29,
+   "w": 72,
+   "h": 165,
    "frames": 12,
-   "fps": 10,
+   "fps": 7.5,
+   "sheet": "props/curtain_left_sheet.png",
    "sheet_cols": 12,
-   "blend": "add",
-   "note": "the furnace light rising and falling with the fire sheet (frame k = fire frame k)"
+   "desc": "curtain left"
   },
   {
-   "name": "62_brazier_flicker_add",
-   "file": "lighting/62_brazier_flicker_add_sheet.png",
-   "sheet": "lighting/62_brazier_flicker_add_sheet.png",
-   "x": 141,
-   "y": 69,
-   "w": 179,
-   "h": 191,
-   "frames": 96,
-   "fps": 10,
-   "sheet_cols": 12,
-   "blend": "add",
-   "note": "the brazier light breathing with brazier_coals"
-  }
- ],
- "props": [
+   "name": "bonsai_pine",
+   "file": "props/bonsai_pine.png",
+   "x": 300,
+   "y": 54,
+   "w": 66,
+   "h": 61,
+   "frames": 1,
+   "desc": "bonsai pine"
+  },
+  {
+   "name": "drying_pole",
+   "file": "props/drying_pole.png",
+   "x": 22,
+   "y": 0,
+   "w": 219,
+   "h": 32,
+   "frames": 1,
+   "desc": "drying pole"
+  },
+  {
+   "name": "herbs_drying_a",
+   "file": "props/herbs_drying_a.png",
+   "x": 34,
+   "y": 17,
+   "w": 31,
+   "h": 53,
+   "frames": 8,
+   "fps": 5,
+   "sheet": "props/herbs_drying_a_sheet.png",
+   "sheet_cols": 8,
+   "desc": "herbs drying a"
+  },
+  {
+   "name": "herbs_drying_b",
+   "file": "props/herbs_drying_b.png",
+   "x": 62,
+   "y": 17,
+   "w": 31,
+   "h": 60,
+   "frames": 8,
+   "fps": 5,
+   "sheet": "props/herbs_drying_b_sheet.png",
+   "sheet_cols": 8,
+   "desc": "herbs drying b"
+  },
+  {
+   "name": "herbs_drying_c",
+   "file": "props/herbs_drying_c.png",
+   "x": 152,
+   "y": 17,
+   "w": 31,
+   "h": 54,
+   "frames": 8,
+   "fps": 5,
+   "sheet": "props/herbs_drying_c_sheet.png",
+   "sheet_cols": 8,
+   "desc": "herbs drying c"
+  },
+  {
+   "name": "herbs_drying_d",
+   "file": "props/herbs_drying_d.png",
+   "x": 180,
+   "y": 17,
+   "w": 31,
+   "h": 59,
+   "frames": 8,
+   "fps": 5,
+   "sheet": "props/herbs_drying_d_sheet.png",
+   "sheet_cols": 8,
+   "desc": "herbs drying d"
+  },
+  {
+   "name": "paper_lantern_a",
+   "file": "props/paper_lantern_a.png",
+   "x": 394,
+   "y": -9,
+   "w": 53,
+   "h": 90,
+   "frames": 8,
+   "fps": 5,
+   "sheet": "props/paper_lantern_a_sheet.png",
+   "sheet_cols": 8,
+   "desc": "paper lantern a"
+  },
+  {
+   "name": "counter",
+   "file": "layers/counter.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 270,
+   "frames": 1,
+   "desc": "the stone hearth and the work table"
+  },
   {
    "name": "furnace_fire",
-   "layer": "furnace",
-   "x": 30,
-   "y": 120,
-   "w": 90,
-   "h": 97,
+   "file": "props/furnace_fire.png",
+   "x": 36,
+   "y": 135,
+   "w": 180,
+   "h": 125,
    "frames": 12,
    "fps": 10,
-   "file": "props/furnace/furnace_fire.png",
-   "sheet": "props/furnace/furnace_fire_sheet.png",
+   "sheet": "props/furnace_fire_sheet.png",
    "sheet_cols": 12,
-   "loop": true,
-   "desc": "inside the furnace: firebrick, charred logs, the coal bed, flames at the sides (reused from remake/props/room1; the middle is left clear for the spirit)"
+   "desc": "furnace fire"
   },
   {
-   "name": "stove_heat_mouth",
-   "layer": "furnace",
-   "x": 40,
-   "y": 123,
-   "w": 78,
-   "h": 89,
+   "name": "stove_heat",
+   "file": "props/stove_heat.png",
+   "x": 36,
+   "y": 135,
+   "w": 180,
+   "h": 125,
    "frames": 16,
    "fps": 10,
-   "file": "props/furnace/stove_heat_mouth.png",
-   "sheet": "props/furnace/stove_heat_mouth_sheet.png",
-   "sheet_cols": 16,
-   "loop": true,
-   "desc": "heat shimmer inside the furnace mouth (remake stove_heat calm, clipped to the opening)"
+   "sheet": "props/stove_heat_sheet.png",
+   "sheet_cols": 12,
+   "desc": "stove heat"
   },
   {
-   "name": "hedgehog_spirit",
-   "layer": "furnace",
-   "x": 21,
-   "y": 92,
+   "name": "fire_spirit",
+   "file": "props/fire_spirit.png",
+   "x": 70,
+   "y": 144,
    "w": 112,
    "h": 112,
    "frames": 16,
    "fps": 10,
-   "file": "props/furnace/hedgehog_spirit.png",
-   "sheet": "props/furnace/hedgehog_spirit_sheet.png",
-   "sheet_cols": 16,
-   "loop": true,
-   "desc": "the hedgehog fire spirit sitting in the coals (ashwood_forest/hedgehog_spirit idle; every other anim of that set fits the same box: x, y = anchor - (56, 108))"
+   "sheet": "props/fire_spirit_sheet.png",
+   "sheet_cols": 12,
+   "desc": "fire spirit"
   },
   {
    "name": "furnace_coals",
-   "layer": "furnace",
-   "x": 43,
-   "y": 193,
-   "w": 77,
-   "h": 24,
+   "file": "props/furnace_coals.png",
+   "x": 36,
+   "y": 135,
+   "w": 180,
+   "h": 125,
    "frames": 12,
    "fps": 10,
-   "file": "props/furnace/furnace_coals.png",
-   "sheet": "props/furnace/furnace_coals_sheet.png",
+   "sheet": "props/furnace_coals_sheet.png",
    "sheet_cols": 12,
-   "loop": true,
-   "desc": "the front of the coal bed, drawn over the spirit's feet so she sits IN the coals"
+   "desc": "furnace coals"
   },
   {
-   "name": "lantern_a",
-   "layer": "fx",
-   "x": 198,
-   "y": 0,
-   "w": 64,
-   "h": 61,
-   "frames": 96,
-   "fps": 10,
-   "file": "props/lantern_a.png",
-   "sheet": "props/lantern_a_sheet.png",
-   "sheet_cols": 12,
-   "loop": true,
-   "desc": "paper lantern over the seating room (left): a damped pendulum kicked by the draughts, tassel lagging, flame shivering",
-   "pivot": [
-    223.9,
-    -142.0
-   ]
+   "name": "sack_big",
+   "file": "props/sack_big.png",
+   "x": 276,
+   "y": 201,
+   "w": 48,
+   "h": 53,
+   "frames": 1,
+   "desc": "sack big"
   },
   {
-   "name": "lantern_b",
-   "layer": "fx",
-   "x": 761,
-   "y": 0,
-   "w": 77,
-   "h": 104,
-   "frames": 96,
-   "fps": 10,
-   "file": "props/lantern_b.png",
-   "sheet": "props/lantern_b_sheet.png",
-   "sheet_cols": 12,
-   "loop": true,
-   "desc": "paper lantern over the seating room (right, nearer the doorway, swings harder)",
-   "pivot": [
-    908.1,
-    -207.4
-   ]
+   "name": "firewood",
+   "file": "props/firewood.png",
+   "x": 333,
+   "y": 212,
+   "w": 80,
+   "h": 42,
+   "frames": 1,
+   "desc": "firewood"
   },
   {
-   "name": "dust_motes",
-   "layer": "fx",
-   "x": 284,
-   "y": 0,
-   "w": 390,
-   "h": 203,
-   "frames": 96,
-   "fps": 10,
-   "file": "props/dust_motes.png",
-   "sheet": "props/dust_motes_sheet.png",
-   "sheet_cols": 12,
-   "loop": true,
-   "desc": "dust settling and wandering in the window light (behind the counter)"
+   "name": "basket_dried_flowers",
+   "file": "props/basket_dried_flowers.png",
+   "x": 437,
+   "y": 213,
+   "w": 48,
+   "h": 39,
+   "frames": 1,
+   "desc": "basket dried flowers"
   },
   {
-   "name": "furnace_smoke",
-   "layer": "fx",
+   "name": "table_top",
+   "file": "layers/table_top.png",
    "x": 0,
-   "y": 54,
-   "w": 126,
-   "h": 76,
-   "frames": 96,
-   "fps": 10,
-   "file": "props/furnace_smoke.png",
-   "sheet": "props/furnace_smoke_sheet.png",
-   "sheet_cols": 12,
-   "loop": true,
-   "desc": "a thin smoke leaking from the crown of the furnace arch, climbing the stone and spreading under the top slab"
-  },
-  {
-   "name": "brazier_coals",
-   "layer": "fx",
-   "x": 249,
-   "y": 112,
-   "w": 90,
-   "h": 95,
-   "frames": 96,
-   "fps": 10,
-   "file": "props/brazier_coals.png",
-   "sheet": "props/brazier_coals_sheet.png",
-   "sheet_cols": 12,
-   "loop": true,
-   "desc": "the coals behind the brazier's draught door and in the gap under the kettle, breathing with the draughts; sparks on the strong gusts"
-  },
-  {
-   "name": "kettle_steam",
-   "layer": "fx",
-   "x": 222,
    "y": 0,
-   "w": 190,
-   "h": 134,
-   "frames": 96,
+   "w": 480,
+   "h": 270,
+   "frames": 1,
+   "desc": "the table top again, in front of what is stored under it"
+  },
+  {
+   "name": "kama_pot",
+   "file": "props/kama_pot.png",
+   "x": 40,
+   "y": 79,
+   "w": 68,
+   "h": 50,
+   "frames": 1,
+   "desc": "kama pot"
+  },
+  {
+   "name": "kettle_tetsubin",
+   "file": "props/kettle_tetsubin.png",
+   "x": 140,
+   "y": 69,
+   "w": 64,
+   "h": 62,
+   "frames": 1,
+   "desc": "kettle tetsubin"
+  },
+  {
+   "name": "basket_fresh_leaves",
+   "file": "props/basket_fresh_leaves.png",
+   "x": 262,
+   "y": 139,
+   "w": 64,
+   "h": 54,
+   "frames": 1,
+   "desc": "basket fresh leaves"
+  },
+  {
+   "name": "balance_scale",
+   "file": "props/balance_scale.png",
+   "x": 410,
+   "y": 140,
+   "w": 54,
+   "h": 53,
+   "frames": 1,
+   "desc": "balance scale"
+  },
+  {
+   "name": "mortar_pestle",
+   "file": "props/mortar_pestle.png",
+   "x": 323,
+   "y": 160,
+   "w": 38,
+   "h": 36,
+   "frames": 1,
+   "desc": "mortar pestle"
+  },
+  {
+   "name": "cutting_board_leaves",
+   "file": "props/cutting_board_leaves.png",
+   "x": 266,
+   "y": 176,
+   "w": 90,
+   "h": 30,
+   "frames": 1,
+   "desc": "cutting board leaves"
+  },
+  {
+   "name": "journal_open",
+   "file": "props/journal_open.png",
+   "x": 366,
+   "y": 174,
+   "w": 73,
+   "h": 30,
+   "frames": 1,
+   "desc": "the recipe book lying open on the table (click it to open the recipe book)"
+  },
+  {
+   "name": "steam_kama",
+   "file": "props/steam_kama.png",
+   "x": 61,
+   "y": 49,
+   "w": 24,
+   "h": 56,
+   "frames": 8,
+   "fps": 7.5,
+   "sheet": "props/steam_kama_sheet.png",
+   "sheet_cols": 8,
+   "desc": "steam kama"
+  },
+  {
+   "name": "steam_kettle",
+   "file": "props/steam_kettle.png",
+   "x": 201,
+   "y": 43,
+   "w": 18,
+   "h": 46,
+   "frames": 8,
+   "fps": 7.5,
+   "sheet": "props/steam_kettle_sheet.png",
+   "sheet_cols": 8,
+   "desc": "steam kettle"
+  },
+  {
+   "name": "foreground",
+   "file": "layers/foreground.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 270,
+   "frames": 1,
+   "desc": "the red post and ivy nearest you"
+  },
+  {
+   "name": "shade",
+   "file": "lighting/shade.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 270,
+   "frames": 1,
+   "blend": "multiply",
+   "desc": "the light and shadow of the room: lay it over everything with multiply"
+  },
+  {
+   "name": "fire_glow",
+   "file": "lighting/fire_glow.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 270,
+   "frames": 12,
    "fps": 10,
-   "file": "props/kettle_steam.png",
-   "sheet": "props/kettle_steam_sheet.png",
+   "sheet": "lighting/fire_glow_sheet.png",
    "sheet_cols": 12,
-   "loop": true,
-   "desc": "steam from the tetsubin spout and round its lid: buoyant puffs with drag and turbulence, chuffing with the boil, drawn left toward the flue"
+   "blend": "add",
+   "desc": "the warmth of the fire on the stones, flickering: add it on top"
   }
  ],
  "anchors": {
-  "brew_spot": {
-   "x": 341,
-   "y": 255,
-   "tray_box": [
-    273,
-    230,
-    129,
-    63
-   ],
-   "note": "centre of the rattan coaster on the negoro tray: put the cup / pot here"
-  },
-  "customer_seat": {
-   "x": 408,
-   "y": 174,
-   "px_per_m": 203.5,
-   "clip_y": 189,
-   "note": "top of the stool cushion (where the customer sits), 2.0 m away; scale NPCs to about px_per_m (a 0.9 m seated customer is ~180 px tall from the cushion); draw them in the npc slot so the counter (its far edge at clip_y) hides their lap"
+  "hedgehog": {
+   "x": 70,
+   "y": 144,
+   "w": 112,
+   "h": 112,
+   "note": "top left of any fire_spirit_* sheet; draw furnace_coals after it"
   },
   "recipe_book_hotspot": {
-   "x": 416,
-   "y": 281,
-   "w": 175,
-   "h": 79,
+   "x": 366,
+   "y": 174,
+   "w": 73,
+   "h": 30,
+   "item": "journal_open",
    "polygon": [
     [
-     419,
-     351
+     366,
+     204
     ],
     [
-     591,
-     375
+     439,
+     204
     ],
     [
-     555,
-     303
+     439,
+     174
     ],
     [
-     416,
-     286
+     366,
+     174
     ]
    ],
-   "note": "the open brewing ledger at your right hand: click to open the recipe book"
-  },
-  "hedgehog": {
-   "x": 77,
-   "y": 200,
-   "sprite_xy": [
-    21,
-    92
-   ],
-   "sprite_wh": [
-    112,
-    112
-   ],
-   "sprite_anchor": [
-    56,
-    108
-   ],
-   "mouth_box": [
-    30,
-    122,
-    90,
-    95
-   ],
-   "note": "the spirit's feet in the coal bed; sprite top-left = sprite_xy (any hedgehog_spirit_* sheet); draw furnace_fire, stove_heat_mouth, the spirit, then furnace_coals"
-  },
-  "kettle_spout": [
-   342.9,
-   117.1
-  ],
-  "ingredient_row": [
-   424,
-   156,
-   155,
-   42
-  ],
-  "window": {
-   "box": [
-    318,
-    0,
-    322,
-    99
-   ]
+   "note": "the open book on the table"
   }
- },
- "lighting": {
-  "grade_lut": "lighting/grade_brew.png",
-  "note": "light is baked into the layers (warm firelight left, the brazier, the work lamp over your head, the two lanterns, cool window light behind); the *_add sheets are additive (canvas globalCompositeOperation \"lighter\")"
- },
- "hedgehog_anims": "../ashwood_forest/hedgehog_spirit/hedgehog_spirit_<anim>_sheet.png (112x112 frames) - same sprite_xy for all"
+ }
 }

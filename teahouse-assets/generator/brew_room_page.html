@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The brewing room</title>
+<style>html,body{margin:0;height:100%;background:#140d10;overflow:hidden}body{display:grid;place-items:center}
+canvas{image-rendering:pixelated;display:block}</style>
+<canvas id="c" width="480" height="270"></canvas>
+<script>
+// flat drawings laid over each other, back to front; every sheet plays at its own speed
+const SCENE = /*@@SCENE@@*/null, c = document.getElementById('c'), x = c.getContext('2d'), W = 480, H = 270;
+const BLEND = { add: 'lighter', multiply: 'multiply' };
+function fit() { const f = Math.min(innerWidth / W, innerHeight / H), s = f >= 1 ? Math.floor(f) : f; c.style.width = W * s + 'px'; c.style.height = H * s + 'px'; }
+addEventListener('resize', fit); fit();
+const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+Promise.all(SCENE.layers.map(l => img(l.sheet || l.file))).then(ims => {
+  requestAnimationFrame(function step(ts) {
+    SCENE.layers.forEach((l, i) => {
+      const k = Math.floor(ts / 1000 * (l.fps || 1)) % l.frames, n = l.sheet_cols || 1;
+      x.globalCompositeOperation = BLEND[l.blend] || 'source-over';
+      x.drawImage(ims[i], (k % n) * l.w, Math.floor(k / n) * l.h, l.w, l.h, l.x, l.y, l.w, l.h);
+    });
+    requestAnimationFrame(step);
+  });
+});
+</script>

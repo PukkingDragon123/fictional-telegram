@@ -2134,45 +2134,35 @@ function drawRibbon(c, ox) {
    light), on the book's clock so recordings stay deterministic */
 let SCENE = null, SCENE_BASE = '';
 const SCENE_ITEMS = {}, SCENE_IMG = {};
+let SCENE_CV = null, SCENE_CX = null, LAYER = null, LAYER_CX = null;
+// the room has its own, bigger pixels (480x270 shown at 4x); the book keeps its own (640x360 at 3x) on a clear
+// layer over it, and both meet on a 1920x1080 screen where each falls on whole pixels
+function setupScene() {
+  const [sw, sh] = SCENE.native_resolution;
+  [SCENE_CV, SCENE_CX] = mk(sw, sh);
+  [LAYER, LAYER_CX] = mk(W, H);
+  screen.width = W * 3; screen.height = H * 3; ctx.imageSmoothingEnabled = false;
+  const h = hotspot(); h.polygon = h.polygon.map(([x, y]) => [x * W / sw, y * H / sh]);
+}
 function drawScene(c, t) {
-  const loop = SCENE.loop.frames, f = Math.floor(t * SCENE.loop.fps) % loop;
+  const h = hotspot();
   for (const n of SCENE.draw_order) {
     const it = SCENE_ITEMS[n], im = SCENE_IMG[n];
     if (!it || !im) continue;
-    const k = (it.frames || 1) > 1 ? f % it.frames : 0, cols = it.sheet_cols || 1;
-    const sx = it.sheet && it.frames > 1 ? (k % cols) * it.w : 0, sy = it.sheet && it.frames > 1 ? Math.floor(k / cols) * it.h : 0;
-    c.globalCompositeOperation = it.blend === 'add' ? 'lighter' : 'source-over';
-    c.drawImage(im, sx, sy, it.w, it.h, it.x, it.y, it.w, it.h);
-    // while the ledger is off the counter, the bare wood under it shows (lit by the layers above)
-    if (n === '20_bench' && S.fade > 0 && IMG.scene_patch) { c.globalAlpha = S.fade; c.drawImage(IMG.scene_patch, 0, 0); c.globalAlpha = 1; }
+    const k = Math.floor(t * (it.fps || 1) + 1e-6) % it.frames, cols = it.sheet_cols || 1;
+    const draw = () => c.drawImage(im, (k % cols) * it.w, Math.floor(k / cols) * it.h, it.w, it.h, it.x, it.y, it.w, it.h);
+    c.globalCompositeOperation = it.blend === 'add' ? 'lighter' : it.blend === 'multiply' ? 'multiply' : 'source-over';
+    if (n === h.item) {
+      if (S.mode !== 'scene' && S.fade >= 1) continue;      // it is in your hands
+      c.globalAlpha = 1 - clamp(S.fade, 0, 1); draw(); c.globalAlpha = 1;
+      if (S.mode !== 'scene') continue;
+      const g = clamp(S.coverHover.x, 0, 1.2);      // it warms when you reach for it
+      if (g > 0.01) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.5, g * 0.45); draw(); c.globalAlpha = 1; }
+    } else draw();
   }
   c.globalCompositeOperation = 'source-over';
 }
 function hotspot() { return SCENE && SCENE.anchors && SCENE.anchors.recipe_book_hotspot; }
-let GLOW = null;
-function makeGlow() {
-  // the warm catch-light on the ledger when you reach for it: crisp to the pixel, strongest on the pale
-  // paper, a bright rim along its edges
-  const P = hotspot().polygon, [g, gx] = mk(W, H);
-  let lum = null;
-  try {
-    const bench = SCENE_IMG['20_bench'];
-    const [t, tx] = mk(W, H); tx.drawImage(bench, 0, 0); lum = tx.getImageData(0, 0, W, H).data;
-  } catch (e) { lum = null; }                     // opened from disk the scene's pixels cannot be read: flat glow
-  const id = gx.createImageData(W, H), o = id.data;
-  const xs = P.map(q => q[0]), ys = P.map(q => q[1]);
-  const inside = (x, y) => inPoly(x + 0.5, y + 0.5, P);
-  for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
-    if (!inside(x, y)) continue;
-    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-    const i = (y * W + x) * 4;
-    const L = lum ? (lum[i] * 0.3 + lum[i + 1] * 0.55 + lum[i + 2] * 0.15) / 255 : 0.6;
-    const a = edge ? 0.55 : L > 0.62 ? 0.30 : L > 0.4 ? 0.16 : 0.07;
-    o[i] = 255; o[i + 1] = 196; o[i + 2] = 120; o[i + 3] = Math.round(a * 255);
-  }
-  gx.putImageData(id, 0, 0);
-  GLOW = g;
-}
 function inPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -2280,22 +2270,14 @@ function drawLiftedBook(c, p) {
   c.restore();
 }
 function render() {
-  const c = ctx;
+  const c = SCENE ? LAYER_CX : ctx;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.imageSmoothingEnabled = false;
   const lifting = S.mode === 'lifting' || S.mode === 'lowering';
   const up = SCENE ? clamp(S.lift.x, 0, 1) : 1;   // how far the book is out of the scene and in front of you
   if (SCENE) {
-    drawScene(c, S.time);
-    if (S.mode === 'scene') {
-      // the ledger on the counter warms when you reach for it
-      const g = clamp(S.coverHover.x, 0, 1.2);
-      if (g > 0.01 && GLOW) {
-        c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, g);
-        c.drawImage(GLOW, 0, 0);
-        c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-      }
-    }
+    drawScene(SCENE_CX, S.time);
+    c.clearRect(0, 0, W, H);
   } else {
     // the desk: a little larger than the screen, it slides the other way from your eye (it is further)
     const bg = IMG.background;
@@ -2326,6 +2308,7 @@ function render() {
   const cm = BOOK.icons && BOOK.icons.cursor, cim = IMG.ic_cursor;
   if (S.mouse.in && cm && cim) c.drawImage(cim, iconFrame(cm, { start: S.cursorAt }, 0.5) * cm.w, 0, cm.w, cm.h, Math.round(S.mouse.x), Math.round(S.mouse.y), cm.w, cm.h);
   else if (S.mouse.in && IMG.cursor) c.drawImage(IMG.cursor, Math.round(S.mouse.x), Math.round(S.mouse.y));
+  if (SCENE) { ctx.drawImage(SCENE_CV, 0, 0, screen.width, screen.height); ctx.drawImage(LAYER, 0, 0, screen.width, screen.height); }
 }
 
 // ------------------------------------------------------------------------------------------ loop + input
@@ -2410,7 +2393,6 @@ window.LEDGER = {
         const it = SCENE_ITEMS[n]; if (!it || it.slot) continue;
         jobs.push(loadImg(SCENE_BASE + (it.sheet || it.file)).then(im => { SCENE_IMG[n] = im; }));
       }
-      if (BOOK.config.scene_patch) jobs.push(loadImg(BOOK.config.scene_patch).then(im => { IMG.scene_patch = im; }));
       if (!hotspot()) SCENE = null;
     }
   } else jobs.push(loadImg(bgPath).then(im => { IMG.background = im; }));
@@ -2423,7 +2405,7 @@ window.LEDGER = {
   await Promise.all(jobs);
   buildBook();
   ribbonInit(); motesInit(); dustInit();
-  if (SCENE) { makeGlow(); S.mode = 'scene'; S.lift.x = 0; S.fade = 0; }
+  if (SCENE) { setupScene(); S.mode = 'scene'; S.lift.x = 0; S.fade = 0; }
   if (BOOK.config.start_open) { S.mode = 'open'; S.bx.x = 0; S.lift.x = 1; S.fade = 1; for (const p of SPREADS[0]) if (p) p.t0 = S.time; }
   window.LEDGER.ready = true;
   requestAnimationFrame(frame);
