@@ -72,6 +72,7 @@ def merge():
             props.append(copy.deepcopy(rec))
             kept.append(rec['name'])
     props += list(remade.values())
+    props.sort(key=lambda p: not p.get('under'))           # cloths lie under everything else on a table
     scene['props'] = props
     scene['exterior'] = [_fix(r) for r in (parts['exterior'] if isinstance(parts['exterior'], list)
                                             else parts['exterior'].get('props', []))]

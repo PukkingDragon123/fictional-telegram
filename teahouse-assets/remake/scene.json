@@ -494,6 +494,60 @@
  ],
  "props": [
   {
+   "name": "cloth_prep_table",
+   "room": 1,
+   "layer": "counter",
+   "x": 278,
+   "y": 263,
+   "w": 312,
+   "h": 67,
+   "draggable": false,
+   "placed_by_default": true,
+   "under": true,
+   "file": "props/room1/cloth_prep_table.png",
+   "frames": 24,
+   "fps": 10,
+   "sheet": "props/room1/cloth_prep_table_sheet.png",
+   "sheet_cols": 24,
+   "desc": "Linen cloth on the work table: camellias and diamonds stitched along the border, a knotted fringe"
+  },
+  {
+   "name": "cloth_counter",
+   "room": 2,
+   "layer": "counter",
+   "x": 794,
+   "y": 267,
+   "w": 328,
+   "h": 75,
+   "draggable": false,
+   "placed_by_default": true,
+   "under": true,
+   "file": "props/room2/cloth_counter.png",
+   "frames": 24,
+   "fps": 10,
+   "sheet": "props/room2/cloth_counter_sheet.png",
+   "sheet_cols": 24,
+   "desc": "Indigo runner on the counter in front of the big window, camellia border and a gold fringe"
+  },
+  {
+   "name": "cloth_bell",
+   "room": 3,
+   "layer": "counter",
+   "x": 1666,
+   "y": 267,
+   "w": 124,
+   "h": 75,
+   "draggable": false,
+   "placed_by_default": true,
+   "under": true,
+   "file": "props/room3/cloth_bell.png",
+   "frames": 24,
+   "fps": 10,
+   "sheet": "props/room3/cloth_bell_sheet.png",
+   "sheet_cols": 24,
+   "desc": "Small linen cloth under the brass bell"
+  },
+  {
    "name": "furnace_fire",
    "room": 1,
    "layer": "counter",
@@ -1149,12 +1203,12 @@
    "name": "cutting_board_leaves",
    "room": 1,
    "layer": "counter",
-   "x": 273,
-   "y": 261,
+   "x": 300,
+   "y": 262,
    "w": 90,
    "h": 30,
    "draggable": true,
-   "placed_by_default": false,
+   "placed_by_default": true,
    "file": "props/room1/cutting_board_leaves.png",
    "shadow": "contact",
    "desc": "Thick hinoki cutting board: a heap of fresh tea leaves, chopped bits, a nakiri knife"
@@ -1177,12 +1231,12 @@
    "name": "basket_fresh_leaves",
    "room": 1,
    "layer": "counter",
-   "x": 405,
-   "y": 237,
+   "x": 408,
+   "y": 233,
    "w": 64,
    "h": 54,
    "draggable": true,
-   "placed_by_default": false,
+   "placed_by_default": true,
    "file": "props/room1/basket_fresh_leaves.png",
    "shadow": "contact",
    "desc": "Woven bamboo basket heaped with fresh-picked tea leaves"
@@ -2991,22 +3045,22 @@
    {
     "name": "cook_hearth",
     "x": 8,
-    "y": 88
+    "y": 82
    },
    {
     "name": "cook_table",
     "x": 146,
-    "y": 88
+    "y": 78
    },
    {
     "name": "seating",
     "x": 712,
-    "y": 64
+    "y": 70
    },
    {
     "name": "ritual",
-    "x": 1408,
-    "y": 64
+    "x": 1430,
+    "y": 70
    },
    {
     "name": "bedroom_desk",

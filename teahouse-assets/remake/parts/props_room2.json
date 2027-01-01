@@ -1,5 +1,23 @@
 [
  {
+  "name": "cloth_counter",
+  "room": 2,
+  "layer": "counter",
+  "x": 794,
+  "y": 267,
+  "w": 328,
+  "h": 75,
+  "draggable": false,
+  "placed_by_default": true,
+  "under": true,
+  "file": "props/room2/cloth_counter.png",
+  "frames": 24,
+  "fps": 10,
+  "sheet": "props/room2/cloth_counter_sheet.png",
+  "sheet_cols": 24,
+  "desc": "Indigo runner on the counter in front of the big window, camellia border and a gold fringe"
+ },
+ {
   "name": "menu_tags",
   "room": 2,
   "layer": "wall",

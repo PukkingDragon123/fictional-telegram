@@ -275,7 +275,8 @@ class Pack:
                 continue
             for i, p in enumerate(self.props):
                 if p['layer'] == layer:
-                    put(self.frame_at(self.prop_frames[p['name']], p.get('fps') or 6, t), p['x'], p['y'], i)
+                    put(self.frame_at(self.prop_frames[p['name']], p.get('fps') or 6, t), p['x'], p['y'],
+                        -3 if p.get('under') else i)           # a cloth is the table's own surface
         put(self.frame_at(self.fg, 6, t), 0, 0, -4)
         return (img, own) if owners else img
 
@@ -334,7 +335,7 @@ class Geo:
         for i, p in enumerate(pack.props):
             fr0 = pack.prop_frames[p['name']][0]
             a = fr0[..., 3] > 200
-            if not a.any() or p['layer'] == 'outside':
+            if not a.any() or p['layer'] == 'outside' or p.get('under'):
                 continue
             rows = np.nonzero(a.any(1))[0]
             yb = p['y'] + rows[-1] + 1

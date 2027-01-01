@@ -1,5 +1,23 @@
 [
  {
+  "name": "cloth_bell",
+  "room": 3,
+  "layer": "counter",
+  "x": 1666,
+  "y": 267,
+  "w": 124,
+  "h": 75,
+  "draggable": false,
+  "placed_by_default": true,
+  "under": true,
+  "file": "props/room3/cloth_bell.png",
+  "frames": 24,
+  "fps": 10,
+  "sheet": "props/room3/cloth_bell_sheet.png",
+  "sheet_cols": 24,
+  "desc": "Small linen cloth under the brass bell"
+ },
+ {
   "name": "corkboard",
   "room": 3,
   "layer": "wall",

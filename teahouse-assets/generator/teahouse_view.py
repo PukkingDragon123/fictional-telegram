@@ -13,8 +13,8 @@ R = os.path.join(RL.ROOT, 'remake')
 OUT = os.path.join(R, 'preview', 'close_view')
 VW, VH, Z, FPS = 480, 270, 4, 30
 # name, x, y of the view's top left corner in the 2560x360 rooms, seconds it stays
-STOPS = [('cook_hearth', 8, 88, 2.6), ('cook_table', 146, 88, 2.0), ('seating', 712, 64, 3.0),
-         ('ritual', 1408, 64, 2.6), ('bedroom_desk', 1964, 66, 2.2), ('bedroom_bed', 2066, 72, 2.6)]
+STOPS = [('cook_hearth', 8, 82, 2.6), ('cook_table', 146, 78, 2.6), ('seating', 712, 70, 3.0),
+         ('ritual', 1430, 70, 2.6), ('bedroom_desk', 1964, 66, 2.2), ('bedroom_bed', 2066, 72, 2.6)]
 PACK = None
 
 
