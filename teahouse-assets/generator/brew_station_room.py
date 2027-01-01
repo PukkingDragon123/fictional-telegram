@@ -7,8 +7,8 @@ detail than the bench (value and detail fall off with distance - no blur on pixe
               the big window (the outside parallax layers show through its panes) with its
               mullions, sill and green curtains tied back; a hanging scroll and menu plaques.
   side walls  the same boards receding; on the right a doorway hung with an indigo noren.
-  ceiling     boards running to the vanishing point, cross beams.
-  floor       a sliver of planks by the back wall, low tables and cushions.
+  floor       a sliver of planks.
+  window seat built in under the window: a panelled front, a woven mat, cushions in three cloths.
   a post      at the right, framing the customer's place.
   the stool   the customer's seat across the counter: a round wooden stool with a thick indigo
               cushion, tied with a cord (empty: the game seats its customers here).
@@ -17,7 +17,7 @@ import math
 import numpy as np
 
 import brew_station_kit as K
-from brew_station_kit import W, H, F, VPX, VPY, Yh, proj, BAYER4
+from brew_station_kit import W, H, F, Yh, proj, BAYER4
 import woodgrain as WG
 
 ZB = 4.0                       # back wall
@@ -89,10 +89,9 @@ def room_layer(layer, outside_rect):
     """Paint the far room into `layer`. outside_rect is filled in with the window opening."""
     yy, xx = np.mgrid[0:H, 0:W]
     # ---- back wall (frontal)
-    sc = F / ZB
-    U = (xx + 0.5 - VPX) / sc
-    Hh = K.EYE - (yy + 0.5 - VPY) / sc
-    back = (np.abs(U) <= HW) & (Hh >= 0) & (Hh <= CEIL)
+    P, okb = K.plane(0, 0, W, H, (0, 0, 1), ZB)
+    U, Hh = P[..., 0], K.EYE - P[..., 1]
+    back = okb & (np.abs(U) <= HW) & (Hh >= 0) & (Hh <= CEIL)
     rg = wall_paint(U, Hh, xx, yy, 3.0)
     win = (U > WIN['x0']) & (U < WIN['x1']) & (Hh > WIN['h0']) & (Hh < WIN['h1'])
     fw = _pal('farwood')
@@ -119,8 +118,6 @@ def room_layer(layer, outside_rect):
     m = rg[..., 3] > 0
     nrm = np.zeros((H, W, 3))
     nrm[..., 2] = -1
-    P = np.dstack([U, (yy + 0.5 - VPY) / sc, np.full((H, W), ZB)])
-    kind = np.ones((H, W), np.int16)
     layer.put_box(0, 0, rg, z=np.where(m, ZB, np.inf), n=nrm, p=P, mask=m)
     outside_rect['mask'] = glass
     ys, xs = np.nonzero(win)
@@ -147,7 +144,7 @@ def room_layer(layer, outside_rect):
         n2 = np.zeros((H, W, 3))
         n2[..., 0] = -side
         layer.put_box(0, 0, rgs, z=np.where(m, Zs, np.inf), n=n2, p=Ps, mask=m)
-    # ---- floor and ceiling
+    # ---- floor
     Pf, ok = K.plane(0, 0, W, H, (0, 1, 0), K.EYE)
     Xf, Zf = Pf[..., 0], Pf[..., 2]
     fl = ok & (Zf > 1.2) & (Zf < ZB) & (np.abs(Xf) < HW)
@@ -161,39 +158,8 @@ def room_layer(layer, outside_rect):
     nf = np.zeros((H, W, 3))
     nf[..., 1] = -1
     layer.put_box(0, 0, rf, z=np.where(fl, Zf, np.inf), n=nf, p=Pf, mask=fl)
-    Pc, ok = K.plane(0, 0, W, H, (0, 1, 0), Yh(CEIL))
-    Xc, Zc = Pc[..., 0], Pc[..., 2]
-    ce = ok & (Zc > 0.5) & (Zc < ZB) & (np.abs(Xc) < HW)
-    # boards running away from you, cross beams every 0.9 m
-    bw = 0.2
-    bxi = np.floor(Xc / bw)
-    ci = np.clip(np.floor(1.6 + (K.hash2(bxi, 2.0) - 0.5) * 1.2 + BAYER4[yy % 4, xx % 4] * 0.4
-                          + WG.noise2(Xc * 30, Zc * 6, 3.0) * 0.8), 0, 5).astype(int)
-    ci = np.where((Xc / bw - bxi) < 0.08, 0, ci)
-    rc = np.zeros((H, W, 4), np.uint8)
-    rc[ce, :3] = fw[ci[ce]]
-    rc[ce, 3] = 255
-    nc = np.zeros((H, W, 3))
-    nc[..., 1] = 1
-    layer.put_box(0, 0, rc, z=np.where(ce, Zc, np.inf), n=nc, p=Pc, mask=ce)
-    for zb in (2.2, 3.1):
-        _beam(layer, zb)
     _post(layer)
-    _tables(layer)
-
-
-def _beam(layer, zb):
-    """a cross beam under the ceiling (box along X), seen from below-front"""
-    S = K.Sculpt()
-    S.box((0.0, Yh(CEIL - 0.08), zb), (HW, 0.08, 0.07), rnd=0.01, mat=1)
-    g = S.trace((0.0, Yh(CEIL - 0.08), zb), HW + 0.2, steps=90)
-    rgba, idx, v = K.style(g, {1: dict(ramp='farwood', amb=0.3, kd=0.7, ao=0.3)})
-    yy, xx = np.mgrid[0:g['h'], 0:g['w']]
-    gl = WG.levels(g['p'][..., 0] * 220, (g['p'][..., 1]) * 220, zb, 30, ring=3.0, contrast=0.7)
-    i2 = np.clip(idx + np.round(gl * 0.6).astype(int), 0, 5)
-    pal = _pal('farwood')
-    rgba[g['hit'], :3] = pal[i2[g['hit']]]
-    K.g_place(layer, g, rgba)
+    _window_seat(layer)
 
 
 def _post(layer):
@@ -217,115 +183,115 @@ def _post(layer):
     K.g_place(layer, g, rgba)
 
 
+def hang(layer, u0, h1, w, hgt, paint, Z=ZB - 0.02):
+    """something flat hung on the back wall: paint(tex, x pixels, y pixels) draws it face on, at the size it
+    is seen; then it is looked at from where the camera stands"""
+    s = K.scale_at(u0 + w / 2, Yh(h1 - hgt / 2), Z)
+    tw, th = int(round(w * s)), int(round(hgt * s))
+    tex = np.zeros((th, tw, 4), np.uint8)
+    paint(tex, tw, th)
+    P, ok = K.plane(0, 0, W, H, (0, 0, 1), Z)
+    x = np.floor((P[..., 0] - u0) / w * tw)
+    y = np.floor((h1 - K.EYE + P[..., 1]) / hgt * th)
+    m = ok & (x >= 0) & (y >= 0) & (x < tw) & (y < th)
+    out = np.zeros((H, W, 4), np.uint8)
+    out[m] = tex[y[m].astype(int), x[m].astype(int)]
+    on = out[..., 3] > 0
+    n = np.zeros((H, W, 3))
+    n[..., 2] = -1
+    layer.put_box(0, 0, out, z=np.where(on, Z, np.inf), n=n, p=P, mask=on)
+
+
 def _scroll(layer, X, h0, w, hgt):
     """a hanging scroll: brocade mount, an ink-painted mountain on pale silk"""
-    sc = F / (ZB - 0.02)
-    x0, y0 = proj(X - w / 2, Yh(h0 + hgt), ZB - 0.02)
-    x1, y1 = proj(X + w / 2, Yh(h0), ZB - 0.02)
-    x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
-    rg = layer.rgba
-    for y in range(y0, y1):
-        for x in range(x0, x1):
-            t = (y - y0) / max(1, y1 - y0)
-            inner = (x0 + 2 <= x < x1 - 2) and (y0 + 4 <= y < y1 - 5)
-            if inner:
-                c = 'washi2' if (x + y) % 7 else 'washi1'
-            else:
-                c = 'jade1' if (x + 2 * y) % 5 else 'jade0'
-            K.put(rg, y, x, c)
-        if y in (y0, y1 - 1):
-            for x in range(x0 - 1, x1 + 1):
-                K.put(rg, y, x, 'farwood4' if y == y0 else 'farwood3')
-    # ink mountain + moon
-    mx = (x0 + x1) // 2
-    for k in range(-6, 7):
-        top = y0 + 10 + abs(k) * 1.4 + (2 if k in (-2, 3) else 0)
-        for y in range(int(top), y1 - 6):
-            if (y - top) < 2 or (x0 + 2 <= mx + k < x1 - 2 and (y + k) % 3 == 0):
-                K.put(rg, y, mx + k, 'ink' if (y - top) < 2 else 'washi0')
-    K.put(rg, y0 + 7, mx + 4, 'shu3')
-    K.put(rg, y0 + 7, mx + 5, 'shu3')
-    # cord to the nail
-    for k in range(4):
-        K.put(rg, y0 - 1 - k, mx - 1 - k // 2, 'twine1')
-        K.put(rg, y0 - 1 - k, mx + 1 + k // 2, 'twine1')
-    K.put(rg, y0 - 5, mx, 'iron4')
+    def paint(t, tw, th):
+        for y in range(6, th):
+            for x in range(1, tw - 1):
+                inner = 3 <= x < tw - 3 and 15 <= y < th - 12
+                line = (x in (2, tw - 3) and 14 <= y < th - 11) or (y in (14, th - 12) and 2 <= x < tw - 2)
+                c = ('washi2' if K.hash2(x, y) > 0.14 else 'washi1') if inner else 'gold2' if line else \
+                    ('jade2' if (x + 2 * y) % 6 == 0 else 'jade1' if (x + y) % 4 else 'jade0')
+                K.put(t, y, x, c)
+        for x in range(tw):
+            K.put(t, 6, x, 'farwood5'); K.put(t, 7, x, 'farwood2')
+            K.put(t, th - 3, x, 'farwood5'); K.put(t, th - 2, x, 'farwood3'); K.put(t, th - 1, x, 'farwood1')
+        mx = tw // 2
+        # three ranges in ink, the far ones in thinner ink, mist left bare between them
+        for (cx, top, slope, c, c2) in ((mx + 5, 24, 1.5, 'washi1', 'washi1'), (mx - 3, 30, 1.9, 'farwood3', 'washi0'),
+                                        (mx + 2, 44, 1.2, 'ink', 'farwood2')):
+            for x in range(4, tw - 4):
+                y0 = int(top + abs(x - cx) * slope + 2.2 * math.sin(x * 1.7 + top))
+                for y in range(y0, min(y0 + 15, th - 13)):
+                    k = y - y0
+                    if k < 2 or (x + k * 2) % 5 == 0 and k < 10:
+                        K.put(t, y, x, c if k < 2 else c2)
+        for (dx, dy) in ((0, 0), (1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (0, 2), (-1, 1)):
+            K.put(t, 19 + dy, tw - 9 + dx, 'shu3')
+        for (dx, dy) in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2)):
+            K.put(t, th - 17 + dy, 5 + dx, 'shu2')
+        for k in range(6):
+            K.put(t, 5 - k, mx - 1 - k, 'twine1' if k < 5 else 'iron4') if k < 0 else None
+            K.put(t, k, mx + (k - 0), 'twine1')
+            K.put(t, k, mx - (k - 0), 'twine1')
+    hang(layer, X - w / 2, h0 + hgt, w, hgt, paint)
 
 
 def _plaques(layer, X, h):
-    """three wooden menu plaques hung on cords (rune text in white)"""
-    rg = layer.rgba
-    for k, (dx, ln, c) in enumerate(((0.0, 0.5, 'farwood4'), (0.22, 0.42, 'farwood5'), (0.44, 0.55, 'farwood4'))):
-        x0, y0 = proj(X + dx, Yh(h + 0.62), ZB - 0.02)
-        x1, y1 = proj(X + dx + 0.15, Yh(h + 0.62 - ln), ZB - 0.02)
-        x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                cc = c
-                if x == x0:
-                    cc = 'farwood5'
-                if x == x1 - 1 or y == y1 - 1:
-                    cc = 'farwood2'
-                K.put(rg, y, x, cc)
-        for y in range(y0 + 3, y1 - 3, 3):
-            if (y + k) % 2 == 0 or True:
-                K.put(rg, y, x0 + 2, 'washi4')
-                K.put(rg, y, x0 + 3 + (y % 2), 'washi3')
-                K.put(rg, y + 1, x0 + 3, 'washi4')
-        K.put(rg, y1 - 3, x0 + 2, 'shu3')
-        for kk in range(3):
-            K.put(rg, y0 - 1 - kk, (x0 + x1) // 2, 'twine1')
+    """wooden menu boards hung on cords: a brushed name down each, the price in red below"""
+    rng = np.random.default_rng(4)
+    for k, ln in enumerate((0.52, 0.44, 0.56, 0.48)):
+        def paint(t, tw, th, k=k):
+            for y in range(4, th):
+                for x in range(tw):
+                    g = WG.noise2(x * 0.5, y * 0.12, 3.0 + k)
+                    c = 'farwood5' if x == 0 or y == 4 else 'farwood1' if x == tw - 1 or y == th - 1 else \
+                        'farwood4' if g > 0.4 else 'farwood3'
+                    K.put(t, y, x, c)
+            y = 8
+            m = tw // 2
+            while y < th - 11:
+                for (dx, dy) in [[(-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (-2, 3), (2, 3)],
+                                 [(-1, 0), (1, 0), (-2, 1), (0, 1), (2, 1), (0, 2), (-1, 3), (1, 3)],
+                                 [(0, 0), (-2, 1), (-1, 1), (0, 1), (1, 1), (2, 1), (-1, 2), (1, 2), (-2, 3)]][int(rng.integers(3))]:
+                    K.put(t, y + dy, m + dx, 'washi3' if dy < 2 else 'washi2')
+                y += 6
+            for dx in (-1, 0, 1):
+                K.put(t, th - 6, m + dx, 'shu3'); K.put(t, th - 4, m + dx, 'shu3')
+            for q in range(4):
+                K.put(t, q, tw // 2 - 3 + q, 'twine1'); K.put(t, q, tw // 2 + 3 - q, 'twine1')
+        hang(layer, X + k * 0.2, h + 0.62, 0.145, ln, paint)
 
 
 def _curtains(layer):
-    """green curtains tied back at each side of the window: gathered folds, a tie-back cord"""
-    rg = layer.rgba
-    jade = _pal('jade')
+    """green curtains tied back at each side of the window: gathered folds, a tie-back cord, a hem"""
+    jade, tie = _pal('jade'), 1.25
+    top, bot, w = WIN['h1'] + 0.08, WIN['h0'] - 0.18, 0.5
     for side in (-1, 1):
-        Xo = WIN['x0'] if side < 0 else WIN['x1']
-        for y in range(H):
-            hh = K.EYE - (y + 0.5 - VPY) / (F / (ZB - 0.05))
-            if hh > WIN['h1'] + 0.08 or hh < WIN['h0'] - 0.18:
-                continue
-            # width of the gathered curtain: full at the top, pinched at the tie (h 1.25), flaring below
-            t = (WIN['h1'] + 0.08 - hh)
-            tie = 1.25
-            if hh > tie:
-                wd = 0.32 - 0.2 * (1 - (hh - tie) / (WIN['h1'] + 0.08 - tie)) ** 1.4
-            else:
-                wd = 0.12 + 0.17 * min(1, (tie - hh) / 0.3) ** 0.7
-            xa = Xo - (wd if side < 0 else 0.05) + (0.08 if side < 0 else 0)
-            xb = Xo + (0.05 if side < 0 else wd) - (0 if side < 0 else 0.08)
-            if side < 0:
-                xa, xb = Xo - 0.06 - wd * 0.35, Xo - 0.06 + wd * 0.65
-            else:
-                xa, xb = Xo + 0.06 - wd * 0.65, Xo + 0.06 + wd * 0.35
-            pa = proj(xa, 0, ZB - 0.05)[0]
-            pb = proj(xb, 0, ZB - 0.05)[0]
-            for x in range(int(pa), int(pb) + 1):
-                f = (x - pa) / max(1, pb - pa)
-                fold = math.sin(f * math.pi * (4.0 if hh > tie else 3.0) + side * 0.6)
-                i = int(np.clip(2.2 + fold * 1.3 + (0.6 if side > 0 else 0) - (0.8 if f > 0.9 or f < 0.06 else 0) +
-                                BAYER4[y % 4, x % 4] * 0.5, 0, 5))
-                if abs(hh - tie) < 0.025:
-                    K.put(rg, y, x, 'gold2' if (x + y) % 3 else 'gold1')
-                    continue
-                c = jade[i]
-                rg[y, x, :3] = c
-                rg[y, x, 3] = 255
-            if abs(hh - (WIN['h0'] - 0.17)) < 0.012:
-                for x in range(int(pa), int(pb) + 1):
-                    K.put(rg, y, x, 'gold2' if x % 2 else 'gold3')
-        # the rod across the top
-    x0 = proj(WIN['x0'] - 0.45, 0, ZB - 0.06)[0]
-    x1 = proj(WIN['x1'] + 0.45, 0, ZB - 0.06)[0]
-    yr = proj(0, Yh(WIN['h1'] + 0.11), ZB - 0.06)[1]
-    for x in range(int(x0), int(x1)):
-        K.put(rg, int(yr), x, 'gold3')
-        K.put(rg, int(yr) + 1, x, 'gold1')
-    for x in (int(x0) - 1, int(x1)):
-        for d in range(-1, 3):
-            K.put(rg, int(yr) + d, x, 'gold2')
+        def paint(t, tw, th, side=side):
+            for y in range(th):
+                hh = top - (y + 0.5) / th * (top - bot)
+                if hh > tie:
+                    wd = 0.36 - 0.24 * (1 - (hh - tie) / (top - tie)) ** 1.4
+                else:
+                    wd = 0.12 + 0.2 * min(1, (tie - hh) / 0.3) ** 0.7
+                a, b = (0.16 - wd * 0.35, 0.16 + wd * 0.65) if side < 0 else (0.34 - wd * 0.65, 0.34 + wd * 0.35)
+                xa, xb = int(a / w * tw), int(b / w * tw)
+                for x in range(xa, xb + 1):
+                    f = (x - xa) / max(1, xb - xa)
+                    # five folds, gathered into the cord: a narrow lit crest and a deep valley to each
+                    q = (f * 5 + 0.25 * math.sin(hh * 9)) % 1
+                    i = 4 if q < 0.16 else 3 if q < 0.42 else 2 if q < 0.68 else 1 if q < 0.86 else 0
+                    i -= (f > 0.92) + (abs(hh - tie) < 0.09)
+                    if K.hash2(x, y // 3, 3.0) > 0.9:
+                        i += 1
+                    c = jade[int(np.clip(i, 0, 5))]
+                    if abs(hh - tie) < 0.03:
+                        c = K.rgb_of('gold3' if (x + y) % 3 == 0 else 'gold1' if (x + y) % 3 == 1 else 'gold2')
+                    elif hh < bot + 0.035 or abs(hh - bot - 0.06) < 0.006:
+                        c = K.rgb_of('gold2' if x % 2 else 'gold1')
+                    t[y, x % tw] = (*c, 255)
+        x0 = WIN['x0'] - 0.22 if side < 0 else WIN['x1'] + 0.22 - w
+        hang(layer, x0, top, w, top - bot, paint, ZB - 0.05)
 
 
 def _doorway(rgs, Zs, hs, m, xx, yy):
@@ -348,38 +314,75 @@ def _doorway(rgs, Zs, hs, m, xx, yy):
     rgs[crest, :3] = _pal('washi')[3]
 
 
-def _tables(layer):
-    """two low tables by the back wall, a cushion at each, a small vase on one"""
-    for (X, Z) in ((-1.55, 3.62), (1.45, 3.6)):
-        S = K.Sculpt()
-        S.box((X, Yh(0.33), Z), (0.38, 0.018, 0.26), rnd=0.008, mat=1)
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                S.box((X + sx * 0.32, Yh(0.16), Z + sz * 0.2), (0.025, 0.16, 0.025), mat=2)
-        g = S.trace((X, Yh(0.25), Z), 0.6, steps=90)
-        rgba, idx, v = K.style(g, {1: dict(ramp='farwood', amb=0.3, kd=0.8, lift=1), 2: dict(ramp='farwood', amb=0.2, kd=0.6)})
-        K.g_place(layer, g, rgba)
-    # a stoneware vase with a branch of plum blossom on the right table
+def _window_seat(layer):
+    """the seat built in under the window: a plank top on a panelled front, a long mat on it and cushions
+    leaning on the wall, each in its own cloth"""
+    x0, x1, z0, h = WIN['x0'] - 0.5, WIN['x1'] + 0.9, 3.42, 0.46
     S = K.Sculpt()
-    S.upright_cone((1.6, Yh(0.35), 3.62), 0.045, 0.03, 0.11, rnd=0.01, mat=1)
-    S.ell((1.6, Yh(0.40), 3.62), (0.05, 0.045, 0.05), mat=1)
-    g = S.trace((1.6, Yh(0.42), 3.62), 0.12)
-    rgba, idx, v = K.style(g, {1: dict(ramp='celadon', amb=0.3, kd=0.8, spec=0.05)})
-    K.g_place(layer, g, rgba)
-    x, y = proj(1.6, Yh(0.47), 3.62)
-    rg = layer.rgba
-    for k, (dx, dy) in enumerate(((0, 0), (1, -1), (1, -2), (2, -3), (2, -4), (3, -5), (-1, -2), (-2, -3), (-2, -4))):
-        K.put(rg, int(y) + dy, int(x) + dx, 'farwood1')
-    for (dx, dy) in ((2, -5), (4, -6), (-3, -5), (1, -3), (3, -4)):
-        K.put(rg, int(y) + dy, int(x) + dx, 'pink2')
-        K.put(rg, int(y) + dy - 1, int(x) + dx, 'pink3')
-    # zabuton cushions on the floor beside the tables
-    for (X, Z, c) in ((-1.0, 3.55, 'indigo'), (2.0, 3.5, 'shu'), (-2.1, 3.5, 'indigo')):
-        S = K.Sculpt()
-        S.box((X, Yh(0.05), Z), (0.25, 0.04, 0.25), rnd=0.035, mat=1)
-        g = S.trace((X, Yh(0.05), Z), 0.4, steps=80)
-        rgba, idx, v = K.style(g, {1: dict(ramp=c, amb=0.25, kd=0.7, lift=-1 if c == 'shu' else 0)})
-        K.g_place(layer, g, rgba)
+    xc, hw = (x0 + x1) / 2, (x1 - x0) / 2
+    S.box((xc, Yh(h - 0.02), (z0 + ZB) / 2), (hw + 0.03, 0.02, (ZB - z0) / 2 + 0.03), rnd=0.008, mat=1)
+    S.box((xc, Yh((h - 0.04) / 2), (z0 + ZB) / 2 + 0.03), (hw, (h - 0.04) / 2, (ZB - z0) / 2), mat=2)
+    S.box((xc, Yh(h + 0.014), (z0 + ZB) / 2 + 0.01), (hw - 0.06, 0.016, (ZB - z0) / 2 - 0.05), rnd=0.012, mat=3)
+    rng = np.random.default_rng(8)
+    cush = []
+    for k, (X, c) in enumerate(((-1.42, 5), (-1.0, 4), (-0.46, 6), (0.3, 4), (0.72, 5), (1.24, 6), (1.66, 4))):
+        rot = K.rot_y(rng.uniform(-0.2, 0.2)) @ K.rot_z(rng.uniform(-0.12, 0.12)) @ K.rot_x(-0.32)
+        q = (X, Yh(h + 0.2), ZB - 0.17)
+        pid = S.box(q, (0.185, 0.17, 0.02), rot=rot, rnd=0.045, mat=c)
+        cush.append((pid, q, rot))
+    g = S.trace((xc, Yh(0.45), 3.7), 2.4, steps=140)
+    rgba, idx, v = K.style(g, {1: dict(ramp='farwood', amb=0.35, kd=0.8, lift=1), 2: dict(ramp='farwood', amb=0.3, kd=0.7),
+                               3: dict(ramp='jade', amb=0.3, kd=0.7), 4: dict(ramp='indigo', amb=0.3, kd=0.8, wrap=0.3),
+                               5: dict(ramp='shu', amb=0.25, kd=0.7, wrap=0.3, lift=-1),
+                               6: dict(ramp='washi', amb=0.2, kd=0.55, wrap=0.3, lift=-1)})
+    P, mat, n = g['p'], g['mat'], g['n']
+    hh = K.EYE - P[..., 1]
+    top = (mat == 1) & (n[..., 1] < -0.7)
+    gl = WG.levels(P[..., 0] * 150, P[..., 2] * 150, 7.0, 30, ring=3.0, contrast=0.8)
+    fr = mat == 2
+    cell = ((P[..., 0] - x0) / 0.42) % 1
+    rail = fr & ((cell < 0.09) | (hh > h - 0.09) | (hh < 0.06))
+    edge = fr & ~rail & ((cell < 0.115) | (hh > h - 0.105))
+    gf = WG.levels(hh * 170, P[..., 0] * 170, 5.0, 26, ring=3.0, contrast=0.8)
+    far = _pal('farwood')
+    for sel, i in ((top, idx + np.round(gl * 0.7)), (fr & ~rail, 2 + np.round(gf * 0.7)), (rail, 3 + np.round(gf * 0.4)),
+                   (edge, np.zeros_like(gf))):
+        rgba[sel, :3] = far[np.clip(i, 0, 5).astype(int)[sel]]
+    def step(sel, k):
+        for (y, x) in zip(*np.nonzero(sel)):
+            K.step_px(rgba, y, x, k)
+    # the mat's weave and its bound edge
+    mt = mat == 3
+    step(mt & ((np.floor(P[..., 0] / 0.05) + np.floor(P[..., 2] / 0.05)) % 2 == 0), -1)
+    # the cushions: a sashiko cross-stitch on one cloth, stripes on the next, a border on the third, piped seams
+    for (pid, q, rot) in cush:
+        on = g['pid'] == pid
+        loc = (P - np.array(q)) @ rot
+        a, b = loc[..., 0], loc[..., 1]
+        if not on.any():
+            continue
+        m = int(np.median(mat[on]))
+        if m == 4:
+            st = (((a + b) / 0.055) % 1 < 0.22) ^ (((a - b) / 0.055) % 1 < 0.22)
+            step(on & st, 2)
+        elif m == 5:
+            step(on & ((a / 0.06) % 1 < 0.3), 2)
+            step(on & ((a / 0.06 + 0.45) % 1 < 0.14), -1)
+        else:
+            bd = np.maximum(np.abs(a) / 0.185, np.abs(b) / 0.17)
+            jd = np.array(_pal('jade'), np.uint8)
+            rgba[on & (bd > 0.86) & (bd < 1.0), :3] = jd[3]
+            # a tea sprig worked in green thread: a stem and five leaves
+            sprig = np.abs(a - 0.1 * b * np.abs(b) / 0.1) < 0.005
+            for (lx, ly, t) in ((-0.045, 0.035, 0.6), (0.05, 0.02, -0.7), (-0.04, -0.03, 0.75), (0.042, -0.045, -0.6), (0.0, -0.095, 1.57)):
+                da, db = (a - lx) * math.cos(t) + (b - ly) * math.sin(t), -(a - lx) * math.sin(t) + (b - ly) * math.cos(t)
+                lf = np.hypot(da / 0.046, db / 0.02) < 1
+                rgba[on & lf, :3] = jd[2]
+                rgba[on & lf & (db < -0.003), :3] = jd[4]
+            rgba[on & sprig & (b > -0.06) & (b < 0.1), :3] = jd[2]
+        step(on & (np.maximum(np.abs(a) / 0.23, np.abs(b) / 0.215) > 0.93), -1)
+    g, out = K.pad_box(g, rgba, 1)
+    K.g_place(layer, g, K.outline_into(g, out))
 
 
 def stool_layer(layer):

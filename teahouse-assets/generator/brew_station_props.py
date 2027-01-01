@@ -23,7 +23,7 @@ import math
 import numpy as np
 
 import brew_station_kit as K
-from brew_station_kit import W, H, F, VPX, VPY, YC, Yh, proj, BAYER4
+from brew_station_kit import W, H, F, YC, Yh, proj, BAYER4
 import woodgrain as WG
 
 H0 = K.COUNTER_H
@@ -54,9 +54,15 @@ def visible(g, X, Y, Z, tol=0.012, mats=None):
         return None
     if mats is not None and g['mat'][iy, ix] not in mats:
         return None
-    if abs(g['z'][iy, ix] - Z) > tol:
+    if abs(g['z'][iy, ix] - K.depth(X, Y, Z)) > tol:
         return None
     return ix, iy
+
+
+def on_top(layer, x, y):
+    """is the bare counter top what shows at this pixel?"""
+    x, y = int(x), int(y)
+    return 0 <= x < W and 0 <= y < H and layer.kind[y, x] == 1 and abs(layer.p[y, x, 1] - YC) < 0.002
 
 
 def shift_sel(rgba, sel, n):
@@ -72,7 +78,7 @@ def put_ramp(rgba, sel, ramp_name, idx):
 
 
 # ================================================================ brazier + tetsubin
-BRZ = dict(x=-0.22, z=1.10, r0=0.104, r1=0.112, h=0.158)
+BRZ = dict(x=-0.215, z=1.165, r0=0.104, r1=0.112, h=0.158)
 
 
 def brazier_kettle(layer, rng):
@@ -82,7 +88,7 @@ def brazier_kettle(layer, rng):
     tile_h = 0.016
     h_b = H0 + tile_h
     # slate tile under it
-    S.box((X + 0.01, Yh(H0 + tile_h / 2), Z - 0.01), (0.155, tile_h / 2, 0.15), rot=K.rot_y(0.08), rnd=0.003, mat=9)
+    S.box((X + 0.01, Yh(H0 + tile_h / 2), Z - 0.01), (0.15, tile_h / 2, 0.125), rot=K.rot_y(0.08), rnd=0.003, mat=9)
     # the clay body, its lip and two iron bands
     S.upright_cone((X, Yh(h_b), Z), b['r0'], b['r1'], b['h'], rnd=0.006, mat=1)
     S.cut('upright_cyl', (X, Yh(h_b + 0.05), Z), b['r1'] - 0.016, 0.3, mat=2)
@@ -352,7 +358,7 @@ def charcoal_basket(layer, rng):
 
 
 # ================================================================ the tray (brew spot)
-TRAY = dict(x=0.04, z=0.92, w=0.30, d=0.22, rim=0.022)
+TRAY = dict(x=0.05, z=0.91, w=0.30, d=0.22, rim=0.022)
 
 
 def tray(layer, rng):
@@ -463,7 +469,7 @@ def suribachi(layer, rng):
         rr = rng.uniform(0.07, 0.11)
         aa = rng.uniform(-0.3, 1.9)
         x, y = proj(X + rr * math.cos(aa), YC, Z - rr * math.sin(aa) * 0.6)
-        if layer.kind[int(y), int(x)] == 1 and layer.z[int(y), int(x)] > Z - 0.2:
+        if on_top(layer, x, y):
             K.put(a, int(y), int(x), 'matcha1' if k % 3 else 'matcha2')
     return g
 
@@ -589,7 +595,7 @@ def board_knife(layer, rng):
 
 # ================================================================ balance scale + weights
 def scale(layer, rng):
-    X, Z = 0.70, 1.26
+    X, Z = 0.665, 1.25
     S = K.Sculpt()
     # stepped round base and the column
     S.upright_cyl((X, Yh(H0), Z), 0.05, 0.012, rnd=0.004, mat=1)
@@ -720,7 +726,7 @@ def whisk_stand(layer, rng):
         aa = rng.uniform(0, 2 * math.pi)
         rr = rng.uniform(0.035, 0.06)
         x, y = proj(X + rr * math.cos(aa), YC, Z + rr * math.sin(aa) * 0.7)
-        if layer.kind[int(y), int(x)] == 1 and layer.z[int(y), int(x)] > Z - 0.1:
+        if on_top(layer, x, y):
             K.put(layer.rgba, int(y), int(x), 'matcha1')
     return g
 
@@ -903,10 +909,10 @@ def far_row(layer, rng):
 
 
 # ================================================================ the ledger
-LEDGER = dict(x=0.56, z=0.79, w=0.31, d=0.215, rot=-0.22)
+LEDGER = dict(x=0.455, z=0.79, w=0.31, d=0.215, rot=-0.22)
 
 
-def ledger(layer, rng):
+def ledger(layer, rng, book=True):
     L = LEDGER
     X, Z = L['x'], L['z']
     R = K.rot_y(L['rot'])
@@ -925,19 +931,22 @@ def ledger(layer, rng):
     # the ribbon lying across the right page and off the edge
     # the silk bookmark: a flat ribbon from the head of the spine, across the right page, over its
     # near edge and down onto the counter, ending in a swallowtail
-    rb = [(0.004, H0 + 0.0262, 0.104), (0.03, H0 + 0.0248, 0.075), (0.06, H0 + 0.0226, 0.035), (0.085, H0 + 0.0222, 0.0),
-          (0.12, H0 + 0.0222, -0.06), (0.14, H0 + 0.0212, -0.104), (0.148, H0 + 0.009, -0.118), (0.152, H0 + 0.0015, -0.14), (0.158, H0 + 0.0012, -0.175)]
+    rb = [(0.006, H0 + 0.0272, 0.104), (0.012, H0 + 0.0295, 0.06), (0.02, H0 + 0.0305, 0.01), (0.034, H0 + 0.0298, -0.045),
+          (0.046, H0 + 0.0285, -0.1), (0.049, H0 + 0.02, -0.112), (0.052, H0 + 0.0016, -0.122), (0.058, H0 + 0.0014, -0.14)]
     for (u0, h0_, w0), (u1, h1_, w1) in zip(rb[:-1], rb[1:]):
         du, dw, dh = u1 - u0, w1 - w0, h1_ - h0_
         ln = math.sqrt(du * du + dw * dw + dh * dh)
-        yaw = math.atan2(du, dw)
-        pitch = math.atan2(dh, math.hypot(du, dw))
+        along = np.array([du, -dh, dw]) / ln
+        side = np.cross([0.0, 1.0, 0.0], along)
+        side /= np.linalg.norm(side)
         c = R @ np.array([(u0 + u1) / 2, 0, (w0 + w1) / 2])
         S.box((X + c[0], Yh((h0_ + h1_) / 2), Z + c[2]), (0.0042, 0.0006, ln / 2 + 0.0015),
-              rot=R @ K.rot_y(-yaw) @ K.rot_x(pitch), rnd=0.0004, mat=3)
+              rot=R @ np.column_stack([side, np.cross(along, side), along]), rnd=0.0004, mat=3)
     for s_ in (-1, 1):
-        c = R @ np.array([0.159 + s_ * 0.0028, 0, -0.184])
+        c = R @ np.array([0.06 + s_ * 0.0028, 0, -0.148])
         S.box((X + c[0], Yh(H0 + 0.0012), Z + c[2]), (0.0021, 0.0006, 0.009), rot=R @ K.rot_y(s_ * 0.3), rnd=0.0004, mat=3)
+    if not book:                                   # the counter with the book taken off it: only its brush
+        S = K.Sculpt()
     # a brush resting on a little three-peaked porcelain rest beside the book
     S.group()
     fr = R @ np.array([0.205, 0, 0.045])
@@ -1004,7 +1013,7 @@ def ledger(layer, rng):
     rgba[ink & faded, :3] = (96, 70, 62)
     red = top & (row == 0) & (au > 0.03) & (au < 0.09) & (fy > 0.3) & (fy < 0.6) & ((np.floor(au / gw) % 4) != 3)
     rgba[red, :3] = K.rgb_of('shu2')
-    # the sketch on the right page: a tea leaf drawn in ink with a green wash, a little teapot
+    # the sketch on the right page: a tea leaf drawn in ink with a green wash
     cxy = R @ np.array([0.085, 0, 0.02])
     p = visible(g, X + cxy[0], Yh(H0 + cov_t + 0.013), Z + cxy[2], tol=0.03, mats=(2,))
     if p:
@@ -1015,17 +1024,12 @@ def ledger(layer, rng):
             K.put(rgba, y0 + dy, x0 + dx, 'ink')
         for dx in range(-4, 5):
             for dy in range(-1, 3):
-                if rgba[y0 + dy, x0 + dx, :3].tolist() != list(K.rgb_of('ink')):
+                if 0 <= y0 + dy < g['h'] and 0 <= x0 + dx < g['w'] and rgba[y0 + dy, x0 + dx, :3].tolist() != list(K.rgb_of('ink')):
                     K.put(rgba, y0 + dy, x0 + dx, 'tealeaf4' if dy < 1 else 'tealeaf3')
         for dx in range(-5, 6):
             K.put(rgba, y0 + 1 - (dx > 0), x0 + dx, 'tealeaf1')
         for (dx, dy) in ((-7, 2), (-8, 3), (-9, 3)):
             K.put(rgba, y0 + dy, x0 + dx, 'ink')
-        # little teapot sketch left of it
-        tx, ty = x0 - 16, y0 + 1
-        for (dx, dy) in ((0, -2), (1, -3), (2, -3), (3, -3), (4, -2), (5, -1), (5, 0), (4, 1), (3, 1), (2, 1), (1, 1), (0, 1),
-                         (-1, 0), (-1, -1), (6, -2), (7, -3), (-2, -1), (-3, -2), (2, -4)):
-            K.put(rgba, ty + dy, tx + dx, 'ink')
     # a pressed maple leaf on the left page
     cxy = R @ np.array([-0.09, 0, -0.03])
     p = visible(g, X + cxy[0], Yh(H0 + cov_t + 0.013), Z + cxy[2], tol=0.03, mats=(2,))
@@ -1069,10 +1073,70 @@ def ledger(layer, rng):
     return g
 
 
-def all_props(layer, rng):
+# ================================================================ the brewer's tools on the furnace's side
+def wall_tools(layer, rng):
+    """an iron rail pinned to the warm stones, S-hooks on it, and what is reached for all day: a bamboo
+    water ladle, a woven cane strainer, a goose-feather ash brush"""
+    X = -0.374
+    rail = 1.262
+    S = K.Sculpt()
+    S.cap((X + 0.022, Yh(rail), 0.735), (X + 0.022, Yh(rail), 1.035), 0.0042, mat=1)
+    for z in (0.75, 1.02):
+        S.cap((X - 0.01, Yh(rail), z), (X + 0.022, Yh(rail), z), 0.005, mat=1)
+        S.ell((X + 0.002, Yh(rail), z), (0.004, 0.014, 0.014), mat=1)
+    for z in (0.795, 0.875, 0.965):
+        S.tor((X + 0.022, Yh(rail - 0.004), z), 0.0085, 0.0022, rot=K.rot_x(math.pi / 2), mat=1)
+        S.tor((X + 0.022, Yh(rail - 0.02), z), 0.0075, 0.0022, rot=K.rot_x(math.pi / 2), mat=1)
+    S.group()
+    # the ladle: a long split-bamboo handle, a cup cut from a culm, its node for a floor
+    z = 0.795
+    S.cap((X + 0.02, Yh(rail - 0.022), z), (X + 0.01, Yh(rail - 0.24), z + 0.009), 0.0052, 0.0046, mat=2)
+    S.upright_cyl((X + 0.034, Yh(rail - 0.245), z + 0.01), 0.027, 0.045, rnd=0.003, mat=3)
+    S.cut('upright_cyl', (X + 0.034, Yh(rail - 0.238), z + 0.01), 0.0235, 0.06, mat=4)
+    # the strainer: a round hoop, its basket of split cane, a bound handle
+    z = 0.882
+    S.group()
+    S.cap((X + 0.02, Yh(rail - 0.022), z), (X + 0.016, Yh(rail - 0.095), z), 0.0048, 0.006, mat=6)
+    S.tor((X + 0.016, Yh(rail - 0.14), z), 0.043, 0.0042, rot=K.rot_z(math.pi / 2), mat=5)
+    S.ell((X + 0.014, Yh(rail - 0.14), z), (0.014, 0.041, 0.041), mat=7)
+    # the ash brush: a feather fan, its quills bound in red cord
+    z = 0.968
+    S.group()
+    S.cap((X + 0.02, Yh(rail - 0.022), z), (X + 0.018, Yh(rail - 0.085), z), 0.0055, 0.0075, mat=8)
+    for k in range(7):
+        a = (k - 3) * 0.13
+        L = 0.118 - abs(k - 3) * 0.007
+        zc, hc = z + math.sin(a) * L * 0.62, rail - 0.085 - math.cos(a) * L * 0.62
+        S.ell((X + 0.016 + 0.003 * (k % 2), Yh(hc), zc), (0.003, L * 0.5, 0.0115), rot=K.rot_x(a), mat=9)
+    g = S.trace((X + 0.02, Yh(rail - 0.12), 0.885), 0.25, steps=190)
+    bam = dict(ramp='bamboo', amb=0.3, kd=0.9, rim=0.1)
+    rgba, idx, v = K.style(g, {1: dict(ramp='iron', amb=0.25, kd=0.9, lift=1), 2: bam, 3: dict(bam, lift=1), 4: dict(bam, lift=-2),
+                               5: bam, 6: dict(ramp='twine', amb=0.3, kd=0.9), 7: dict(bam, lift=-1),
+                               8: dict(ramp='shu', amb=0.3, kd=0.9), 9: dict(ramp='washi', amb=0.25, kd=0.8)})
+    P, mat = g['p'], g['mat']
+    hh, zz = K.EYE - P[..., 1], P[..., 2]
+    # handle and cup: the nodes of the culm, and its long fibres
+    for hn in (rail - 0.08, rail - 0.15):
+        shift_sel(rgba, (mat == 2) & (np.abs(hh - hn) < 0.0024), -2)
+    shift_sel(rgba, (mat == 3) & (np.abs(hh - (rail - 0.232)) < 0.002), -2)
+    shift_sel(rgba, (mat == 3) & (np.abs(np.sin(zz * 900)) > 0.9), -1)
+    # the strainer's over-under
+    a, b = np.floor((zz - 0.882) / 0.0068), np.floor((hh - rail) / 0.0068)
+    shift_sel(rgba, (mat == 7) & ((a + b) % 2 == 0), 2)
+    shift_sel(rgba, (mat == 7) & ((((zz - 0.882) / 0.0068) % 1 < 0.2) | (((hh - rail) / 0.0068) % 1 < 0.2)), -1)
+    shift_sel(rgba, (mat == 6) & (np.floor((hh + zz) / 0.004) % 2 == 0), -1)
+    shift_sel(rgba, (mat == 8) & (np.floor((hh + zz) / 0.0042) % 2 == 0), 1)
+    # feathers: barbs swept down from a pale shaft, sooty tips
+    f = mat == 9
+    shift_sel(rgba, f & (np.floor((hh - np.abs(((zz - 0.968) * 40) % 1 - 0.5) * 0.02) / 0.0045) % 2 == 0), -1)
+    put_ramp(rgba, f & (hh < rail - 0.178 + K.hash2(np.floor(zz * 250), 2.0) * 0.016), 'fgrey', np.clip(idx - 1, 0, 3))
+    return finish(layer, g, rgba)[0]
+
+
+def all_props(layer, rng, book=True):
     out = {}
-    for fn in (far_row, scale, fukusa_scoop, board_knife, brazier_kettle, charcoal_basket, tray, whisk_stand, suribachi,
+    for fn in (wall_tools, far_row, scale, fukusa_scoop, board_knife, brazier_kettle, charcoal_basket, tray, whisk_stand, suribachi,
                ledger):
-        r = fn(layer, rng)
+        r = fn(layer, rng, book) if fn is ledger else fn(layer, rng)
         out[fn.__name__] = r
     return out

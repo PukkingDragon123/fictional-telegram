@@ -49,7 +49,7 @@ BAYER = np.tile(BAYER4, (H // 4 + 1, W // 4 + 1))[:H, :W]
 
 
 @njit(cache=True, fastmath=True)
-def _shadow(px, py, pz, nx, ny, nz, lx, ly, lz, zbuf, vpx, vpy, f, steps, thick):
+def _shadow(px, py, pz, nx, ny, nz, lx, ly, lz, zbuf, C, V, vpx, vpy, f, steps, thick):
     """fraction of the way to the light that is clear, by marching in screen space"""
     # start a little off the surface
     sx, sy, sz = px + nx * 0.004, py + ny * 0.004, pz + nz * 0.004
@@ -59,10 +59,12 @@ def _shadow(px, py, pz, nx, ny, nz, lx, ly, lz, zbuf, vpx, vpy, f, steps, thick)
     for i in range(1, steps + 1):
         t = (i / steps) ** 1.6 * 0.97
         qx, qy, qz = sx + dx * t, sy + dy * t, sz + dz * t
+        ex, ey, ez = qx - C[0], qy - C[1], qz - C[2]
+        qz = V[2, 0] * ex + V[2, 1] * ey + V[2, 2] * ez            # from here on: depth into the picture
         if qz < 0.06:
             break
-        u = vpx + f * qx / qz
-        v = vpy + f * qy / qz
+        u = vpx + f * (V[0, 0] * ex + V[0, 1] * ey + V[0, 2] * ez) / qz
+        v = vpy + f * (V[1, 0] * ex + V[1, 1] * ey + V[1, 2] * ez) / qz
         iu, iv = int(u), int(v)
         if iu < 0 or iv < 0 or iu >= wid or iv >= hgt:
             continue
@@ -74,7 +76,7 @@ def _shadow(px, py, pz, nx, ny, nz, lx, ly, lz, zbuf, vpx, vpy, f, steps, thick)
 
 
 @njit(cache=True, fastmath=True)
-def _light_point(P, N, mask, zbuf, L, col, power, r0, lobe_d, lobe_k, wrap, shadows, vpx, vpy, f, out):
+def _light_point(P, N, mask, zbuf, L, col, power, r0, lobe_d, lobe_k, wrap, shadows, C, V, vpx, vpy, f, out):
     hgt, wid = mask.shape
     for j in range(hgt):
         for i in range(wid):
@@ -99,14 +101,14 @@ def _light_point(P, N, mask, zbuf, L, col, power, r0, lobe_d, lobe_k, wrap, shad
             if e < 0.004:
                 continue
             if shadows > 0:
-                e *= _shadow(px, py, pz, nx, ny, nz, L[0], L[1], L[2], zbuf, vpx, vpy, f, shadows, 0.22)
+                e *= _shadow(px, py, pz, nx, ny, nz, L[0], L[1], L[2], zbuf, C, V, vpx, vpy, f, shadows, 0.22)
             out[j, i, 0] += e * col[0]
             out[j, i, 1] += e * col[1]
             out[j, i, 2] += e * col[2]
 
 
 @njit(cache=True, fastmath=True)
-def _ssao(P, N, mask, zbuf, vpx, vpy, f, radius, out):
+def _ssao(P, N, mask, zbuf, C, V, vpx, vpy, f, radius, out):
     """screen-space occlusion: how much of a small hemisphere round each point lies behind the
     picture's depth (something nearer the camera stands there)"""
     hgt, wid = mask.shape
@@ -133,10 +135,12 @@ def _ssao(P, N, mask, zbuf, vpx, vpy, f, radius, out):
                     qy = py + (ty * dirs[k, 0] + by * dirs[k, 1]) * r + ny * r * up
                     qz = pz + (tz * dirs[k, 0] + bz * dirs[k, 1]) * r + nz * r * up
                     tot += 1.0
+                    ex, ey, ez = qx - C[0], qy - C[1], qz - C[2]
+                    qz = V[2, 0] * ex + V[2, 1] * ey + V[2, 2] * ez
                     if qz < 0.06:
                         continue
-                    u = vpx + f * qx / qz
-                    v = vpy + f * qy / qz
+                    u = vpx + f * (V[0, 0] * ex + V[0, 1] * ey + V[0, 2] * ez) / qz
+                    v = vpy + f * (V[1, 0] * ex + V[1, 1] * ey + V[1, 2] * ez) / qz
                     iu, iv = int(u), int(v)
                     if iu < 0 or iv < 0 or iu >= wid or iv >= hgt:
                         continue
@@ -158,8 +162,7 @@ def scene_lights(spots, mouth_box, win, lanterns):
     Ls = []
     mx, my, mw, mh = mouth_box
     mcx, mcy = mx + mw / 2, my + mh * 0.62
-    sc = F / K.Z_NEAR
-    Xm, Ym = (mcx - VPX) / sc, (mcy - VPY) / sc
+    Xm, Ym = K.art_world(mcx, mcy)
     # the fire spilling out of the mouth into the room (warm fill on the left, unshadowed)
     Ls.append(Light('fire_fill', (Xm + 0.05, Ym - 0.12, 0.22), FIRE, 0.10, r0=0.25, wrap=0.4, shadows=0, group='fire'))
     # the fire's glare on the stones round the mouth
@@ -175,13 +178,13 @@ def scene_lights(spots, mouth_box, win, lanterns):
     Ls.append(Light('work_lamp', (0.18, Yh(2.02), 0.98), LAMP, 0.95, r0=0.3, wrap=0.0, shadows=28))
     # paper lanterns over the customer's seat
     for (X, h, Z) in lanterns:
-        Ls.append(Light('lantern', (X, Yh(h), Z), LANTERN, 0.26, r0=0.15, wrap=0.1, shadows=20))
+        Ls.append(Light('lantern', (X, Yh(h), Z), LANTERN, 0.5, r0=0.15, wrap=0.1, shadows=20))
     # the window: daylight sampled over the panes, facing into the room
     for a in (0.15, 0.5, 0.85):
         for b in (0.2, 0.7):
             X = win['x0'] + (win['x1'] - win['x0']) * a
             h = win['h0'] + (win['h1'] - win['h0']) * b
-            Ls.append(Light('window', (X, Yh(h), 3.96), SKY, 1.15 / 6, r0=0.4, lobe=(0, 0, -1), lobe_k=1.0, wrap=0.15,
+            Ls.append(Light('window', (X, Yh(h), 3.96), SKY, 2.3 / 6, r0=0.4, lobe=(0, 0, -1), lobe_k=1.0, wrap=0.15,
                             shadows=16))
     return Ls
 
@@ -197,7 +200,7 @@ def light_layer(layer, zbuf, Ls, groups=None, ao_radius=0.045):
     for L in Ls:
         if groups is not None and L.group not in groups:
             continue
-        _light_point(P, N, mask, zbuf, L.pos, L.col, L.power, L.r0, L.lobe, L.lobe_k, L.wrap, L.shadows, VPX, VPY, F, V)
+        _light_point(P, N, mask, zbuf, L.pos, L.col, L.power, L.r0, L.lobe, L.lobe_k, L.wrap, L.shadows, K.CAM, K.R, VPX, VPY, F, V)
     return V, mask
 
 
@@ -207,7 +210,7 @@ def ambient_ao(layer, zbuf, radius=0.045):
     N = layer.n.astype(np.float64)
     N = N / np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-6)
     occ = np.zeros((H, W))
-    _ssao(P, N, mask, zbuf, VPX, VPY, F, radius, occ)
+    _ssao(P, N, mask, zbuf, K.CAM, K.R, VPX, VPY, F, radius, occ)
     ao = (1 - occ * 1.15).clip(0.2, 1) * np.where(mask, layer.ao, 1).clip(0.3, 1)
     # upward faces take more of the fill (the room's light comes from above), downward less
     up = (-N[..., 1]).clip(-1, 1)

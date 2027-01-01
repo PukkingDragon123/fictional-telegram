@@ -3,13 +3,13 @@ and prop placed in the same 3D room so the whole picture shares a single vanishi
 
 Camera
 ------
-The camera stands behind the counter at the brewer's eye (EYE m above the floor) and looks
-straight across the room; the image plane is vertical, so every line running away from you meets
-at the vanishing point VP (one-point perspective) and verticals stay vertical. Looking "slightly
-down" is a lens shift: VP sits high in the frame, so the counter fills the lower part.
+The camera leans in over the right end of the counter and looks back across it at the hearth: it
+stands at CAM, turned YAW to the left and PITCH down. Every surface is found by casting a ray
+through each pixel, so nothing depends on which way it looks.
 
-World coordinates (metres): X right, Y down from the eye (Y = EYE - height), Z away from you.
-    proj(X, Y, Z) = (VPX + F X / Z, VPY + F Y / Z)
+World coordinates (metres): X right along the counter, Y down from the eye line (Y = EYE - height),
+Z across the counter toward the customer.
+    proj(X, Y, Z) = centre + F * (R (P - CAM)).xy / (R (P - CAM)).z ;  depth() is that last z.
 
 Painting
 --------
@@ -25,6 +25,7 @@ Painting
                depth-tested into it; the lighting pass (brew_station_light) reads the buffers.
 """
 import math
+import os
 import numpy as np
 from numba import njit
 
@@ -33,8 +34,10 @@ from pixel import RAMPS, PAL, LOOKUP
 import ash_palette as AP
 
 W, H = 640, 360
-VPX, VPY = 320.0, 96.0          # the vanishing point (eye line y = 96)
-F = 260.0                        # focal length in px
+VPX, VPY = 320.0, 180.0          # the middle of the picture
+F = float(os.environ.get('BS_F', 460))                       # focal length in px
+CAM = np.array([float(v) for v in os.environ.get('BS_CAM', '0.395,-0.045,-0.14').split(',')])
+YAW, PITCH, ROLL = [math.radians(float(v)) for v in os.environ.get('BS_ROT', '21.5,21.5,-2').split(',')]
 EYE = 1.52                       # eye height above the floor (m)
 COUNTER_H = 0.90                 # counter top height
 YC = EYE - COUNTER_H             # the counter plane in camera Y (0.62)
@@ -47,7 +50,20 @@ BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 # everything - the furnace and the brazier are on your left, the lanterns above
 KEY = np.array([-0.62, -0.70, -0.36])
 KEY = KEY / np.linalg.norm(KEY)
-VIEW_HALF = KEY + np.array([0.0, 0.0, -1.0])
+
+
+def _view_matrix():
+    """rows: the picture's right, down and forward in the world"""
+    cy, sy, cp, sp = math.cos(YAW), math.sin(YAW), math.cos(PITCH), math.sin(PITCH)
+    fwd = np.array([-sy * cp, sp, cy * cp])
+    right = np.array([cy, 0.0, sy])
+    down = np.cross(fwd, right)
+    cr, sr = math.cos(ROLL), math.sin(ROLL)
+    return np.array([right * cr + down * sr, down * cr - right * sr, fwd])
+
+
+R = _view_matrix()
+VIEW_HALF = KEY - R[2]
 VIEW_HALF = VIEW_HALF / np.linalg.norm(VIEW_HALF)
 
 
@@ -57,31 +73,54 @@ def Yh(h):
 
 
 def proj(X, Y, Z):
-    return VPX + F * X / Z, VPY + F * Y / Z
+    x, y, z = X - CAM[0], Y - CAM[1], Z - CAM[2]
+    d = np.maximum(R[2, 0] * x + R[2, 1] * y + R[2, 2] * z, 0.02)
+    return (VPX + F * (R[0, 0] * x + R[0, 1] * y + R[0, 2] * z) / d,
+            VPY + F * (R[1, 0] * x + R[1, 1] * y + R[1, 2] * z) / d)
 
 
-def scale_at(Z):
-    """px per metre at depth Z"""
-    return F / Z
+def depth(X, Y, Z):
+    """how far into the picture a world point lies"""
+    return R[2, 0] * (X - CAM[0]) + R[2, 1] * (Y - CAM[1]) + R[2, 2] * (Z - CAM[2])
+
+
+def depth_of(P):
+    return (P - CAM) @ R[2]
+
+
+def scale_at(X, Y, Z):
+    """px per metre at a world point"""
+    return F / depth(X, Y, Z)
 
 
 def ray_dirs(x0, y0, w, h):
-    """unit view rays for the pixel centres of a box"""
+    """view rays (world, one unit deep) for the pixel centres of a box"""
     yy, xx = np.mgrid[y0:y0 + h, x0:x0 + w].astype(np.float64)
-    d = np.dstack([(xx + 0.5 - VPX) / F, (yy + 0.5 - VPY) / F, np.ones_like(xx)])
-    return d / np.linalg.norm(d, axis=2, keepdims=True)
+    return np.dstack([(xx + 0.5 - VPX) / F, (yy + 0.5 - VPY) / F, np.ones_like(xx)]) @ R
 
 
 def plane(x0, y0, w, h, n, d0):
     """World points where pixel rays hit the plane n . P = d0 (None where the ray runs away)."""
-    yy, xx = np.mgrid[y0:y0 + h, x0:x0 + w].astype(np.float64)
-    dx, dy = (xx + 0.5 - VPX) / F, (yy + 0.5 - VPY) / F
-    den = n[0] * dx + n[1] * dy + n[2]
+    d = ray_dirs(x0, y0, w, h)
+    n = np.asarray(n, float)
+    den = d @ n
     with np.errstate(divide='ignore', invalid='ignore'):
-        Z = d0 / den
-    P = np.dstack([dx * Z, dy * Z, Z])
-    ok = (den != 0) & (Z > 0.05)
+        t = (d0 - CAM @ n) / den
+    ok = (den != 0) & (t > 0.05)
+    P = CAM + d * np.where(ok, t, 0)[..., None]
     return P, ok
+
+
+# the furnace's face is laid out in the pixels of the fire sheets made for it: ART_S of them to a metre
+ART_X, ART_Y, ART_S = 320.0, 96.0, 260.0 / 0.64
+
+
+def art_world(ax, ay):
+    return (ax - ART_X) / ART_S, (ay - ART_Y) / ART_S
+
+
+def art_proj(ax, ay):
+    return proj(*art_world(ax, ay), Z_NEAR)
 
 
 # ---------------------------------------------------------------- ramps for this scene
@@ -288,18 +327,16 @@ def _sdf(px, py, pz, kinds, ops, ks, mats, A, B, R, M, G):
 
 
 @njit(cache=True, fastmath=True)
-def _trace(x0, y0, w, h, vpx, vpy, f, cx, cy, cz, rad, steps, kinds, ops, ks, mats, A, B, R, M, G, lx, ly, lz,
+def _trace(x0, y0, w, h, vpx, vpy, f, C, V, cx, cy, cz, rad, steps, kinds, ops, ks, mats, A, B, R, M, G, lx, ly, lz,
            hit, nrm, mat, pid, pos, dep, ao, shd):
     for j in range(h):
         for i in range(w):
             dx = (x0 + i + 0.5 - vpx) / f
             dy = (y0 + j + 0.5 - vpy) / f
-            dz = 1.0
             dl = math.sqrt(dx * dx + dy * dy + 1.0)
-            dx /= dl
-            dy /= dl
-            dz /= dl
-            # bounding sphere
+            dx, dy, dz = ((V[0, 0] * dx + V[1, 0] * dy + V[2, 0]) / dl, (V[0, 1] * dx + V[1, 1] * dy + V[2, 1]) / dl,
+                          (V[0, 2] * dx + V[1, 2] * dy + V[2, 2]) / dl)
+            # bounding sphere (its centre is given from the camera)
             bq = dx * cx + dy * cy + dz * cz
             cc = cx * cx + cy * cy + cz * cz - rad * rad
             disc = bq * bq - cc
@@ -311,7 +348,7 @@ def _trace(x0, y0, w, h, vpx, vpy, f, cx, cy, cz, rad, steps, kinds, ops, ks, ma
             found = False
             px = py = pz = 0.0
             for it in range(steps):
-                px, py, pz = dx * t, dy * t, dz * t
+                px, py, pz = C[0] + dx * t, C[1] + dy * t, C[2] + dz * t
                 d, mm, pp = _sdf(px, py, pz, kinds, ops, ks, mats, A, B, R, M, G)
                 th = 0.36 * t / f                     # a third of a pixel: thin parts stay unbroken
                 d -= th
@@ -363,7 +400,7 @@ def _trace(x0, y0, w, h, vpx, vpy, f, cx, cy, cz, rad, steps, kinds, ops, ks, ma
             pos[j, i, 0] = px
             pos[j, i, 1] = py
             pos[j, i, 2] = pz
-            dep[j, i] = pz
+            dep[j, i] = t / dl
             ao[j, i] = max(0.0, 1.0 - occ * 0.5)
             shd[j, i] = max(0.0, min(1.0, sh))
 
@@ -467,22 +504,23 @@ class Sculpt:
         for sx in (-1, 1):
             for sy in (-1, 1):
                 for sz in (-1, 1):
-                    Z = max(0.05, cz + sz * radius)
-                    pts.append(proj(cx + sx * radius, cy + sy * radius, Z))
+                    q = R.T @ (np.array([sx, sy, 0.0]) * radius) + R[2] * radius * sz + np.array([cx, cy, cz])
+                    pts.append(proj(*q))
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        x0 = max(-pad, int(math.floor(min(xs))) - pad)
-        y0 = max(-pad, int(math.floor(min(ys))) - pad)
-        x1 = min(W + pad, int(math.ceil(max(xs))) + pad)
-        y1 = min(H + pad, int(math.ceil(max(ys))) + pad)
-        w, h = x1 - x0, y1 - y0
+        # (a prop may stand half out of the picture: keep its whole box, within reason)
+        x0 = max(-140, min(W, int(math.floor(min(xs))) - pad))
+        y0 = max(-140, min(H, int(math.floor(min(ys))) - pad))
+        x1 = min(W + 140, int(math.ceil(max(xs))) + pad)
+        y1 = min(H + 140, int(math.ceil(max(ys))) + pad)
+        w, h = max(1, x1 - x0), max(1, y1 - y0)
         kinds, ops, ks, mats, A, B, Rr, M, G = self.arrays()
         L = -(KEY if light is None else np.asarray(light, float))       # toward the light
         g = dict(x0=x0, y0=y0, w=w, h=h,
                  hit=np.zeros((h, w), np.bool_), n=np.zeros((h, w, 3)), mat=np.zeros((h, w), np.int64),
                  pid=np.full((h, w), -1, np.int64), p=np.zeros((h, w, 3)), z=np.full((h, w), np.inf),
                  ao=np.ones((h, w)), sh=np.ones((h, w)))
-        _trace(x0, y0, w, h, VPX, VPY, F, float(cx), float(cy), float(cz), float(radius), steps,
+        _trace(x0, y0, w, h, VPX, VPY, F, CAM, R, float(cx - CAM[0]), float(cy - CAM[1]), float(cz - CAM[2]), float(radius), steps,
                kinds, ops, ks, mats, A, B, Rr, M, G, float(L[0]), float(L[1]), float(L[2]),
                g['hit'], g['n'], g['mat'], g['pid'], g['p'], g['z'], g['ao'], g['sh'])
         return g
@@ -610,6 +648,8 @@ class Layer:
         X1, Y1 = min(W, x0 + w), min(H, y0 + h)
         if X0 >= X1 or Y0 >= Y1:
             return
+        if z is not None and p is not None:
+            z = np.where(np.isfinite(z), depth_of(p), np.inf)          # (callers only say where there is something)
         sl = (slice(Y0, Y1), slice(X0, X1))
         sb = (slice(Y0 - y0, Y1 - y0), slice(X0 - x0, X1 - x0))
         a = rgba[sb]

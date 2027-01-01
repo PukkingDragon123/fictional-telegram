@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 import brew_station_kit as K
-from brew_station_kit import W, H, F, VPX, VPY, YC, Z_NEAR, Z_FAR, Yh, proj, BAYER4
+from brew_station_kit import W, H, F, YC, Z_NEAR, Z_FAR, Yh, proj, BAYER4
 import woodgrain as WG
 
 ROOT = None
@@ -27,15 +27,35 @@ FX_R = -0.374                     # its right side (the counter starts here)
 FZ_BACK = 1.30
 F_TOP = 1.37                      # height of the top slab
 SLAB_T = 0.034
-FIRE_SX, FIRE_SY = -9, 167        # where the 180x125 fire / heat / coal sheets go
+FIRE_SX, FIRE_SY = -9, 167        # where the 180x125 fire / heat / coal sheets go (in the face's own pixels, K.art_*)
 MOUTH = (FIRE_SX + 35, FIRE_SY + 33, 112, 92)
-SPIRIT_XY = (FIRE_SX + 34, FIRE_SY + 9)          # the 112x112 spirit frame
 SPIRIT_FEET = (FIRE_SX + 90, FIRE_SY + 117)
 CHIM = dict(x0=-0.98, x1=-0.56, z0=1.08, z1=1.30)
 
 
-def fx_right_px():
-    return int(round(proj(FX_R, 0, FZ)[0]))
+ART_H, ART_W = 420, 320
+
+
+def face_art():
+    """for every pixel: where on the furnace's face it looks, in the face's own pixels (floats), and if it does"""
+    P, ok = K.plane(0, 0, W, H, (0, 0, 1), FZ)
+    return P[..., 0] * K.ART_S + K.ART_X, P[..., 1] * K.ART_S + K.ART_Y, P, ok
+
+
+def spirit_xy():
+    """where the 112x112 spirit frame goes: its feet (56, 108) in the coal bed"""
+    x, y = K.art_proj(*SPIRIT_FEET)
+    return int(round(x)) - 56, int(round(y)) - 108
+
+
+def on_face(tex, ax0, ay0):
+    """a texture (or mask) lying on the face with its corner at (ax0, ay0), as the camera sees it"""
+    ax, ay, _, ok = face_art()
+    x, y = np.floor(ax - ax0), np.floor(ay - ay0)
+    m = ok & (x >= 0) & (y >= 0) & (x < tex.shape[1]) & (y < tex.shape[0])
+    out = np.zeros((H, W) + tex.shape[2:], tex.dtype)
+    out[m] = tex[y[m].astype(int), x[m].astype(int)]
+    return out
 
 
 def mouth_mask(root):
@@ -46,10 +66,10 @@ def mouth_mask(root):
     for f in range(n):
         full |= sh[:, f * 180:(f + 1) * 180, 3] == 255
     full[:30] = False
-    m = np.zeros((H, W), bool)
+    m = np.zeros((ART_H, ART_W), bool)
     ys, xs = np.nonzero(full)
     ys2, xs2 = ys + FIRE_SY, xs + FIRE_SX
-    ok = (ys2 >= 0) & (ys2 < H) & (xs2 >= 0) & (xs2 < W)
+    ok = (ys2 >= 0) & (ys2 < ART_H) & (xs2 >= 0) & (xs2 < ART_W)
     m[ys2[ok], xs2[ok]] = True
     # close the opening's outline (the sheet's interior is solid)
     from scipy import ndimage
@@ -191,6 +211,44 @@ PLANKS = counter_planks()
 FAR_LIP = 0.022                   # the raised lip along the customer's edge (height)
 
 
+SLAB_H = 0.05                     # the counter slab's thickness
+
+
+def _cabinet(rgba, taken):
+    """under the slab, set back a little: a run of tea-chest drawers in dark oiled wood, each with its own
+    figure, an iron ring pull on a flower plate and iron straps on the corners"""
+    P, ok = K.plane(0, 0, W, H, (0, 0, 1), Z_NEAR + 0.03)
+    X, Hh = P[..., 0], K.EYE - P[..., 1]
+    m = ok & ~taken & (X >= FX_R) & (Hh < K.COUNTER_H - SLAB_H) & (Hh > 0)
+    pal, iron = np.array(K.ramp('farwood'), np.uint8), np.array(K.ramp('iron'), np.uint8)
+    top = K.COUNTER_H - SLAB_H
+    dw, dh = 0.235, 0.155
+    cu, cv = np.floor((X - FX_R) / dw), np.floor((top - Hh) / dh)
+    u, v = (X - FX_R) - cu * dw, (top - Hh) - cv * dh              # metres from the cell's top left corner
+    e = np.minimum(np.minimum(u, dw - u), np.minimum(v, dh - v))
+    g = WG.levels(u * 260 + cu * 53 + cv * 31, v * 260, 11.0, 40, ring=5.0, contrast=0.9)
+    i = 3.1 + g * 0.8 + (K.hash2(cu, cv, 2.0) - 0.5) * 0.9
+    i = np.where(e < 0.011, 2.4 + g * 0.3, i)                      # the frame between the drawers
+    i = np.where((e >= 0.011) & (e < 0.0145), 0, i)                # the gap round a drawer
+    lit = (e >= 0.0145) & (e < 0.018)
+    i = np.where(lit & ((v < 0.02) | (u < 0.02)), 5, np.where(lit, 1.5, i))
+    i = i - np.clip((0.05 - (top - Hh)) / 0.05, 0, 1) * 1.8        # in the slab's own shade
+    rgba[m, :3] = pal[np.clip(np.floor(i), 0, 5).astype(int)][m]
+    # iron: corner straps, the plate, the ring
+    cx, cy = np.abs(u - dw / 2), v - dh / 2
+    strap = (e >= 0.0145) & (np.minimum(u, dw - u) + np.minimum(v, dh - v) < 0.052)
+    stud = strap & (np.hypot(np.minimum(u, dw - u) - 0.0235, np.minimum(v, dh - v) - 0.0235) < 0.0028)
+    r = np.hypot(cx, cy + 0.016)
+    plate = r < 0.017 + 0.003 * np.cos(np.arctan2(cy + 0.016, u - dw / 2) * 6)
+    ring = np.abs(np.hypot(cx, cy - 0.004) - 0.0215) < 0.0034
+    shade = np.abs(np.hypot(cx - 0.002, cy - 0.010) - 0.0215) < 0.0036
+    rgba[m & shade & ~strap, :3] = pal[0]
+    for (sel, k) in ((strap, 2 + (v < dh / 2)), (stud, 5), (plate, 3 + (cy < -0.02)), (r < 0.005, 6), (ring, 4 + (cy < 0) + (u < dw / 2))):
+        k = np.broadcast_to(np.clip(k, 0, len(iron) - 1), m.shape)
+        rgba[m & sel, :3] = iron[k[m & sel]]
+    return m, P
+
+
 def counter_layer(layer, root):
     """Paint the counter top, its rounded front edge and the far lip into `layer`."""
     x0r = 0
@@ -239,97 +297,61 @@ def counter_layer(layer, root):
     pale = top & (wear > 0.9) & (ti >= 5)
     rgba[pale, :3] = hin[np.clip(ti[pale] - 3, 0, 5)]
     rgba[top, 3] = 255
+    # how much of the board one pixel covers, across and along
+    gx = np.maximum(np.abs(np.gradient(X, axis=1)), np.abs(np.gradient(X, axis=0)))
+    gz = np.maximum(np.abs(np.gradient(Z, axis=1)), np.abs(np.gradient(Z, axis=0)))
     # plank seams: a dark gap with a lit chamfer on its right-hand board (light from the left)
-    for k, pl in enumerate(PLANKS[1:], 1):
-        xs_near = proj(pl['x0'], YC, Z_NEAR)[0]
-        for zz in np.linspace(Z_NEAR, Z_FAR, 900):
-            sx, sy = proj(pl['x0'], YC, zz)
-            ix, iy = int(math.floor(sx)), int(round(sy))
-            if 0 <= iy < H and 0 <= ix < W and top[iy, ix]:
-                rgba[iy, ix, :3] = pal[0] if zz < 1.2 else pal[1]
-                if ix + 1 < W and top[iy, ix + 1] and zz < 1.1:
-                    K.step_px(rgba, iy, ix + 1, 1)
+    for pl in PLANKS[1:]:
+        d = (X - pl['x0']) / np.maximum(gx, 1e-6)
+        gap = top & (np.abs(d) <= 0.5)
+        rgba[gap, :3] = np.where((Z[gap] < 1.2)[:, None], pal[0], pal[1])
+        for (y, x) in zip(*np.nonzero(top & (d > 0.5) & (d <= 1.5) & (Z < 1.15))):
+            K.step_px(rgba, y, x, 1)
     # butt joints and their pegs
     for pl in PLANKS:
         if pl['joint'] is None:
             continue
         zj = pl['joint']
-        y_j = int(round(proj(0, YC, zj)[1]))
-        xa = proj(pl['x0'], YC, zj)[0]
-        xb = proj(pl['x1'], YC, zj)[0]
-        for x in range(int(math.ceil(xa)), int(math.floor(xb))):
-            if 0 <= x < W and 0 <= y_j < H and top[y_j, x]:
-                rgba[y_j, x, :3] = pal[1]
-                if y_j + 1 < H and top[y_j + 1, x]:
-                    K.step_px(rgba, y_j + 1, x, 1)
-        # two pegs either side of the joint
+        on = top & (X > pl['x0'] + 0.002) & (X < pl['x1'] - 0.002)
+        d = (Z - zj) / np.maximum(gz, 1e-6)
+        rgba[on & (np.abs(d) <= 0.5), :3] = pal[1]
+        for (y, x) in zip(*np.nonzero(on & (d < -0.5) & (d >= -1.5))):
+            K.step_px(rgba, y, x, 1)
         for dz in (-0.022, 0.022):
-            zc = zj + dz
             for t in (0.3, 0.7):
                 Xc = pl['x0'] + (pl['x1'] - pl['x0']) * t
-                cx, cy = proj(Xc, YC, zc)
-                r = 0.008 * F / zc
-                ry = r * YC / zc * 1.0
-                for yy_ in range(int(cy - ry - 1), int(cy + ry + 2)):
-                    for xx_ in range(int(cx - r - 1), int(cx + r + 2)):
-                        dd = ((xx_ + 0.5 - cx) / max(r, 0.6)) ** 2 + ((yy_ + 0.5 - cy) / max(ry, 0.5)) ** 2
-                        if dd <= 1 and 0 <= yy_ < H and 0 <= xx_ < W and top[yy_, xx_]:
-                            rgba[yy_, xx_, :3] = pal[2] if (yy_ + 0.5 - cy) < 0 else pal[1]
-                if r > 1.2:
-                    K.put(rgba, int(cy + ry), int(cx), 'wood4')
+                peg = on & (np.hypot(X - Xc, Z - zj - dz) < 0.0075)
+                rgba[peg, :3] = np.where((Z[peg] > zj + dz)[:, None], pal[2], pal[1])
+                lip = on & ~peg & (np.hypot(X - Xc, Z - zj - dz + 0.003) < 0.0075)
+                rgba[lip, :3] = pal[4]
+    P = P.copy()
     # the far lip (raised strip along the customer's edge): lit top, darker face toward you
-    for x in range(W):
-        Xa = (x + 0.5 - VPX) * Z_FAR / F
-        if Xa < FX_R:
-            continue
-        yt = proj(Xa, YC - FAR_LIP, Z_FAR)[1]
-        yb = proj(Xa, YC, Z_FAR)[1]
-        yt2 = proj(Xa, YC - FAR_LIP, Z_FAR + 0.03)[1]
-        for y in range(int(math.floor(yt2)), int(math.ceil(yb)) + 1):
-            if not (0 <= y < H):
-                continue
-            if y <= yt:
-                c = pal[5] if (x // 7) % 5 else pal[4]           # its lit top edge
-            elif y >= int(yb):
-                c = pal[1]
-            else:
-                c = pal[2] if (x + y) % 9 else pal[3]
-            rgba[y, x, :3] = c
-            rgba[y, x, 3] = 255
-            top[y, x] = True
+    Pl, okl = K.plane(0, 0, W, H, (0, 1, 0), YC - FAR_LIP)
+    lt = okl & (Pl[..., 2] >= Z_FAR) & (Pl[..., 2] <= Z_FAR + 0.034) & (Pl[..., 0] >= FX_R)
+    Pf, okf = K.plane(0, 0, W, H, (0, 0, 1), Z_FAR)
+    lf = okf & (Pf[..., 1] >= YC - FAR_LIP) & (Pf[..., 1] <= YC) & (Pf[..., 0] >= FX_R) & ~lt
+    gl = WG.noise2(Pl[..., 0] * 40, Pl[..., 2] * 260, 8.0)
+    rgba[lt, :3] = pal[np.clip(4 + (gl[lt] > 0.45) + (Pl[..., 2][lt] < Z_FAR + 0.005), 0, 6)]
+    rgba[lf, :3] = pal[np.where(Pf[..., 1][lf] > YC - 0.004, 1, 2 + (WG.noise2(Pf[..., 0] * 30, Pf[..., 1] * 200, 2.0)[lf] > 0.6))]
     # the rounded front edge under your hands, and the slab's front face below it
-    y_edge = proj(0, YC, Z_NEAR)[1]
-    xl = proj(FX_R, YC, Z_NEAR)[0]
-    for x in range(int(math.ceil(xl)), W):
-        for y in range(int(math.floor(y_edge)) - 2, H):
-            if y < 0:
-                continue
-            dy = y - y_edge
-            if dy < -2:
-                continue
-            Xw = (x + 0.5 - VPX) / F * Z_NEAR
-            pk = next((i for i, p in enumerate(PLANKS) if p['x0'] <= Xw < p['x1']), 0)
-            gl = (WG.noise2(Xw * 180 + 3, (y - y_edge) * 0.35, PLANKS[pk]['seed']) - 0.5) * 2.2
-            if dy < -0.5:
-                ti_ = 5                                            # the rounded nose catching the light
-            elif dy < 0.5:
-                ti_ = 6                                            # polished by your hands
-            elif dy < 1.5:
-                ti_ = 5
-            elif dy < 3.5:
-                ti_ = 4
-            else:
-                ti_ = int(np.clip(2.6 + gl * 0.7 + PLANKS[pk]['tone'] - (dy - 4) * 0.12, 0, 6))
-            if dy >= 2 and abs(Xw - PLANKS[pk]['x0']) * F / Z_NEAR < 0.8 and pk > 0:
-                ti_ = 0
-            rgba[y, x, :3] = pal[ti_] if ti_ < 6 else hin[5]
-            rgba[y, x, 3] = 255
-            top[y, x] = True
+    Pn, okn = K.plane(0, 0, W, H, (0, 0, 1), Z_NEAR)
+    dy = (Pn[..., 1] - YC) * 400
+    nf = okn & (dy >= 0) & (dy < SLAB_H * 400) & (Pn[..., 0] >= FX_R) & ~top
+    gl = (WG.noise2(Pn[..., 0] * 180 + 3, dy * 0.35, 3.0) - 0.5) * 2.2
+    ti_ = np.where(dy < 1.5, 5, np.where(dy < 3.5, 4, np.clip(2.6 + gl * 0.7 - (dy - 4) * 0.12, 0, 6))).astype(int)
+    rgba[nf, :3] = pal[ti_[nf]]
+    nose = top & (Z < Z_NEAR + 0.005)
+    rgba[nose, :3] = pal[6]
+    cab, Pc = _cabinet(rgba, top | nf)
+    for m, Q in ((lt, Pl), (lf, Pf), (nf, Pn), (cab, Pc)):
+        P[m] = Q[m]
+        rgba[m, 3] = 255
+    top = top | lt | lf | nf | cab
+    Z = P[..., 2]
     nrm = np.zeros((H, W, 3))
     nrm[..., 1] = -1.0
-    face = top & (yy > y_edge + 2)
-    nrm[face] = (0, 0, -1)
-    layer.put_box(0, 0, rgba, z=np.where(top, np.where(face, Z_NEAR, Z), np.inf), n=nrm, p=P,
+    nrm[lf | nf | cab] = (0, 0, -1)
+    layer.put_box(0, 0, rgba, z=np.where(top, Z, np.inf), n=nrm, p=P,
                   mask=top)
     return dict(top=top)
 
@@ -415,16 +437,19 @@ def counter_marks(layer, rng):
 # ---------------------------------------------------------------- the furnace
 def furnace_layer(layer, root, rng):
     """Front face (frontal plane Z=FZ), right side face (plane X=FX_R), top slab, chimney."""
-    mouth = mouth_mask(root)
+    mouth = on_face(mouth_mask(root), 0, 0)
     yy, xx = np.mgrid[0:H, 0:W]
-    xr = proj(FX_R, 0, FZ)[0]                     # 168
-    y_top_front = proj(0, Yh(F_TOP), FZ)[1]       # 157
-    y_slab_b = proj(0, Yh(F_TOP - SLAB_T), FZ)[1]
-    sc = F / FZ                                   # px per metre on the face
+    sx_, sy_ = xx, yy                             # the picture's own pixels
+    ax, ay, Pw, okw = face_art()                  # from here on xx, yy are the face's own pixels
+    xx, yy = np.floor(ax), np.floor(ay)
+    sc = K.ART_S                                  # of which there are so many to a metre
+    xr = K.ART_X + FX_R * sc
+    y_top_front = K.ART_Y + Yh(F_TOP) * sc
+    y_slab_b = K.ART_Y + Yh(F_TOP - SLAB_T) * sc
     # ---- front face stones (u = X, v = height)
-    U = (xx + 0.5 - VPX) / sc
-    V = F_TOP - SLAB_T - (yy + 0.5 - y_slab_b) / sc
-    face = (xx < xr) & (yy >= y_slab_b)
+    U = Pw[..., 0]
+    V = K.EYE - Pw[..., 1]
+    face = okw & (xx < xr) & (yy >= y_slab_b)
     # arch ring geometry (in px): segmental arch centre below the crown
     mx, my, mw, mh = MOUTH
     cx = mx + mw / 2 - 0.5
@@ -440,7 +465,7 @@ def furnace_layer(layer, root, rng):
     ang = np.arctan2(dx, -dy)
     arch_ring = face & (yy < spring + 2) & (rr >= R - 1) & (rr < R + ring_w) & ~mouth
     jamb = face & (yy >= spring + 2) & (yy < my + mh + 2) & (np.abs(xx + 0.5 - cx) < half + ring_w - 2) & ~mouth
-    C = Courses(21, -1.0, FX_R + 0.01, -0.2, F_TOP, ch=(0.042, 0.06), sw=(0.075, 0.16))
+    C = Courses(21, -2.0, FX_R + 0.01, -0.2, F_TOP, ch=(0.042, 0.06), sw=(0.075, 0.16))
     sid, dist, gu, gv, tone, seed, lu, lv = C.lookup(U, V)
     # voussoirs: radial joints every ~9 degrees, depth joint at the ring's outer edge
     nv = 13
@@ -491,7 +516,7 @@ def furnace_layer(layer, root, rng):
     warm = (K.hash2(seed, seed * 0.7, 1.0) > 0.7) & (sid < 5000) & ~brick
     lu2 = np.where(arch_ring | jq | sill, 0.5, lu)
     lv2 = np.where(arch_ring | jq | sill, 0.5, lv)
-    rgba = paint_stones((H, W), sid, dist, gu, gv, tone, seed, (-0.7, 0.7), sc, 'granite', base=3.5,
+    rgba = paint_stones((H, W), sid, dist, gu, gv, tone, seed, (-0.7, 0.7), F / np.maximum(K.depth_of(Pw), 0.1), 'granite', base=3.5,
                         xx=xx, yy=yy, mortar_shadow=mortar_sh, lu=lu2, lv=lv2,
                         variants=[('stone', warm, 2.4), ('clay', brick, 1.6)])
     # soot fanning up from the mouth over the arch and the face
@@ -511,60 +536,56 @@ def furnace_layer(layer, root, rng):
         for s in range(8):
             r1 = r0 + s * 1.2
             a1 = a0 + rng.uniform(-0.05, 0.05)
-            pts.append((cx + r1 * math.sin(a1), acy - r1 * math.cos(a1)))
+            pts.append(K.art_proj(cx + r1 * math.sin(a1), acy - r1 * math.cos(a1)))
             a0 = a1
         K.stroke(rgba, pts, lambda x, y: tuple(int(v) for v in K.AP.darker(tuple(rgba[y, x, :3]) if 0 <= y < H and 0 <= x < W else (0, 0, 0), 1)) if (0 <= y < H and 0 <= x < W and face[y, x] and rgba[y, x, 3]) else None)
     # moss in the low joints and along the sill ends
     moss_c = ['sage2', 'sage3', 'sage4', 'leaf2', 'leaf3']
     for _ in range(26):
-        x = int(rng.uniform(-5, xr - 4))
-        y = int(rng.uniform(sill_top + 12, H - 2))
+        x, y = [int(v) for v in K.art_proj(rng.uniform(-60, xr - 4), rng.uniform(sill_top + 12, 400))]
         if not (0 <= x < W and 0 <= y < H) or sid[y, x] >= 0:
             continue
         for k in range(rng.integers(3, 9)):
             xo, yo = x + rng.integers(-3, 4), y + rng.integers(-1, 2)
-            if 0 <= xo < xr and 0 <= yo < H and face[yo, xo]:
+            if 0 <= xo < W and 0 <= yo < H and face[yo, xo]:
                 K.put(rgba, yo, xo, moss_c[min(4, int(rng.integers(0, 3)) + (1 if yo < y else 0))])
     rgba[~face | mouth] = 0
     # top slab front face: one long stone with a chipped corner, lit top edge
-    slab = (xx < xr + 1) & (yy >= y_top_front) & (yy < y_slab_b)
+    slab = okw & (ax < xr + 0.5) & (ay >= y_top_front) & (ay < y_slab_b)
     gp = np.array(K.ramp('granite'), np.uint8)
     for (y, x) in zip(*np.nonzero(slab)):
-        t = (y - y_top_front)
+        t = ay[y, x] - y_top_front
         i = 5 if t < 1 else (4 if t < 3 else 3)
         if (x * 7 + y * 3) % 23 == 0:
             i -= 1
-        if y == int(y_slab_b) - 1:
+        if ay[y, x] > y_slab_b - 1.2:
             i = 1
         rgba[y, x, :3] = gp[i]
         rgba[y, x, 3] = 255
     # the slab's right end (receding toward the vanishing point)
     nrm = np.zeros((H, W, 3))
     nrm[..., 2] = -1
-    P = np.zeros((H, W, 3))
-    P[..., 0] = (xx + 0.5 - VPX) / sc
-    P[..., 1] = (yy + 0.5 - VPY) / sc
-    P[..., 2] = FZ
+    P = Pw
     m = (rgba[..., 3] > 0)
     layer.put_box(0, 0, rgba, z=np.where(m, FZ, np.inf), n=nrm, p=P, mask=m)
 
-    # ---- right side face (plane X = FX_R, facing the vanishing point), from the counter up to the slab
+    xx, yy = sx_, sy_
+    # ---- right side face (plane X = FX_R), from the counter up to the slab
     Ps, ok = K.plane(0, 0, W, H, (1, 0, 0), FX_R)
     Zs, Ys = Ps[..., 2], Ps[..., 1]
     hs = K.EYE - Ys
-    side = ok & (Zs >= FZ) & (Zs <= FZ_BACK) & (hs >= K.COUNTER_H - 0.05) & (hs <= F_TOP) & (xx >= xr - 1)
-    C2 = Courses(33, FZ - 0.1, FZ_BACK + 0.1, 0.6, F_TOP, ch=(0.042, 0.06), sw=(0.08, 0.16))
+    side = ok & (Zs >= FZ) & (Zs <= FZ_BACK) & ((hs >= K.COUNTER_H - 0.05) | (Zs < Z_NEAR + 0.032)) & (hs >= 0) & (hs <= F_TOP)
+    C2 = Courses(33, FZ - 0.1, FZ_BACK + 0.1, -0.1, F_TOP, ch=(0.042, 0.06), sw=(0.08, 0.16))
     sid2, dist2, gu2, gv2, tone2, seed2, lu_s, lv_s = C2.lookup(Zs, hs)
     slab2 = side & (hs > F_TOP - SLAB_T)
     sid2 = np.where(slab2, 9000, sid2)
     dist2 = np.where(slab2, np.minimum(F_TOP - hs, hs - (F_TOP - SLAB_T)) + 0.004, dist2)
     gv2 = np.where(slab2, np.where(F_TOP - hs < 0.01, 1, -1), gv2)
-    sc2 = F / np.clip(Zs, 0.5, 5)
     # the side face turns away from the key light: darker, lit along its top edges
     ms2 = np.zeros((H, W), bool)
     st2 = sid2 >= 0
     ms2[1:] = ~st2[1:] & st2[:-1]
-    rg2 = paint_stones((H, W), sid2, dist2, gu2, gv2, tone2 - 0.3, seed2, (0.3, 0.8), F / np.clip(Zs, 0.5, 5), 'granite',
+    rg2 = paint_stones((H, W), sid2, dist2, gu2, gv2, tone2 - 0.3, seed2, (0.3, 0.8), F / np.maximum(K.depth_of(Ps), 0.1), 'granite',
                        base=2.9, xx=xx, yy=yy, mortar_shadow=ms2, lu=lu_s, lv=lv_s,
                        variants=[('stone', (K.hash2(seed2, 1.0, 1.0) > 0.7) & (sid2 < 9000), 2.0)])
     # soot creeping round the corner near the top
@@ -584,16 +605,14 @@ def furnace_layer(layer, root, rng):
     rgt[topm, :3] = gp[ti[topm]]
     rgt[topm, 3] = 255
     # the slab is two stones: a joint across it, and the front arris catching the light
-    yj = proj(0, Yh(F_TOP), 0.98)[1]
-    for (y, x) in zip(*np.nonzero(topm & (np.abs(yy + 0.5 - yj) < 0.6))):
-        rgt[y, x, :3] = gp[1]
-    for (y, x) in zip(*np.nonzero(topm & (yy >= int(y_top_front) - 1))):
-        rgt[y, x, :3] = gp[5]
+    gz = np.maximum(np.abs(np.gradient(Zt, axis=1)), np.abs(np.gradient(Zt, axis=0)))
+    rgt[topm & (np.abs(Zt - 0.98) < 0.6 * gz), :3] = gp[1]
+    rgt[topm & ((Zt < FZ + 0.004) | (Xt > FX_R - 0.003)), :3] = gp[5]
     nt = np.zeros((H, W, 3))
     nt[..., 1] = -1
     layer.put_box(0, 0, rgt, z=np.where(topm, Zt, np.inf), n=nt, p=Pt, mask=topm)
     flue(layer, rng)
-    return dict(mouth=mouth, xr=xr)
+    return dict(mouth=mouth)
 
 
 FLUE = dict(x=-0.70, z=1.10, r_base=0.215, r_top=0.098, h0=1.398, h1=1.66, pipe_r=0.082)

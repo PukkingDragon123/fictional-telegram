@@ -46,7 +46,7 @@ import brew_station_window as WV                      # noqa: E402
 W, H = K.W, K.H
 FPS = 10
 LOOP = 96                     # the master loop: 9.6 s; every animation's loop divides it
-LANTERNS = [(-0.62, 1.95, 2.0), (0.64, 1.93, 2.05)]
+LANTERNS = [(-1.68, 1.34, 3.1), (1.75, 1.35, 3.0)]
 
 
 def _save(arr, *parts):
@@ -56,7 +56,7 @@ def _save(arr, *parts):
     return os.path.relpath(p, OUT)
 
 
-def build_static(log=print):
+def build_static(log=print, book=True):
     t0 = time.time()
     room = K.Layer('10_room')
     orect = {}
@@ -70,7 +70,7 @@ def build_static(log=print):
     fur = B.furnace_layer(bench, ROOT, rng)
     log(f'  counter + furnace {time.time() - t0:.1f}s')
     PR.SPOTS.clear()
-    PR.all_props(bench, np.random.default_rng(9))
+    PR.all_props(bench, np.random.default_rng(9), book)
     log(f'  props {time.time() - t0:.1f}s')
     # the furnace mouth stays clear for the fire / spirit / coal sheets
     bench.rgba[fur['mouth']] = 0
@@ -256,13 +256,15 @@ def build_all(quick=False, log=print):
     # ---- the rest of the motion
     fx = dict(brazier_coals=brz)
     fx['kettle_steam'] = FX.steam(S['spots'], np.random.default_rng(21))
-    slab_y = int(round(K.proj(0, K.Yh(B.F_TOP - B.SLAB_T), B.FZ)[1]))
-    fx['furnace_smoke'] = FX.furnace_smoke(B.MOUTH, slab_y + 1, np.random.default_rng(31))
+    cx_, cy_ = B.MOUTH[0] + B.MOUTH[2] / 2, B.MOUTH[1]
+    slab_y = int(round(K.proj(K.art_world(cx_, 0)[0], K.Yh(B.F_TOP - B.SLAB_T), B.FZ)[1]))
+    crown, sidep = K.art_proj(cx_, cy_), K.art_proj(cx_ + B.MOUTH[2] / 2, cy_)
+    hw = sidep[0] - crown[0]
+    fx['furnace_smoke'] = FX.furnace_smoke((crown[0] - hw, crown[1], 2 * hw, 90), slab_y + 1, np.random.default_rng(31))
     for L in FX.lanterns(LANTERNS, np.random.default_rng(41)):
         fx[L['name']] = L
-    fx['herbs_overhead'] = FX.herbs(np.random.default_rng(51))
     clip = S['bench'].rgba[..., 3] == 0
-    fx['dust_motes'] = FX.motes(S['orect']['box'], int(round(K.proj(0, K.YC, K.Z_FAR)[1])), clip,
+    fx['dust_motes'] = FX.motes(S['orect']['box'], int(round(K.proj(0.3, K.YC, K.Z_FAR)[1])), clip,
                                 np.random.default_rng(61))
     log(f'  fx done {time.time() - t0:.1f}s')
     # ---- the fire spirit's furnace (reused sheets)
@@ -271,10 +273,9 @@ def build_all(quick=False, log=print):
     fire = frames_of(os.path.join(r1, 'furnace_fire_sheet.png'), 180, 125)
     coals = frames_of(os.path.join(r1, 'furnace_coals_sheet.png'), 180, 125)
     heat = frames_of(os.path.join(r1, 'stove_heat_calm_sheet.png'), 180, 125)
-    mloc = mouth[B.FIRE_SY:B.FIRE_SY + 125, :]
+    mloc = B.mouth_mask(ROOT)[B.FIRE_SY:B.FIRE_SY + 125, :B.FIRE_SX + 180]
     mclip = np.zeros((125, 180), bool)
-    x_a = max(0, B.FIRE_SX)
-    mclip[:, x_a - B.FIRE_SX:] = mloc[:, x_a:B.FIRE_SX + 180]
+    mclip[:, -B.FIRE_SX:] = mloc
     for fr in heat:
         fr[~mclip, 3] = 0
     # the remake's fire sheet also curls smoke out over its furnace's wooden top: not on this furnace
@@ -290,14 +291,30 @@ def build_all(quick=False, log=print):
         lumg = c.sum(-1)
         fr[grey & (lumg < 200)] = (30, 18, 22, 255)
         fr[grey & (lumg >= 200)] = (44, 26, 28, 255)
+    # the coal bed stays in the hearth: a lump or two on the lip, none hanging in front of the stones
+    lip = _dil(mclip, iterations=3)
+    for fr in coals:
+        fr[~lip, 3] = 0
     spirit = frames_of(os.path.join(hs, 'hedgehog_spirit_idle_sheet.png'), 112, 112)
-    furnace = [('furnace_fire', fire, (B.FIRE_SX, B.FIRE_SY), 10), ('stove_heat_mouth', heat, (B.FIRE_SX, B.FIRE_SY), 10),
-               ('hedgehog_spirit', spirit, B.SPIRIT_XY, 10), ('furnace_coals', coals, (B.FIRE_SX, B.FIRE_SY), 10)]
+    # the sheets were drawn face on: lay them on the face as this camera sees it
+    def seat(frs):
+        big = [B.on_face(fr, B.FIRE_SX, B.FIRE_SY) for fr in frs]
+        x0, y0, x1, y1 = bbox_of(big)
+        return [b[y0:y1, x0:x1] for b in big], (int(x0), int(y0)), 10
+    furnace = [('furnace_fire', *seat(fire)), ('stove_heat_mouth', *seat(heat)),
+               ('hedgehog_spirit', spirit, B.spirit_xy(), 10), ('furnace_coals', *seat(coals))]
     win = S['orect']['box']
     gm = S['orect']['mask'][win[1]:win[1] + win[3], win[0]:win[0] + win[2]]
     view = WV.window_view(ROOT, win, gm)
     log(f'  window view {time.time() - t0:.1f}s')
-    return dict(S=S, lit=lit, base=base, fire_add=(fire_add, (fx0, fy0)), brz_add=(brz_add, (bx0, by0)), fx=fx,
+    # the same counter with the ledger taken off it (only the part that differs)
+    S2 = build_static(lambda *a: None, book=False)
+    lit2 = light_static(S2, kf0, kb0, lambda *a: None)[0]['20_bench']
+    bare = np.where((lit2 != lit['20_bench']).any(-1)[..., None] & ~mouth[..., None], lit2, 0).astype(np.uint8)
+    yy, xx = np.mgrid[0:H, 0:W]
+    px, py, pw, ph = S['spots']['recipe_book_hotspot']
+    bare[(xx < px - 24) | (yy < py - 16)] = 0
+    return dict(S=S, bare=bare, lit=lit, base=base, fire_add=(fire_add, (fx0, fy0)), brz_add=(brz_add, (bx0, by0)), fx=fx,
                 furnace=furnace, view=view, win=win, kf=kf_f, kb=kb_f, kf0=kf0, kb0=kb0)
 
 
@@ -321,7 +338,7 @@ def compose(A, f, npc=None):
     add(img, ba[f % len(ba)], x, y)
     for (n, frs, xy, fps) in A['furnace']:
         over(img, frs[f % len(frs)], xy[0], xy[1])
-    for n in ('furnace_smoke', 'brazier_coals', 'kettle_steam', 'herbs_overhead'):
+    for n in ('furnace_smoke', 'brazier_coals', 'kettle_steam'):
         e = fx[n]
         over(img, e['frames'][f % len(e['frames'])], e['x'], e['y'])
     return img
@@ -329,7 +346,7 @@ def compose(A, f, npc=None):
 
 DRAW = ['00_window_view', '10_room', 'npc', 'lantern_a', 'lantern_b', 'dust_motes', '20_bench',
         '61_fire_flicker_add', '62_brazier_flicker_add', 'furnace_fire', 'stove_heat_mouth', 'hedgehog_spirit',
-        'furnace_coals', 'furnace_smoke', 'brazier_coals', 'kettle_steam', 'herbs_overhead']
+        'furnace_coals', 'furnace_smoke', 'brazier_coals', 'kettle_steam']
 
 FX_DESC = {
     'kettle_steam': 'steam from the tetsubin spout and round its lid: buoyant puffs with drag and turbulence, '
@@ -341,8 +358,6 @@ FX_DESC = {
     'lantern_a': 'paper lantern over the seating room (left): a damped pendulum kicked by the draughts, tassel '
                  'lagging, flame shivering',
     'lantern_b': 'paper lantern over the seating room (right, nearer the doorway, swings harder)',
-    'herbs_overhead': 'bundles of drying herbs hung just over your head (foreground): pendulums with their sprigs '
-                      'swinging on after them',
     'dust_motes': 'dust settling and wandering in the window light (behind the counter)',
 }
 
@@ -355,6 +370,7 @@ def export(A, log=print):
     files['00_window_view_sheet'] = _save(sheet(A['view']), 'layers', '00_window_view_sheet.png')
     files['10_room'] = _save(A['lit']['10_room'], 'layers', '10_room.png')
     files['20_bench'] = _save(A['lit']['20_bench'], 'layers', '20_bench.png')
+    _save(A['bare'], 'layers', '21_bench_no_ledger.png')
     fa, (fx0, fy0) = A['fire_add']
     ba, (bx0, by0) = A['brz_add']
     files['61'] = _save(sheet(fa), 'lighting', '61_fire_flicker_add_sheet.png')
@@ -367,7 +383,7 @@ def export(A, log=print):
         h, w = frs[0].shape[:2]
         props.append(dict(name=n, layer='furnace', x=int(xy[0]), y=int(xy[1]), w=w, h=h, frames=len(frs), fps=fps,
                           file=f_, sheet=sh, sheet_cols=len(frs), loop=True, desc=FIRE_DESC[n]))
-    for n in ('lantern_a', 'lantern_b', 'dust_motes', 'furnace_smoke', 'brazier_coals', 'kettle_steam', 'herbs_overhead'):
+    for n in ('lantern_a', 'lantern_b', 'dust_motes', 'furnace_smoke', 'brazier_coals', 'kettle_steam'):
         e = A['fx'][n]
         f_ = _save(e['frames'][0], 'props', n + '.png')
         sh = _save(sheet(e['frames']), 'props', n + '_sheet.png')
@@ -377,21 +393,23 @@ def export(A, log=print):
             d['pivot'] = list(e['pivot'])
         props.append(d)
     sp = S['spots']
-    mx, my, mw, mh = B.MOUTH
+    my_, mx_ = np.nonzero(S['mouth'])
+    mx, my, mw, mh = int(mx_.min()), int(my_.min()), int(np.ptp(mx_)) + 1, int(np.ptp(my_)) + 1
     anchors = {
         'brew_spot': dict(x=int(round(sp['brew_spot'][0])), y=int(round(sp['brew_spot'][1])),
                           tray_box=list(sp['brew_tray_box']),
                           note='centre of the rattan coaster on the negoro tray: put the cup / pot here'),
         'customer_seat': dict(x=int(S['seat']['seat'][0]), y=int(S['seat']['seat'][1]),
-                              px_per_m=round(K.F / RM.STOOL['z'], 1), clip_y=int(round(K.proj(0, K.YC, K.Z_FAR)[1])),
+                              px_per_m=round(float(K.scale_at(RM.STOOL['x'], K.Yh(0.8), RM.STOOL['z'])), 1),
+                              clip_y=int(round(K.proj(RM.STOOL['x'], K.YC, K.Z_FAR)[1])),
                               note='top of the stool cushion (where the customer sits), 2.0 m away; scale NPCs to '
-                                   'about px_per_m (a 0.9 m seated customer is ~117 px tall from the cushion); draw '
+                                   'about px_per_m (a 0.9 m seated customer is ~180 px tall from the cushion); draw '
                                    'them in the npc slot so the counter (its far edge at clip_y) hides their lap'),
         'recipe_book_hotspot': dict(x=sp['recipe_book_hotspot'][0], y=sp['recipe_book_hotspot'][1],
                                     w=sp['recipe_book_hotspot'][2], h=sp['recipe_book_hotspot'][3],
                                     polygon=[list(p) for p in sp['recipe_book_polygon']],
                                     note='the open brewing ledger at your right hand: click to open the recipe book'),
-        'hedgehog': dict(x=int(B.SPIRIT_FEET[0]), y=int(B.SPIRIT_FEET[1]), sprite_xy=list(B.SPIRIT_XY), sprite_wh=[112, 112],
+        'hedgehog': dict(x=B.spirit_xy()[0] + 56, y=B.spirit_xy()[1] + 108, sprite_xy=list(B.spirit_xy()), sprite_wh=[112, 112],
                          sprite_anchor=[56, 108], mouth_box=[mx, my, mw, mh],
                          note='the spirit\'s feet in the coal bed; sprite top-left = sprite_xy (any '
                               'hedgehog_spirit_* sheet); draw furnace_fire, stove_heat_mouth, the spirit, then '
@@ -415,7 +433,8 @@ def export(A, log=print):
                                          'lighting/grade_brew.png so they sit in the same light'),
         dict(name='20_bench', file=files['20_bench'], x=0, y=0, w=W, h=H, frames=1,
              note='your counter, the furnace (mouth filled with the firebox dark) and every tool on the bench; '
-                  'light baked in at the low point of the fire / brazier flicker'),
+                  'light baked in at the low point of the fire / brazier flicker; '
+                  'layers/21_bench_no_ledger.png laid over it shows the counter with the ledger picked up'),
         dict(name='61_fire_flicker_add', file=files['61'], sheet=files['61'], x=int(fx0), y=int(fy0),
              w=int(fa[0].shape[1]), h=int(fa[0].shape[0]), frames=len(fa), fps=FPS, sheet_cols=min(12, len(fa)),
              blend='add', note='the furnace light rising and falling with the fire sheet (frame k = fire frame k)'),
@@ -427,11 +446,11 @@ def export(A, log=print):
         name="Brewer's view (brew station)",
         version='brew-1',
         native_resolution=[W, H], recommended_scale='integer (3x -> 1920x1080), nearest-neighbour',
-        camera=dict(kind='one-point perspective, first person behind the counter', vanishing_point=[K.VPX, K.VPY],
-                    focal_px=K.F, eye_height_m=K.EYE, counter_height_m=K.COUNTER_H,
-                    counter_near_y=int(round(K.proj(0, K.YC, K.Z_NEAR)[1])),
-                    counter_far_y=int(round(K.proj(0, K.YC, K.Z_FAR)[1])),
-                    note='world X right, height up, Z away from you; screen = VP + focal * (X, -(h - eye)) / Z'),
+        camera=dict(kind='free camera: leaning in over the right end of the counter, turned to the hearth',
+                    position_m=[round(float(K.CAM[0]), 3), round(float(K.EYE - K.CAM[1]), 3), round(float(K.CAM[2]), 3)],
+                    yaw_left_deg=round(math.degrees(K.YAW), 1), pitch_down_deg=round(math.degrees(K.PITCH), 1),
+                    focal_px=K.F, counter_height_m=K.COUNTER_H,
+                    note='position = right along the counter, height, across the counter'),
         loop=dict(frames=LOOP, fps=FPS, seconds=LOOP / FPS,
                   note='every animation divides the 96-frame loop (fire / coals 12, spirit / heat 16), so '
                        'frame = master_frame % frames'),
@@ -459,11 +478,9 @@ def previews(A, scene, frames=None, log=print):
     Image.fromarray(frames[0]).convert('RGB').resize((W * 3, H * 3), Image.NEAREST).save(
         os.path.join(pv, 'brew_station_3x.png'))
     # 6x crops of every part of the bench and the animated props
-    crops = dict(furnace=(0, 120, 250, 360), flue_firewood=(90, 0, 230, 160), brazier_kettle=(200, 130, 340, 260),
-                 tray_suribachi=(180, 230, 400, 330), board_scale_tins=(330, 160, 560, 270),
-                 ledger_brush=(420, 250, 640, 360), whisk_fukusa_natsume=(320, 200, 430, 290),
-                 room_window_lanterns=(200, 0, 460, 210), stool_doorway=(280, 120, 640, 230),
-                 herbs=(0, 0, 640, 70))
+    crops = dict(hearth=(0, 70, 160, 230), brazier_kettle=(230, 60, 370, 235), wall_tools=(145, 90, 255, 225),
+                 tray_suribachi=(170, 210, 430, 300), board_scale_tins=(410, 155, 640, 300), ledger_brush=(410, 275, 640, 360),
+                 window_seat=(260, 0, 640, 185), drawers=(140, 260, 440, 360))
     for n, (x0, y0, x1, y1) in crops.items():
         Image.fromarray(frames[7][y0:y1, x0:x1]).convert('RGB').resize(((x1 - x0) * 6, (y1 - y0) * 6), Image.NEAREST).save(
             os.path.join(pv, f'crop6x_{n}.png'))
@@ -476,7 +493,7 @@ def previews(A, scene, frames=None, log=print):
     pal = 'split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle'
     src = f'-framerate {FPS} -i {tmp}/f%03d.png'
     os.system(f'ffmpeg -y -loglevel error {src} -vf "{pal}" -loop 0 {os.path.join(pv, "brew_station.gif")}')
-    os.system(f'ffmpeg -y -loglevel error {src} -vf "crop=330:210:0:120,scale=990:630:flags=neighbor,{pal}" -loop 0 '
+    os.system(f'ffmpeg -y -loglevel error {src} -vf "crop=330:210:0:60,scale=990:630:flags=neighbor,{pal}" -loop 0 '
               f'{os.path.join(pv, "brew_station_hearth_3x.gif")}')
     mp4 = os.path.join(pv, 'brew_station_1080p.mp4')
     os.system(f'ffmpeg -y -loglevel error {src} -vf "scale=1920:1080:flags=neighbor" '

@@ -12,8 +12,6 @@
   lanterns   two paper lanterns on long cords: damped pendulums kicked by the draughts from the doorway
              (the nearer one harder), their tassels lagging behind on their own springs; the paper
              glows and its flame shivers.
-  herbs      bundles of drying herbs hung from the beam just over your head (dark, near, framing the
-             top): pendulums on their strings, the sprigs swinging on after them (follow springs).
   motes      dust in the window light: settling under drag, wandering on slow turbulence, pushed by the
              gusts; they only shine while they are inside the light.
 
@@ -24,7 +22,7 @@ import numpy as np
 
 import physics_motion as PM
 import brew_station_kit as K
-from brew_station_kit import W, H, F, VPX, VPY, Yh, proj
+from brew_station_kit import W, H, F, Yh, proj
 
 FPS = 10
 LOOP = 96
@@ -165,7 +163,8 @@ def steam(spots, rng):
     tr = track()
     sx, sy = spots['kettle_spout']
     lx, ly = spots['kettle_lid']
-    box = _box(150, 6, 200, 166)
+    y0_ = max(0, int(sy) - 128)
+    box = _box(sx - 120, y0_, 190, int(ly) + 24 - y0_)
     # the boil: a spring kicked by bursting bubbles; its excess drives the puffs
     kicks = []
     t = 0.05
@@ -193,13 +192,13 @@ def steam(spots, rng):
     tj = _trajectories(sp, lv, p0, v0, acc, drag=1.5, turb=(16.0, 7.0))
 
     def rad(age, life):
-        return 0.8 + 5.2 * (age / life) ** 0.8
+        return 1.0 + 7.0 * (age / life) ** 0.8
 
     def amp(age, life, i):
         # right at the spout the vapour is too hot to see: it shows once it has cooled a finger's width out
         fin = min(1.0, max(0.0, (age - 0.08) / 0.22))
         # the puff spreads (radius grows) and so thins; what it carries also mixes away
-        return 0.62 * st[i] * fin * (1 - age / life) ** 1.1
+        return 0.8 * st[i] * fin * (1 - age / life) ** 1.1
 
     # lid: wisps escaping round the lid, weaker
     sp2 = list(np.arange(0.11, T, 0.21))
@@ -347,7 +346,7 @@ def lanterns(lantern_pos, rng):
     tr = track()
     out = []
     for li, (X, hgt, Z) in enumerate(lantern_pos):
-        s = F / Z
+        s = K.scale_at(X, Yh(hgt), Z)
         cx, cy = proj(X, Yh(hgt), Z)
         piv = proj(X, Yh(2.45), Z)
         Lc = cy - piv[1]                           # pivot -> body centre (px)
@@ -367,7 +366,7 @@ def lanterns(lantern_pos, rng):
         fl = tr.arr(lambda t, li=li: pnoise(70 + li, t, 5.0))
         thf, tasf, flf = tr.frames(th), tr.frames(tas), tr.frames(fl)
         bw = int(hw * 2 + 40)
-        bh = int(cy + hh + 18)
+        bh = max(1, min(H, int(cy + hh + 18)))
         box = _box(int(cx - bw / 2), 0, bw, bh)
         yy, xx = np.mgrid[0:bh, 0:bw]
         px_ = xx + box['x'] + 0.5 - piv[0]
@@ -436,114 +435,6 @@ def lanterns(lantern_pos, rng):
         out.append(dict(name=f'lantern_{"ab"[li]}', frames=frames, pivot=(round(piv[0], 1), round(piv[1], 1)),
                         centre=(round(cx, 1), round(cy, 1)), **box))
     return out
-
-
-# ================================================================ herbs drying over your head
-HERB_KINDS = {
-    'lavender': dict(stem=(40, 46, 44), leaf=[(26, 30, 38), (44, 44, 62), (74, 64, 104)], tip=[(66, 52, 104), (112, 86, 150)],
-                     rim=(196, 150, 112)),
-    'mint':     dict(stem=(34, 40, 34), leaf=[(18, 30, 30), (28, 46, 40), (50, 72, 54)], tip=None, rim=(186, 148, 98)),
-    'chamomile': dict(stem=(44, 48, 38), leaf=[(24, 32, 30), (38, 48, 40), (64, 76, 58)], tip=[(214, 200, 168), (238, 196, 92)],
-                      rim=(206, 160, 110)),
-    'rose':     dict(stem=(42, 36, 34), leaf=[(24, 26, 28), (40, 40, 38), (62, 60, 50)], tip=[(92, 30, 44), (150, 52, 66)],
-                     rim=(206, 150, 108)),
-}
-
-
-def herbs(rng):
-    tr = track()
-    # pivots just above the frame (on the beam over your head), the bundles hanging into view
-    spec = [(30, -40, 84, 'lavender', 0.5), (306, -30, 62, 'chamomile', 0.8), (468, -34, 80, 'mint', 1.0),
-            (546, -38, 90, 'lavender', 1.1), (614, -32, 84, 'rose', 1.25)]
-    box = _box(0, 0, W, 64)
-    bt = bayer(box['h'], box['w'], box['x'], 0)
-    sims = []
-    for bi, (px, py, L, kind, gain) in enumerate(spec):
-        Lm = (L + 30) / 300.0                             # metres of string + bundle (it is near)
-        fq = math.sqrt(9.81 / Lm) / (2 * math.pi) * 0.7
-        kicks = [(tg + 0.05 * bi, 0.22 * st * gain) for (tg, st) in GUSTS]
-        air = lambda t, bi=bi: 0.07 * pnoise(90 + bi, t, 0.7)
-        th = PM.spring(tr, 0.0, freq=fq, zeta=0.07, kicks=kicks, force=air)
-        sec = PM.follow(tr, tr.accel(th), freq=2.3, zeta=0.16, gain=0.45)
-        # the sprigs: fanning down from the tie, each a curved stem with leaves along it
-        tie = L * 0.34
-        sprigs = []
-        for k in range(rng.integers(9, 13)):
-            ang = rng.uniform(-0.55, 0.55)
-            ln = rng.uniform(L * 0.3, L * 0.66)
-            # stiff near the tie, the tips droop back toward the vertical under their own weight
-            bend = -ang * rng.uniform(0.5, 1.1)
-            leaves = []
-            for j in range(int(ln / 3.2)):
-                t = 0.14 + 0.86 * j / max(1, int(ln / 3.2))
-                side = 1 if j % 2 else -1
-                leaves.append((t, side, rng.uniform(1.6, 2.6), rng.uniform(3.0, 5.0) * (0.7 + 0.5 * t)))
-            sprigs.append((ang, ln, bend, leaves))
-        sims.append((px, py, L, kind, tr.frames(th), tr.frames(sec), tie, sprigs))
-    frames = []
-    for f in range(LOOP):
-        img = np.zeros((box['h'], box['w'], 4), np.uint8)
-        for (px, py, L, kind, thf, secf, tie, sprigs) in sims:
-            hk = HERB_KINDS[kind]
-            a = thf[f]
-            ca, sa = math.cos(a), math.sin(a)
-
-            def P(u, v):
-                return px + u * sa + v * ca - box['x'], py + u * ca - v * sa
-
-            def dot(x, y, c, al=255):
-                ix, iy = int(math.floor(x)), int(math.floor(y))
-                if 0 <= ix < box['w'] and 0 <= iy < box['h']:
-                    img[iy, ix, :3] = c
-                    img[iy, ix, 3] = al
-
-            # the string, then the twine tie
-            for u in np.arange(0, tie, 0.5):
-                x, y = P(u, 0)
-                dot(x, y, (70, 56, 44))
-            for u in np.arange(tie - 2, tie + 2.5, 0.5):
-                for v in (-1.5, -0.5, 0.5, 1.5):
-                    x, y = P(u, v)
-                    dot(x, y, (150, 120, 82) if (v < 0) else (104, 84, 60))
-            # sprigs: rotated about the tie by the bundle's lag (follow spring), further for the
-            # longer ones; stems first, then leaves, then the flower tips, then a warm rim
-            for (ang, ln, bend, leaves) in sprigs:
-                a2 = ang + secf[f] * (0.6 + ln / L)
-                pts = []
-                for k in range(int(ln * 2) + 1):
-                    t = k / max(1, ln * 2)
-                    s = t * ln
-                    ua = tie + 1.5 + s * math.cos(a2 + bend * t)
-                    va = s * math.sin(a2 + bend * t)
-                    pts.append((ua, va))
-                for (ua, va) in pts:
-                    x, y = P(ua, va)
-                    dot(x, y, hk['stem'])
-                for (t, side, w, l) in leaves:
-                    k = min(len(pts) - 1, int(t * (len(pts) - 1)))
-                    ua, va = pts[k]
-                    la = a2 + bend * t + side * (0.5 + 0.5 * (1 - t))
-                    for q in np.arange(0, l, 0.5):
-                        for wq in (-w / 2, 0, w / 2):
-                            uu = ua + q * math.cos(la) - wq * math.sin(la) * 0.5
-                            vv = va + q * math.sin(la) + wq * math.cos(la) * 0.5
-                            x, y = P(uu, vv)
-                            shade = 2 if (q < l * 0.5 and wq <= 0) else 1 if wq <= 0 else 0
-                            dot(x, y, hk['leaf'][shade])
-                if hk['tip'] is not None:
-                    ua, va = pts[-1]
-                    for (du, dv, ci) in ((0, 0, 1), (0.8, 0.3, 0), (-0.6, 0.5, 1), (1.4, -0.4, 0), (0.4, -0.9, 1),
-                                         (1.8, 0.4, 0)):
-                        x, y = P(ua + du, va + dv)
-                        dot(x, y, hk['tip'][ci])
-        # the work lamp sits below and behind them: a warm rim along their lower edges
-        sil = img[..., 3] > 0
-        below = sil & ~np.roll(sil, -1, 0)
-        below[-1] = False
-        rim_sel = below & (bt > 0.3)
-        img[rim_sel, :3] = (np.array(img[rim_sel, :3], float) * 0.4 + np.array((196, 150, 108)) * 0.6).astype(np.uint8)
-        frames.append(img)
-    return dict(name='herbs_overhead', frames=frames, **box)
 
 
 # ================================================================ dust in the window light
