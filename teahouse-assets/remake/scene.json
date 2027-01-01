@@ -2979,5 +2979,45 @@
    "desc": "The teahouse from the meadow, remade: every timber a lit box with real cast shadows, deep eave shade over a bold rafter course; peeling vermilion lacquer down to grey wood, rust under the nails, a warped board, patches and a replacement board; cracked, slipped and missing tiles, moss cushions and ferns on the roof; a sagging verdigris gutter and rain chain into a barrel; a torn shoji pane, cobwebs, a patched noren, a worn step, firewood, a mossy stone lantern. Animated: noren, lanterns, chime, rain chain, smoke, roof grass and ferns, lantern flame."
   }
  ],
- "remake_note": "Remade at the pack's own resolution: bolder, clearer, more detailed, hand made and run down. The alien lucky cat is left out. Lighting: lighting/lighting.json."
+ "remake_note": "Remade at the pack's own resolution: bolder, clearer, more detailed, hand made and run down. The alien lucky cat is left out. Lighting: lighting/lighting.json.",
+ "close_view": {
+  "viewport": [
+   480,
+   270
+  ],
+  "recommended_scale": "4x -> 1920x1080, nearest-neighbour",
+  "note": "x, y = top left of the view in the rooms; keeps the roof out of frame",
+  "stops": [
+   {
+    "name": "cook_hearth",
+    "x": 8,
+    "y": 88
+   },
+   {
+    "name": "cook_table",
+    "x": 146,
+    "y": 88
+   },
+   {
+    "name": "seating",
+    "x": 712,
+    "y": 64
+   },
+   {
+    "name": "ritual",
+    "x": 1408,
+    "y": 64
+   },
+   {
+    "name": "bedroom_desk",
+    "x": 1964,
+    "y": 66
+   },
+   {
+    "name": "bedroom_bed",
+    "x": 2066,
+    "y": 72
+   }
+  ]
+ }
 }
