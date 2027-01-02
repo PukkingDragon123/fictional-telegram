@@ -88,27 +88,30 @@ FLAT = {'woven_rug', 'under_bed_dark', 'papers_scattered', 'tea_runner', 'black_
 NO_OCCLUDE = FLAT | {'drying_pole'}
 
 # how strong each light is (V = 1 is the art as painted)
-AMB_LEVEL = 1.0             # the cool fill everywhere, before occlusion
-SKY_POWER = 5.0             # the windows as area lights
-SUN_POWER = 4.5             # sun straight through the glass
-BOUNCE_GAIN = 2.0           # warm light thrown back off the sunlit pools
-FIRE_POWER = 32000.0        # the furnace
-FIRE_FACE = 0.55            # the glow on the stones round its mouth
+AMB_LEVEL = 0.56             # the cool fill everywhere, before occlusion
+SKY_POWER = 11.0             # the windows as area lights
+SUN_POWER = 9.0             # sun straight through the glass
+BOUNCE_GAIN = 2.6           # warm light thrown back off the sunlit pools
+FIRE_POWER = 40000.0        # the furnace
+FIRE_FACE = 1.7            # the glow on the stones round its mouth
 FIRE_K = 1.08               # how far in front of the furnace face its glow is centred (x its depth)
-LANTERN_POWER = 1400.0
-CANDLE_POWER = 300.0
-GI_SIGMA, GI_GAIN = 26.0, 0.45   # one bounce, blurred
-AMB_ROOM1 = 0.9
+LANTERN_POWER = 4200.0
+CANDLE_POWER = 750.0
+GLOW_POWER = 12000.0        # the fire's light thrown back up by the floor in front of it
+SPILL_POWER = 21000.0       # daylight reaching the cook room from the big window next door
+RELIEF = 0.85               # how much the painted bricks, stones and boards stand out to a light from the side
+GI_SIGMA, GI_GAIN = 34.0, 0.75   # one bounce, blurred
+AMB_ROOM1 = 0.66
 CAST_WINDOW, CAST_FIRE = 0.55, 1.0     # cast shadow length per unit of height, from the window / the fire
-CAST_STRENGTH = 0.5
+CAST_STRENGTH = 0.34
 ADD_GAIN = 1.0              # the add layer: surface colour x the light above 1
-BEAM_GAIN = 0.26
+BEAM_GAIN = 0.27
 BEAM_ROOM = {1: 1.0, 2: 0.9, 3: 1.1}   # per window                      # the shafts in the air
-TONE = 0.42                 # how hard bright light is rolled off (V tops out near 1 + 1/TONE)
+TONE = 0.34                 # how hard bright light is rolled off (V tops out near 1 + 1/TONE)
 MOTES, MOTE_GAIN = 420, 0.6            # dust in them
 
 # per-room sun through the window glass: (dx, dy) per unit of travel toward the camera
-SUN = {1: (0.12, 0.52), 2: (0.04, 0.56), 3: (0.25, 0.5)}
+SUN = {1: (0.14, 0.42), 2: (-0.34, 0.40), 3: (0.25, 0.5)}      # 1 big window, 2 bell window, 3 round window
 
 
 def _c(ramp, i):
@@ -123,7 +126,7 @@ FIRELIGHT = _c('fire', 3)
 LANTERN = {'paper_lantern_a': _c('copper', 4), 'paper_lantern_b': _c('copper', 4), 'red_lantern': _c('scarlet', 4)}
 CANDLE = _c('gold', 3)
 BOUNCE = _c('copper', 3)
-AMBIENT = np.array([0.85, 0.88, 1.00], np.float32)      # the cool fill (blue-violet shadow side)
+AMBIENT = np.array([0.74, 0.86, 1.22], np.float32)      # the cool fill (blue-violet shadow side)
 
 # what the layers may be painted with
 SHADOW_TINTS = [('indigo', 2), ('indigo', 3), ('pong', 2), ('pong', 3), ('pong', 4), ('night', 2), ('night', 3),
@@ -632,8 +635,8 @@ def _ao(geo, pack):
         ownsh = np.full_like(own, -9)
         ownsh[j:] = own[:-j]
         up += sh * (ownsh != own) * math.exp(-j / 9.0)
-    up = np.clip(up / 3.2, 0, 1) * 0.45
-    upm = ~em & (kind != 0) & (kind != 8)
+    up = ndimage.gaussian_filter(np.clip(up / 3.2, 0, 1), (1.5, 4.0)) * 0.45
+    upm = ~em & (kind != 0) & (kind != 8) & (own != -3)
     occ[upm] = 1 - (1 - occ[upm]) * (1 - up[upm])
     occ[kind == 0] = 0
     occ[kind == 8] = 0
@@ -649,8 +652,8 @@ def _bands(v, step, width=0.34):
     return (i + (f > BAYER[..., None] if v.ndim == 3 else f > BAYER)) * step
 
 
-LOG_STEP = 0.2
-LOG_MIN = -LOG_STEP * 20
+LOG_STEP = 0.07
+LOG_MIN = -LOG_STEP * 60
 
 
 def _quant(V):
@@ -670,20 +673,52 @@ def _tonemap(V):
 def _fit(target, cols, mode):
     """Paint `target` with one ramp colour per pixel and an alpha: multiply wants
     1 - a(1 - T) = target (target = per-channel factor), add wants a*T = target (0..1)."""
-    T = np.array([RAMPS[r][i] for (r, i) in cols], np.float32) / 255.0
-    base = 1 - T if mode == 'mul' else T
-    tv = (1 - target) if mode == 'mul' else target
-    nrm = np.linalg.norm(tv, axis=-1)
-    bn = base / np.linalg.norm(base, axis=-1, keepdims=True)
-    cos = np.tensordot(tv / np.maximum(nrm, 1e-6)[..., None], bn, axes=([-1], [1]))
-    best = cos.argmax(-1)
-    b = base[best]
-    a = np.clip((tv * b).sum(-1) / (b * b).sum(-1), 0, 1)
-    a[nrm < 0.004] = 0
+    # the light keeps its true colour (snapping it to the ramps made patches where the hue jumped)
     out = np.zeros(target.shape[:2] + (4,), np.uint8)
-    out[..., :3] = np.clip(T[best] * 255 + 0.5, 0, 255).astype(np.uint8)
-    out[..., 3] = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
+    if mode == 'mul':
+        out[..., :3] = np.clip(np.round(target * 85) * 3, 0, 255)
+        out[..., 3] = 255
+        return out
+    a = target.max(-1)
+    aq = np.ceil(np.clip(a, 0, 1) * 64) / 64
+    col = target / np.maximum(aq, 1e-4)[..., None]
+    out[..., :3] = np.where(aq[..., None] > 0, np.clip(np.round(col * 32) * 8, 0, 255), 0)
+    out[..., 3] = np.round(aq * 255)
+    out[a < 0.006] = 0
     return out
+
+
+def _relief(geo, img0):
+    """The painted relief as facings: what is painted lighter stands out, mortar and gaps lie deep.
+    Bricks, stones, boards and the things on the table then catch a light on the side toward it."""
+    l = _lum(img0 / 255.0)
+    l = l / (ndimage.gaussian_filter(l, 9) + 0.10)              # relative to its surroundings, so dark wood counts too
+    h = ndimage.gaussian_filter(l, 0.8) * 0.55 + ndimage.gaussian_filter(l, 1.9) * 1.1
+    gy, gx = np.gradient(h)
+    edge = np.zeros((H, W), bool)                               # no relief across the outline between two things
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        edge |= np.roll(geo.own, (dy, dx), (0, 1)) != geo.own
+    k = RELIEF * np.where(edge, 0.25, 1.0) * ((geo.kind > 0) & (geo.kind != 8))
+    g = np.stack([-gx * k * 2.6, -gy * k * 2.6, np.zeros_like(gx)], -1)
+    top = (geo.kind == 4) | (geo.kind == 5)                     # lying surfaces: down the picture is toward the camera
+    g[top] = np.stack([g[top][:, 0], np.zeros(top.sum()), g[top][:, 1] * -1], -1) * 0.7
+    n = geo.N + np.clip(g, -0.9, 0.9)
+    geo.N = (n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)).astype(np.float32)
+
+
+def _bloom(img0, geo, wins, flick):
+    """Glare: the air and the eye spread a little of every bright thing around it."""
+    lum = _lum(img0 / 255.0)
+    src = np.zeros((H, W, 3), np.float32)
+    src[geo.emit] = (img0[geo.emit] / 255.0) * np.clip((lum[geo.emit] - 0.38) * 2.2, 0, 1)[:, None]
+    g = np.zeros((H, W), bool)
+    for w in wins:
+        g |= w['glass'] & (geo.own == -1)
+    def spread(a, sig):
+        return sum(ndimage.gaussian_filter(a, (q, q, 0)) * k for q, k in sig)
+    warm = spread(src, ((2.2, 0.25), (7, 0.5), (22, 0.95), (55, 1.1)))
+    day = spread(g[..., None] * (img0 / 255.0 * 0.6 + 0.4 * np.array([0.80, 0.92, 1.0])), ((3, 0.07), (14, 0.10), (40, 0.13)))
+    return warm.astype(np.float32), day.astype(np.float32) * (geo.kind != 0)[..., None]
 
 
 # ---------------------------------------------------------------- the light field
@@ -695,6 +730,9 @@ def _field(pack, geo, img0, wins, lights):
     ao = _ao(geo, pack)
     Vs = np.zeros((H, W, 3), np.float32)
     Vs[:] = AMBIENT * AMB_LEVEL
+    up = np.clip(-geo.N[..., 1], -1, 1)                       # tops see the bright room, undersides the dark floor
+    Vs *= (1 + 0.30 * up + 0.12 * np.clip(-geo.N[..., 2], 0, 1))[..., None]
+    Vs[:, 2 * SW:3 * SW] *= np.array([1.34, 1.24, 1.08], np.float32)      # the bell room has only a small window: more comes in from next door
     Vs[:, :SW] *= AMB_ROOM1                  # the cook room has no window: the fire carries it
     Vs *= ao[..., None]
     sunpool = np.zeros((H, W), np.float32)
@@ -718,7 +756,7 @@ def _field(pack, geo, img0, wins, lights):
         E *= 1 - 0.85 * vis / len(vis_pts)
         Vs[ys, xs] += E[:, None] * SKY / _lum(SKY[None])[0]
         comp.setdefault('sky', np.zeros((H, W), np.float32))[ys, xs] = E
-        # the sun
+            # the sun
         sx, sy = SUN[r]
         sun = np.array([sx, sy, -1.0], np.float32)
         jit = [(0, 0), (0.012, 0.01), (-0.012, -0.01), (0.012, -0.01), (-0.012, 0.01)]
@@ -734,6 +772,12 @@ def _field(pack, geo, img0, wins, lights):
         L = -sun / np.linalg.norm(sun)
         ndl = np.clip(Nr @ L, 0, 1)
         sunpool[ys, xs] = S * ndl
+    # cloth hanging beside the glass lets the day through: it glows from behind, strongest at the opening
+    hang = np.isin(geo.own, [k for k, q in enumerate(pack.props) if 'curtain' in q['name'] and 'rod' not in q['name']])
+    for win in wins:
+        d = ndimage.distance_transform_edt(~(win['glass'] & (geo.own == -1)))
+        thru = hang * np.exp(-d / 20.0) * 0.55 * (np.arange(W)[None] // SW == win['room'])
+        Vs += thru[..., None] * (SUNLIGHT * 0.6 + SKY * 0.4) / _lum((SUNLIGHT * 0.6 + SKY * 0.4)[None])[0]
     Vs += (sunpool * SUN_POWER)[..., None] * SUNLIGHT / _lum(SUNLIGHT[None])[0]
     # warm bounce off the sunlit pools (they light what stands round them)
     pool_alb = sunpool[..., None] * img0 / 255.0
@@ -744,6 +788,13 @@ def _field(pack, geo, img0, wins, lights):
     # the lanterns, steady; the furnace and the candles flicker
     flick = _flicker(pack)
     steady = np.zeros((H, W, 3), np.float32)
+    k0 = 2.55
+    zz = Z0 / k0
+    glow = np.array([[(141 - 320) / 1.84 + dx, Y_FLOOR - 12, zz + dz] for dx in (-60, -20, 20, 60) for dz in (-14, 14)], np.float32)
+    spill = np.array([[HALF - 6, y, z] for y in (-70, -35, 0) for z in (Z0 / 1.25, Z0 / 1.6, Z0 / 2.1)], np.float32)
+    lights = lights + [
+        dict(name='fire_glow', kind='glow', room=1, samples=glow, colour=FIRELIGHT * 0.7 + _c('copper', 3) * 0.3, power=GLOW_POWER),
+        dict(name='day_spill', kind='spill', room=1, samples=spill, colour=SKY * 0.6 + SUNLIGHT * 0.4, power=SPILL_POWER)]
     flickering = []
     for Lt in lights:
         sl = rooms[Lt['room'] - 1]
@@ -756,7 +807,8 @@ def _field(pack, geo, img0, wins, lights):
         elif Lt['kind'] == 'lantern':            # the caps keep the light off the beam above
             lobe = lambda ox, oy, oz: 1 - 0.65 * np.clip(-oy, 0, 1) ** 2
         E = _irradiance(geo, ys, xs, Lt['samples'], Lt['power'], lobe=lobe,
-                        r0=dict(fire=60, lantern=22, candle=7)[Lt['kind']], wrap=0.45)
+                        r0=dict(fire=60, lantern=26, candle=9, glow=34, spill=70)[Lt['kind']],
+                        wrap=dict(fire=0.3, lantern=0.3, candle=0.35, glow=0.12, spill=0.15)[Lt['kind']])
         if Lt['kind'] == 'fire':
             # the furnace's own face only catches the glow round the rim of the mouth
             face = (geo.own[ys, xs] == -3) & (xs < 262) & (geo.kind[ys, xs] == 6)
@@ -769,15 +821,15 @@ def _field(pack, geo, img0, wins, lights):
         near = E > 0.01
         for P in smp:
             vis[near] += _blocked(geo, ys[near], xs[near], P, skip={Lt['name']} | {k for k, v in EMITTERS.items()
-                                                                          if v == Lt['kind']})
+                                                                          if v == ('fire' if Lt['kind'] == 'glow' else Lt['kind'])})
         E *= 1 - 0.9 * vis / len(smp)
         field = np.zeros((H, W, 3), np.float32)
         field[ys, xs] = E[:, None] * Lt['colour'] / _lum(Lt['colour'][None])[0]
         comp[Lt['name']] = _lum(field)
-        if Lt['kind'] == 'lantern':
+        if Lt['kind'] in ('lantern', 'spill'):
             steady += field
         else:
-            flickering.append((field, flick['fire'] if Lt['kind'] == 'fire' else flick.get(Lt['name'], np.ones(FRAMES))))
+            flickering.append((field, flick['fire'] if Lt['kind'] in ('fire', 'glow') else flick.get(Lt['name'], np.ones(FRAMES))))
     Vs += steady
     # light thrown back off everything lit, in the colour of what it bounced off
     alb = img0 / 255.0 * rec[..., None]
@@ -798,6 +850,7 @@ def _field(pack, geo, img0, wins, lights):
     cast = _cast_shadows(geo, pack, lights, wins)
     Vlo = Vlo * (1 - cast)[..., None]
     frames = [V * (1 - cast)[..., None] for V in frames]
+    comp['flick'] = flick
     comp['ao'] = ao
     comp['cast'] = cast
     return Vlo, frames, sunpool, comp
@@ -998,7 +1051,7 @@ def _glass_sheen(wins, own):
 # ---------------------------------------------------------------- the colour grade
 def _grade_fn(room_id):
     """Warm highlights, cool shadows, a gentle S, per room."""
-    P = {1: dict(warm=0.055, cool=0.05, sat=1.06, con=0.10),
+    P = {1: dict(warm=0.055, cool=0.05, sat=1.06, con=0.14),
          2: dict(warm=0.04, cool=0.045, sat=1.04, con=0.09),
          3: dict(warm=0.04, cool=0.05, sat=1.04, con=0.09),
          4: dict(warm=0.045, cool=0.065, sat=1.03, con=0.10)}[room_id]
@@ -1069,22 +1122,24 @@ def _old_light(img, frame):
 def _layers(pack):
     img0, own = pack.compose(0, owners=True)
     geo = Geo(pack, own)
+    _relief(geo, img0)
     wins = _open_masks(pack)
     lights = _lights(pack, geo)
     Vlo, Vf, sunpool, extra = _field(pack, geo, img0, wins, lights)
     rec = ((geo.kind > 0) & ~geo.emit)[..., None]
     fg = (geo.kind == 8)[..., None]
-    Vlo = np.where(fg, AMBIENT * 0.86, Vlo)
+    Vlo = np.where(fg, AMBIENT * 0.34, Vlo)
     Bq_lo = _quant(_tonemap(Vlo))
     S = np.minimum(Bq_lo, 1.0)
     S = np.where(rec, S, 1.0)
     shadow = _fit(S, SHADOW_TINTS, 'mul')
     beam, spawn = _shafts(geo, wins)
     beam_n = np.clip(beam, 0, 1) * (geo.kind > 0) * ~geo.emit
-    beam_b = _bands(beam_n, 0.2) * BEAM_GAIN
+    beam_b = _bands(ndimage.gaussian_filter(beam_n, 1.6), 0.05) * BEAM_GAIN
     rims = _rims(geo, pack, lights, wins, sunpool, own)
     rims = _bands(np.clip(_lum(rims), 0, 1), 0.12)[..., None] * rims / np.maximum(_lum(rims), 1e-4)[..., None]
     sheen = _glass_sheen(wins, own)
+    glare, day = _bloom(img0, geo, wins, None)
     alb = img0 / 255.0
     alb_soft = ndimage.uniform_filter(alb, (5, 5, 1))      # what moves gets the light of its neighbourhood
     dyn = np.zeros((H, W), bool)
@@ -1093,13 +1148,17 @@ def _layers(pack):
             dyn |= own == c['i']
     light_frames = []
     for f in range(FRAMES):
-        V = np.where(fg, AMBIENT * 0.86, Vf[f])
+        V = np.where(fg, AMBIENT * 0.34, Vf[f])
         ex = np.maximum(_quant(_tonemap(V)) - S, 0) * rec
         tgt = np.where(dyn[..., None], alb_soft, alb) * ex * ADD_GAIN
         tgt = tgt + beam_b[..., None] * BEAMLIGHT / 255.0 * (geo.kind != 8)[..., None]
         mo = _motes(spawn, beam_n, f)
         tgt = tgt + _bands(mo, 0.25)[..., None] * MOTE_GAIN * _c('paper', 4) / 255.0
+        tgt = tgt + glare * float(extra['flick']['fire'][f]) + day
         tgt = tgt + rims + sheen[..., None] * np.array([0.92, 0.96, 1.0], np.float32)
+        base = alb * S                                     # a bright spot rolls off softly, it does not burn to flat yellow
+        room_ = np.maximum(1 - base, 0.02)
+        tgt = np.where(rec | fg, room_ * (1 - np.exp(-np.maximum(tgt, 0) / room_)), tgt)
         light_frames.append(_fit(np.clip(tgt, 0, 1), LIGHT_COLS, 'add'))
     luts = [_lut(_grade_fn(r + 1)) for r in range(4)]
     return dict(img0=img0, own=own, geo=geo, shadow=shadow, light=light_frames, luts=luts, lights=lights,
